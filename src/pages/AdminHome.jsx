@@ -11,9 +11,21 @@ export default function AdminHome() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const [inquiries, setInquiries] = useState([]);
+
   useEffect(() => {
     api.getOrgs().then(setOrgs).catch(console.error).finally(() => setLoading(false));
+    api.getInquiries().then(setInquiries).catch(() => setInquiries([]));
   }, []);
+
+  const updateInquiry = async (id, status) => {
+    try {
+      await api.setInquiryStatus(id, status);
+      setInquiries(prev => prev.map(q => (q.id === id ? { ...q, status } : q)));
+    } catch (e) {
+      alert(e.message);
+    }
+  };
 
   const handleNameChange = (val) => {
     setOrgName(val);
@@ -68,6 +80,32 @@ export default function AdminHome() {
           <button className="btn btn-primary" onClick={handleCreate} disabled={saving}>
             {saving ? 'Creating...' : 'Create Organization'}
           </button>
+        </div>
+      )}
+
+      {inquiries.length > 0 && (
+        <div className="card" style={{ marginBottom: '1rem' }}>
+          <h3 style={{ fontSize: '1rem', marginBottom: '0.75rem', color: 'var(--slate-700)' }}>
+            Demo requests ({inquiries.filter(q => q.status === 'new').length} new)
+          </h3>
+          <div style={{ display: 'grid', gap: '0.75rem' }}>
+            {inquiries.map(q => (
+              <div key={q.id} style={{ borderTop: '1px solid var(--slate-200)', paddingTop: '0.75rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <strong>{q.name}{q.organization ? ` · ${q.organization}` : ''}</strong>
+                  <select className="input" value={q.status} onChange={e => updateInquiry(q.id, e.target.value)} style={{ padding: '0.2rem 0.4rem', fontSize: '0.8rem' }}>
+                    {['new', 'contacted', 'booked', 'closed'].map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--slate-600)' }}>
+                  <a href={`mailto:${q.email}`}>{q.email}</a>{q.phone ? ` · ${q.phone}` : ''}
+                  {q.event_date ? ` · event ${q.event_date}` : ''}{q.expected_players ? ` · ${q.expected_players} players` : ''}
+                  {' · '}{new Date(q.created_at).toLocaleDateString()}
+                </div>
+                {q.message && <div style={{ fontSize: '0.9rem', marginTop: '0.25rem', whiteSpace: 'pre-wrap' }}>{q.message}</div>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
