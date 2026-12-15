@@ -1,0 +1,52 @@
+// POST /api/public/lead — booking request from the landing page.
+// Stores the request in D1 and, when LEAD_WEBHOOK_URL is set (Slack, Discord
+// or ntfy-style webhook), pings it so a new request is seen right away.
+import { newId, json, err, now } from '../../_shared.js';
+
+const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
+
+function clean(v, max) {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s ? s.slice(0, max) : null;
+}
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  let body;
+  try { body = await request.json(); } catch { return err('Invalid request'); }
+
+  // Honeypot: real people never fill the hidden "website" field.
+  if (body.website) return json({ ok: true });
+
+  const lead = {};
+  for (const [k, max] of Object.entries(MAX)) lead[k] = clean(body[k], max);
+  const teams = parseInt(body.teams, 10);
+  lead.teams = Number.isFinite(teams) && teams > 0 && teams < 1000 ? teams : null;
+
+  if (!lead.name) return err('Please add your name');
+  if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');
+
+  const id = newId('lead_');
+  await env.DB.prepare(
+    `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+  ).bind(
+    id, lead.name, lead.email, lead.phone, lead.organization, lead.event_name, lead.event_date,
+    lead.course, lead.teams, lead.format, lead.package, lead.notes,
+    clean(request.headers.get('referer'), 300), now()
+  ).run();
+
+  if (env.LEAD_WEBHOOK_URL) {
+    const text = `New Fairways Live request: ${lead.name} (${lead.organization || 'no org'}) — ${lead.event_name || 'event'} on ${lead.event_date || 'TBD'} at ${lead.course || 'TBD'}, ${lead.teams || '?'} teams, ${lead.package || 'no package picked'}.`;
+    context.waitUntil(
+      fetch(env.LEAD_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, content: text }),
+      }).catch(() => {})
+    );
+  }
+
+  return json({ ok: true, id }, 201);
+}

@@ -1,10 +1,27 @@
 const BASE = '';
 
-async function request(path, options = {}) {
+const ADMIN_KEY_STORAGE = 'fl_admin_key';
+
+function adminHeaders(path) {
+  if (!path.startsWith('/api/admin')) return {};
+  try {
+    const key = localStorage.getItem(ADMIN_KEY_STORAGE);
+    return key ? { 'x-admin-key': key } : {};
+  } catch { return {}; }
+}
+
+async function request(path, options = {}, retried = false) {
   const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
+    headers: { 'Content-Type': 'application/json', ...adminHeaders(path), ...options.headers },
   });
+  if (res.status === 401 && path.startsWith('/api/admin') && !retried) {
+    const key = typeof window !== 'undefined' ? window.prompt('Enter the Fairways Live admin key') : null;
+    if (key) {
+      try { localStorage.setItem(ADMIN_KEY_STORAGE, key.trim()); } catch {}
+      return request(path, options, true);
+    }
+  }
   const contentType = res.headers.get('content-type') || '';
   let data = null;
 
@@ -23,6 +40,13 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  // Public - booking requests
+  submitLead: (body) => request('/api/public/lead', { method: 'POST', body: JSON.stringify(body) }),
+
+  // Admin - Booking requests
+  getLeads: () => request('/api/admin/leads'),
+  setLeadStatus: (id, status) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, status }) }),
+
   // Admin - Orgs
   getOrgs: () => request('/api/admin/orgs'),
   getOrg: (orgId) => request(`/api/admin/orgs/${orgId}`),

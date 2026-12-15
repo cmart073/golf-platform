@@ -11,9 +11,17 @@ export default function AdminHome() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const [leads, setLeads] = useState([]);
+
   useEffect(() => {
     api.getOrgs().then(setOrgs).catch(console.error).finally(() => setLoading(false));
+    api.getLeads().then(setLeads).catch(() => setLeads([]));
   }, []);
+
+  const updateLead = async (id, status) => {
+    await api.setLeadStatus(id, status);
+    setLeads(prev => prev.map(l => (l.id === id ? { ...l, status } : l)));
+  };
 
   const handleNameChange = (val) => {
     setOrgName(val);
@@ -68,6 +76,30 @@ export default function AdminHome() {
           <button className="btn btn-primary" onClick={handleCreate} disabled={saving}>
             {saving ? 'Creating...' : 'Create Organization'}
           </button>
+        </div>
+      )}
+
+      {leads.length > 0 && (
+        <div className="card" style={{ marginBottom: '1.5rem' }}>
+          <h3 style={{ fontSize: '1rem', margin: '0 0 0.75rem', color: 'var(--slate-700)' }}>
+            Booking requests ({leads.filter(l => l.status === 'new').length} new)
+          </h3>
+          <div style={{ display: 'grid', gap: '0.75rem' }}>
+            {leads.map((l) => (
+              <div key={l.id} style={{ borderTop: '1px solid var(--slate-200)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                <div style={{ fontSize: '0.9rem', color: 'var(--slate-700)' }}>
+                  <strong>{l.name}</strong>{l.organization ? ` · ${l.organization}` : ''}
+                  <div>{l.event_name || 'Event'} · {l.event_date || 'date TBD'} · {l.course || 'course TBD'} · {l.teams || '?'} teams{l.package ? ` · ${l.package}` : ''}</div>
+                  <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>
+                  {l.notes && <div style={{ color: 'var(--slate-500)', marginTop: '0.25rem' }}>{l.notes}</div>}
+                  <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>{new Date(l.created_at).toLocaleString()}</div>
+                </div>
+                <select value={l.status} onChange={(e) => updateLead(l.id, e.target.value)} style={{ alignSelf: 'flex-start' }}>
+                  {['new', 'contacted', 'booked', 'closed'].map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

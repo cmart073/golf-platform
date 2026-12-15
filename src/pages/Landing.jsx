@@ -1,5 +1,117 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../api';
+
+const PACKAGES = [
+  {
+    id: 'outing',
+    name: 'Outing',
+    price: '$249',
+    per: 'per event',
+    blurb: 'Everything a charity scramble or club event needs, set up for you.',
+    items: [
+      'I build the event and load your teams',
+      'Printed QR scorecard pack, one per team',
+      'Live leaderboard on phones and the clubhouse TV',
+      'Skins, closest to the pin and long drive',
+      'Sponsor logos on the leaderboard and TV',
+      'Results sheet the same day',
+    ],
+  },
+  {
+    id: 'outing_onsite',
+    name: 'Outing + On-site',
+    price: '$399',
+    per: 'per event',
+    featured: true,
+    blurb: 'Same as Outing, and I am at the course with you on event day.',
+    items: [
+      'Everything in Outing',
+      'On-site at registration and the turn',
+      'TV and big-screen setup at the clubhouse',
+      'Sponsor slides rotating on the TV',
+      'Rules-desk fixes handled for you all day',
+    ],
+    note: 'Peoria and Bloomington-Normal area',
+  },
+  {
+    id: 'season',
+    name: 'Course Season',
+    price: '$1,500',
+    per: 'April to October',
+    blurb: 'For courses that run their own scrambles, leagues and member events.',
+    items: [
+      'Unlimited club-run events at one course',
+      'Your logo and colors on every board',
+      'Weekly leagues, skins and match play',
+      'Three on-site event days included',
+    ],
+    note: 'Founding course rate $995 through March 1, 2027',
+  },
+];
+
+function BookingForm() {
+  const [form, setForm] = useState({ name: '', email: '', phone: '', organization: '', event_name: '', event_date: '', course: '', teams: '', format: 'Scramble', package: 'Outing + On-site', notes: '', website: '' });
+  const [state, setState] = useState('idle');
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setState('sending');
+    setError('');
+    try {
+      await api.submitLead(form);
+      setState('sent');
+    } catch (ex) {
+      setError(ex.message || 'Something went wrong. Please try again.');
+      setState('idle');
+    }
+  };
+
+  if (state === 'sent') {
+    return (
+      <div className="lp-book-done">
+        <h3>Thanks, your date is in.</h3>
+        <p>I'll reach out within one business day to confirm the details and send a quote.</p>
+      </div>
+    );
+  }
+
+  return (
+    <form className="lp-book-form" onSubmit={submit}>
+      <div className="lp-book-grid">
+        <label>Your name *<input required value={form.name} onChange={set('name')} autoComplete="name" /></label>
+        <label>Email *<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
+        <label>Phone<input value={form.phone} onChange={set('phone')} autoComplete="tel" /></label>
+        <label>Organization or charity<input value={form.organization} onChange={set('organization')} /></label>
+        <label>Event name<input value={form.event_name} onChange={set('event_name')} placeholder="Spring Charity Scramble" /></label>
+        <label>Event date<input type="date" value={form.event_date} onChange={set('event_date')} /></label>
+        <label>Course<input value={form.course} onChange={set('course')} /></label>
+        <label>Number of teams<input type="number" min="1" value={form.teams} onChange={set('teams')} /></label>
+        <label>Format
+          <select value={form.format} onChange={set('format')}>
+            {['Scramble', 'Best ball', 'Stroke play', 'Match play', 'League', 'Not sure yet'].map((f) => <option key={f}>{f}</option>)}
+          </select>
+        </label>
+        <label>Package
+          <select value={form.package} onChange={set('package')}>
+            {['Outing', 'Outing + On-site', 'Course Season', 'Not sure yet'].map((p) => <option key={p}>{p}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="lp-book-notes">Anything else? Side games, sponsors, shotgun start
+        <textarea rows="3" value={form.notes} onChange={set('notes')} />
+      </label>
+      <input className="lp-hp" tabIndex="-1" autoComplete="off" value={form.website} onChange={set('website')} aria-hidden="true" />
+      {error && <div className="lp-book-error">{error}</div>}
+      <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
+        {state === 'sending' ? 'Sending...' : 'Request my date'}
+      </button>
+      <p className="lp-book-fine">No payment now. I'll confirm availability and send an invoice once you're happy with the plan.</p>
+    </form>
+  );
+}
 
 export default function Landing() {
   return (
@@ -13,8 +125,9 @@ export default function Landing() {
           <div className="lp-nav-links">
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
-            <a href="#games">Games</a>
-            <Link to="/admin" className="lp-nav-cta">Admin</Link>
+            <a href="#pricing">Pricing</a>
+            <Link to="/admin">Organizer login</Link>
+            <a href="#book" className="lp-nav-cta">Book an outing</a>
           </div>
         </div>
       </nav>
@@ -25,7 +138,7 @@ export default function Landing() {
         <div className="lp-hero-inner">
           <div className="lp-hero-copy">
             <div className="lp-eyebrow">
-              <span className="lp-dot"></span> Tournament platform · est. 2025
+              <span className="lp-dot"></span> Live scoring for golf outings · Peoria, IL
             </div>
             <h1 className="lp-h1">
               Live scoring,<br />
@@ -35,11 +148,11 @@ export default function Landing() {
               Fairways Live is a boutique scoring platform for the events that deserve more than a paper scorecard. Real-time leaderboards, custom games, and course-branded everything — from the QR code on the cart to the screen in the clubhouse.
             </p>
             <div className="lp-cta-row">
-              <Link to="/admin" className="lp-btn lp-btn-primary">
-                Open the clubhouse
+              <a href="#book" className="lp-btn lp-btn-primary">
+                Book your outing
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
-              </Link>
-              <a href="#features" className="lp-btn lp-btn-ghost">See how it works</a>
+              </a>
+              <a href="#pricing" className="lp-btn lp-btn-ghost">See pricing</a>
             </div>
             <div className="lp-trust">
               <div className="lp-trust-item"><strong>18</strong><span>holes, hole-by-hole</span></div>
@@ -55,7 +168,7 @@ export default function Landing() {
             <div className="lp-preview-window">
               <div className="lp-preview-chrome">
                 <span></span><span></span><span></span>
-                <div className="lp-preview-url">fairways.live / oak-hills / spring-invite</div>
+                <div className="lp-preview-url">fairwayslive.com / your-course / spring-scramble</div>
               </div>
               <div className="lp-preview-body">
                 <div className="lp-preview-header">
@@ -167,7 +280,7 @@ export default function Landing() {
                   <path d="M3 10h18M8 14h4"/>
                 </svg>
               </div>
-              <h3>Admin god-mode</h3>
+              <h3>Rules-desk control</h3>
               <p>Override a locked card, fix a fat-fingered score, reopen a hole at the turn. The pro shop has every key on the ring.</p>
             </div>
 
@@ -258,13 +371,58 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ═══ PROOF ═══ */}
+      <section className="lp-proof">
+        <div className="lp-section-inner">
+          <p className="lp-proof-quote">Run live in July 2026 at a full-field four-person shotgun scramble in Peoria: QR scorecards on every cart, tee-box assignments by hole, skins settled automatically and the leaderboard on the clubhouse TV.</p>
+        </div>
+      </section>
+
+      {/* ═══ PRICING ═══ */}
+      <section id="pricing" className="lp-section">
+        <div className="lp-section-inner">
+          <div className="lp-section-head lp-section-head-center">
+            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Simple pricing</div>
+            <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
+            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off.</p>
+          </div>
+          <div className="lp-price-grid">
+            {PACKAGES.map((p) => (
+              <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
+                {p.featured && <div className="lp-price-tag">Most booked</div>}
+                <h3>{p.name}</h3>
+                <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
+                <p className="lp-price-blurb">{p.blurb}</p>
+                <ul className="lp-feat-list">
+                  {p.items.map((i) => <li key={i}>{i}</li>)}
+                </ul>
+                {p.note && <div className="lp-price-note">{p.note}</div>}
+                <a href="#book" className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Request a date</a>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═══ BOOK ═══ */}
+      <section id="book" className="lp-section lp-section-book">
+        <div className="lp-section-inner lp-book-wrap">
+          <div className="lp-section-head">
+            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Book an outing</div>
+            <h2 className="lp-h2">Tell me about <em>your event.</em></h2>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. I build every event myself and answer my own phone. Send your date and I'll get back to you within one business day.</p>
+          </div>
+          <BookingForm />
+        </div>
+      </section>
+
       {/* ═══ CTA ═══ */}
       <section className="lp-cta-section">
         <div className="lp-cta-inner">
           <h2 className="lp-h2">Your next event <em>deserves this.</em></h2>
           <p>Member-guests, charity outings, Saturday skins games — if there's a scorecard, there's a case for doing it live.</p>
           <div className="lp-cta-row lp-cta-row-center">
-            <Link to="/admin" className="lp-btn lp-btn-primary">Open the clubhouse</Link>
+            <a href="#book" className="lp-btn lp-btn-primary">Book your outing</a>
           </div>
         </div>
       </section>
