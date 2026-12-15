@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 export default function Landing() {
@@ -14,7 +14,8 @@ export default function Landing() {
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
             <a href="#games">Games</a>
-            <Link to="/admin" className="lp-nav-cta">Admin</Link>
+            <Link to="/admin" className="lp-nav-signin">Sign in</Link>
+            <a href="#contact" className="lp-nav-cta">Book a demo</a>
           </div>
         </div>
       </nav>
@@ -25,7 +26,7 @@ export default function Landing() {
         <div className="lp-hero-inner">
           <div className="lp-hero-copy">
             <div className="lp-eyebrow">
-              <span className="lp-dot"></span> Tournament platform · est. 2025
+              <span className="lp-dot"></span> Live tournament scoring
             </div>
             <h1 className="lp-h1">
               Live scoring,<br />
@@ -35,10 +36,10 @@ export default function Landing() {
               Fairways Live is a boutique scoring platform for the events that deserve more than a paper scorecard. Real-time leaderboards, custom games, and course-branded everything — from the QR code on the cart to the screen in the clubhouse.
             </p>
             <div className="lp-cta-row">
-              <Link to="/admin" className="lp-btn lp-btn-primary">
-                Open the clubhouse
+              <a href="#contact" className="lp-btn lp-btn-primary">
+                Book a demo
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
-              </Link>
+              </a>
               <a href="#features" className="lp-btn lp-btn-ghost">See how it works</a>
             </div>
             <div className="lp-trust">
@@ -55,7 +56,7 @@ export default function Landing() {
             <div className="lp-preview-window">
               <div className="lp-preview-chrome">
                 <span></span><span></span><span></span>
-                <div className="lp-preview-url">fairways.live / oak-hills / spring-invite</div>
+                <div className="lp-preview-url">fairwayslive.com / oak-hills / spring-invite</div>
               </div>
               <div className="lp-preview-body">
                 <div className="lp-preview-header">
@@ -167,8 +168,8 @@ export default function Landing() {
                   <path d="M3 10h18M8 14h4"/>
                 </svg>
               </div>
-              <h3>Admin god-mode</h3>
-              <p>Override a locked card, fix a fat-fingered score, reopen a hole at the turn. The pro shop has every key on the ring.</p>
+              <h3>Full admin control</h3>
+              <p>Override a locked card, fix a mistyped score, reopen a hole at the turn. Every change is logged, so the committee can see who changed what.</p>
             </div>
 
             <div className="lp-feature">
@@ -221,10 +222,10 @@ export default function Landing() {
               <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Games &amp; side action</div>
               <h2 className="lp-h2">However you like to <em>play it.</em></h2>
               <p className="lp-lede lp-lede-sm">
-                Stroke play is just the headline. Run skins on the side, a two-man best-ball in Flight A, a ryder-cup format for the member-guest — all in one event, all scored live.
+                Stroke play is just the headline. Run skins and a Nassau alongside the scramble, or Wolf and Nine Points for the Saturday group — all in one event, all scored live.
               </p>
               <div className="lp-chips">
-                {['Stroke play', 'Match play', 'Nassau', 'Skins', 'Wolf', 'Best ball', 'Scramble', 'Chapman', 'Closest to pin', 'Long drive', 'Flights', 'Net & gross'].map(g => (
+                {['Stroke play', 'Match play', 'Scramble', 'Skins', 'Nassau', 'Wolf', 'Nine Points', 'Bingo Bango Bongo', 'Net & gross', 'Shotgun starts'].map(g => (
                   <span className="lp-chip" key={g}>{g}</span>
                 ))}
               </div>
@@ -259,13 +260,11 @@ export default function Landing() {
       </section>
 
       {/* ═══ CTA ═══ */}
-      <section className="lp-cta-section">
+      <section id="contact" className="lp-cta-section">
         <div className="lp-cta-inner">
           <h2 className="lp-h2">Your next event <em>deserves this.</em></h2>
           <p>Member-guests, charity outings, Saturday skins games — if there's a scorecard, there's a case for doing it live.</p>
-          <div className="lp-cta-row lp-cta-row-center">
-            <Link to="/admin" className="lp-btn lp-btn-primary">Open the clubhouse</Link>
-          </div>
+          <ContactForm />
         </div>
       </section>
 
@@ -278,8 +277,67 @@ export default function Landing() {
             <span className="lp-footer-dot">·</span>
             <span>Built for the pro shop, the starter, and everyone in between.</span>
           </div>
+          <div className="lp-footer-links">
+            <a href="#contact">Contact</a>
+            <Link to="/privacy">Privacy</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/admin">Organizer sign in</Link>
+          </div>
         </div>
       </footer>
     </div>
+  );
+}
+
+function ContactForm() {
+  const [form, setForm] = useState({ name: '', email: '', phone: '', organization: '', event_date: '', expected_players: '', message: '', website: '' });
+  const [state, setState] = useState({ sending: false, sent: false, error: '' });
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setState({ sending: true, sent: false, error: '' });
+    try {
+      const res = await fetch('/api/public/inquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      setState({ sending: false, sent: true, error: '' });
+    } catch (err) {
+      setState({ sending: false, sent: false, error: err.message });
+    }
+  };
+
+  if (state.sent) {
+    return (
+      <div className="lp-form-done" role="status">
+        <strong>Thanks, we have your request.</strong>
+        <span>We will reach out within one business day to set up a walkthrough.</span>
+      </div>
+    );
+  }
+
+  return (
+    <form className="lp-form" onSubmit={submit} noValidate>
+      <div className="lp-form-grid">
+        <label>Your name *<input required value={form.name} onChange={set('name')} autoComplete="name" /></label>
+        <label>Email *<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
+        <label>Phone<input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" /></label>
+        <label>Course or organization<input value={form.organization} onChange={set('organization')} autoComplete="organization" /></label>
+        <label>Event date<input type="date" value={form.event_date} onChange={set('event_date')} /></label>
+        <label>Expected players<input type="number" min="1" inputMode="numeric" value={form.expected_players} onChange={set('expected_players')} /></label>
+      </div>
+      <label className="lp-form-full">Tell us about your event<textarea rows={3} value={form.message} onChange={set('message')} /></label>
+      <label className="lp-hp" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={set('website')} /></label>
+      {state.error && <div className="lp-form-error" role="alert">{state.error}</div>}
+      <div className="lp-cta-row lp-cta-row-center">
+        <button type="submit" className="lp-btn lp-btn-primary" disabled={state.sending}>
+          {state.sending ? 'Sending…' : 'Request a demo'}
+        </button>
+      </div>
+    </form>
   );
 }

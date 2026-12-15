@@ -1,7 +1,7 @@
 {
   "name": "golf-platform",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "dev:full": "vite build && wrangler pages dev dist --d1=DB",
     "migrate:local": "node scripts/migrate.mjs --local",
     "migrate:remote": "node scripts/migrate.mjs --remote",
-    "deploy": "vite build && wrangler pages deploy dist"
+    "deploy": "vite build && wrangler pages deploy dist",
+    "test": "node tests/admin-auth.test.mjs"
   },
   "dependencies": {
     "nanoid": "^5.0.9",
@@ -25,4 +26,3 @@
     "wrangler": "^3.99.0"
   }
 }
-

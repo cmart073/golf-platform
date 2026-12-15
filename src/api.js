@@ -18,6 +18,16 @@ async function request(path, options = {}) {
     throw new Error(`Unexpected non-JSON response from ${path}: ${text.slice(0, 120)}`);
   }
 
+  if (res.status === 401 && path.startsWith('/api/admin') && typeof window !== 'undefined') {
+    // Cloudflare Access session expired: reload once so Access can sign the
+    // organizer back in, instead of showing a broken admin page.
+    const last = Number(sessionStorage.getItem('fl-admin-reauth') || 0);
+    if (Date.now() - last > 60_000) {
+      sessionStorage.setItem('fl-admin-reauth', String(Date.now()));
+      window.location.reload();
+    }
+  }
+
   if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
   return data;
 }
@@ -28,6 +38,10 @@ export const api = {
   getOrg: (orgId) => request(`/api/admin/orgs/${orgId}`),
   createOrg: (body) => request('/api/admin/orgs', { method: 'POST', body: JSON.stringify(body) }),
   patchOrg: (orgId, body) => request(`/api/admin/orgs/${orgId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  // Admin - Demo requests from the marketing site
+  getInquiries: () => request('/api/admin/inquiries'),
+  setInquiryStatus: (id, status) => request(`/api/admin/inquiries?id=${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 
   // Admin - Courses
   getCourses: (orgId) => request(`/api/admin/orgs/${orgId}/courses`),

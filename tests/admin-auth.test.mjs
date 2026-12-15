@@ -1,0 +1,36 @@
+import { onRequest } from '../functions/api/admin/_middleware.js';
+const team = 'example.cloudflareaccess.com', aud = 'test-aud';
+const { publicKey, privateKey } = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: 'SHA-256' }, true, ['sign','verify']);
+const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'k1' };
+globalThis.fetch = async (u) => ({ ok: true, json: async () => ({ keys: [jwk] }) });
+const b64u = (b) => Buffer.from(b).toString('base64url');
+async function token(claims, kid='k1') {
+  const h = b64u(JSON.stringify({ alg: 'RS256', kid })), p = b64u(JSON.stringify(claims));
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(`${h}.${p}`));
+  return `${h}.${p}.${b64u(new Uint8Array(sig))}`;
+}
+const now = Math.floor(Date.now()/1000);
+const good = { iss: `https://${team}`, aud: [aud], exp: now+300, email: 'chris@example.com' };
+async function run(name, { headers = {}, env = { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud }, method='GET', url='https://fairwayslive.com/api/admin/orgs' }, expect) {
+  const ctx = { request: new Request(url, { method, headers }), env, data: {}, next: async () => new Response('{"ok":1}', { status: 200 }) };
+  const res = await onRequest(ctx);
+  if (res.status !== expect) process.exitCode = 1;
+  console.log((res.status === expect ? 'PASS' : 'FAIL'), name, res.status, res.headers.get('cache-control'));
+}
+await run('no token', {}, 401);
+await run('valid header token', { headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('valid cookie token', { headers: { Cookie: 'x=1; CF_Authorization=' + await token(good) } }, 200);
+await run('expired', { headers: { 'Cf-Access-Jwt-Assertion': await token({ ...good, exp: now-5 }) } }, 401);
+await run('wrong audience', { headers: { 'Cf-Access-Jwt-Assertion': await token({ ...good, aud: ['other'] }) } }, 401);
+await run('wrong issuer', { headers: { 'Cf-Access-Jwt-Assertion': await token({ ...good, iss: 'https://evil.cloudflareaccess.com' }) } }, 401);
+const t = await token(good); const parts = t.split('.'); parts[1] = b64u(JSON.stringify({ ...good, email: 'x@evil.com' }));
+await run('tampered payload', { headers: { 'Cf-Access-Jwt-Assertion': parts.join('.') } }, 401);
+await run('unknown kid', { headers: { 'Cf-Access-Jwt-Assertion': await token(good, 'nope') } }, 401);
+await run('env missing fails closed', { env: {}, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 500);
+await run('cross-origin POST', { method: 'POST', headers: { Origin: 'https://evil.com', 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
+await run('same-origin POST', { method: 'POST', headers: { Origin: 'https://fairwayslive.com', 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('allow-list blocks', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'other@x.com' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
+await run('allow-list allows', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'Chris@Example.com' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('dev bypass only on localhost', { env: { ADMIN_AUTH_DISABLED: '1' } }, 500);
+await run('dev bypass on localhost', { env: { ADMIN_AUTH_DISABLED: '1' }, url: 'http://localhost:8788/api/admin/orgs' }, 200);

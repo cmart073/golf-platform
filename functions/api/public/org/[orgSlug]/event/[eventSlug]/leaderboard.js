@@ -10,7 +10,7 @@ function err(message, status = 400) {
   return new Response(JSON.stringify({ error: message }), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-export async function onRequestGet(context) {
+async function buildLeaderboard(context) {
   const db = context.env.DB;
   const { orgSlug, eventSlug } = context.params;
 
@@ -86,6 +86,16 @@ export async function onRequestGet(context) {
     const toPar = strokesCompleted - parCompleted;
     const projectedTotal = strokesCompleted + (totalPar - parCompleted);
     const lastUpdated = teamScores.length > 0 ? teamScores[0].updated_at : null;
+    // Matching-cards (card-off) totals: last 9, 6, 3 and final hole by hole
+    // number, the usual committee tie-break for outings.
+    const byHole = {};
+    teamScores.forEach(s => { byHole[s.hole_number] = s.strokes; });
+    const lastN = (n) => {
+      let sum = 0;
+      for (let h = event.holes - n + 1; h <= event.holes; h++) sum += byHole[h] ?? 99;
+      return sum;
+    };
+    const cardOff = event.holes >= 9 ? [lastN(9), lastN(6), lastN(3), lastN(1)] : [lastN(1)];
 
     return {
       id: team.id,
@@ -96,16 +106,30 @@ export async function onRequestGet(context) {
       holes_completed: holesCompleted,
       submitted: !!team.locked_at,
       last_updated: lastUpdated,
+      _card_off: cardOff,
     };
   });
+
+  // Ties on score and holes played are broken by matching cards when both
+  // teams have finished; otherwise fall back to who posted first.
+  const compareCardOff = (a, b) => {
+    if (a.holes_completed < event.holes || b.holes_completed < event.holes) return 0;
+    for (let i = 0; i < a._card_off.length; i++) {
+      if (a._card_off[i] !== b._card_off[i]) return a._card_off[i] - b._card_off[i];
+    }
+    return 0;
+  };
 
   leaderboard.sort((a, b) => {
     if (a.to_par !== b.to_par) return a.to_par - b.to_par;
     if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
+    const co = compareCardOff(a, b);
+    if (co !== 0) return co;
     if (!a.last_updated) return 1;
     if (!b.last_updated) return -1;
     return a.last_updated < b.last_updated ? -1 : 1;
   });
+  leaderboard.forEach(row => { delete row._card_off; });
 
   const { results: manualPoints } = await db.prepare(
     'SELECT team_id, hole_number, game_type, points FROM game_points WHERE event_id = ?'
@@ -168,3 +192,20 @@ export async function onRequestGet(context) {
 }
 
 
+
+// Every phone on the course and every TV polls this endpoint every few
+// seconds. Serve it from Cloudflare's edge cache for 5 seconds so a busy
+// outing costs one D1 read per 5s per colo instead of one per viewer.
+export async function onRequestGet(context) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(new URL(context.request.url).toString(), { method: 'GET' });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+  const res = await buildLeaderboard(context);
+  if (cache && res.status === 200) {
+    context.waitUntil(cache.put(cacheKey, res.clone()));
+  }
+  return res;
+}
