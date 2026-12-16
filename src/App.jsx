@@ -12,6 +12,7 @@ import MatchScorer from './pages/MatchScorer';
 import Leaderboard from './pages/Leaderboard';
 import TVMode from './pages/TVMode';
 import Landing from './pages/Landing';
+import { Privacy, Terms, NotFound } from './pages/Legal';
 
 function PublicBar() {
   return (
@@ -56,8 +57,12 @@ export default function App() {
         <Route path="/o/:orgSlug/e/:eventSlug" element={<><PublicBar /><Leaderboard /></>} />
         <Route path="/o/:orgSlug/e/:eventSlug/leaderboard" element={<><PublicBar /><Leaderboard /></>} />
 
-        {/* Fallback → landing */}
-        <Route path="*" element={<Landing />} />
+        {/* Legal */}
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+
+        {/* Unknown URLs get a real 404 page instead of the landing page */}
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
   );

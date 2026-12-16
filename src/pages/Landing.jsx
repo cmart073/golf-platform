@@ -334,10 +334,10 @@ export default function Landing() {
               <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Games &amp; side action</div>
               <h2 className="lp-h2">However you like to <em>play it.</em></h2>
               <p className="lp-lede lp-lede-sm">
-                Stroke play is just the headline. Run skins on the side, a two-man best-ball in Flight A, a ryder-cup format for the member-guest — all in one event, all scored live.
+                Stroke play is just the headline. Run skins and a Nassau alongside the scramble, or Wolf and Nine Points for the Saturday group — all in one event, all scored live.
               </p>
               <div className="lp-chips">
-                {['Stroke play', 'Match play', 'Nassau', 'Skins', 'Wolf', 'Best ball', 'Scramble', 'Chapman', 'Closest to pin', 'Long drive', 'Flights', 'Net & gross'].map(g => (
+                {['Stroke play', 'Match play', 'Scramble', 'Skins', 'Nassau', 'Wolf', 'Nine Points', 'Bingo Bango Bongo', 'Net & gross', 'Shotgun starts'].map(g => (
                   <span className="lp-chip" key={g}>{g}</span>
                 ))}
               </div>
@@ -435,6 +435,12 @@ export default function Landing() {
             <span>© {new Date().getFullYear()} Fairways Live</span>
             <span className="lp-footer-dot">·</span>
             <span>Built for the pro shop, the starter, and everyone in between.</span>
+          </div>
+          <div className="lp-footer-links">
+            <a href="#book">Book an outing</a>
+            <Link to="/privacy">Privacy</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/admin">Organizer login</Link>
           </div>
         </div>
       </footer>

@@ -6,3 +6,13 @@ pages_build_output_dir = "dist"
 binding = "DB"
 database_name = "golf-db"
 database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
+
+# Plain values, not secrets. Top-level [vars] apply to production and
+# preview deployments. ACCESS_AUD lists two Access application tags: the
+# app that protects fairwayslive.com and golf-platform.pages.dev /admin and
+# /api/admin, then the Pages preview-deployment app.
+# LEAD_WEBHOOK_URL holds a private URL, so set it as an encrypted secret in
+# the dashboard, not here.
+[vars]
+ACCESS_TEAM_DOMAIN = "cmart.cloudflareaccess.com"
+ACCESS_AUD = "0c5041a68b681f06f759c256263a6eb786e55f96165675de10ab7d4f96060cdd,70aa8e22c41acc0a9612a4edf2d5ad3812e104db07a7eca2196489ee8b92a81f"
