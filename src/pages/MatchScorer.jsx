@@ -788,7 +788,9 @@ export default function MatchScorer() {
         </div>
       </div>
 
-      <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />
+      <div className="ms-rules">
+        <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />
+      </div>
 
       {toast && <div className="toast">{toast}</div>}
     </div>
