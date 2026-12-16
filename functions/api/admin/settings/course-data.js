@@ -21,7 +21,7 @@ export async function onRequestGet(context) {
 export async function onRequestPut(context) {
   const body = await context.request.json().catch(() => ({}));
   const key = String(body.api_key ?? '').trim();
-  if (key && !/^[A-Za-z0-9_\-]{12,128}$/.test(key)) return json({ error: 'That does not look like an API key.' }, 400);
+  if (key && !/^[\x21-\x7e]{12,200}$/.test(key)) return json({ error: 'That does not look like an API key.' }, 400);
   const db = context.env.DB;
   if (!key) await db.prepare("DELETE FROM app_settings WHERE key = 'golfcourseapi_key'").run();
   else {
