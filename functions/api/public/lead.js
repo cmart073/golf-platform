@@ -1,7 +1,9 @@
 // POST /api/public/lead — booking request from the landing page.
-// Stores the request in D1 and, when LEAD_WEBHOOK_URL is set (Slack, Discord
+// Stores the request in D1, pushes it to Chris's ntfy topic on the live
+// site, and, when LEAD_WEBHOOK_URL is set (Slack, Discord
 // or ntfy-style webhook), pings it so a new request is seen right away.
 import { newId, json, err, now } from '../../_shared.js';
+import { notifyBooking } from '../../_alert.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -50,6 +52,8 @@ export async function onRequestPost(context) {
     lead.course, lead.teams, lead.format, lead.package, lead.notes,
     clean(request.headers.get('referer'), 300), now()
   ).run();
+
+  notifyBooking(context, lead);
 
   if (env.LEAD_WEBHOOK_URL) {
     const text = `New Fairways Live request: ${lead.name} (${lead.organization || 'no org'}) — ${lead.event_name || 'event'} on ${lead.event_date || 'TBD'} at ${lead.course || 'TBD'}, ${lead.teams || '?'} teams, ${lead.package || 'no package picked'}.`;

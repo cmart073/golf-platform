@@ -85,3 +85,42 @@ export function reportError(context, where, error) {
   if (context?.waitUntil) context.waitUntil(all);
   return all;
 }
+
+// New booking request: a friendly push to the same ntfy topic, live site
+// only. It carries what the request is for, not the person's email, phone
+// or notes; those stay in the admin page the push opens.
+export function notifyBooking(context, lead) {
+  const env = context?.env || {};
+  const topic = env.ALERT_NTFY_TOPIC;
+  if (!topic) return Promise.resolve({ skipped: 'no destination' });
+  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+
+  const who = [lead.name, lead.organization].filter(Boolean).join(', ');
+  const what = [
+    lead.event_name || 'Event',
+    lead.event_date ? `on ${lead.event_date}` : null,
+    lead.course ? `at ${lead.course}` : null,
+  ].filter(Boolean).join(' ');
+  const extra = [
+    lead.teams ? `${lead.teams} teams` : null,
+    lead.package ? `package: ${lead.package}` : null,
+  ].filter(Boolean).join(', ');
+  const text = [who, what, extra].filter(Boolean).join('\n').slice(0, 600);
+
+  const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+    method: 'POST',
+    headers: {
+      Title: 'New Fairways Live booking request',
+      Priority: 'high',
+      Tags: 'golf,tada',
+      Click: 'https://fairwayslive.com/admin',
+    },
+    body: text,
+  }).then((r) => ({ ntfy: r.status }))
+    .catch((e) => {
+      console.error(`[fairways-live] booking push failed: ${e?.message || e}`);
+      return { ntfy_error: String(e?.message || e).slice(0, 200) };
+    });
+  if (context?.waitUntil) context.waitUntil(send);
+  return send;
+}

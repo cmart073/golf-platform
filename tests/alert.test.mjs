@@ -1,6 +1,6 @@
 // Error alert tests: masking, live-site only, and the per-window cap.
 import assert from 'node:assert/strict';
-import { reportError, maskTokens } from '../functions/_alert.js';
+import { reportError, maskTokens, notifyBooking } from '../functions/_alert.js';
 
 const sent = [];
 globalThis.fetch = async (url, init) => { sent.push({ url, init }); return new Response(null); };
@@ -38,6 +38,19 @@ await test('the same error is sent once, and bursts are capped', () => {
   assert.equal(sent.length, 0);
   for (let i = 0; i < 20; i++) reportError(ctx('fairwayslive.com'), `GET /api/y${i}`, new Error(`e${i}`));
   assert.equal(sent.length, 5); // 6 per window, one already used above
+});
+
+await test('a new booking pushes on the live site without contact details', async () => {
+  sent.length = 0;
+  const lead = { name: 'Pat Doe', email: 'pat@example.com', phone: '555-0100', organization: 'Lions Club', event_name: 'Spring Scramble', event_date: '2027-05-01', course: 'Weaver Ridge', teams: 18, package: 'outing', notes: 'secret note' };
+  await notifyBooking(ctx('abc.golf-platform.pages.dev'), lead);
+  assert.equal(sent.length, 0);
+  await notifyBooking(ctx('fairwayslive.com'), lead);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].init.headers.Title, 'New Fairways Live booking request');
+  assert.ok(sent[0].init.body.includes('Pat Doe, Lions Club'));
+  assert.ok(sent[0].init.body.includes('18 teams'));
+  for (const hidden of ['pat@example.com', '555-0100', 'secret note']) assert.ok(!sent[0].init.body.includes(hidden));
 });
 
 if (failed) process.exitCode = 1;
