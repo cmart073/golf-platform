@@ -131,6 +131,7 @@ export async function onRequestGet(context) {
       status: event.status,
       locked_at: event.locked_at,
       enabled_games: enabledGames,
+      format_preset: event.format_preset || null,
       event_type: event.event_type,
       ...tokenStateSnapshot(event),
     },

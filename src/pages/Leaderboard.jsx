@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
+import { EventRules } from '../components/GameGuide';
 import { useLivePoll, formatRelativeAgo } from '../hooks/useLivePoll';
 
 function formatToPar(val) {
@@ -238,6 +239,8 @@ export default function Leaderboard() {
               </div>
             </div>
           )}
+
+          <EventRules enabledGames={event.enabled_games} presetId={event.format_preset} title="How to play" />
         </>
       )}
     </div>

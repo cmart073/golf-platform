@@ -1,0 +1,23 @@
+/* How-to-play rules */
+.guide-toggle { width: 100%; margin-top: 0.35rem; }
+.guide-toggle-btn { background: none; border: 0; padding: 0.25rem 0; color: var(--green-700); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.guide-toggle-btn:hover { text-decoration: underline; }
+.guide-body { font-size: 0.85rem; line-height: 1.5; color: var(--slate-700); cursor: auto; text-align: left; }
+.guide-body h4 { margin: 0.6rem 0 0.2rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); }
+.guide-body ol, .guide-body ul { margin: 0; padding-left: 1.15rem; }
+.guide-body li { margin: 0.15rem 0; }
+.guide-summary { margin: 0.25rem 0; font-weight: 500; }
+.guide-players { margin: 0.25rem 0; color: var(--slate-600); }
+.guide-notes { color: var(--slate-600); }
+.guide-list { display: grid; gap: 0.5rem; }
+.guide-card { border: 1px solid var(--slate-200); border-radius: 10px; background: white; }
+.guide-card > summary { padding: 0.7rem 0.9rem; cursor: pointer; font-weight: 600; color: var(--slate-800); list-style: none; display: flex; justify-content: space-between; gap: 0.5rem; }
+.guide-card > summary::-webkit-details-marker { display: none; }
+.guide-card > summary::after { content: '▸'; color: var(--slate-400); }
+.guide-card[open] > summary::after { content: '▾'; }
+.guide-card .guide-body { padding: 0 0.9rem 0.8rem; }
+
+
+.event-rules { margin: 1.25rem 0; }
+.event-rules h2 { font-size: 1rem; margin: 0 0 0.6rem; color: var(--slate-700); }
+.event-rules-intro { font-size: 0.85rem; color: var(--slate-500); margin: -0.3rem 0 0.6rem; }

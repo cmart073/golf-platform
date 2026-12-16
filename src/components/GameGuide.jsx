@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { GAME_GUIDE } from '../../functions/_game_guide.js';
+import { GAME_GUIDE, guideKeysForEvent } from '../../functions/_game_guide.js';
+import '../styles/game-guide.css';
 
 // How-to-play card. Text lives in functions/_game_guide.js and is written
 // in ASD-STE100 Simplified Technical English.
@@ -49,5 +50,19 @@ export function GuideList({ keys }) {
         </details>
       ))}
     </div>
+  );
+}
+
+// "How to play" block for one event: the format rules (from its preset)
+// plus every game it uses. Used on score pages, the leaderboard and admin.
+export function EventRules({ enabledGames = [], presetId = null, title = 'How to play', intro }) {
+  const keys = guideKeysForEvent(enabledGames, presetId);
+  if (keys.length === 0) return null;
+  return (
+    <section className="event-rules">
+      <h2>{title}</h2>
+      {intro && <p className="event-rules-intro">{intro}</p>}
+      <GuideList keys={keys} />
+    </section>
   );
 }

@@ -91,6 +91,7 @@ export async function onRequestGet(context) {
       date: event.date,
       event_type: event.event_type,
       enabled_games: enabledGames,
+      format_preset: event.format_preset || null,
       jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
       scoring_mode: event.scoring_mode
         || (event.event_type === 'weekly_match' ? 'single' : 'distributed'),

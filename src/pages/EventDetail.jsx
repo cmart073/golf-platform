@@ -2,6 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api';
+import { EventRules } from '../components/GameGuide';
+import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
+import '../styles/wizard-v3.css';
 
 function StatusBadge({ status }) {
   return <span className={`badge badge-${status}`}>{status}</span>;
@@ -296,6 +299,8 @@ function TeamScorecard({ team, holes, eventId, onUpdate, showToast, jmEnabled = 
               color: 'var(--slate-400)', fontStyle: 'italic',
             }}>no start hole</span>
           )}
+          {team.flight && <span style={{ fontSize: '0.72rem', fontWeight: 700, background: 'var(--blue-100)', color: '#1e40af', borderRadius: 5, padding: '0.15rem 0.45rem' }}>Flight {team.flight}</span>}
+          {team.tee_time && <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--slate-600)' }}>🕗 {formatTeeTime(team.tee_time)}</span>}
           {team.locked_at && <span className="god-lock-badge">🔒 SUBMITTED</span>}
           {!team.locked_at && holesEntered === totalHoles && <span className="god-ready-badge">✓ ALL IN</span>}
         </div>
@@ -729,6 +734,14 @@ export default function EventDetail() {
     } catch (e) { showToast('Error: ' + e.message); }
   };
 
+  const handleSaveHole = async (holeNumber, patch) => {
+    try {
+      await api.patchEventHoles(eventId, [{ hole_number: holeNumber, ...patch }]);
+      showToast(patch.par !== undefined ? `Hole ${holeNumber} is now par ${patch.par}` : `Hole ${holeNumber} saved`);
+      load();
+    } catch (e) { showToast('Error: ' + e.message); }
+  };
+
   const handleDeleteTeam = async (teamId, teamName) => {
     if (!window.confirm(`Delete "${teamName}" and all their scores? This cannot be undone.`)) return;
     try {
@@ -738,8 +751,10 @@ export default function EventDetail() {
     } catch (e) { showToast('Error: ' + e.message); }
   };
 
-  const handleStatusChange = async (status) => {
-    const confirm_msg = status === 'completed'
+  const handleStatusChange = async (status, problems = 0) => {
+    const confirm_msg = status === 'live' && problems > 0
+      ? `The checklist shows ${problems} problem${problems > 1 ? 's' : ''}. Open scoring anyway?`
+      : status === 'completed'
       ? 'Lock & complete this event? Teams will no longer be able to edit scores.'
       : status === 'live'
       ? 'Set event to LIVE? Teams will be able to enter scores.'
@@ -827,6 +842,25 @@ export default function EventDetail() {
   const publicBase = org ? `${origin}/o/${org.slug}/e/${event.slug}` : null;
 
   const teamsSubmitted = teams.filter(t => t.locked_at).length;
+  // Go-live checklist: the same checks the setup wizard runs.
+  const readiness = validateSetup({
+    name: event.name,
+    slug: event.slug,
+    holes: event.holes,
+    courseId: event.course_id || 'set',
+    pars: Object.fromEntries(holes.map((h) => [h.hole_number, h.par])),
+    parsConfirmed: false,
+    hcpIndex: Object.fromEntries(holes.map((h) => [h.hole_number, h.hcp_index ?? ''])),
+    games: enabledGames,
+    scoringMode: event.scoring_mode,
+    teamSize: event.team_size || 4,
+    useHandicaps: !!event.use_handicaps,
+    startType: event.start_type || (event.shotgun_start ? 'shotgun' : 'standard'),
+    firstTeeTime: '08:00',
+    roster: teams.map((t) => ({ team_name: t.team_name, players: t.players || [], handicap_strokes: t.handicap_strokes })),
+  });
+  const readyErrors = readiness.errors.filter((e) => e.step !== 'basics' || /par|handicap/i.test(e.message));
+  if (teams.length === 0) readyErrors.unshift({ step: 'roster', message: 'No teams yet. Add teams before you open scoring.' });
   const teamsWithAllHoles = teams.filter(t => Object.keys(t.scores || {}).length === holes.length).length;
 
   return (
@@ -871,7 +905,7 @@ export default function EventDetail() {
         <h2>⚡ Event Controls</h2>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
           {event.status === 'draft' && (
-            <button className="btn btn-primary" onClick={() => handleStatusChange('live')}>▶ Go LIVE</button>
+            <button className="btn btn-primary" onClick={() => handleStatusChange('live', readyErrors.length)}>▶ Open scoring (go live)</button>
           )}
           {event.status === 'live' && (
             <button className="btn btn-danger" onClick={() => handleStatusChange('completed')}>🔒 Lock & Complete</button>
@@ -886,6 +920,19 @@ export default function EventDetail() {
             <button className="btn btn-primary" onClick={() => handleLeaderboardToggle(true)}>👁 Show Leaderboard</button>
           )}
         </div>
+
+        {event.status === 'draft' && (
+          <div className={`wiz-issues ${readyErrors.length ? 'err' : readiness.warnings.length ? 'warn' : 'ok'}`} style={{ marginBottom: '1rem' }}>
+            <strong>{readyErrors.length ? 'Before you go live' : 'Ready to go live'}</strong>
+            {readyErrors.length === 0 && readiness.warnings.length === 0 && <div>Teams, games and scorecard check out.</div>}
+            {(readyErrors.length > 0 || readiness.warnings.length > 0) && (
+              <ul>
+                {readyErrors.map((e, i) => <li key={`e${i}`}>{e.message}</li>)}
+                {readiness.warnings.map((w, i) => <li key={`w${i}`} style={{ opacity: 0.85 }}>{w.message}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* Public Links */}
         {publicBase && (
@@ -1264,9 +1311,16 @@ export default function EventDetail() {
         </div>
       </div>
 
+      <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
+        <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="📖 Rules for this event" intro="Players see these rules on their score page and on the leaderboard." />
+      </div>
+
       {/* Hole Pars + Tee Assignments */}
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ fontSize: '1rem' }}>Hole Setup</h2>
+        <h2 style={{ fontSize: '1rem' }}>Hole Setup <span style={{ fontWeight: 400, color: 'var(--slate-500)', fontSize: '0.85rem' }}>· par {totalPar}</span></h2>
+        {holes.every(h => h.par === 4) && (
+          <div className="wiz-hint warn" style={{ marginBottom: '0.6rem' }}>Every hole shows par 4. Check the scorecard and fix the pars here.</div>
+        )}
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           {holes.map(h => {
             const teeColors = { red: '#dc2626', white: '#e2e8f0', blue: '#1d4ed8' };
@@ -1282,9 +1336,20 @@ export default function EventDetail() {
                 <div style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.05em', opacity: 0.8 }}>
                   H{h.hole_number}
                 </div>
-                <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
-                  {h.par}
-                </div>
+                {event.status === 'completed' ? (
+                  <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{h.par}</div>
+                ) : (
+                  <select
+                    value={h.par}
+                    onChange={e => handleSaveHole(h.hole_number, { par: Number(e.target.value) })}
+                    title={`Hole ${h.hole_number} par`}
+                    aria-label={`Hole ${h.hole_number} par`}
+                    style={{ fontWeight: 700, fontSize: '0.95rem', width: '100%', textAlign: 'center', background: 'transparent', color: 'inherit', border: 0, cursor: 'pointer', padding: 0 }}
+                  >
+                    {[3, 4, 5, 6].map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                )}
+                {h.hcp_index != null && <div style={{ fontSize: '0.6rem', opacity: 0.75 }}>hcp {h.hcp_index}</div>}
                 <select
                   value={h.tee || ''}
                   onChange={e => handleSaveTee(h.hole_number, e.target.value || null)}

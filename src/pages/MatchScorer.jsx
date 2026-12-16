@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { submitMatchHole as submitMatchHoleQueued } from '../offline/scorer';
 import SyncStatusPill from '../components/SyncStatusPill';
+import { EventRules } from '../components/GameGuide';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -784,6 +785,8 @@ export default function MatchScorer() {
           </table>
         </div>
       </div>
+
+      <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />
 
       {toast && <div className="toast">{toast}</div>}
     </div>

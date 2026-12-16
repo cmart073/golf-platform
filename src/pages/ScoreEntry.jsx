@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { EventRules } from '../components/GameGuide';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { submitTeamHole } from '../offline/scorer';
@@ -770,6 +771,8 @@ export default function ScoreEntry() {
           myTeamId={team.id}
         />
       )}
+
+      <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />
 
       {toast && <div className="toast">{toast}</div>}
     </div>
