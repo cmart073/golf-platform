@@ -128,3 +128,15 @@
 .lp-plan-opt-price { font-family: var(--font-display); font-size: 1.2rem; color: var(--lp-green); line-height: 1.2; }
 .lp-plan-opt-sub { font-size: 0.76rem; font-weight: 400; color: var(--lp-ink-soft); }
 .lp-book-wide { grid-column: 1 / -1; }
+
+/* Hero text shows at full strength almost at once (the old fade took
+   about a second and read as washed out on phones). */
+.landing .lp-hero .lp-eyebrow,
+.landing .lp-hero .lp-h1,
+.landing .lp-hero .lp-lede,
+.landing .lp-hero .lp-audience,
+.landing .lp-hero .lp-cta-row,
+.landing .lp-hero-visual { animation-duration: 0.3s; animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .landing *, .landing *::before, .landing *::after { animation: none !important; transition: none !important; }
+}
