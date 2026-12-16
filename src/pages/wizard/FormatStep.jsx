@@ -61,7 +61,7 @@ export default function FormatStep({ data, setData }) {
     const conflicted = !checked && f.conflicts_with.some((c) => games.includes(c));
     const sides = f.sides;
     const sideText = sides
-      ? (sides.max ? `${sides.min}–${sides.max} players or teams` : sides.min > 1 ? `${sides.min}+ players or teams` : 'Any field size')
+      ? (sides.ideal ? `Usually ${sides.ideal} · ${sides.min} or more can play` : sides.min > 1 ? `${sides.min} or more players or teams` : 'Any field size')
       : '';
     return (
       <div

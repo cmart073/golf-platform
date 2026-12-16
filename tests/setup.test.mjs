@@ -60,13 +60,24 @@ test('wolf with team links is blocked; with one scorer it is fine', () => {
   assert.deepEqual(validateSetup({ ...base, games: ['stroke_play', 'wolf'], scoringMode: 'single', roster: four, teamSize: 1 }).errors, []);
 });
 
-test('wolf needs 3 to 5 sides', () => {
+test('wolf needs 3 to score; other counts only get a heads-up', () => {
   const mk = (n) => Array.from({ length: n }, (_, i) => team(`T${i}`));
   const run = (n) => validateSetup({ ...base, games: ['stroke_play', 'wolf'], scoringMode: 'single', roster: mk(n) });
   assert.match(msgs(run(2).errors), /at least 3/);
-  assert.match(msgs(run(6).errors), /up to 5/);
+  assert.deepEqual(run(3).errors, []);
+  assert.deepEqual(run(6).errors, []);
   assert.match(msgs(run(3).warnings), /usually played with 4/);
-  assert.deepEqual(run(4).errors, []);
+  assert.match(msgs(run(6).warnings), /still scores/);
+  assert.doesNotMatch(msgs(run(4).warnings), /Wolf/);
+});
+
+test('nine points, match play and nassau allow any count of 2 or more', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => team(`T${i}`));
+  for (const g of ['nine_points', 'match_play', 'nassau']) {
+    const games = g === 'match_play' ? ['match_play'] : ['stroke_play', g];
+    assert.match(msgs(validateSetup({ ...base, games, scoringMode: 'single', roster: mk(1) }).errors), /at least 2/, g);
+    for (const n of [2, 3, 4, 6]) assert.deepEqual(validateSetup({ ...base, games, scoringMode: 'single', roster: mk(n) }).errors, [], `${g} with ${n}`);
+  }
 });
 
 test('empty roster only warns', () => {

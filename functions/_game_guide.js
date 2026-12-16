@@ -131,7 +131,7 @@ export const GAME_GUIDE = {
   bingo_bango_bongo: {
     title: 'Bingo Bango Bongo',
     summary: 'Each hole has three points. The order of play is important.',
-    players: '2 to 4 players',
+    players: 'Usually 3 or 4 players. 2 or more players can play.',
     steps: [
       'Bingo: the first player with the ball on the green gets 1 point.',
       'Bango: the player with the ball nearest the hole, after all balls are on the green, gets 1 point.',
@@ -144,7 +144,7 @@ export const GAME_GUIDE = {
   nassau: {
     title: 'Nassau',
     summary: 'Three match play games in one round: the front 9, the back 9 and all 18 holes.',
-    players: '2 players or 2 teams',
+    players: '2 players or 2 teams. More sides can play.',
     steps: [
       'Play each hole as match play.',
       'A side that is behind can start a press. A press is a new game from that hole to the end of the 9.',
@@ -159,7 +159,7 @@ export const GAME_GUIDE = {
   wolf: {
     title: 'Wolf',
     summary: 'On each hole one player is the wolf. The wolf selects a partner or plays alone.',
-    players: '4 players. 3 players is permitted.',
+    players: 'Usually 4 players. 3, 5 or more players can play.',
     steps: [
       'Agree on the order of play. The first player in the order is the wolf on hole 1.',
       'The wolf hits the tee shot first.',
@@ -183,7 +183,7 @@ export const GAME_GUIDE = {
   nine_points: {
     title: 'Nine Points',
     summary: 'Each hole has 9 points. The players share the points by their scores.',
-    players: '3 players',
+    players: 'Usually 3 players. 2, 4 or more players can play.',
     steps: [
       'Play each hole.',
       'Write the score for each player on each hole.',
@@ -225,16 +225,19 @@ export function guideKeyForGame(gameId) {
 // ── Player-count rules ───────────────────────────────────────
 // sides = number of teams/players the game compares (one "team" row each).
 // min/max are hard limits (block); ideal is the classic count (warn when off).
+// Player counts. min is the least the scoring can work with (a hard stop).
+// ideal is the usual count; any other count is allowed with a heads-up,
+// because groups change these games to fit more or fewer players.
 export const GAME_SIDES = {
   stroke_play: { min: 1 },
   jeff_martin: { min: 1 },
   match_play: { min: 2, ideal: 2 },
   nassau: { min: 2, ideal: 2 },
   skins: { min: 2 },
-  bingo: { min: 2, max: 8 },
-  bango: { min: 2, max: 8 },
-  bongo: { min: 2, max: 8 },
-  wolf: { min: 3, max: 5, ideal: 4 },
+  bingo: { min: 2, ideal: 4 },
+  bango: { min: 2, ideal: 4 },
+  bongo: { min: 2, ideal: 4 },
+  wolf: { min: 3, ideal: 4 },
   nine_points: { min: 2, ideal: 3 },
 };
 

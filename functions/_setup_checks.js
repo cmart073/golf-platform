@@ -291,9 +291,9 @@ export function validateSetup(input = {}) {
       if (rule.min > 1) warn('roster', `${title} needs at least ${rule.min} ${sideWord}. Add them before you go live.`);
       continue;
     }
-    if (sides < rule.min) err('roster', `${title} needs at least ${rule.min} ${sideWord}. You have ${sides}.`);
-    else if (rule.max && sides > rule.max) err('roster', `${title} works with up to ${rule.max} ${sideWord}. You have ${sides}.`);
-    else if (rule.ideal && sides !== rule.ideal) warn('roster', `${title} is usually played with ${rule.ideal} ${sideWord}. You have ${sides}.`);
+    if (sides < rule.min) err('roster', `${title} needs at least ${rule.min} ${sideWord} to score. You have ${sides}.`);
+    else if (rule.max && sides > rule.max) warn('roster', `${title} is usually played with up to ${rule.max} ${sideWord}. You have ${sides}, which still scores.`);
+    else if (rule.ideal && sides !== rule.ideal) warn('roster', `${title} is usually played with ${rule.ideal} ${sideWord}. You have ${sides}, which still scores.`);
   }
 
   // Roster
