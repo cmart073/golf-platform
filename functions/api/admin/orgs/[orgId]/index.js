@@ -2,6 +2,8 @@
 // wizard to populate the branding step and by OrgDetail to edit the
 // org's name / slug / logo / brand color.
 
+import { cleanSlug, cleanUrl } from '../../../../_shared.js';
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -25,14 +27,17 @@ export async function onRequestPatch(context) {
   const updates = {};
   if (typeof body.name === 'string') {
     if (!body.name.trim()) return err('name cannot be empty');
-    updates.name = body.name.trim();
+    updates.name = body.name.trim().slice(0, 120);
   }
   if (typeof body.slug === 'string') {
-    if (!body.slug.trim()) return err('slug cannot be empty');
-    updates.slug = body.slug.trim();
+    const slug = cleanSlug(body.slug);
+    if (!slug) return err('Use letters, numbers and dashes for the web address');
+    updates.slug = slug;
   }
   if (body.logo_url !== undefined) {
-    updates.logo_url = body.logo_url || null;
+    const logo = cleanUrl(body.logo_url);
+    if (logo === undefined) return err('The logo must be a web address that starts with https://');
+    updates.logo_url = logo;
   }
   if (body.brand_color !== undefined) {
     // Lightweight validation: allow empty/null, "#rrggbb", "#rgb",

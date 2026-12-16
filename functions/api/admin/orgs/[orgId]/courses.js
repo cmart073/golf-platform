@@ -28,6 +28,14 @@ export async function onRequestGet(context) {
      LEFT JOIN organizations o ON o.id = c.org_id
      ORDER BY c.name`
   ).all();
+  // Organizers share the course catalog, but never see which other
+  // customers added a course.
+  const access = context.data?.access;
+  if (access && !access.owner) {
+    return json(results.map((c) => (access.orgIds.includes(c.org_id)
+      ? c
+      : { ...c, org_id: null, org_name: null, org_slug: null })));
+  }
   return json(results);
 }
 

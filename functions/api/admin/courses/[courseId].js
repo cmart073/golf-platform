@@ -26,10 +26,18 @@ async function load(db, courseId) {
   return { course: { ...course, pars_checked: parsChecked }, holes };
 }
 
+// Organizers share the course catalog but never see another customer's
+// name or how many events they run on a course.
+function forViewer(context, data) {
+  const access = context.data?.access;
+  if (!data || !access || access.owner || access.orgIds.includes(data.course.org_id)) return data;
+  return { ...data, course: { ...data.course, org_id: null, org_name: null, event_count: null } };
+}
+
 export async function onRequestGet(context) {
   const data = await load(context.env.DB, context.params.courseId);
   if (!data) return err('Course not found', 404);
-  return json(data);
+  return json(forViewer(context, data));
 }
 
 export async function onRequestPatch(context) {
@@ -105,5 +113,5 @@ export async function onRequestPatch(context) {
       return err('Could not save the course. Please try again.', 500);
     }
   }
-  return json(await load(db, courseId));
+  return json(forViewer(context, await load(db, courseId)));
 }

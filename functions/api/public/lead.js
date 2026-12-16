@@ -4,6 +4,7 @@
 // or ntfy-style webhook), pings it so a new request is seen right away.
 import { newId, json, err, now } from '../../_shared.js';
 import { notifyBooking, leadSummary } from '../../_alert.js';
+import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -15,8 +16,9 @@ function clean(v, max) {
 
 export async function onRequestPost(context) {
   const { request, env } = context;
-  let body;
-  try { body = await request.json(); } catch { return err('Invalid request'); }
+  if (!sameOrigin(request)) return err('Please use the form on fairwayslive.com', 403);
+  const body = await readJson(request, 20000);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return err('Invalid request');
 
   // Honeypot: real people never fill the hidden "website" field.
   if (body.website) return json({ ok: true });
@@ -34,8 +36,14 @@ export async function onRequestPost(context) {
   if (!lead.name) lead.name = '';
   if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');
 
-  // Flood guard without extra storage: three requests per email every 10
-  // minutes, and at most 20 requests site-wide in any 10 minutes.
+  // Per-address limit: 5 requests from one network every 10 minutes.
+  const ipLimit = await hit(env.DB, `lead:${clientIp(request)}`, 5, 600);
+  if (!ipLimit.allowed) {
+    return err('Too many requests from your network. Please try again in a few minutes, or email chris@fairwayslive.com.', 429);
+  }
+
+  // Flood guard: three requests per email every 10 minutes, and at most
+  // 60 requests site-wide in any 10 minutes.
   const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const recent = await env.DB.prepare(
     `SELECT COUNT(*) AS total, SUM(CASE WHEN lower(email) = lower(?) THEN 1 ELSE 0 END) AS same
@@ -44,7 +52,7 @@ export async function onRequestPost(context) {
   if (recent?.same >= 3) {
     return json({ ok: true, duplicate: true });
   }
-  if (recent?.total >= 20) {
+  if (recent?.total >= 60) {
     return err('We are getting a lot of requests right now. Please try again in a few minutes.', 429);
   }
 

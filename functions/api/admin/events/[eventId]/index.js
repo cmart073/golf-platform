@@ -1,3 +1,4 @@
+import { cleanSlug } from '../../../../_shared.js';
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
 
@@ -24,8 +25,9 @@ export async function onRequestPatch(context) {
     updates.name = body.name.trim();
   }
   if (typeof body.slug === 'string') {
-    if (!body.slug.trim()) return err('slug cannot be empty');
-    updates.slug = body.slug.trim();
+    const slug = cleanSlug(body.slug);
+    if (!slug) return err('Use letters, numbers and dashes for the web address');
+    updates.slug = slug;
   }
   if (body.date !== undefined) {
     updates.date = body.date || null;

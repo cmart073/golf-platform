@@ -10,6 +10,7 @@
 
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
+import { cleanSlug } from '../../../../_shared.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
@@ -42,7 +43,8 @@ export async function onRequestPost(context) {
     // Apply caller overrides (slug, name, date, course_id) before
     // validation so the validator sees the final payload.
     const targetCourseId = body.course_id || template.course_id;
-    if (!body.slug || typeof body.slug !== 'string') return err('slug required');
+    body.slug = cleanSlug(body.slug);
+    if (!body.slug) return err('slug required');
 
     const overridden = {
       ...template,

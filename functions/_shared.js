@@ -27,3 +27,30 @@ export function err(message, status = 400) {
 export function now() {
   return new Date().toISOString();
 }
+
+// URL-safe slug: lower case letters, digits and dashes. Returns '' when
+// nothing usable is left, so callers can refuse it.
+export function cleanSlug(v) {
+  return String(v || '')
+    .toLowerCase()
+    .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/-+$/g, '');
+}
+
+// A web address we are willing to show or link to: http or https only,
+// no spaces, a sane length. Anything else (javascript:, data:) is refused.
+export function cleanUrl(v, max = 1000) {
+  if (v == null || v === '') return null;
+  const s = String(v).trim();
+  if (s.length > max || /\s/.test(s)) return undefined;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined;
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}

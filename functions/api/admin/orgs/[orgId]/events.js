@@ -1,5 +1,6 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { getPreset } from '../../../../_game_guide.js';
+import { cleanSlug } from '../../../../_shared.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
@@ -27,12 +28,14 @@ export async function onRequestPost(context) {
     const orgId = context.params.orgId;
     const body = await context.request.json();
     const {
-      name, slug, date, holes, course_id, leaderboard_visible,
+      name: rawName, slug: rawSlug, date, holes, course_id, leaderboard_visible,
       event_type, enabled_games,
       scoring_mode, token_policy, branding_overrides,
       format_preset, team_size, use_handicaps, start_type, balls_counted,
     } = body;
 
+    const name = String(rawName || '').trim().slice(0, 120);
+    const slug = cleanSlug(rawSlug);
     if (!name || !slug) return err('name and slug required');
     if (holes !== 9 && holes !== 18) return err('holes must be 9 or 18');
     if (!course_id) return err('course_id required');
