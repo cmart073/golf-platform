@@ -27,6 +27,9 @@ export function rankStrokePlay(rows, holes, key = 'to_par') {
   };
 
   rows.sort((a, b) => {
+    // Teams that haven't posted a hole yet go below everyone who has.
+    const aStarted = a.holes_completed > 0, bStarted = b.holes_completed > 0;
+    if (aStarted !== bStarted) return aStarted ? -1 : 1;
     if (a[key] !== b[key]) return a[key] - b[key];
     if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
     const co = compareCardOff(a, b);

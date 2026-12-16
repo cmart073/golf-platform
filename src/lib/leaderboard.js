@@ -11,6 +11,8 @@ export function positionLabels(teams, { holes, scoreOf, cardOff = true }) {
   let place = 0;
   for (let i = 0; i < teams.length; i++) {
     const t = teams[i];
+    // A team that hasn't posted a hole has no place yet.
+    if (t.holes_completed === 0) { labels.push({ place: null, tied: false, none: true }); continue; }
     const prev = teams[i - 1];
     const sameAsPrev = prev && isTied(prev, t, holes, scoreOf, cardOff);
     if (!sameAsPrev) place = i + 1;
@@ -20,7 +22,7 @@ export function positionLabels(teams, { holes, scoreOf, cardOff = true }) {
       labels[i - 1].tied = true;
     }
   }
-  return labels.map(l => ({ place: l.place, label: l.tied ? `T${l.place}` : String(l.place) }));
+  return labels.map(l => ({ place: l.place, label: l.none ? '–' : l.tied ? `T${l.place}` : String(l.place) }));
 }
 
 function isTied(a, b, holes, scoreOf, cardOff) {

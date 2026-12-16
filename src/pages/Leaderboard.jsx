@@ -308,7 +308,9 @@ export default function Leaderboard() {
                         </td>
                       )}
                       <td className="lb-to-par">
-                        {isNet && team.net_to_par != null ? (
+                        {team.holes_completed === 0 ? (
+                          <span className="lb-to-par-val even">–</span>
+                        ) : isNet && team.net_to_par != null ? (
                           <>
                             <span className={`lb-to-par-val ${team.net_to_par < 0 ? 'under' : team.net_to_par > 0 ? 'over' : 'even'}`}>
                               {formatToPar(team.net_to_par)}
@@ -324,11 +326,11 @@ export default function Leaderboard() {
                       <td style={{ textAlign: 'center', color: 'var(--slate-500)', fontSize: '0.9rem' }}>
                         {team.holes_completed === event.holes ? (
                           <span style={{ color: 'var(--green-700)', fontWeight: 600 }}>F</span>
-                        ) : team.holes_completed}
+                        ) : team.holes_completed === 0 ? '–' : team.holes_completed}
                       </td>
                       {showProj && (
                         <td style={{ textAlign: 'center', color: 'var(--slate-400)', fontSize: '0.85rem' }}>
-                          {team.projected_total}
+                          {team.holes_completed === 0 ? '–' : team.projected_total}
                         </td>
                       )}
                     </tr>

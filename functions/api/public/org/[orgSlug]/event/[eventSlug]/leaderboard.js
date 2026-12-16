@@ -133,6 +133,7 @@ async function computeBoard(db, event) {
     });
     // Re-sort by JM points desc (tiebreak: more holes scored first, then earlier updated)
     leaderboard.sort((a, b) => {
+      if ((a.holes_completed > 0) !== (b.holes_completed > 0)) return a.holes_completed > 0 ? -1 : 1;
       if (b.jm_points !== a.jm_points) return b.jm_points - a.jm_points;
       if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
       if (!a.last_updated) return 1;
@@ -147,6 +148,7 @@ async function computeBoard(db, event) {
     game_results.stableford.forEach(r => { sfByTeam[r.team_id] = r.points; });
     leaderboard.forEach(row => { row.sf_points = sfByTeam[row.id] ?? 0; });
     leaderboard.sort((a, b) => {
+      if ((a.holes_completed > 0) !== (b.holes_completed > 0)) return a.holes_completed > 0 ? -1 : 1;
       if (b.sf_points !== a.sf_points) return b.sf_points - a.sf_points;
       if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
       if (!a.last_updated) return 1;

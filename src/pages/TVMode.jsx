@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLivePoll } from '../hooks/useLivePoll';
+import { positionLabels } from '../lib/leaderboard';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -65,6 +66,14 @@ export default function TVMode() {
   const isCompleted = event.status === 'completed';
   const brandColor = branding?.brand_color || null;
   const brandLogo = branding?.logo_url || null;
+  // Same ranking as the main leaderboard: points for Jeff Martin and
+  // Stableford, net when handicaps are on, otherwise gross to par.
+  const rankBy = event.rank_by || (event.enabled_games?.includes('jeff_martin') ? 'jeff_martin' : 'gross');
+  const byPoints = rankBy === 'jeff_martin' || rankBy === 'stableford';
+  const scoreOf = rankBy === 'jeff_martin' ? (t => t.jm_points ?? 0)
+    : rankBy === 'stableford' ? (t => t.sf_points ?? 0)
+    : rankBy === 'net' ? (t => t.net_to_par ?? t.to_par) : (t => t.to_par);
+  const positions = positionLabels(teams || [], { holes: event.holes, scoreOf, cardOff: !byPoints });
 
   return (
     <div className="tv-container" style={brandColor ? { '--brand-color': brandColor } : undefined}>
@@ -100,27 +109,29 @@ export default function TVMode() {
               <tr>
                 <th style={{ width: 80 }}>POS</th>
                 <th>TEAM</th>
-                <th style={{ width: 140, textAlign: 'center' }}>TO PAR</th>
+                <th style={{ width: 140, textAlign: 'center' }}>{byPoints ? 'POINTS' : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
                 <th style={{ width: 100, textAlign: 'center' }}>THRU</th>
               </tr>
             </thead>
             <tbody>
               {teams.map((team, i) => {
-                const rank = i + 1;
+                const { place: rank, label } = positions[i];
+                const started = team.holes_completed > 0;
+                const val = scoreOf(team);
                 const isUpdated = recentlyUpdated.has(team.id);
                 return (
-                  <tr key={team.id} className={`tv-row ${isUpdated ? 'tv-row-updated' : ''} ${rank <= 3 ? 'tv-row-top' : ''}`}>
+                  <tr key={team.id} className={`tv-row ${isUpdated ? 'tv-row-updated' : ''} ${rank && rank <= 3 ? 'tv-row-top' : ''}`}>
                     <td className="tv-rank">
-                      {rank <= 3 ? (
-                        <span className={`tv-rank-medal tv-rank-${rank}`}>{rank}</span>
-                      ) : rank}
+                      {rank && rank <= 3 ? (
+                        <span className={`tv-rank-medal tv-rank-${rank}`}>{label}</span>
+                      ) : label}
                     </td>
                     <td className="tv-team">{team.team_name}</td>
-                    <td className={`tv-topar ${team.to_par < 0 ? 'under' : team.to_par > 0 ? 'over' : 'even'}`}>
-                      {formatToPar(team.to_par)}
+                    <td className={`tv-topar ${!started || byPoints ? 'even' : val < 0 ? 'under' : val > 0 ? 'over' : 'even'}`}>
+                      {!started ? '–' : byPoints ? val : formatToPar(val)}
                     </td>
                     <td className="tv-thru">
-                      {team.holes_completed === event.holes ? 'F' : team.holes_completed}
+                      {team.holes_completed === event.holes ? 'F' : started ? team.holes_completed : '–'}
                     </td>
                   </tr>
                 );

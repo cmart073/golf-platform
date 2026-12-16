@@ -120,6 +120,12 @@ test('ranking: lower to-par first, then more holes played', () => {
   assert.ok(rows.every(r => !('_card_off' in r)));
 });
 
+test('ranking: teams that have not started go last with no place', () => {
+  const rows = rankStrokePlay([row('none', 0, 0, {}, null), row('over', 3, 4, {}), row('even', 0, 2, {})], 18);
+  assert.deepEqual(rows.map(r => r.id), ['even', 'over', 'none']);
+  assert.deepEqual(positionLabels(rows, { holes: 18, scoreOf: r => r.to_par }).map(p => p.label), ['1', '2', '–']);
+});
+
 test('ranking: finished ties split by matching cards (back 9 even, better last 6 wins)', () => {
   const worseBack = card([3, 4, 4, 4, 4, 4, 4, 4, 5]); // last 6 = 25
   const betterBack = card([4, 4, 4, 4, 4, 4, 4, 4, 4]); // last 6 = 24
