@@ -1,0 +1,43 @@
+// Error alert tests: masking, live-site only, and the per-window cap.
+import assert from 'node:assert/strict';
+import { reportError, maskTokens } from '../functions/_alert.js';
+
+const sent = [];
+globalThis.fetch = async (url, init) => { sent.push({ url, init }); return new Response(null); };
+console.error = () => {};
+const ctx = (host) => ({ request: new Request(`https://${host}/api/x`), env: { ALERT_NTFY_TOPIC: 'topic-1' }, waitUntil: () => {} });
+
+let failed = 0;
+async function test(name, fn) {
+  try { await fn(); console.log('PASS', name); } catch (e) { failed++; console.log('FAIL', name, '\n  ', e.message); }
+}
+
+await test('scorecard tokens never appear in an alert', () => {
+  assert.equal(maskTokens('/score/AbC123xyz9/holes'), '/score/…/holes');
+  assert.equal(maskTokens('GET /api/score/match/QQQQQQQQ/context'), 'GET /api/score/match/…/context');
+});
+
+await test('preview deployments do not push', () => {
+  sent.length = 0;
+  reportError(ctx('abc123.golf-platform.pages.dev'), 'GET /api/x', new Error('preview boom'));
+  assert.equal(sent.length, 0);
+});
+
+await test('live site pushes to the ntfy topic, token masked', () => {
+  sent.length = 0;
+  reportError(ctx('fairwayslive.com'), 'POST /api/score/SECRETTOKEN1/holes', new Error('db down'));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, 'https://ntfy.sh/topic-1');
+  assert.equal(sent[0].init.headers.Title, 'Fairways Live error');
+  assert.ok(!sent[0].init.body.includes('SECRETTOKEN1'));
+});
+
+await test('the same error is sent once, and bursts are capped', () => {
+  sent.length = 0;
+  reportError(ctx('fairwayslive.com'), 'POST /api/score/SECRETTOKEN1/holes', new Error('db down'));
+  assert.equal(sent.length, 0);
+  for (let i = 0; i < 20; i++) reportError(ctx('fairwayslive.com'), `GET /api/y${i}`, new Error(`e${i}`));
+  assert.equal(sent.length, 5); // 6 per window, one already used above
+});
+
+if (failed) process.exitCode = 1;

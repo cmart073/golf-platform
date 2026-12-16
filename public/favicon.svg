@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Fairways Live">
+<title>Fairways Live</title>
+<g transform="translate(4 4) scale(1)">
+  <defs><clipPath id="mkl"><circle cx="60" cy="60" r="56"/></clipPath></defs>
+  <circle cx="60" cy="60" r="56" fill="#14502d"/>
+  <g clip-path="url(#mkl)">
+    <path d="M-4 84 C 30 66, 74 62, 124 70 L124 124 L-4 124 Z" fill="#2d6a4a"/>
+    <path d="M-4 96 C 34 80, 80 78, 124 86 L124 92 C 80 85, 36 88, -4 104 Z" fill="#f6f1e7" opacity="0.9"/>
+    <path d="M-4 106 C 36 94, 82 92, 124 98 L124 124 L-4 124 Z" fill="#4f8f5c"/>
+  </g>
+  <ellipse cx="63" cy="73" rx="7" ry="2.4" fill="#0c1f16" opacity="0.5"/>
+  <rect x="61.5" y="22" width="3.4" height="51" rx="1.7" fill="#f6f1e7"/>
+  <path d="M64.9 22.5 C 74 24, 82 27, 91 28.5 C 83 31.5, 74 35, 64.9 39 Z" fill="#b8893f"/>
+</g>
+</svg>

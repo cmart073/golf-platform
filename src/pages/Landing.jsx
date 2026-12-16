@@ -120,7 +120,7 @@ export default function Landing() {
       <nav className="lp-nav">
         <div className="lp-nav-inner">
           <Link to="/" className="lp-brand">
-            <img src="/logo-horizontal.png" alt="Fairways Live" style={{ height: '40px', objectFit: 'contain' }} />
+            <img src="/brand/fairways-live-logo.svg" alt="Fairways Live" width="177" height="40" style={{ height: '40px', width: 'auto' }} />
           </Link>
           <div className="lp-nav-links">
             <a href="#features">Features</a>
@@ -430,7 +430,7 @@ export default function Landing() {
       {/* ═══ FOOTER ═══ */}
       <footer className="lp-footer">
         <div className="lp-footer-inner">
-          <img src="/logo-horizontal.png" alt="Fairways Live" className="lp-footer-logo" style={{ height: '40px', objectFit: 'contain' }} />
+          <img src="/brand/fairways-live-logo-dark.svg" alt="Fairways Live" className="lp-footer-logo" width="177" height="40" style={{ height: '40px', width: 'auto' }} />
           <div className="lp-footer-meta">
             <span>© {new Date().getFullYear()} Fairways Live</span>
             <span className="lp-footer-dot">·</span>

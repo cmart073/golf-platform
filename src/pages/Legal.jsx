@@ -58,7 +58,7 @@ export function Terms() {
 export function NotFound() {
   return (
     <div className="not-found">
-      <img src="/logo-horizontal.png" alt="Fairways Live" style={{ height: '48px', objectFit: 'contain' }} />
+      <img src="/brand/fairways-live-logo.svg" alt="Fairways Live" width="212" height="48" style={{ height: '48px', width: 'auto' }} />
       <h1 style={{ marginTop: '1.5rem' }}>We can't find that page</h1>
       <p style={{ color: 'var(--slate-600)' }}>If you were sent a scorecard or leaderboard link, check it with your event organizer.</p>
       <p><Link to="/">Go to the Fairways Live home page</Link></p>

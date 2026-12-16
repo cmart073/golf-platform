@@ -17,7 +17,7 @@ import { Privacy, Terms, NotFound } from './pages/Legal';
 function PublicBar() {
   return (
     <div className="top-bar no-print">
-      <img src="/logo-horizontal.png" alt="Fairways Live" style={{ height: '44px', objectFit: 'contain' }} />
+      <img src="/brand/fairways-live-logo-dark.svg" alt="Fairways Live" width="186" height="42" style={{ height: '42px', width: 'auto' }} />
     </div>
   );
 }
@@ -26,7 +26,7 @@ function AdminBar() {
   return (
     <div className="top-bar top-bar-admin no-print">
       <Link to="/admin" style={{ display: 'flex', alignItems: 'center' }}>
-        <img src="/logo-horizontal.png" alt="Fairways Live" style={{ height: '44px', objectFit: 'contain' }} />
+        <img src="/brand/fairways-live-logo-dark.svg" alt="Fairways Live" width="186" height="42" style={{ height: '42px', width: 'auto' }} />
       </Link>
     </div>
   );

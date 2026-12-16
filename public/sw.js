@@ -2,7 +2,7 @@
 // no signal. It only handles players' pages and their data. Admin pages,
 // admin API calls and Cloudflare Access are never touched, so sign-in keeps
 // working exactly as before.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `fl-shell-${VERSION}`;
 const ASSETS = `fl-assets-${VERSION}`;
 const DATA = `fl-data-${VERSION}`;
@@ -18,7 +18,7 @@ const PLAYER_DATA = /^\/api\/(score\/[^/]+\/context|score\/match\/[^/]+\/context
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL)
-      .then((c) => c.addAll(['/index.html', '/logo-horizontal.png', '/favicon.png']))
+      .then((c) => c.addAll(['/index.html', '/brand/fairways-live-logo-dark.svg', '/favicon.svg']))
       .then(() => self.skipWaiting())
   );
 });

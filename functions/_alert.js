@@ -1,26 +1,75 @@
 // Error alerts. Every failure is logged (Cloudflare dashboard → Workers &
-// Pages → golf-platform → Logs). When ALERT_WEBHOOK_URL is set (Slack,
-// Discord or ntfy-style), it is also posted there so you hear about it
-// before the clubhouse does. Repeats of the same error within 10 minutes
-// are sent once per Worker instance.
+// Pages → golf-platform → Logs). On the live site it is also pushed to
+// Chris's phone through ntfy (https://ntfy.sh): ALERT_NTFY_TOPIC names the
+// private topic his ntfy app subscribes to. ALERT_WEBHOOK_URL (Slack,
+// Discord) still works too if it is ever set.
+//
+// To keep the phone quiet: the same error is sent once per 10 minutes, at
+// most 6 alerts go out per 10 minutes per Worker instance, scorecard links
+// are masked, and preview deployments never push.
 const recent = new Map();
 const QUIET_MS = 10 * 60 * 1000;
+const MAX_PER_WINDOW = 6;
+let windowStart = 0;
+let sentInWindow = 0;
+
+const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
+
+// Scorer and match links are bearer tokens: never put them in an alert.
+export function maskTokens(text) {
+  return String(text)
+    .replace(/\/(score|match)\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, kind, sub) => `/${kind}/${sub || ''}…`)
+    .replace(/\/api\/score\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, sub) => `/api/score/${sub || ''}…`);
+}
+
+function shouldSend(key) {
+  const now = Date.now();
+  if (now - (recent.get(key) || 0) < QUIET_MS) return false;
+  if (now - windowStart > QUIET_MS) { windowStart = now; sentInWindow = 0; }
+  if (sentInWindow >= MAX_PER_WINDOW) return false;
+  sentInWindow++;
+  recent.set(key, now);
+  if (recent.size > 200) recent.clear();
+  return true;
+}
+
+function hostOf(context) {
+  try { return new URL(context.request.url).hostname; } catch { return ''; }
+}
 
 export function reportError(context, where, error) {
-  const detail = String(error?.stack || error?.message || error).slice(0, 1500);
-  console.error(`[fairways-live] ${where}: ${detail}`);
-  const url = context?.env?.ALERT_WEBHOOK_URL;
-  if (!url) return;
-  const key = `${where}|${String(error?.message || error).slice(0, 200)}`;
-  const last = recent.get(key) || 0;
-  if (Date.now() - last < QUIET_MS) return;
-  recent.set(key, Date.now());
-  if (recent.size > 200) recent.clear();
-  const text = `Fairways Live error at ${where}: ${detail.slice(0, 600)}`;
-  const send = fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, content: text }),
-  }).catch(() => {});
-  if (context?.waitUntil) context.waitUntil(send);
+  const detail = maskTokens(String(error?.stack || error?.message || error).slice(0, 1500));
+  const place = maskTokens(where);
+  console.error(`[fairways-live] ${place}: ${detail}`);
+
+  const env = context?.env || {};
+  const topic = env.ALERT_NTFY_TOPIC;
+  const hook = env.ALERT_WEBHOOK_URL;
+  if (!topic && !hook) return;
+  if (!LIVE_HOSTS.has(hostOf(context))) return;
+  if (!shouldSend(`${place}|${String(error?.message || error).slice(0, 200)}`)) return;
+
+  const text = `${place}\n${detail.slice(0, 600)}`;
+  const sends = [];
+  if (topic) {
+    sends.push(fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+      method: 'POST',
+      headers: {
+        Title: 'Fairways Live error',
+        Priority: 'high',
+        Tags: 'warning,golf',
+        Click: 'https://dash.cloudflare.com/',
+      },
+      body: text,
+    }).catch(() => {}));
+  }
+  if (hook) {
+    const msg = `Fairways Live error at ${text}`;
+    sends.push(fetch(hook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: msg, content: msg }),
+    }).catch(() => {}));
+  }
+  if (context?.waitUntil) context.waitUntil(Promise.all(sends));
 }
