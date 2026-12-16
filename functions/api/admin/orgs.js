@@ -6,6 +6,9 @@ function now() { return new Date().toISOString(); }
 export async function onRequestGet(context) {
   const db = context.env.DB;
   const { results } = await db.prepare('SELECT * FROM organizations ORDER BY created_at DESC').all();
+  const access = context.data?.access;
+  // Organizers see only their own organizations.
+  if (access && !access.owner) return json(results.filter((o) => access.orgIds.includes(o.id)));
   return json(results);
 }
 

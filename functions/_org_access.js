@@ -1,0 +1,83 @@
+// Who may see what in the admin.
+//
+// The owner (Chris) sees everything. An organizer sees only the
+// organizations listed for their email in org_members, and the events,
+// teams, scores, seasons and courses under them. Anything this file does not
+// know about is owner-only, so a new admin route is private until it is
+// added here on purpose.
+
+const ID = '[A-Za-z0-9_-]+';
+
+// Pure: map an admin API path + method to the check it needs.
+// Returns { kind: 'any' | 'owner' | 'org' | 'event' | 'course', id? }
+export function routeScope(pathname, method = 'GET') {
+  const p = String(pathname || '').replace(/\/+$/, '');
+  const m = (re) => new RegExp(`^/api/admin${re}$`).exec(p);
+  const M = String(method).toUpperCase();
+  let r;
+  if (m('/me') || m('/formats')) return { kind: 'any' };
+  if (m('/courses/(catalog|scorecard|search)')) return { kind: 'any' };
+  if ((r = m(`/courses/(${ID})`))) return M === 'GET' ? { kind: 'any' } : { kind: 'course', id: r[1] };
+  if (m('/orgs')) return M === 'GET' ? { kind: 'any' } : { kind: 'owner' };
+  if ((r = m(`/orgs/(${ID})(?:/.*)?`))) return { kind: 'org', id: r[1] };
+  if ((r = m(`/events/(${ID})(?:/.*)?`))) return { kind: 'event', id: r[1] };
+  return { kind: 'owner' };
+}
+
+function emailList(s) {
+  return String(s || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+}
+
+// Works out the signed-in person's access. Saves the first person to open
+// the admin as the owner when no owner exists yet (and no ADMIN_EMAILS list
+// is set), so the switch to organizer logins does not lock Chris out.
+export async function resolveAccess(db, email, env = {}) {
+  const e = String(email || '').toLowerCase();
+  const owners = emailList(env.ADMIN_EMAILS);
+  if (e && owners.includes(e)) return { email: e, owner: true, orgIds: [] };
+
+  const row = e ? await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first() : null;
+  if (row?.role === 'owner') return { email: e, owner: true, orgIds: [] };
+
+  if (!owners.length && e) {
+    const any = await db.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE role = 'owner'").first();
+    if (!Number(any?.n)) {
+      await db.prepare("INSERT OR IGNORE INTO admin_users (email, role) VALUES (?, 'owner')").bind(e).run();
+      const again = await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first();
+      if (again?.role === 'owner') return { email: e, owner: true, orgIds: [], claimed: true };
+    }
+  }
+
+  const { results } = e
+    ? await db.prepare('SELECT org_id FROM org_members WHERE email = ?').bind(e).all()
+    : { results: [] };
+  return { email: e, owner: false, orgIds: (results || []).map((r) => r.org_id) };
+}
+
+// Returns null when allowed, else { status, message }.
+export async function checkScope(db, access, scope) {
+  if (access.owner) return null;
+  if (!access.orgIds.length) {
+    return { status: 403, message: 'Your email is not set up for any organization yet. Ask Fairways Live to add you.' };
+  }
+  const deny = { status: 403, message: 'You do not have access to this.' };
+  switch (scope.kind) {
+    case 'any': return null;
+    case 'org': return access.orgIds.includes(scope.id) ? null : deny;
+    case 'event': {
+      const ev = await db.prepare('SELECT org_id FROM events WHERE id = ?').bind(scope.id).first();
+      if (!ev) return { status: 404, message: 'Event not found' };
+      return access.orgIds.includes(ev.org_id) ? null : deny;
+    }
+    case 'course': {
+      // Courses are a shared catalog of public scorecards. Any organizer may
+      // correct pars on one (events keep their own copy of the holes, so
+      // this never changes another organization's events). Renaming and
+      // anything else stay with the course's own organization.
+      const c = await db.prepare('SELECT org_id FROM courses WHERE id = ?').bind(scope.id).first();
+      if (!c) return { status: 404, message: 'Course not found' };
+      return null;
+    }
+    default: return deny;
+  }
+}

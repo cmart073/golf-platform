@@ -26,10 +26,18 @@
 //                       Access application.
 // Both are plain values (not secrets) and are set in wrangler.toml [vars].
 // Optional:
-//   ADMIN_EMAILS        comma-separated allow-list checked on top of Access
+//   ADMIN_EMAILS        comma-separated list of site owners. Owners see
+//                       everything. Anyone else Access lets in sees only
+//                       the organizations listed for their email in
+//                       org_members (see functions/_org_access.js).
+//
+// Without ADMIN_EMAILS, the first person to open the admin after migration
+// 0018 is saved as the owner in admin_users.
 //
 // Local development: set ADMIN_AUTH_DISABLED=1 in .dev.vars (never in
 // production) to skip the check when running `wrangler pages dev`.
+
+import { routeScope, resolveAccess, checkScope } from '../../_org_access.js';
 
 const JWKS_TTL_MS = 10 * 60 * 1000;
 let jwksCache = { domain: null, keys: null, fetchedAt: 0 };
@@ -115,7 +123,17 @@ export async function onRequest(context) {
 
   if (env.ADMIN_AUTH_DISABLED === '1') {
     const host = new URL(request.url).hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return context.next();
+    if (host === 'localhost' || host === '127.0.0.1') {
+      // Local testing of organizer access: send x-dev-email to act as that
+      // person. Without it, the request runs as the owner.
+      const devEmail = request.headers.get('x-dev-email');
+      if (!devEmail) { context.data.access = { owner: true, orgIds: [], email: null }; return context.next(); }
+      const access = await resolveAccess(env.DB, devEmail, { ADMIN_EMAILS: env.DEV_OWNER_EMAILS || 'owner@localhost' });
+      const blocked = await checkScope(env.DB, access, routeScope(new URL(request.url).pathname, request.method));
+      if (blocked) return deny(blocked.status, blocked.message);
+      context.data.access = access;
+      return context.next();
+    }
   }
 
   const teamDomain = (env.ACCESS_TEAM_DOMAIN || '').trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -143,14 +161,19 @@ export async function onRequest(context) {
     return deny(401, 'Sign in required');
   }
 
-  const allow = (env.ADMIN_EMAILS || '')
-    .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
   const email = String(claims.email || '').toLowerCase();
-  if (allow.length > 0 && !allow.includes(email)) {
-    return deny(403, 'This account does not have admin access');
+  let access;
+  try {
+    access = await resolveAccess(env.DB, email, env);
+  } catch (e) {
+    console.error('[admin access]', e?.message || e);
+    return deny(500, 'Could not check your access. Please try again.');
   }
+  const blocked = await checkScope(env.DB, access, routeScope(new URL(request.url).pathname, request.method));
+  if (blocked) return deny(blocked.status, blocked.message);
 
   context.data.adminEmail = email || null;
+  context.data.access = access;
   const res = await context.next();
   // Admin responses carry scorecard tokens; never let a cache keep them.
   const out = new Response(res.body, res);

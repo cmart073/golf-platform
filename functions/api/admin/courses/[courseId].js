@@ -41,6 +41,11 @@ export async function onRequestPatch(context) {
 
   const stmts = [];
   const fields = {};
+  // Organizers may fix pars on any shared course, but only the course's own
+  // organization (or the owner) may rename it or move it.
+  const access = context.data?.access;
+  const ownsCourse = !access || access.owner || access.orgIds.includes(current.course.org_id);
+  if (!ownsCourse) { delete body.name; delete body.city; delete body.state; }
   if (typeof body.name === 'string') {
     const n = body.name.trim().replace(/\s+/g, ' ');
     if (!n) return err('Course name cannot be empty');

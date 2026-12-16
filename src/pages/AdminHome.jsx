@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import CourseDataCard from '../components/CourseDataCard';
+import OrganizersCard from '../components/OrganizersCard';
 
 export default function AdminHome() {
   const [orgs, setOrgs] = useState([]);
@@ -13,11 +14,16 @@ export default function AdminHome() {
   const [error, setError] = useState('');
 
   const [leads, setLeads] = useState([]);
+  const [me, setMe] = useState(null);
 
   useEffect(() => {
     api.getOrgs().then(setOrgs).catch(console.error).finally(() => setLoading(false));
-    api.getLeads().then(setLeads).catch(() => setLeads([]));
+    api.getMe().then((m) => {
+      setMe(m);
+      if (m.owner) api.getLeads().then(setLeads).catch(() => setLeads([]));
+    }).catch(() => setMe({ owner: false }));
   }, []);
+  const isOwner = !!me?.owner;
 
   const updateLead = async (id, status) => {
     await api.setLeadStatus(id, status);
@@ -54,9 +60,11 @@ export default function AdminHome() {
         <h1>Organizations</h1>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <Link to="/admin/wizard" className="btn btn-primary btn-sm">+ New Event (Wizard)</Link>
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowForm(f => !f)}>
-            {showForm ? 'Cancel' : '+ New Org'}
-          </button>
+          {isOwner && (
+            <button className="btn btn-secondary btn-sm" onClick={() => setShowForm(f => !f)}>
+              {showForm ? 'Cancel' : '+ New Org'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -104,8 +112,14 @@ export default function AdminHome() {
         </div>
       )}
 
+      {me?.email && !isOwner && (
+        <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)', marginBottom: '0.75rem' }}>Signed in as {me.email}</div>
+      )}
+
       {orgs.length === 0 && !showForm ? (
-        <div className="card empty-state">No organizations found. Click "+ New Org" to create one.</div>
+        <div className="card empty-state">
+          {isOwner || !me ? 'No organizations found. Click "+ New Org" to create one.' : 'Your email is not set up for an organization yet. Ask Fairways Live to add you.'}
+        </div>
       ) : (
         <div style={{ display: 'grid', gap: '1rem' }}>
           {orgs.map((org) => (
@@ -121,7 +135,8 @@ export default function AdminHome() {
         </div>
       )}
 
-      <CourseDataCard />
+      {isOwner && <OrganizersCard orgs={orgs} />}
+      {isOwner && <CourseDataCard />}
     </div>
   );
 }

@@ -11,8 +11,22 @@ async function token(claims, kid='k1') {
   return `${h}.${p}.${b64u(new Uint8Array(sig))}`;
 }
 const now = Math.floor(Date.now()/1000);
+// Fake D1: owners holds emails saved as owner in admin_users.
+function fakeDb(owners = ['chris@example.com']) {
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => {
+      if (/COUNT\(\*\)/.test(sql)) return { n: owners.length };
+      if (/FROM admin_users WHERE email/.test(sql)) return owners.includes(args[0]) ? { role: 'owner' } : null;
+      return null;
+    },
+    all: async () => ({ results: [] }),
+    run: async () => { if (/INSERT OR IGNORE INTO admin_users/.test(sql) && !owners.length) owners.push(args[0]); return {}; },
+  });
+  return { prepare: (sql) => stmt(sql) };
+}
 const good = { iss: `https://${team}`, aud: [aud], exp: now+300, email: 'chris@example.com' };
-async function run(name, { headers = {}, env = { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud }, method='GET', url='https://fairwayslive.com/api/admin/orgs' }, expect) {
+async function run(name, { headers = {}, env = { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb() }, method='GET', url='https://fairwayslive.com/api/admin/orgs' }, expect) {
   const ctx = { request: new Request(url, { method, headers }), env, data: {}, next: async () => new Response('{"ok":1}', { status: 200 }) };
   const res = await onRequest(ctx);
   if (res.status !== expect) process.exitCode = 1;
@@ -30,10 +44,12 @@ await run('unknown kid', { headers: { 'Cf-Access-Jwt-Assertion': await token(goo
 await run('env missing fails closed', { env: {}, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 500);
 await run('cross-origin POST', { method: 'POST', headers: { Origin: 'https://evil.com', 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
 await run('same-origin POST', { method: 'POST', headers: { Origin: 'https://fairwayslive.com', 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
-await run('allow-list blocks', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'other@x.com' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
-await run('allow-list allows', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'Chris@Example.com' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('allow-list blocks', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'other@x.com', DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
+await run('allow-list allows', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'Chris@Example.com', DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
 await run('dev bypass only on localhost', { env: { ADMIN_AUTH_DISABLED: '1' } }, 500);
 await run('dev bypass on localhost', { env: { ADMIN_AUTH_DISABLED: '1' }, url: 'http://localhost:8788/api/admin/orgs' }, 200);
-await run('second audience in list accepted', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud, ' + aud }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('second audience in list accepted', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud, ' + aud, DB: fakeDb() }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
 await run('audience not in list refused', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud,preview-aud' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 401);
 await run('blank audience list fails closed', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: ' , ' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 500);
+await run('first email in becomes owner', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('organizer with no orgs refused', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb(['owner@x.com']) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);

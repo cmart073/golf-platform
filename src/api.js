@@ -90,6 +90,10 @@ export const api = {
     if (near.lat != null) { qs.set('lat', near.lat); qs.set('lng', near.lng); }
     return request(`/api/admin/courses/catalog?${qs}`);
   },
+  getMe: () => request('/api/admin/me'),
+  getMembers: () => request('/api/admin/members'),
+  addMember: (org_id, email) => request('/api/admin/members', { method: 'POST', body: JSON.stringify({ org_id, email }) }),
+  removeMember: (id) => request(`/api/admin/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getCourseDataSetting: () => request('/api/admin/settings/course-data'),
   setCourseDataKey: (api_key) => request('/api/admin/settings/course-data', { method: 'PUT', body: JSON.stringify({ api_key }) }),
   searchCourses: ({ lat, lng, radiusKm = 40 }) =>
