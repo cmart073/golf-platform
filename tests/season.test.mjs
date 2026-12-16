@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { computeGameResults } from '../functions/_game_scoring.js';
 import {
   entryPlayers, parseAliases, rankValues, placePoints, scoreRound, buildStandings,
-  seasonView, inSeason, pickGame, describeRule,
+  seasonView, inSeason, pickGame, describeRule, planFor,
 } from '../functions/_season.js';
 
 let failed = 0;
@@ -127,6 +127,19 @@ test('excluded rounds and date windows', () => {
 test('rule text reads plainly', () => {
   assert.match(describeRule({}), /1 point for every player or team you finish ahead of/);
   assert.match(describeRule({ points_mode: 'place_table', points_table_json: '[5,3,2,1]', best_rounds: 8 }), /5, 3, 2, 1 points.*best 8 rounds/);
+});
+
+test('plans: orgs get full access unless set to a golf group tier', () => {
+  assert.equal(planFor('free').id, 'full');
+  assert.equal(planFor(undefined).id, 'full');
+  assert.equal(planFor('nonsense').id, 'full');
+  assert.equal(planFor('full').extras, true);
+  assert.equal(planFor('full').players, null);
+  assert.equal(planFor('group_free').extras, false);
+  assert.equal(planFor('group_free').players, 2);
+  assert.equal(planFor('foursome').players, 4);
+  assert.equal(planFor('crew').players, 16);
+  assert.equal(planFor('league').players, null);
 });
 
 if (failed) { console.log(`\n${failed} season test(s) failed`); process.exit(1); }

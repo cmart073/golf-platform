@@ -63,6 +63,7 @@ export async function onRequestGet(context) {
     org: { id: org.id, slug: org.slug, name: org.name },
     season_tracking: Number(org.season_tracking) === 1,
     plan: planFor(org.group_plan),
+    can_change_plan: !context.data?.access || !!context.data.access.owner,
     plans: Object.values(GROUP_PLANS),
     aliases_raw: org.player_aliases_json || '{}',
     seasons,
@@ -99,6 +100,7 @@ export async function onRequestPatch(context) {
   }
 
   if (body.group_plan !== undefined) {
+    if (context.data?.access && !context.data.access.owner) return err('Only Fairways Live can change the plan', 403);
     if (!GROUP_PLANS[body.group_plan]) return err('Unknown plan');
     await db.prepare('UPDATE organizations SET group_plan = ? WHERE id = ?').bind(body.group_plan, orgId).run();
   }

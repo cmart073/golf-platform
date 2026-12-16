@@ -5,6 +5,7 @@
 .season-switch { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .season-switch input { width: 1.2rem; height: 1.2rem; accent-color: var(--green-600); }
 .season-plan { max-width: 520px; }
+.season-plan-fixed { font-weight: 600; padding: 0.4rem 0; }
 .season-hint { font-size: 0.8rem; color: var(--slate-500); margin-top: 0.3rem; }
 .season-error { color: var(--red-500, #dc2626); margin: 0.5rem 0; }
 .season-notice { color: var(--green-700); margin: 0.5rem 0; }

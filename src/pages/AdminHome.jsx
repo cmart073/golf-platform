@@ -10,6 +10,7 @@ export default function AdminHome() {
   const [showForm, setShowForm] = useState(false);
   const [orgName, setOrgName] = useState('');
   const [orgSlug, setOrgSlug] = useState('');
+  const [orgPlan, setOrgPlan] = useState('full');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,9 +42,13 @@ export default function AdminHome() {
     setError('');
     try {
       const org = await api.createOrg({ name: orgName, slug: orgSlug });
+      // Save what they paid for. A friend group gets its season switched on.
+      const isGroup = orgPlan !== 'full';
+      await api.patchSeason(org.id, { group_plan: orgPlan, ...(isGroup ? { season_tracking: true } : {}) });
       setOrgs(prev => [org, ...prev]);
       setOrgName('');
       setOrgSlug('');
+      setOrgPlan('full');
       setShowForm(false);
     } catch (e) {
       setError(e.message);
@@ -81,6 +86,16 @@ export default function AdminHome() {
               <label>Slug *</label>
               <input value={orgSlug} onChange={(e) => setOrgSlug(e.target.value)} placeholder="my-golf-league" />
             </div>
+          </div>
+          <div className="form-group">
+            <label>What they paid for</label>
+            <select value={orgPlan} onChange={(e) => setOrgPlan(e.target.value)}>
+              <option value="full">Outing, course season or other paid setup (full access)</option>
+              <option value="group_free">Golf group: Free, 2 players</option>
+              <option value="foursome">Golf group: Foursome, up to 4 players, $29 a season</option>
+              <option value="crew">Golf group: Crew, up to 16 players, $79 a season</option>
+              <option value="league">Golf group: League, 17+ players, $149 a season</option>
+            </select>
           </div>
           <button className="btn btn-primary" onClick={handleCreate} disabled={saving}>
             {saving ? 'Creating...' : 'Create Organization'}

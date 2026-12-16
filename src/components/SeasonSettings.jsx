@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
+import { CONTACT_EMAIL } from '../lib/contact.js';
 import '../styles/season.css';
 
 // Commissioner's season settings for one organization: switch season
@@ -12,6 +13,7 @@ const MODE_LABELS = {
 };
 
 function planLine(p) {
+  if (!p.group) return `${p.name}: outings, courses and paid setups, no limits`;
   const who = p.players == null ? '17+ players' : `up to ${p.players} players`;
   const price = p.price ? `$${p.price} a season` : 'free';
   return `${p.name}: ${who}, ${price}`;
@@ -160,15 +162,20 @@ export default function SeasonSettings({ orgId }) {
       {notice && <p className="season-notice">{notice}</p>}
 
       <div className="form-group season-plan">
-        <label>Group plan</label>
-        <select value={plan.id} disabled={busy}
-          onChange={(e) => run(() => api.patchSeason(orgId, { group_plan: e.target.value }), 'Plan saved.')}>
-          {plans.map(p => <option key={p.id} value={p.id}>{planLine(p)}</option>)}
-        </select>
+        <label>What they paid for</label>
+        {data.can_change_plan ? (
+          <select value={plan.id} disabled={busy}
+            onChange={(e) => run(() => api.patchSeason(orgId, { group_plan: e.target.value }), 'Plan saved.')}>
+            {plans.map(p => <option key={p.id} value={p.id}>{planLine(p)}</option>)}
+          </select>
+        ) : (
+          <div className="season-plan-fixed">{planLine(plan)}</div>
+        )}
         <div className="season-hint">
           {players} player{players === 1 ? '' : 's'} this season.
           {overLimit && ` That is over the ${plan.name} limit of ${plan.players}; the public page shows an upgrade note.`}
-          {!plan.extras && ' On Free, rivalries, partner records, double points and past seasons show as locked previews.'}
+          {plan.group && !plan.extras && ' On Group Free, rivalries, partner records, double points and past seasons show as locked previews.'}
+          {!data.can_change_plan && plan.group && ` To change plans, email ${CONTACT_EMAIL}.`}
         </div>
       </div>
 

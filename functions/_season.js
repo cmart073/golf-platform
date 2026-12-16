@@ -38,13 +38,19 @@ const AUTO_ORDER = ['jeff_martin', 'stableford', 'stroke_play', 'match_play', 'n
   'nine_points', 'wolf', 'bingo_bango_bongo', 'net_skins', 'skins'];
 
 // Group plans. `extras` = rivalries, partner records and past seasons.
+// What an organization paid for. Every organization starts on Full access:
+// outings, courses and anything Chris set up get season standings with no
+// limits. The group tiers are only for friend groups sold a group plan.
+// 'free' is the column default on existing rows, so it also means Full access;
+// the free group tier is 'group_free'.
 export const GROUP_PLANS = {
-  free:     { id: 'free',     name: 'Free',     players: 2,    price: 0,   extras: false },
-  foursome: { id: 'foursome', name: 'Foursome', players: 4,    price: 29,  extras: true },
-  crew:     { id: 'crew',     name: 'Crew',     players: 16,   price: 79,  extras: true },
-  league:   { id: 'league',   name: 'League',   players: null, price: 149, extras: true },
+  full:       { id: 'full',       name: 'Full access', players: null, price: null, extras: true,  group: false },
+  group_free: { id: 'group_free', name: 'Group Free',  players: 2,    price: 0,    extras: false, group: true },
+  foursome:   { id: 'foursome',   name: 'Foursome',    players: 4,    price: 29,   extras: true,  group: true },
+  crew:       { id: 'crew',       name: 'Crew',        players: 16,   price: 79,   extras: true,  group: true },
+  league:     { id: 'league',     name: 'League',      players: null, price: 149,  extras: true,  group: true },
 };
-export function planFor(id) { return GROUP_PLANS[id] || GROUP_PLANS.free; }
+export function planFor(id) { return GROUP_PLANS[id] || GROUP_PLANS.full; }
 
 function toNum(v, def = 0) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 const round2 = (n) => Math.round(n * 100) / 100;
