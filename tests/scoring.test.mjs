@@ -14,6 +14,21 @@ const T = (id) => ({ id, team_name: id.toUpperCase(), handicap_strokes: 0 });
 const sc = (team_id, hole_number, strokes) => ({ team_id, hole_number, strokes });
 const event = (games, holes = 18) => ({ enabled_games_json: JSON.stringify(games), holes });
 
+// ── Stroke play side game ───────────────────────────────────
+test('stroke play: ranks by score against par for holes played, unplayed last', () => {
+  const par = { 1: 4, 2: 3, 3: 5 };
+  const r = computeGameResults({ event: event(['stroke_play'], 3), parByHole: par,
+    teams: [T('none'), T('two'), T('one')], scores: [
+      sc('two', 1, 3), sc('two', 2, 4),      // -1 +1 = E thru 2
+      sc('one', 1, 3),                       // -1 thru 1
+    ], manualPoints: [] }).stroke_play;
+  assert.deepEqual(r.map(x => x.team_id), ['one', 'two', 'none']);
+  assert.equal(r[0].net_to_par, -1);
+  assert.equal(r[1].net_to_par, 0);
+  assert.equal(r[1].gross_strokes, 7);
+  assert.equal(r[2].holes_scored, 0);
+});
+
 // ── Skins ───────────────────────────────────────────────────
 test('skins: outright low score wins the hole', () => {
   const r = computeGameResults({ event: event(['skins'], 3), teams: [T('a'), T('b')], scores: [

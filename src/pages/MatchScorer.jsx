@@ -515,6 +515,8 @@ export default function MatchScorer() {
                         type="number"
                         min="1"
                         max="20"
+                        inputMode="numeric"
+                        aria-label={`${t.team_name} strokes`}
                         value={val}
                         onChange={e => setHoleScores(prev => ({ ...prev, [t.id]: e.target.value }))}
                         onKeyDown={e => e.key === 'Enter' && handleSaveHole()}

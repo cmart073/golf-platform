@@ -66,13 +66,15 @@ function gameLabel(key) {
   return labels[key] ?? key.replaceAll('_', ' ');
 }
 
+function fmtPar(n) { return n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`; }
+
 function gameStat(game, row) {
   if (game === 'stroke_play') {
-    const net = row.net_strokes;
-    const gross = row.gross_strokes;
-    if (net === 0) return 'E (net)';
-    const netStr = net > 0 ? `+${net}` : `${net}`;
-    return `${netStr} (gross: ${gross})`;
+    if (!row.holes_scored) return 'No scores yet';
+    // Older results without to-par fields fall back to the stroke total.
+    if (row.net_to_par == null) return `${row.net_strokes} strokes`;
+    const hcp = Number(row.handicap_strokes) || 0;
+    return hcp ? `${fmtPar(row.net_to_par)} net (${fmtPar(row.gross_to_par)} gross)` : fmtPar(row.net_to_par);
   }
   if (game === 'match_play') return `${row.points} pts`;
   if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;

@@ -147,6 +147,7 @@ export default function ScoreEntry() {
   const [lbData, setLbData] = useState(null);
   const [lbExpanded, setLbExpanded] = useState(false);
   const lbPollRef = useRef(null);
+  const lbRefreshRef = useRef(null);
   const [jmBusy, setJmBusy] = useState(false);
   const [showRules, setShowRules] = useState(false);
 
@@ -186,8 +187,9 @@ export default function ScoreEntry() {
     };
 
     fetchLb();
+    lbRefreshRef.current = fetchLb;
     lbPollRef.current = setInterval(fetchLb, 60000);
-    return () => clearInterval(lbPollRef.current);
+    return () => { clearInterval(lbPollRef.current); lbRefreshRef.current = null; };
   }, [lbOrgSlug, lbEventSlug, lbEventStatus, lbTeamLocked]);
 
   const strokesInputRef = useRef(null);
@@ -218,6 +220,9 @@ export default function ScoreEntry() {
   }, [selectedHole, ctx]);
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
+  // After a save, refresh the mini leaderboard once the public board's
+  // short edge cache has passed, so the player sees their own move.
+  const refreshLbSoon = () => { setTimeout(() => lbRefreshRef.current?.(), 6000); };
 
   const handleSave = async () => {
     const s = parseInt(strokes);
@@ -234,6 +239,7 @@ export default function ScoreEntry() {
       } else {
         setCtx((prev) => ({ ...prev, scores: outcome.response.scores }));
         showToast('Saved ✓');
+        refreshLbSoon();
       }
 
       if (strokesInputRef.current) strokesInputRef.current.blur();
@@ -279,6 +285,7 @@ export default function ScoreEntry() {
         }));
         if (res.team_score == null) { showToast(`Saved. Enter ${count} score${count > 1 ? 's' : ''} to post the team score.`); return; }
         showToast(`Saved ✓ Team score ${res.team_score}`);
+        refreshLbSoon();
       } catch (e) {
         if (e.status || teamScore == null) throw e;
         const outcome = await submitTeamHole({ accessToken, hole_number: selectedHole, strokes: teamScore });
@@ -615,7 +622,8 @@ export default function ScoreEntry() {
               </div>
             ) : (
               <>
-                <input type="number" min="1" max="20" value={strokes}
+                <input type="number" min="1" max="20" inputMode="numeric" value={strokes}
+                  aria-label={`Strokes on hole ${selectedHole}`}
                   ref={strokesInputRef}
                   onChange={e => setStrokes(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSave()}

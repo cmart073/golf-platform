@@ -29,11 +29,13 @@ function gameLabel(key) {
   return labels[key] ?? key.replaceAll('_', ' ');
 }
 
+function fmtPar(n) { return n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`; }
+
 function gameStat(game, row) {
   if (game === 'stroke_play') {
-    const net = row.net_strokes;
-    if (net === 0) return 'E';
-    return net > 0 ? `+${net}` : `${net}`;
+    if (!row.holes_scored) return 'No scores yet';
+    if (row.net_to_par == null) return `${row.net_strokes} strokes`;
+    return `${fmtPar(row.net_to_par)} thru ${row.holes_scored}`;
   }
   if (game === 'match_play' || game === 'nine_points' || game === 'jeff_martin' || game === 'stableford') return `${row.points} pts`;
   if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;

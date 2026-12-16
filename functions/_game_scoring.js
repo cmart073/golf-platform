@@ -97,17 +97,29 @@ export function getHoleOrder(startingHole = 1, totalHoles = 18) {
 }
 
 // ── Stroke Play ───────────────────────────────────────────────
-function strokePlay(teams, byTeamHole) {
+// Ranked by score against par for the holes each team has played, so a
+// team part way round is compared fairly with one further along. Teams
+// with no scores yet go last. gross_strokes and net_strokes stay as totals
+// for exports and printouts.
+function strokePlay(teams, byTeamHole, parByHole = null) {
   return teams.map(t => {
-    const vals = Object.values(byTeamHole[t.id] || {});
-    const gross = vals.reduce((a, b) => a + b, 0);
-    const net = gross - toNum(t.handicap_strokes, 0);
+    const holes = byTeamHole[t.id] || {};
+    const played = Object.keys(holes);
+    const gross = played.reduce((a, h) => a + holes[h], 0);
+    const parPlayed = played.reduce((a, h) => a + toNum(parByHole?.[h], 4), 0);
+    const hcp = toNum(t.handicap_strokes, 0);
+    const net = gross - hcp;
     return {
       team_id: t.id, team_name: t.team_name,
-      gross_strokes: gross, handicap_strokes: toNum(t.handicap_strokes, 0),
-      net_strokes: net, holes_scored: vals.length,
+      gross_strokes: gross, handicap_strokes: hcp,
+      net_strokes: net, holes_scored: played.length,
+      gross_to_par: gross - parPlayed,
+      net_to_par: net - parPlayed,
     };
-  }).sort((a, b) => a.net_strokes - b.net_strokes);
+  }).sort((a, b) => {
+    if (!a.holes_scored !== !b.holes_scored) return a.holes_scored ? -1 : 1;
+    return a.net_to_par - b.net_to_par || b.holes_scored - a.holes_scored;
+  });
 }
 
 // ── Match Play (generic range) ────────────────────────────────
@@ -545,7 +557,7 @@ export function computeGameResults({
   });
 
   if (enabled.includes('stroke_play'))
-    out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole), multipliers.stroke_play);
+    out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole, parByHole), multipliers.stroke_play);
 
   if (enabled.includes('match_play')) {
     out.match_play = applyMultiplier(matchPlay(teams, byTeamHole, holeCount, relNet), multipliers.match_play);
