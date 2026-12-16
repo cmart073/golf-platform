@@ -14,16 +14,18 @@ function formatToPar(v) {
   return v > 0 ? `+${v}` : `${v}`;
 }
 
-function computeLiveStandings(teams, holeCount, enabledGames) {
+function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}) {
   const minHcp = Math.min(...teams.map(t => toNum(t.handicap_strokes)));
 
-  // Stroke play net totals
+  // Stroke play: net score against par for the holes each team has played,
+  // so a team part way round compares fairly. Teams with no scores go last.
   const strokePlay = teams.map(t => {
-    const scores = Object.values(t.scores);
-    const gross = scores.reduce((a, b) => a + b, 0);
-    const net = gross - toNum(t.handicap_strokes);
-    return { team_id: t.id, team_name: t.team_name, gross, net, holes: scores.length };
-  }).sort((a, b) => a.net - b.net);
+    const played = Object.keys(t.scores).filter(h => t.scores[h] != null);
+    const gross = played.reduce((a, h) => a + t.scores[h], 0);
+    const par = played.reduce((a, h) => a + toNum(parByHole[h] ?? 4), 0);
+    const net = gross - par - toNum(t.handicap_strokes);
+    return { team_id: t.id, team_name: t.team_name, gross, net, holes: played.length };
+  }).sort((a, b) => ((b.holes > 0) - (a.holes > 0)) || a.net - b.net);
 
   // Skins
   let skins = null;
@@ -89,7 +91,8 @@ function computeLiveStandings(teams, holeCount, enabledGames) {
 
 function Standings({ teams, holes, enabledGames, bbbByHole }) {
   const holeCount = holes.length;
-  const { strokePlay, skins, matchPlay } = computeLiveStandings(teams, holeCount, enabledGames);
+  const parByHole = Object.fromEntries(holes.map(h => [h.hole_number, h.par]));
+  const { strokePlay, skins, matchPlay } = computeLiveStandings(teams, holeCount, enabledGames, parByHole);
 
   // BBB totals from bbbByHole
   const bbbTotals = {};
