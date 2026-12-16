@@ -5,6 +5,7 @@ import PresetStep from './wizard/PresetStep';
 import SetupStep from './wizard/SetupStep';
 import FormatStep from './wizard/FormatStep';
 import RosterStep, { buildRoster } from './wizard/RosterStep';
+import { planInfo, countPlayers, playersNote } from '../../functions/_plan_limits.js';
 import ReviewStep from './wizard/ReviewStep';
 import '../styles/wizard-v3.css';
 import { getPreset } from '../../functions/_game_guide.js';
@@ -36,6 +37,7 @@ export default function EventWizard() {
   const topRef = useRef(null);
 
   const [orgs, setOrgs] = useState([]);
+  const [owner, setOwner] = useState(false);
   const [step, setStep] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
   const [data, setData] = useState({
@@ -83,10 +85,18 @@ export default function EventWizard() {
     }).catch((e) => setError(e.message));
   }, []);
 
+  useEffect(() => { api.getMe().then((m) => setOwner(!!m?.owner)).catch(() => {}); }, []);
+
   useEffect(() => { topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setShowErrors(false); }, [step]);
 
   const roster = useMemo(() => buildRoster(data), [data]);
-  const checks = useMemo(() => validateSetup({
+  // The organization's plan caps players per event on group plans.
+  const plan = planInfo(orgs.find((o) => o.id === data.orgId)?.group_plan);
+  const rosterPlayers = countPlayers(roster.map((r) => ({
+    team_name: r.team_name, players_json: r.players?.length ? JSON.stringify(r.players) : null,
+  })));
+  const overPlan = plan.players != null && rosterPlayers > plan.players;
+  const baseChecks = useMemo(() => validateSetup({
     name: data.name,
     slug: data.slug,
     date: data.date,
@@ -105,6 +115,13 @@ export default function EventWizard() {
     firstTeeTime: data.first_tee_time,
     roster,
   }), [data, roster]);
+  const checks = useMemo(() => {
+    if (!overPlan) return baseChecks;
+    const note = { step: 'roster', message: `${rosterPlayers} players. ${playersNote(plan)}` };
+    return owner
+      ? { ...baseChecks, warnings: [...baseChecks.warnings, { ...note, message: `${rosterPlayers} players is over the ${plan.name} limit of ${plan.players}. You can go past it as the owner.` }] }
+      : { ...baseChecks, errors: [...baseChecks.errors, note] };
+  }, [baseChecks, overPlan, owner, rosterPlayers, plan.name, plan.players]);
 
   const preset = getPreset(data.preset);
   const stepErrors = (s) => checks.errors.filter((e) => (STEP_KEYS[s] || []).includes(e.step));
@@ -261,7 +278,7 @@ export default function EventWizard() {
       {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} />}
       {step === 1 && <SetupStep data={data} setData={setData} orgs={orgs} />}
       {step === 2 && <FormatStep data={data} setData={setData} />}
-      {step === 3 && <RosterStep data={data} setData={setData} />}
+      {step === 3 && <RosterStep data={data} setData={setData} plan={plan} players={rosterPlayers} />}
       {step === 4 && <ReviewStep data={data} setData={setData} roster={roster} checks={checks} preset={preset} onJump={jump} />}
 
       {showErrors && errs.length > 0 && (

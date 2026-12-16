@@ -2,6 +2,8 @@
 // Updates team_name and/or players_json on a team.
 // Body: { team_name?: string, players?: string[] }
 
+import { checkRoster } from '../../../../../../_plan_limits.js';
+
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
 
@@ -24,6 +26,11 @@ export async function onRequestPatch(context) {
 
   const newName = teamName ?? team.team_name;
   const newPlayers = players !== null ? JSON.stringify(players) : team.players_json;
+
+  const overLimit = await checkRoster(context, eventId, (teams) => teams.map((t) => (
+    t.id === teamId ? { ...t, team_name: newName, players_json: newPlayers } : t
+  )));
+  if (overLimit) return overLimit;
 
   await db.prepare(
     'UPDATE teams SET team_name = ?, players_json = ? WHERE id = ?'

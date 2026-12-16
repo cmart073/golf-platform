@@ -2,6 +2,7 @@
 // game decides the finishing order.
 import { logAudit } from '../../../../_audit.js';
 import { STANDINGS_GAMES } from '../../../../_season.js';
+import { orgPlan, requireFeature } from '../../../../_plan_limits.js';
 
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
@@ -20,6 +21,10 @@ export async function onRequestPatch(context) {
     standings_game: body.standings_game === undefined ? ev.standings_game : (body.standings_game || null),
   };
   if (!(next.season_weight > 0 && next.season_weight <= 5)) return err('Weight must be between 0 and 5');
+  if (next.season_weight > 1 && next.season_weight !== Number(ev.season_weight)) {
+    const locked = await requireFeature(context, await orgPlan(db, orgId), 'double_points');
+    if (locked) return locked;
+  }
   if (next.standings_game && !STANDINGS_GAMES[next.standings_game]) return err('Unknown game');
 
   await db.prepare('UPDATE events SET season_counts = ?, season_weight = ?, standings_game = ? WHERE id = ?')

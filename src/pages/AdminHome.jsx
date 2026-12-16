@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { planInfo } from '../../functions/_plan_limits.js';
 import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
 
@@ -141,8 +142,9 @@ export default function AdminHome() {
             <Link key={org.id} to={`/admin/org/${org.id}`} style={{ textDecoration: 'none' }}>
               <div className="card" style={{ cursor: 'pointer', transition: 'box-shadow 0.15s' }}>
                 <h2 style={{ fontSize: '1.25rem', color: 'var(--green-800)', margin: 0 }}>{org.name}</h2>
-                <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
-                  /{org.slug}
+                <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)', marginTop: '0.35rem', display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className="plan-chip">{planInfo(org.group_plan).name}</span>
+                  <span>/{org.slug}</span>
                 </div>
               </div>
             </Link>

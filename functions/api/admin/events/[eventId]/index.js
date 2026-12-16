@@ -1,4 +1,5 @@
 import { cleanSlug } from '../../../../_shared.js';
+import { planInfo, eventPlan, requireFeature, isOwner, countPlayers } from '../../../../_plan_limits.js';
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
 
@@ -36,6 +37,10 @@ export async function onRequestPatch(context) {
     updates.leaderboard_visible = body.leaderboard_visible ? 1 : 0;
   }
   if (body.branding_overrides !== undefined) {
+    if (body.branding_overrides) {
+      const locked = await requireFeature(context, await eventPlan(db, eventId), 'branding');
+      if (locked) return locked;
+    }
     updates.branding_overrides_json = body.branding_overrides
       ? JSON.stringify(body.branding_overrides)
       : null;
@@ -141,7 +146,7 @@ export async function onRequestGet(context) {
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
-  const org = await db.prepare('SELECT slug, name FROM organizations WHERE id = ?').bind(event.org_id).first();
+  const org = await db.prepare('SELECT id, slug, name, group_plan FROM organizations WHERE id = ?').bind(event.org_id).first();
 
   const { results: eventHoles } = await db.prepare(
     'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
@@ -193,7 +198,10 @@ export async function onRequestGet(context) {
 
   return json({
     event,
-    org: org ? { slug: org.slug, name: org.name } : null,
+    org: org ? { id: org.id, slug: org.slug, name: org.name } : null,
+    plan: planInfo(org?.group_plan),
+    owner: isOwner(context),
+    player_count: countPlayers(teams),
     holes: eventHoles,
     teams: teamsWithScores,
     sponsors,

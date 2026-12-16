@@ -1,3 +1,5 @@
+import { checkRoster } from '../../../../../_plan_limits.js';
+
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -74,6 +76,11 @@ export async function onRequestPost(context) {
 
     created.push({ id, team_name, players, access_token, handicap_strokes: handicap, starting_hole });
   }
+
+  const overLimit = await checkRoster(context, eventId, (teams) => [
+    ...teams, ...created.map((t) => ({ team_name: t.team_name, players_json: t.players.length ? JSON.stringify(t.players) : null })),
+  ]);
+  if (overLimit) return overLimit;
 
   if (stmts.length > 0) {
     await db.batch(stmts);

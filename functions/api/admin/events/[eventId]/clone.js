@@ -11,6 +11,7 @@
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { cleanSlug } from '../../../../_shared.js';
+import { eventPlan, isOwner } from '../../../../_plan_limits.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
@@ -114,7 +115,9 @@ export async function onRequestPost(context) {
       ).bind(newId('eh_'), newEventId, ch.hole_number, ch.par),
     );
 
-    const copySponsors = body.copy_sponsors !== false; // default true
+    // Sponsors only carry over on plans that include them.
+    const copySponsors = body.copy_sponsors !== false
+      && (isOwner(context) || (await eventPlan(db, sourceId)).features.sponsors);
     if (copySponsors) {
       for (const s of template.sponsors) {
         stmts.push(

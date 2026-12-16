@@ -1,4 +1,5 @@
 import { cleanUrl } from '../../../../../_shared.js';
+import { eventPlan, requireFeature } from '../../../../../_plan_limits.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
@@ -27,6 +28,9 @@ export async function onRequestPost(context) {
 
   const event = await db.prepare('SELECT id FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
+
+  const locked = await requireFeature(context, await eventPlan(db, eventId), 'sponsors');
+  if (locked) return locked;
 
   const id = newId('sp_');
   await db.prepare(

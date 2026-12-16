@@ -98,7 +98,7 @@ function StartingHoleEditor({ teamId, initialValue, eventId, onSaved, showToast 
 }
 
 /* ── Sponsor management ── */
-function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate }) {
+function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '' }) {
   const [sponsors, setSponsors] = useState(initialSponsors || []);
   const [logoUrl, setLogoUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
@@ -137,6 +137,9 @@ function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate }) {
           ))}
         </div>
       )}
+      {locked ? (
+        <div className="plan-lock">Sponsor logos come with the Full access plan. You're on {planName}. Ask Fairways Live to move you up.</div>
+      ) : (
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ flex: '2 1 200px' }}>
           <label className="input-label">Logo Image URL *</label>
@@ -150,6 +153,7 @@ function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate }) {
           {adding ? 'Adding...' : '+ Add'}
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -843,7 +847,9 @@ export default function EventDetail() {
   if (error) return <div className="page-shell"><div className="card" style={{ color: 'var(--red-500)' }}>{error}</div></div>;
   if (!data) return null;
 
-  const { event, holes, teams, sponsors, org } = data;
+  const { event, holes, teams, sponsors, org, plan, owner } = data;
+  const playerLimit = plan?.players ?? null;
+  const playerCount = data.player_count ?? 0;
   const totalPar = holes.reduce((sum, h) => sum + h.par, 0);
   const lbVisible = event.leaderboard_visible === 1 || event.leaderboard_visible === true;
   const publicBase = org ? `${origin}/o/${org.slug}/e/${event.slug}` : null;
@@ -873,7 +879,7 @@ export default function EventDetail() {
   return (
     <div className="page-shell">
       <div className="breadcrumb">
-        <Link to="/admin">Admin</Link> / <Link to={`/admin/org/${event.org_id}`}>Org</Link> / Event
+        <Link to="/admin">Admin</Link> / <Link to={`/admin/org/${event.org_id}`}>{org?.name || 'Organization'}</Link> / Event
       </div>
 
       {/* Event header */}
@@ -886,6 +892,18 @@ export default function EventDetail() {
         </div>
         <StatusBadge status={event.status} />
       </div>
+
+      {plan && plan.group && (
+        <div className={`plan-strip${playerLimit != null && playerCount > playerLimit ? ' over' : ''}`}>
+          <span className="plan-chip">{plan.name}</span>
+          {playerLimit != null ? (
+            <span>
+              {playerCount} of {playerLimit} players
+              {playerCount > playerLimit && (owner ? ' · over the plan limit (you can go past it as the owner)' : ' · over the plan limit')}
+            </span>
+          ) : <span>{playerCount} players · no player limit</span>}
+        </div>
+      )}
 
       {/* Stats bar */}
       <div className="god-stats-bar">
@@ -1391,7 +1409,8 @@ export default function EventDetail() {
       )}
 
       {/* Sponsors */}
-      <SponsorSection eventId={eventId} sponsors={sponsors} onUpdate={load} />
+      <SponsorSection eventId={eventId} sponsors={sponsors} onUpdate={load}
+        locked={!owner && plan && !plan.features?.sponsors} planName={plan?.name} />
 
       {/* Teams */}
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>

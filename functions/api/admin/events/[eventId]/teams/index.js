@@ -1,3 +1,5 @@
+import { checkRoster } from '../../../../../_plan_limits.js';
+
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -28,6 +30,9 @@ export async function onRequestPost(context) {
 
   const event = await db.prepare('SELECT id FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
+
+  const overLimit = await checkRoster(context, eventId, (teams) => [...teams, { team_name, players_json: players && players.length ? JSON.stringify(players) : null }]);
+  if (overLimit) return overLimit;
 
   const handicap = Number.isFinite(Number(handicap_strokes)) ? parseInt(handicap_strokes) : 0;
 

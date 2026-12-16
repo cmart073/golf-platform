@@ -26,7 +26,7 @@ function aliasesToText(raw) {
   } catch { return ''; }
 }
 
-function SeasonEditor({ initial, onSave, onCancel, onDelete, saving }) {
+function SeasonEditor({ initial, onSave, onCancel, onDelete, saving, allow = {} }) {
   const [f, setF] = useState(() => ({
     name: initial?.name || '',
     starts_on: initial?.starts_on || '',
@@ -51,7 +51,10 @@ function SeasonEditor({ initial, onSave, onCancel, onDelete, saving }) {
         <div className="form-group">
           <label>Points rule</label>
           <select value={f.points_mode} onChange={set('points_mode')}>
-            {Object.entries(MODE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            {Object.entries(MODE_LABELS).map(([id, label]) => {
+              const locked = id === 'place_table' && !allow.custom_points && initial?.points_mode !== 'place_table';
+              return <option key={id} value={id} disabled={locked}>{label}{locked ? ' (League plan)' : ''}</option>;
+            })}
           </select>
         </div>
       </div>
@@ -78,8 +81,9 @@ function SeasonEditor({ initial, onSave, onCancel, onDelete, saving }) {
           <input type="number" min="0" max="100" step="0.5" value={f.show_up_points} onChange={set('show_up_points')} />
         </div>
         <div className="form-group">
-          <label>Only count best rounds (0 = all)</label>
-          <input type="number" min="0" max="200" value={f.best_rounds} onChange={set('best_rounds')} />
+          <label>Only count best rounds (0 = all){!allow.best_rounds && ' · Crew plan and up'}</label>
+          <input type="number" min="0" max="200" value={f.best_rounds} onChange={set('best_rounds')}
+            disabled={!allow.best_rounds && !Number(initial?.best_rounds)} />
         </div>
       </div>
       <label className="season-check">
@@ -203,6 +207,7 @@ export default function SeasonSettings({ orgId }) {
               key={editing}
               initial={editingSeason}
               saving={busy}
+              allow={data.can_change_plan ? { custom_points: true, best_rounds: true } : (plan.features || {})}
               onCancel={() => setEditing(null)}
               onSave={(body) => run(async () => {
                 if (editing === 'new') {
@@ -256,8 +261,8 @@ export default function SeasonSettings({ orgId }) {
                           onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, counts: e.target.checked }))} />
                       </td>
                       <td>
-                        <select value={r.weight >= 2 ? '2' : '1'} disabled={busy || !plan.extras}
-                          title={plan.extras ? '' : 'Double points comes with a paid plan'}
+                        <select value={r.weight >= 2 ? '2' : '1'} disabled={busy || !(data.can_change_plan || plan.features?.double_points)}
+                          title={data.can_change_plan || plan.features?.double_points ? '' : 'Double points comes with the Foursome plan and up'}
                           onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, weight: Number(e.target.value) }))}>
                           <option value="1">Normal</option>
                           <option value="2">Double</option>

@@ -1,6 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { getPreset } from '../../../../_game_guide.js';
 import { cleanSlug } from '../../../../_shared.js';
+import { orgPlan, isOwner } from '../../../../_plan_limits.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
@@ -78,7 +79,9 @@ export async function onRequestPost(context) {
       : 'never';
 
     let brandingOverridesJson = null;
-    if (branding_overrides && typeof branding_overrides === 'object') {
+    // Event branding follows the plan: groups below Crew keep the default look.
+    const brandingAllowed = isOwner(context) || (await orgPlan(db, orgId)).features.branding;
+    if (brandingAllowed && branding_overrides && typeof branding_overrides === 'object') {
       brandingOverridesJson = JSON.stringify(branding_overrides);
     }
 

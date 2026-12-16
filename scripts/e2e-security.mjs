@@ -160,6 +160,94 @@ async function main() {
   const dupOrg = await call('POST', '/api/admin/orgs', { body: { name: 'dup', slug: A.org.slug } });
   ok(dupOrg.status === 400, `duplicate org slug -> ${dupOrg.status}`);
 
+  // 2b. Plan limits: an organizer is held to what their organization paid
+  // for; the owner can go past it.
+  const setPlan = (id) => must('PATCH', `/api/admin/orgs/${A.org.id}/season`, { body: { group_plan: id } });
+  const asA = { as: ORG_A_USER };
+  await setPlan('group_free');
+  const sum = await call('GET', `/api/admin/orgs/${A.org.id}/summary`, asA);
+  ok(sum.status === 200 && sum.data.plan.id === 'group_free' && sum.data.owner === false && !sum.data.plans,
+    `organizer summary ${sum.status} ${JSON.stringify(sum.data).slice(0, 160)}`);
+  ok(sum.data?.usage?.largest_event_players === 2, `summary player count ${sum.data?.usage?.largest_event_players}`);
+  const evA = await call('GET', `/api/admin/events/${A.ev.id}`, asA);
+  ok(evA.data?.plan?.id === 'group_free' && evA.data?.owner === false && evA.data?.player_count === 2, 'event page plan info');
+  const add3 = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { ...asA, body: { team_name: 'zz-sec over', players: ['P3'] } });
+  ok(add3.status === 403 && add3.data?.plan_limit, `organizer went past 2 players -> ${add3.status}`);
+  const imp = await call('POST', `/api/admin/events/${A.ev.id}/teams/import`, { ...asA, body: { teams: [{ team_name: 'zz-sec i1', players: ['Q1'] }] } });
+  ok(imp.status === 403, `organizer import past limit -> ${imp.status}`);
+  const bulk = await call('POST', `/api/admin/events/${A.ev.id}/teams/bulk`, { ...asA, body: { rows: 'zz-sec b1, R1, R2' } });
+  ok(bulk.status === 403, `organizer bulk past limit -> ${bulk.status}`);
+  const grow = await call('PATCH', `/api/admin/events/${A.ev.id}/teams/${A.team.id}`, { ...asA, body: { players: ['P1', 'P2', 'P9'] } });
+  ok(grow.status === 403, `organizer grew a team past limit -> ${grow.status}`);
+  const rename = await call('PATCH', `/api/admin/events/${A.ev.id}/teams/${A.team.id}`, { ...asA, body: { players: ['P1', 'P2b'] } });
+  ok(rename.status === 200, `organizer fixing a name was blocked -> ${rename.status}`);
+  const ownerAdd = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { body: { team_name: 'zz-sec owner extra', players: ['P3'] } });
+  ok(ownerAdd.status === 201, `owner could not go past the plan -> ${ownerAdd.status}`);
+  const overSum = await call('GET', `/api/admin/orgs/${A.org.id}/summary`, asA);
+  ok(overSum.data?.over_limit === true, 'summary did not flag over limit');
+  const renameOver = await call('PATCH', `/api/admin/events/${A.ev.id}/teams/${A.team.id}`, { ...asA, body: { team_name: 'zz-sec team a' } });
+  ok(renameOver.status === 200, `organizer rename while over limit -> ${renameOver.status}`);
+  if (ownerAdd.data?.id) await call('DELETE', `/api/admin/events/${A.ev.id}/teams/${ownerAdd.data.id}/delete`);
+
+  const logo = await call('PATCH', `/api/admin/orgs/${A.org.id}`, { ...asA, body: { logo_url: 'https://example.com/l.png' } });
+  ok(logo.status === 403, `organizer set a logo on Free -> ${logo.status}`);
+  const color = await call('PATCH', `/api/admin/orgs/${A.org.id}`, { ...asA, body: { brand_color: '#123456' } });
+  ok(color.status === 403, `organizer set a color on Free -> ${color.status}`);
+  const nameOnly = await call('PATCH', `/api/admin/orgs/${A.org.id}`, { ...asA, body: { name: A.org.name, logo_url: null, brand_color: null } });
+  ok(nameOnly.status === 200, `organizer name save on Free -> ${nameOnly.status}`);
+  const evBrand = await call('PATCH', `/api/admin/events/${A.ev.id}`, { ...asA, body: { branding_overrides: { brand_color: '#123456' } } });
+  ok(evBrand.status === 403, `organizer event branding on Free -> ${evBrand.status}`);
+  const spon = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { ...asA, body: { logo_url: 'https://example.com/s.png' } });
+  ok(spon.status === 403, `organizer added a sponsor on Free -> ${spon.status}`);
+  const dbl = await call('PATCH', `/api/admin/orgs/${A.org.id}/season-rounds`, { ...asA, body: { event_id: A.ev.id, weight: 2 } });
+  ok(dbl.status === 403, `organizer double points on Free -> ${dbl.status}`);
+  const place = await call('POST', `/api/admin/orgs/${A.org.id}/season`, { ...asA, body: { name: 'zz-sec p', points_mode: 'place_table', points_table: '5,3,1' } });
+  ok(place.status === 403, `organizer custom points on Free -> ${place.status}`);
+  const best = await call('POST', `/api/admin/orgs/${A.org.id}/season`, { ...asA, body: { name: 'zz-sec b', best_rounds: 3 } });
+  ok(best.status === 403, `organizer best rounds on Free -> ${best.status}`);
+  const plainSeason = await call('POST', `/api/admin/orgs/${A.org.id}/season`, { ...asA, body: { name: `zz-sec plain ${RUN}` } });
+  ok(plainSeason.status === 201, `organizer plain season on Free -> ${plainSeason.status}`);
+  const cl = await call('POST', `/api/admin/events/${A.ev.id}/clone`, { ...asA, body: { name: 'zz-sec clone', slug: `zz-sec-clone-${RUN}`, copy_sponsors: true } });
+  ok([200, 201].includes(cl.status), `organizer clone -> ${cl.status} ${JSON.stringify(cl.data).slice(0, 120)}`);
+  const cloneId = cl.data?.id || cl.data?.event?.id;
+  if (cloneId) {
+    const c = await call('GET', `/api/admin/events/${cloneId}`, asA);
+    ok((c.data?.sponsors || []).length === 0, 'clone copied sponsors on Free');
+    await call('DELETE', `/api/admin/events/${cloneId}`);
+  }
+
+  await setPlan('foursome');
+  const dbl4 = await call('PATCH', `/api/admin/orgs/${A.org.id}/season-rounds`, { ...asA, body: { event_id: A.ev.id, weight: 2 } });
+  ok(dbl4.status === 200, `organizer double points on Foursome -> ${dbl4.status}`);
+  await call('PATCH', `/api/admin/orgs/${A.org.id}/season-rounds`, { ...asA, body: { event_id: A.ev.id, weight: 1 } });
+  const add4 = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { ...asA, body: { team_name: 'zz-sec four', players: ['P3', 'P4'] } });
+  ok(add4.status === 201, `organizer up to 4 players on Foursome -> ${add4.status}`);
+  if (add4.data?.id) await call('DELETE', `/api/admin/events/${A.ev.id}/teams/${add4.data.id}/delete`);
+  const logo4 = await call('PATCH', `/api/admin/orgs/${A.org.id}`, { ...asA, body: { logo_url: 'https://example.com/l.png' } });
+  ok(logo4.status === 403, `organizer logo on Foursome -> ${logo4.status}`);
+
+  await setPlan('crew');
+  const logoC = await call('PATCH', `/api/admin/orgs/${A.org.id}`, { ...asA, body: { logo_url: 'https://example.com/l.png', brand_color: '#14532d' } });
+  ok(logoC.status === 200, `organizer logo on Crew -> ${logoC.status}`);
+  const bestC = await call('PATCH', `/api/admin/orgs/${A.org.id}/seasons/${plainSeason.data?.id}`, { ...asA, body: { best_rounds: 3 } });
+  ok(bestC.status === 200, `organizer best rounds on Crew -> ${bestC.status}`);
+  const placeC = await call('PATCH', `/api/admin/orgs/${A.org.id}/seasons/${plainSeason.data?.id}`, { ...asA, body: { points_mode: 'place_table', points_table: '5,3,1' } });
+  ok(placeC.status === 403, `organizer custom points on Crew -> ${placeC.status}`);
+  const sponC = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { ...asA, body: { logo_url: 'https://example.com/s.png' } });
+  ok(sponC.status === 403, `organizer sponsor on Crew -> ${sponC.status}`);
+
+  await setPlan('league');
+  const placeL = await call('PATCH', `/api/admin/orgs/${A.org.id}/seasons/${plainSeason.data?.id}`, { ...asA, body: { points_mode: 'place_table', points_table: '5,3,1' } });
+  ok(placeL.status === 200, `organizer custom points on League -> ${placeL.status}`);
+  const bulkL = await call('POST', `/api/admin/events/${A.ev.id}/teams/bulk`, { ...asA, body: { rows: Array.from({ length: 20 }, (_, i) => `zz-sec L${i}, L${i}a, L${i}b`).join('\n') } });
+  ok(bulkL.status === 201, `organizer 40 players on League -> ${bulkL.status}`);
+  for (const t of bulkL.data?.created || []) await call('DELETE', `/api/admin/events/${A.ev.id}/teams/${t.id}/delete`);
+  if (plainSeason.data?.id) await call('DELETE', `/api/admin/orgs/${A.org.id}/seasons/${plainSeason.data.id}`);
+  await call('PATCH', `/api/admin/orgs/${A.org.id}`, { body: { logo_url: null, brand_color: null } });
+  await setPlan('full');
+  const sponF = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { ...asA, body: { logo_url: 'https://example.com/s2.png' } });
+  ok(sponF.status === 201, `organizer sponsor on Full -> ${sponF.status}`);
+
   // 3. Cross-site writes are refused (checked in production mode only; the
   // local bypass skips the Access check, so only note it here).
 

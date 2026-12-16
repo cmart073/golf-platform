@@ -59,7 +59,7 @@ const START_TYPES = [
   { id: 'shotgun', title: 'Shotgun start', desc: 'All groups start at the same time on different holes.' },
 ];
 
-export default function RosterStep({ data, setData }) {
+export default function RosterStep({ data, setData, plan, players = 0 }) {
   const [dragOver, setDragOver] = useState(false);
   const individual = data.team_size === 1;
   const roster = useMemo(() => buildRoster(data), [data.teamsRaw, data.team_size, data.use_handicaps, data.start_type, data.first_tee_time, data.tee_interval, data.holes, data.coursePars]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -85,6 +85,16 @@ export default function RosterStep({ data, setData }) {
           {roster.length === 0 ? 'Optional now. You can add them later.' : `${roster.length} ${word}${roster.length !== 1 ? 's' : ''}`}
         </span>
       </header>
+
+      {plan?.players != null && (
+        <div className={`plan-meter${players > plan.players ? ' over' : ''}`}>
+          <div className="plan-meter-label">
+            <span>{plan.name} plan</span>
+            <strong>{players} of {plan.players} players</strong>
+          </div>
+          <div className="plan-meter-bar"><span style={{ width: `${Math.min(100, (players / plan.players) * 100)}%` }} /></div>
+        </div>
+      )}
 
       <div className="wiz-row">
         <label className="wiz-field">

@@ -63,6 +63,7 @@ export const api = {
   // Admin - Orgs
   getOrgs: () => request('/api/admin/orgs'),
   getOrg: (orgId) => request(`/api/admin/orgs/${orgId}`),
+  getOrgSummary: (orgId) => request(`/api/admin/orgs/${orgId}/summary`),
   createOrg: (body) => request('/api/admin/orgs', { method: 'POST', body: JSON.stringify(body) }),
   patchOrg: (orgId, body) => request(`/api/admin/orgs/${orgId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 

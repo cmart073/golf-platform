@@ -4,6 +4,8 @@
 //                   starting_hole?, tee_time? }] }
 // All rows are checked first; nothing is written unless every row is valid.
 
+import { checkRoster } from '../../../../../_plan_limits.js';
+
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -58,6 +60,11 @@ export async function onRequestPost(context) {
     const flight = r.flight ? String(r.flight).trim().slice(0, 30) || null : null;
     clean.push({ team_name, players, hcp, starting_hole, tee_time, flight });
   }
+
+  const overLimit = await checkRoster(context, eventId, (teams) => [
+    ...teams, ...clean.map((t) => ({ team_name: t.team_name, players_json: t.players.length ? JSON.stringify(t.players) : null })),
+  ]);
+  if (overLimit) return overLimit;
 
   const created = [];
   const stmts = clean.map((t, i) => {

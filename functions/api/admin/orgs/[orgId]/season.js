@@ -6,8 +6,9 @@
 import { newId } from '../../../../_shared.js';
 import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
-  roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, planFor,
+  roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS,
 } from '../../../../_season.js';
+import { orgPlan, planInfo, seasonPlanCheck } from '../../../../_plan_limits.js';
 
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
@@ -62,7 +63,7 @@ export async function onRequestGet(context) {
   return json({
     org: { id: org.id, slug: org.slug, name: org.name },
     season_tracking: Number(org.season_tracking) === 1,
-    plan: planFor(org.group_plan),
+    plan: planInfo(org.group_plan),
     can_change_plan: !context.data?.access || !!context.data.access.owner,
     plans: Object.values(GROUP_PLANS),
     aliases_raw: org.player_aliases_json || '{}',
@@ -128,6 +129,8 @@ export async function onRequestPost(context) {
   const body = await context.request.json().catch(() => ({}));
   const s = cleanSeason({ ...defaultSeason(), ...body });
   if (s.error) return err(s.error);
+  const locked = await seasonPlanCheck(context, await orgPlan(db, orgId), s, null);
+  if (locked) return locked;
   const id = newId('sea_');
   await db.prepare(
     'INSERT INTO seasons (id, org_id, name, starts_on, ends_on, points_mode, points_table_json, show_up_points, best_rounds, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'

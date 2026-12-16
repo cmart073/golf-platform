@@ -3,6 +3,7 @@
 // org's name / slug / logo / brand color.
 
 import { cleanSlug, cleanUrl } from '../../../../_shared.js';
+import { orgPlan, requireFeature } from '../../../../_plan_limits.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -48,6 +49,12 @@ export async function onRequestPatch(context) {
       return err('brand_color is invalid');
     }
     updates.brand_color = v || null;
+  }
+
+  // Logo and colors come with the Crew plan and up. Clearing them is always fine.
+  if ((updates.logo_url || updates.brand_color)) {
+    const locked = await requireFeature(context, await orgPlan(db, orgId), 'branding');
+    if (locked) return locked;
   }
 
   const cols = Object.keys(updates);
