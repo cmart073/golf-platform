@@ -144,7 +144,7 @@
 /* Phones: keep the floating Skins and Closest-to-pin cards off the
    sample leaderboard, and close the gap above the booking form. */
 @media (max-width: 640px) {
-  .landing .lp-hero-visual { padding: 52px 0 48px; }
+  .landing .lp-hero-visual { padding: 86px 0 86px; }
   .landing .lp-preview-decor-1 { top: 0; left: 0; right: auto; }
   .landing .lp-preview-decor-2 { bottom: 0; right: 0; top: auto; }
   .landing .lp-preview-decor .lp-mini-card { padding: 0.5rem 0.8rem; }
