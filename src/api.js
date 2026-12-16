@@ -1,20 +1,32 @@
 const BASE = '';
 
-async function request(path, options = {}) {
-  const res = await fetch(BASE + path, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-  });
-  if (res.status === 401 && path.startsWith('/api/admin') && typeof window !== 'undefined') {
-    // Cloudflare Access session expired: reload once so Access can sign the
-    // organizer back in, instead of showing a broken admin page.
-    let last = 0;
-    try { last = Number(sessionStorage.getItem('fl-admin-reauth') || 0); } catch {}
-    if (Date.now() - last > 60_000) {
-      try { sessionStorage.setItem('fl-admin-reauth', String(Date.now())); } catch {}
-      window.location.reload();
-    }
+// Cloudflare Access session missing or expired: reload once so Access can
+// sign the organizer in, instead of showing a broken admin page.
+function reauthAdmin() {
+  if (typeof window === 'undefined') return;
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('fl-admin-reauth') || 0); } catch {}
+  if (Date.now() - last > 60_000) {
+    try { sessionStorage.setItem('fl-admin-reauth', String(Date.now())); } catch {}
+    window.location.reload();
   }
+}
+
+async function request(path, options = {}) {
+  const isAdmin = path.startsWith('/api/admin');
+  let res;
+  try {
+    res = await fetch(BASE + path, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...options.headers },
+    });
+  } catch (err) {
+    // Without an Access session the admin API redirects to the Access sign-in
+    // page on another origin, which fetch reports as a network error.
+    if (isAdmin) reauthAdmin();
+    throw err;
+  }
+  if (isAdmin && (res.status === 401 || res.redirected)) reauthAdmin();
   const contentType = res.headers.get('content-type') || '';
   let data = null;
 

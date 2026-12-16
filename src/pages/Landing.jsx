@@ -126,7 +126,7 @@ export default function Landing() {
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
             <a href="#pricing">Pricing</a>
-            <Link to="/admin">Organizer login</Link>
+            <a href="/admin">Organizer login</a>
             <a href="#book" className="lp-nav-cta">Book an outing</a>
           </div>
         </div>
@@ -440,7 +440,7 @@ export default function Landing() {
             <a href="#book">Book an outing</a>
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
-            <Link to="/admin">Organizer login</Link>
+            <a href="/admin">Organizer login</a>
           </div>
         </div>
       </footer>

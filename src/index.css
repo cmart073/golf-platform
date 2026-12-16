@@ -1257,6 +1257,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .lp-section-inner { max-width: 1240px; margin: 0 auto; }
 .lp-section-head { max-width: 720px; margin-bottom: 3.5rem; }
 .lp-section-head-center { margin: 0 auto 3.5rem; text-align: center; }
+.lp-section-head-center .lp-lede { margin-left: auto; margin-right: auto; }
 .lp-h2 {
   font-size: clamp(2rem, 4vw, 3.25rem);
   line-height: 1.05;
@@ -1340,7 +1341,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   list-style: none;
   margin-top: 1.25rem;
   padding-top: 1.25rem;
-  border-top: 1px solid rgba(246, 241, 231, 0.15);
+  border-top: 1px solid var(--lp-line);
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -1349,8 +1350,13 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   position: relative;
   padding-left: 1.4rem;
   font-size: 0.9rem;
-  color: rgba(246, 241, 231, 0.85) !important;
+  color: var(--lp-ink-soft);
 }
+/* Dark feature card: light text. Two classes so these beat .lp-feature h3/p below. */
+.lp-feature.lp-feature-lg h3 { color: var(--lp-cream); }
+.lp-feature.lp-feature-lg p { color: rgba(246, 241, 231, 0.85); }
+.lp-feature-lg .lp-feat-list { border-top-color: rgba(246, 241, 231, 0.15); }
+.lp-feature-lg .lp-feat-list li { color: rgba(246, 241, 231, 0.85); }
 .lp-feat-list li::before {
   content: "";
   position: absolute;
@@ -1607,7 +1613,9 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 }
 .lp-footer-logo {
   height: 40px;
-  filter: brightness(0) invert(1) opacity(0.9);
+  background: white;
+  padding: 4px 8px;
+  border-radius: 6px;
 }
 .lp-footer-meta {
   display: flex;
@@ -1795,7 +1803,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 
 /* ── Launch readiness: footer links, legal and 404 pages ── */
 .lp-footer-links { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.85rem; }
-.lp-footer-links a { color: inherit; opacity: 0.8; }
+.lp-footer-links a { color: inherit; opacity: 0.9; }
 .legal-page { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; line-height: 1.65; color: var(--slate-700); }
 .legal-page h1 { font-family: var(--font-display); color: var(--green-800); margin-bottom: 0.25rem; }
 .legal-page h2 { font-size: 1.1rem; margin: 1.75rem 0 0.5rem; color: var(--slate-800); }
