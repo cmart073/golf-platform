@@ -45,9 +45,9 @@ export function reportError(context, where, error) {
   const env = context?.env || {};
   const topic = env.ALERT_NTFY_TOPIC;
   const hook = env.ALERT_WEBHOOK_URL;
-  if (!topic && !hook) return;
-  if (!LIVE_HOSTS.has(hostOf(context))) return;
-  if (!shouldSend(`${place}|${String(error?.message || error).slice(0, 200)}`)) return;
+  if (!topic && !hook) return Promise.resolve({ skipped: 'no destination' });
+  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  if (!shouldSend(`${place}|${String(error?.message || error).slice(0, 200)}`)) return Promise.resolve({ skipped: 'quiet period' });
 
   const text = `${place}\n${detail.slice(0, 600)}`;
   const sends = [];
@@ -61,7 +61,17 @@ export function reportError(context, where, error) {
         Click: 'https://dash.cloudflare.com/',
       },
       body: text,
-    }).catch(() => {}));
+    }).then(async (r) => {
+      const out = { ntfy: r.status };
+      if (!r.ok) {
+        out.ntfy_body = (await r.text()).slice(0, 300);
+        console.error(`[fairways-live] ntfy answered ${r.status}: ${out.ntfy_body}`);
+      }
+      return out;
+    }).catch((e) => {
+      console.error(`[fairways-live] ntfy failed: ${e?.message || e}`);
+      return { ntfy_error: String(e?.message || e).slice(0, 200) };
+    }));
   }
   if (hook) {
     const msg = `Fairways Live error at ${text}`;
@@ -69,7 +79,9 @@ export function reportError(context, where, error) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: msg, content: msg }),
-    }).catch(() => {}));
+    }).then((r) => ({ webhook: r.status })).catch(() => ({ webhook: 'failed' })));
   }
-  if (context?.waitUntil) context.waitUntil(Promise.all(sends));
+  const all = Promise.all(sends).then((rs) => Object.assign({}, ...rs));
+  if (context?.waitUntil) context.waitUntil(all);
+  return all;
 }

@@ -10,6 +10,15 @@ export async function onRequestPost(context) {
   const stack = String(body.stack || '').slice(0, 1000);
   const err = new Error(message);
   err.stack = `${message}\n${stack}`;
-  reportError(context, `browser ${page}`, err);
+  const result = reportError(context, `browser ${page}`, err);
+  // An alert test (page "/alert-test") waits for the push and says whether
+  // it went out, so a test can be checked from outside. It shows only the
+  // push service's status, never the topic.
+  if (page === '/alert-test') {
+    const r = await result;
+    return new Response(JSON.stringify({ sent: !!r?.ntfy && r.ntfy < 300, ...r }), {
+      status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+  }
   return new Response(null, { status: 204 });
 }
