@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import '../styles/season.css';
 
 const PACKAGES = [
   {
@@ -51,11 +52,100 @@ const PACKAGES = [
   },
 ];
 
+
+const GROUP_PLANS = [
+  {
+    id: 'free',
+    name: 'Free',
+    label: 'Group: Free',
+    price: '$0',
+    per: 'forever',
+    who: 'You and one buddy',
+    items: [
+      'Season points table for 2 players',
+      'Every round counts, any game',
+      'Live scoring and leaderboards',
+      'Rivalries, partners and past seasons shown locked',
+    ],
+  },
+  {
+    id: 'foursome',
+    name: 'Foursome',
+    label: 'Group: Foursome',
+    price: '$29',
+    per: 'per season',
+    who: 'Up to 4 players',
+    featured: true,
+    items: [
+      'Everything in Free',
+      'Head-to-head records for every pair',
+      'Best-partner records for team games',
+      'Double-points rounds for your majors',
+      'Every past season and all-time standings',
+    ],
+  },
+  {
+    id: 'crew',
+    name: 'Crew',
+    label: 'Group: Crew',
+    price: '$79',
+    per: 'per season',
+    who: 'Up to 16 players',
+    items: [
+      'Everything in Foursome',
+      'Room for the whole Saturday crew',
+      'Your group name, logo and colors',
+      'Count only your best rounds if you like',
+    ],
+  },
+  {
+    id: 'league',
+    name: 'League',
+    label: 'Group: League',
+    price: '$149',
+    per: 'per season',
+    who: '17 players and up',
+    items: [
+      'Everything in Crew',
+      'No player limit',
+      'Points by place, your way (5, 3, 2, 1 or your own)',
+      'I set up your season and rules with you',
+    ],
+  },
+];
+
+const PACKAGE_OPTIONS = ['Outing', 'Outing + On-site', 'Course Season', ...GROUP_PLANS.map((g) => g.label), 'Not sure yet'];
+
+function initialPackage() {
+  if (typeof window === 'undefined') return 'Outing + On-site';
+  const plan = new URLSearchParams(window.location.search).get('plan');
+  const g = GROUP_PLANS.find((x) => x.id === plan);
+  return g ? g.label : 'Outing + On-site';
+}
+
+
+// Pick a group plan from the pricing cards: fill the form's package and
+// scroll to it without reloading the page.
+function pickGroupPlan(e, id) {
+  e.preventDefault();
+  window.history.replaceState(null, '', `?plan=${id}#book`);
+  window.dispatchEvent(new CustomEvent('fl-plan', { detail: id }));
+  document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
+}
+
 function BookingForm() {
-  const [form, setForm] = useState({ name: '', email: '', phone: '', organization: '', event_name: '', event_date: '', course: '', teams: '', format: 'Scramble', package: 'Outing + On-site', notes: '', website: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', organization: '', event_name: '', event_date: '', course: '', teams: '', format: initialPackage().startsWith('Group') ? 'Golf group season' : 'Scramble', package: initialPackage(), notes: '', website: '' });
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  useEffect(() => {
+    const onPlan = (e) => {
+      const g = GROUP_PLANS.find((x) => x.id === e.detail);
+      if (g) setForm((f) => ({ ...f, package: g.label, format: 'Golf group season' }));
+    };
+    window.addEventListener('fl-plan', onPlan);
+    return () => window.removeEventListener('fl-plan', onPlan);
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -93,12 +183,12 @@ function BookingForm() {
         <label>Number of teams<input type="number" min="1" value={form.teams} onChange={set('teams')} /></label>
         <label>Format
           <select value={form.format} onChange={set('format')}>
-            {['Scramble', 'Best ball', 'Stroke play', 'Match play', 'League', 'Not sure yet'].map((f) => <option key={f}>{f}</option>)}
+            {['Scramble', 'Best ball', 'Stroke play', 'Match play', 'League', 'Golf group season', 'Not sure yet'].map((f) => <option key={f}>{f}</option>)}
           </select>
         </label>
         <label>Package
           <select value={form.package} onChange={set('package')}>
-            {['Outing', 'Outing + On-site', 'Course Season', 'Not sure yet'].map((p) => <option key={p}>{p}</option>)}
+            {PACKAGE_OPTIONS.map((p) => <option key={p}>{p}</option>)}
           </select>
         </label>
       </div>
@@ -128,6 +218,7 @@ export default function Landing() {
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
             <a href="#pricing">Pricing</a>
+            <a href="#groups">Golf groups</a>
             <a href="/admin">Organizer login</a>
             <a href="#book" className="lp-nav-cta">Book an outing</a>
           </div>
@@ -403,6 +494,44 @@ export default function Landing() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ═══ GOLF GROUPS ═══ */}
+      <section id="groups" className="lp-section lp-section-dark">
+        <div className="lp-section-inner">
+          <div className="lp-section-head lp-section-head-center">
+            <div className="lp-eyebrow"><span className="lp-dot"></span> For golf groups</div>
+            <h2 className="lp-h2">Your golf group's clubhouse. <em>One link, your games, your season.</em></h2>
+            <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)' }}>
+              Two buddies every Tuesday, a Saturday foursome, a 2v2 scramble one week and stroke play the next. Every round you play goes on one season table, whatever the game.
+            </p>
+          </div>
+          <div className="lp-group-points">
+            <div className="lp-group-point"><strong>Points after every round</strong><p>Beat the field, score points. Win and you get the most, last place gets nothing. Or set your own, like 5, 3, 2, 1.</p></div>
+            <div className="lp-group-point"><strong>Any game counts</strong><p>Stroke play, scrambles, skins, Nassau, wolf, bingo bango bongo. You pick which game decides the round.</p></div>
+            <div className="lp-group-point"><strong>Bragging rights on record</strong><p>Head-to-head records, your best partner, form and every past season, all on one page your group can open.</p></div>
+          </div>
+          <div className="lp-group-grid">
+            {GROUP_PLANS.map((p) => (
+              <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
+                {p.featured && <div className="lp-price-tag">Most groups</div>}
+                <h3>{p.name}</h3>
+                <div className="lp-group-who">{p.who}</div>
+                <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
+                <ul className="lp-feat-list">
+                  {p.items.map((i) => <li key={i}>{i}</li>)}
+                </ul>
+                <a href={`?plan=${p.id}#book`} onClick={(e) => pickGroupPlan(e, p.id)}
+                  className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>
+                  {p.price === '$0' ? 'Start free' : `Get ${p.name}`}
+                </a>
+              </div>
+            ))}
+          </div>
+          <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
+            Tell me about your group below and I'll set it up for you. Paid plans are invoiced once a season.
+          </p>
         </div>
       </section>
 

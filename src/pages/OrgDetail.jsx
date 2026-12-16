@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
+import SeasonSettings from '../components/SeasonSettings';
 
 function CreateCourseModal({ orgId, onClose, onCreated }) {
   const [name, setName] = useState('');
@@ -280,6 +281,11 @@ export default function OrgDetail() {
       {/* Branding */}
       <div className="card-section">
         <BrandingCard orgId={orgId} />
+      </div>
+
+      {/* Season standings */}
+      <div className="card-section">
+        <SeasonSettings orgId={orgId} />
       </div>
 
       {/* Courses */}

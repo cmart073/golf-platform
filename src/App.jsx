@@ -12,6 +12,7 @@ import MatchScorer from './pages/MatchScorer';
 import Leaderboard from './pages/Leaderboard';
 import TVMode from './pages/TVMode';
 import Landing from './pages/Landing';
+import SeasonStandings from './pages/SeasonStandings';
 import { Privacy, Terms, NotFound } from './pages/Legal';
 
 function PublicBar() {
@@ -54,6 +55,7 @@ export default function App() {
         {/* Public routes — clean public nav */}
         <Route path="/score/:accessToken" element={<><PublicBar /><ScoreEntry /></>} />
         <Route path="/match/:scorerToken" element={<><PublicBar /><MatchScorer /></>} />
+        <Route path="/o/:orgSlug/season" element={<><PublicBar /><SeasonStandings /></>} />
         <Route path="/o/:orgSlug/e/:eventSlug" element={<><PublicBar /><Leaderboard /></>} />
         <Route path="/o/:orgSlug/e/:eventSlug/leaderboard" element={<><PublicBar /><Leaderboard /></>} />
 

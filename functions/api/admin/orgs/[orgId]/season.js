@@ -1,0 +1,134 @@
+// Season standings settings for one organization (admin).
+//   GET   ?season=<id|all>  → settings, seasons, every completed round, and
+//                             the standings for the chosen season.
+//   PATCH { season_tracking, aliases }  → turn tracking on/off, merge names.
+//   POST  { name, starts_on, ends_on, ... } → add a season.
+import { newId } from '../../../../_shared.js';
+import {
+  loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
+  roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, planFor,
+} from '../../../../_season.js';
+
+function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }); }
+function err(message, status = 400) { return json({ error: message }, status); }
+
+// A new season defaults to the coming calendar year in December, else this one.
+export function defaultSeason(now = new Date()) {
+  const ct = new Date(now.getTime() - 6 * 3600 * 1000);
+  const year = ct.getUTCMonth() === 11 ? ct.getUTCFullYear() + 1 : ct.getUTCFullYear();
+  return { name: `${year} Season`, starts_on: `${year}-01-01`, ends_on: `${year}-12-31` };
+}
+
+async function loadOrg(db, orgId) {
+  return db.prepare('SELECT id, slug, name, season_tracking, group_plan, player_aliases_json FROM organizations WHERE id = ?').bind(orgId).first();
+}
+
+async function listSeasons(db, orgId) {
+  const { results } = await db.prepare('SELECT * FROM seasons WHERE org_id = ? ORDER BY COALESCE(starts_on, created_at) DESC').bind(orgId).all();
+  return results || [];
+}
+
+export async function onRequestGet(context) {
+  const db = context.env.DB;
+  const orgId = context.params.orgId;
+  const org = await loadOrg(db, orgId);
+  if (!org) return err('Organization not found', 404);
+
+  const seasons = await listSeasons(db, orgId);
+  const aliases = parseAliases(org.player_aliases_json);
+  const bundles = await loadCompletedRounds(db, orgId, aliases);
+
+  const wanted = new URL(context.request.url).searchParams.get('season');
+  const season = wanted === 'all' ? null : (seasons.find(s => s.id === wanted) || seasons[0] || null);
+  const view = seasonView(bundles, season || {});
+
+  const rounds = bundles.map(b => {
+    const avail = availableGames(b.results);
+    const date = roundDate(b.event);
+    return {
+      event_id: b.event.id,
+      name: b.event.name,
+      date,
+      counts: Number(b.event.season_counts ?? 1) !== 0,
+      weight: Number(b.event.season_weight ?? 1) || 1,
+      standings_game: b.event.standings_game || null,
+      auto_game: pickGame(null, b.results),
+      games: avail.map(g => ({ id: g, label: STANDINGS_GAMES[g].label })),
+      teams: b.teams.length,
+      in_season: season ? inSeason(date, season) : true,
+    };
+  }).reverse();
+
+  return json({
+    org: { id: org.id, slug: org.slug, name: org.name },
+    season_tracking: Number(org.season_tracking) === 1,
+    plan: planFor(org.group_plan),
+    plans: Object.values(GROUP_PLANS),
+    aliases_raw: org.player_aliases_json || '{}',
+    seasons,
+    season: season ? { ...season, rule: describeRule(season) } : null,
+    rounds,
+    standings: view.standings.map(({ history, rivals, partners, ...p }) => p),
+  });
+}
+
+export async function onRequestPatch(context) {
+  const db = context.env.DB;
+  const orgId = context.params.orgId;
+  const org = await loadOrg(db, orgId);
+  if (!org) return err('Organization not found', 404);
+  const body = await context.request.json().catch(() => ({}));
+
+  if (body.aliases !== undefined) {
+    // Accept { from: to } or "from = to" lines.
+    let map = {};
+    if (typeof body.aliases === 'string') {
+      body.aliases.split('\n').forEach(line => {
+        const [from, to] = line.split('=').map(s => (s || '').trim());
+        if (from && to) map[from] = to;
+      });
+    } else if (body.aliases && typeof body.aliases === 'object') {
+      map = body.aliases;
+    } else return err('aliases must be text or an object');
+    const clean = {};
+    for (const [from, to] of Object.entries(map)) {
+      const f = String(from).trim().slice(0, 80), t = String(to).trim().slice(0, 80);
+      if (f && t && f.toLowerCase() !== t.toLowerCase()) clean[f] = t;
+    }
+    await db.prepare('UPDATE organizations SET player_aliases_json = ? WHERE id = ?').bind(JSON.stringify(clean), orgId).run();
+  }
+
+  if (body.group_plan !== undefined) {
+    if (!GROUP_PLANS[body.group_plan]) return err('Unknown plan');
+    await db.prepare('UPDATE organizations SET group_plan = ? WHERE id = ?').bind(body.group_plan, orgId).run();
+  }
+
+  if (body.season_tracking !== undefined) {
+    const on = body.season_tracking ? 1 : 0;
+    await db.prepare('UPDATE organizations SET season_tracking = ? WHERE id = ?').bind(on, orgId).run();
+    if (on) {
+      const existing = await db.prepare('SELECT COUNT(*) AS n FROM seasons WHERE org_id = ?').bind(orgId).first();
+      if (!existing?.n) {
+        const d = defaultSeason();
+        await db.prepare('INSERT INTO seasons (id, org_id, name, starts_on, ends_on) VALUES (?, ?, ?, ?, ?)')
+          .bind(newId('sea_'), orgId, d.name, d.starts_on, d.ends_on).run();
+      }
+    }
+  }
+  return json({ success: true });
+}
+
+export async function onRequestPost(context) {
+  const db = context.env.DB;
+  const orgId = context.params.orgId;
+  const org = await loadOrg(db, orgId);
+  if (!org) return err('Organization not found', 404);
+  const body = await context.request.json().catch(() => ({}));
+  const s = cleanSeason({ ...defaultSeason(), ...body });
+  if (s.error) return err(s.error);
+  const id = newId('sea_');
+  await db.prepare(
+    'INSERT INTO seasons (id, org_id, name, starts_on, ends_on, points_mode, points_table_json, show_up_points, best_rounds, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, orgId, s.name, s.starts_on, s.ends_on, s.points_mode, s.points_table_json, s.show_up_points, s.best_rounds, s.is_public).run();
+  return json({ id, ...s }, 201);
+}

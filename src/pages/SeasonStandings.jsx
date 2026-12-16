@@ -1,0 +1,232 @@
+import React, { useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { api } from '../api';
+import '../styles/season.css';
+
+// Public season standings for a golf group: points table, each player's
+// rounds, rivalries and partners, and the rounds that counted.
+
+const UPGRADE_URL = '/?plan=foursome#groups';
+
+function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function place(pos, tied) { return `${tied ? 'T' : ''}${ordinal(pos)}`; }
+
+function FormDots({ form }) {
+  if (!form?.length) return <span className="muted">–</span>;
+  return (
+    <span className="ss-form" aria-label="Last five finishes">
+      {form.map((f, i) => {
+        const cls = f.pos === 1 ? 'ss-dot-win' : f.pos === f.field ? 'ss-dot-last' : 'ss-dot-mid';
+        return <span key={i} className={`ss-dot ${cls}`} title={`${place(f.pos, f.tied)} of ${f.field}`} />;
+      })}
+    </span>
+  );
+}
+
+function Locked({ title, children }) {
+  return (
+    <div className="ss-locked">
+      <div className="ss-locked-blur" aria-hidden="true">{children}</div>
+      <div className="ss-locked-msg">
+        <strong>{title}</strong>
+        <span>Comes with the Foursome plan and up.</span>
+        <a className="btn btn-primary btn-sm" href={UPGRADE_URL}>Upgrade the group</a>
+      </div>
+    </div>
+  );
+}
+
+function PlayerPanel({ p, orgSlug, onClose }) {
+  const fakeRows = [['Rival A', '3–1'], ['Rival B', '2–2'], ['Rival C', '1–2']];
+  return (
+    <div className="ss-panel" role="dialog" aria-label={`${p.name} season`}>
+      <div className="ss-panel-head">
+        <div>
+          <div className="ss-panel-pos">{ordinal(p.pos)} place</div>
+          <h2>{p.name}</h2>
+          <div className="ss-panel-stats">
+            <span><strong>{p.points}</strong> pts</span>
+            <span><strong>{p.rounds}</strong> rounds</span>
+            <span><strong>{p.wins}</strong> wins</span>
+            {p.beat_pct != null && <span><strong>{p.beat_pct}%</strong> of the field beaten</span>}
+          </div>
+        </div>
+        <button className="ss-close" onClick={onClose} aria-label="Close">×</button>
+      </div>
+
+      <h3>Rounds</h3>
+      <ul className="ss-history">
+        {p.history.map((h, i) => (
+          <li key={`${h.event_id}-${i}`}>
+            <div className="ss-hist-main">
+              <span className="ss-hist-place">{place(h.pos, h.tied)}<small> of {h.field}</small></span>
+              <span className="ss-hist-name">
+                {h.slug ? <Link to={`/o/${orgSlug}/e/${h.slug}`}>{h.name}</Link> : h.name}
+                <small>{h.date || ''} · {h.game_label}{h.partners?.length ? ` · with ${h.partners.join(', ')}` : ''}{h.weight > 1 ? ' · double points' : ''}</small>
+              </span>
+            </div>
+            <span className="ss-hist-pts">+{h.points}</span>
+          </li>
+        ))}
+      </ul>
+
+      <h3>Head to head</h3>
+      {p.locked ? (
+        <Locked title="See who you beat and who owns you">
+          <table className="ss-mini"><tbody>{fakeRows.map(r => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table>
+        </Locked>
+      ) : p.rivals.length === 0 ? (
+        <p className="muted">No head-to-head rounds yet.</p>
+      ) : (
+        <table className="ss-mini">
+          <thead><tr><th>Against</th><th>Won</th><th>Lost</th><th>Tied</th></tr></thead>
+          <tbody>
+            {p.rivals.map(r => (
+              <tr key={r.key}><td>{r.name}</td><td>{r.w}</td><td>{r.l}</td><td>{r.t}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h3>Partners</h3>
+      {p.locked ? (
+        <Locked title="See your best partner">
+          <table className="ss-mini"><tbody>{fakeRows.slice(0, 2).map(r => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table>
+        </Locked>
+      ) : p.partners.length === 0 ? (
+        <p className="muted">No team rounds yet.</p>
+      ) : (
+        <table className="ss-mini">
+          <thead><tr><th>Partner</th><th>Rounds</th><th>Wins</th></tr></thead>
+          <tbody>
+            {p.partners.map(r => (
+              <tr key={r.key}><td>{r.name}</td><td>{r.rounds}</td><td>{r.wins}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+export default function SeasonStandings() {
+  const { orgSlug } = useParams();
+  const [seasonId, setSeasonId] = useState('');
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    api.getPublicSeason(orgSlug, seasonId || undefined)
+      .then(d => { if (alive) { setData(d); setError(''); } })
+      .catch(e => { if (alive) setError(e.status === 404 ? 'This group has no season standings yet.' : e.message); });
+    return () => { alive = false; };
+  }, [orgSlug, seasonId]);
+
+  useEffect(() => {
+    if (data?.org?.name) document.title = `${data.org.name} · ${data.season?.name || 'Season'} · Fairways Live`;
+  }, [data]);
+
+  if (error) return <div className="page-shell"><div className="card">{error}</div></div>;
+  if (!data) return <div className="page-shell"><div className="loading">Loading standings...</div></div>;
+
+  const { org, plan, seasons, season, standings, rounds } = data;
+  const brand = org.brand_color || undefined;
+  const openPlayer = open ? standings.find(p => p.key === open) : null;
+  const lockedAllTime = !plan.extras;
+
+  return (
+    <div className="page-shell ss-page" style={{ maxWidth: 860 }}>
+      <div className="lb-header ss-header">
+        {org.logo_url && <img src={org.logo_url} alt="" className="ss-logo" />}
+        <div className="lb-org" style={brand ? { color: brand } : undefined}>{org.name}</div>
+        <h1 className="lb-title" style={brand ? { color: brand } : undefined}>{season?.name || 'Season'} standings</h1>
+        <div className="ss-picker">
+          {seasons.map(s => (
+            s.locked ? (
+              <a key={s.id} className="ss-chip ss-chip-locked" href={UPGRADE_URL} title="Past seasons come with a paid plan">🔒 {s.name}</a>
+            ) : (
+              <button key={s.id} className={`ss-chip ${season?.id === s.id ? 'active' : ''}`} onClick={() => { setOpen(null); setSeasonId(s.id); }}>{s.name}</button>
+            )
+          ))}
+          {lockedAllTime ? (
+            <a className="ss-chip ss-chip-locked" href={UPGRADE_URL} title="All-time standings come with a paid plan">🔒 All time</a>
+          ) : (
+            <button className={`ss-chip ${season?.id === 'all' ? 'active' : ''}`} onClick={() => { setOpen(null); setSeasonId('all'); }}>All time</button>
+          )}
+        </div>
+      </div>
+
+      {data.over_limit && (
+        <div className="ss-banner">
+          {data.player_count} players have played this season, and the {plan.name} plan covers {plan.players}.{' '}
+          <a href={UPGRADE_URL}>See group plans</a>
+        </div>
+      )}
+
+      {standings.length === 0 ? (
+        <div className="card empty-state">No finished rounds this season yet. Play one and the table fills in.</div>
+      ) : (
+        <div className="ss-table-wrap">
+          <table className="ss-table">
+            <thead>
+              <tr><th>#</th><th>Player</th><th className="num">Pts</th><th className="num">Rds</th><th className="num">Wins</th><th className="num hide-sm">Beat %</th><th className="hide-sm">Form</th></tr>
+            </thead>
+            <tbody>
+              {standings.map(p => (
+                <tr key={p.key} className={p.pos === 1 ? 'ss-lead' : ''} onClick={() => setOpen(p.key)} tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter') setOpen(p.key); }}>
+                  <td className="ss-pos">{p.pos}</td>
+                  <td className="ss-name">{p.name}{season?.best_rounds > 0 && p.counted_rounds < p.rounds ? <small> best {p.counted_rounds}</small> : null}</td>
+                  <td className="num ss-pts">{p.points}</td>
+                  <td className="num">{p.rounds}</td>
+                  <td className="num">{p.wins}</td>
+                  <td className="num hide-sm">{p.beat_pct == null ? '–' : `${p.beat_pct}%`}</td>
+                  <td className="hide-sm"><FormDots form={p.form} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="ss-tap">Tap a player for their rounds, rivals and partners.</p>
+        </div>
+      )}
+
+      {openPlayer && <PlayerPanel p={openPlayer} orgSlug={orgSlug} onClose={() => setOpen(null)} />}
+
+      <div className="ss-rule"><strong>How points work.</strong> {season?.rule}</div>
+
+      {rounds.length > 0 && (
+        <>
+          <h2 className="ss-h2">Rounds</h2>
+          <ul className="ss-rounds">
+            {rounds.map(r => {
+              const winners = r.entries.filter(e => e.pos === 1);
+              return (
+                <li key={r.event_id}>
+                  <div>
+                    <div className="ss-round-name">
+                      {r.slug ? <Link to={`/o/${orgSlug}/e/${r.slug}`}>{r.name}</Link> : r.name}
+                      {r.weight > 1 && <span className="ss-badge">Double points</span>}
+                    </div>
+                    <small>{r.date || ''} · {r.game_label} · {r.field} {r.field === 1 ? 'entry' : 'entries'}</small>
+                  </div>
+                  <div className="ss-round-win">
+                    🏆 {winners.map(w => w.team_name).join(' & ') || '–'}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      <p className="ss-foot">Scored live with <a href="/">Fairways Live</a>.</p>
+    </div>
+  );
+}

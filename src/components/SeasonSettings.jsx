@@ -1,0 +1,286 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { api } from '../api';
+import '../styles/season.css';
+
+// Commissioner's season settings for one organization: switch season
+// standings on, pick the group plan, set up seasons and their points rule,
+// choose which rounds count, and merge player names.
+
+const MODE_LABELS = {
+  beat_field: 'Beat the field (1 point per player or team you finish ahead of)',
+  place_table: 'Points by place (for example 5, 3, 2, 1)',
+};
+
+function planLine(p) {
+  const who = p.players == null ? '17+ players' : `up to ${p.players} players`;
+  const price = p.price ? `$${p.price} a season` : 'free';
+  return `${p.name}: ${who}, ${price}`;
+}
+
+function aliasesToText(raw) {
+  try {
+    const obj = JSON.parse(raw || '{}');
+    return Object.entries(obj).map(([from, to]) => `${from} = ${to}`).join('\n');
+  } catch { return ''; }
+}
+
+function SeasonEditor({ initial, onSave, onCancel, onDelete, saving }) {
+  const [f, setF] = useState(() => ({
+    name: initial?.name || '',
+    starts_on: initial?.starts_on || '',
+    ends_on: initial?.ends_on || '',
+    points_mode: initial?.points_mode || 'beat_field',
+    points_table: (() => {
+      try { return JSON.parse(initial?.points_table_json || '[5,3,2,1]').join(', '); } catch { return '5, 3, 2, 1'; }
+    })(),
+    show_up_points: initial?.show_up_points ?? 0,
+    best_rounds: initial?.best_rounds ?? 0,
+    is_public: initial ? Number(initial.is_public) !== 0 : true,
+  }));
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  return (
+    <div className="season-editor">
+      <div className="form-row">
+        <div className="form-group">
+          <label>Season name</label>
+          <input value={f.name} onChange={set('name')} placeholder="2027 Season" />
+        </div>
+        <div className="form-group">
+          <label>Points rule</label>
+          <select value={f.points_mode} onChange={set('points_mode')}>
+            {Object.entries(MODE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="form-row">
+        <div className="form-group">
+          <label>Starts</label>
+          <input type="date" value={f.starts_on} onChange={set('starts_on')} />
+        </div>
+        <div className="form-group">
+          <label>Ends</label>
+          <input type="date" value={f.ends_on} onChange={set('ends_on')} />
+        </div>
+      </div>
+      {f.points_mode === 'place_table' && (
+        <div className="form-group">
+          <label>Points for 1st, 2nd, 3rd and so on</label>
+          <input value={f.points_table} onChange={set('points_table')} placeholder="5, 3, 2, 1" />
+          <div className="season-hint">Places past the list score 0. Last place always scores 0. Ties share the points.</div>
+        </div>
+      )}
+      <div className="form-row">
+        <div className="form-group">
+          <label>Points for showing up</label>
+          <input type="number" min="0" max="100" step="0.5" value={f.show_up_points} onChange={set('show_up_points')} />
+        </div>
+        <div className="form-group">
+          <label>Only count best rounds (0 = all)</label>
+          <input type="number" min="0" max="200" value={f.best_rounds} onChange={set('best_rounds')} />
+        </div>
+      </div>
+      <label className="season-check">
+        <input type="checkbox" checked={f.is_public} onChange={set('is_public')} /> Show this season on the public standings page
+      </label>
+      <div className="season-editor-actions">
+        <button className="btn btn-primary btn-sm" disabled={saving} onClick={() => onSave({
+          ...f,
+          show_up_points: Number(f.show_up_points) || 0,
+          best_rounds: Number(f.best_rounds) || 0,
+        })}>{saving ? 'Saving...' : 'Save season'}</button>
+        <button className="btn btn-secondary btn-sm" onClick={onCancel}>Cancel</button>
+        {onDelete && <button className="btn btn-danger btn-sm" onClick={onDelete}>Delete season</button>}
+      </div>
+    </div>
+  );
+}
+
+export default function SeasonSettings({ orgId }) {
+  const [data, setData] = useState(null);
+  const [seasonId, setSeasonId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null); // 'new' | season id | null
+  const [aliasText, setAliasText] = useState('');
+
+  const load = useCallback(async (sid = seasonId) => {
+    try {
+      const d = await api.getSeason(orgId, sid || undefined);
+      setData(d);
+      setAliasText(aliasesToText(d.aliases_raw));
+      if (!sid && d.season) setSeasonId(d.season.id);
+      setError('');
+    } catch (e) { setError(e.message); }
+  }, [orgId, seasonId]);
+
+  useEffect(() => { load(); }, [orgId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (fn, okMsg) => {
+    setBusy(true); setError(''); setNotice('');
+    try { await fn(); if (okMsg) setNotice(okMsg); await load(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  if (!data) {
+    return (
+      <div className="card">
+        <h2 style={{ margin: 0 }}>🏆 Season standings</h2>
+        {error ? <p className="season-error">{error}</p> : <p className="muted">Loading...</p>}
+      </div>
+    );
+  }
+
+  const { season_tracking: on, plan, plans, seasons, season, rounds, standings, org } = data;
+  const publicUrl = `/o/${org.slug}/season`;
+  const players = standings.length;
+  const overLimit = plan.players != null && players > plan.players;
+  const editingSeason = editing && editing !== 'new' ? seasons.find(s => s.id === editing) : null;
+
+  return (
+    <div className="card season-card">
+      <div className="season-card-head">
+        <div>
+          <h2 style={{ margin: 0 }}>🏆 Season standings</h2>
+          <p className="muted" style={{ margin: '0.25rem 0 0' }}>
+            Every finished round earns points by finish, whatever game was played.
+          </p>
+        </div>
+        <label className="season-switch">
+          <input type="checkbox" checked={on} disabled={busy}
+            onChange={(e) => run(() => api.patchSeason(orgId, { season_tracking: e.target.checked }),
+              e.target.checked ? 'Season standings are on.' : 'Season standings are off.')} />
+          <span>{on ? 'On' : 'Off'}</span>
+        </label>
+      </div>
+
+      {error && <p className="season-error">{error}</p>}
+      {notice && <p className="season-notice">{notice}</p>}
+
+      <div className="form-group season-plan">
+        <label>Group plan</label>
+        <select value={plan.id} disabled={busy}
+          onChange={(e) => run(() => api.patchSeason(orgId, { group_plan: e.target.value }), 'Plan saved.')}>
+          {plans.map(p => <option key={p.id} value={p.id}>{planLine(p)}</option>)}
+        </select>
+        <div className="season-hint">
+          {players} player{players === 1 ? '' : 's'} this season.
+          {overLimit && ` That is over the ${plan.name} limit of ${plan.players}; the public page shows an upgrade note.`}
+          {!plan.extras && ' On Free, rivalries, partner records, double points and past seasons show as locked previews.'}
+        </div>
+      </div>
+
+      {!on ? (
+        <p className="muted">Turn standings on to start a season. Rounds you already finished count right away.</p>
+      ) : (
+        <>
+          <div className="season-row">
+            <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
+              <label>Season</label>
+              <select value={seasonId} onChange={(e) => { setSeasonId(e.target.value); setEditing(null); load(e.target.value); }}>
+                {seasons.map(s => <option key={s.id} value={s.id}>{s.name}{Number(s.is_public) === 0 ? ' (hidden)' : ''}</option>)}
+                <option value="all">All time</option>
+              </select>
+            </div>
+            {season && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(season.id)}>Edit season</button>}
+            <button className="btn btn-secondary btn-sm" onClick={() => setEditing('new')}>+ New season</button>
+            <a className="btn btn-primary btn-sm" href={publicUrl} target="_blank" rel="noreferrer">Open public page</a>
+          </div>
+
+          {season?.rule && !editing && <p className="season-rule">{season.rule}</p>}
+
+          {editing && (
+            <SeasonEditor
+              key={editing}
+              initial={editingSeason}
+              saving={busy}
+              onCancel={() => setEditing(null)}
+              onSave={(body) => run(async () => {
+                if (editing === 'new') {
+                  const created = await api.createSeason(orgId, body);
+                  setSeasonId(created.id);
+                } else {
+                  await api.patchSeasonById(orgId, editing, body);
+                }
+                setEditing(null);
+              }, 'Season saved.')}
+              onDelete={editingSeason && seasons.length > 1 ? () => {
+                if (!window.confirm(`Delete "${editingSeason.name}"? Rounds and scores stay; only this season's settings go.`)) return;
+                run(async () => { await api.deleteSeason(orgId, editingSeason.id); setSeasonId(''); setEditing(null); }, 'Season deleted.');
+              } : null}
+            />
+          )}
+
+          <h3 className="season-sub">Standings preview</h3>
+          {standings.length === 0 ? (
+            <div className="empty-state">No finished rounds in this season yet.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>#</th><th>Player</th><th>Pts</th><th>Rounds</th><th>Wins</th><th>Beat %</th></tr></thead>
+                <tbody>
+                  {standings.slice(0, 10).map(p => (
+                    <tr key={p.key}>
+                      <td>{p.pos}</td><td>{p.name}</td><td><strong>{p.points}</strong></td>
+                      <td>{p.rounds}</td><td>{p.wins}</td><td>{p.beat_pct == null ? '–' : `${p.beat_pct}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h3 className="season-sub">Finished rounds</h3>
+          {rounds.length === 0 ? (
+            <div className="empty-state">Finish a round and it shows up here.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Round</th><th>Date</th><th>Counts</th><th>Points</th><th>Who wins it</th></tr></thead>
+                <tbody>
+                  {rounds.map(r => (
+                    <tr key={r.event_id} className={r.in_season ? '' : 'season-out'}>
+                      <td>{r.name}<div className="season-hint">{r.teams} {r.teams === 1 ? 'entry' : 'entries'}{r.in_season ? '' : ' · outside this season'}</div></td>
+                      <td>{r.date || '–'}</td>
+                      <td>
+                        <input type="checkbox" checked={r.counts} disabled={busy}
+                          onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, counts: e.target.checked }))} />
+                      </td>
+                      <td>
+                        <select value={r.weight >= 2 ? '2' : '1'} disabled={busy || !plan.extras}
+                          title={plan.extras ? '' : 'Double points comes with a paid plan'}
+                          onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, weight: Number(e.target.value) }))}>
+                          <option value="1">Normal</option>
+                          <option value="2">Double</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select value={r.standings_game || ''} disabled={busy || r.games.length === 0}
+                          onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, standings_game: e.target.value || null }))}>
+                          <option value="">Automatic{r.auto_game ? ` (${(r.games.find(g => g.id === r.auto_game) || {}).label || r.auto_game})` : ''}</option>
+                          {r.games.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h3 className="season-sub">Same player, different names</h3>
+          <p className="season-hint" style={{ marginTop: 0 }}>
+            One per line, like <code>Mike = Mike Smith</code>. The name on the left counts as the name on the right.
+          </p>
+          <div className="form-group">
+            <textarea rows={3} value={aliasText} onChange={(e) => setAliasText(e.target.value)} placeholder="Mike = Mike Smith" />
+          </div>
+          <button className="btn btn-secondary btn-sm" disabled={busy}
+            onClick={() => run(() => api.patchSeason(orgId, { aliases: aliasText }), 'Names saved.')}>Save names</button>
+        </>
+      )}
+    </div>
+  );
+}

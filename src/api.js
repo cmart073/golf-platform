@@ -66,6 +66,15 @@ export const api = {
   createOrg: (body) => request('/api/admin/orgs', { method: 'POST', body: JSON.stringify(body) }),
   patchOrg: (orgId, body) => request(`/api/admin/orgs/${orgId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
+  // Admin - Season standings
+  getSeason: (orgId, season) => request(`/api/admin/orgs/${orgId}/season${season ? `?season=${encodeURIComponent(season)}` : ''}`),
+  patchSeason: (orgId, body) => request(`/api/admin/orgs/${orgId}/season`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createSeason: (orgId, body) => request(`/api/admin/orgs/${orgId}/season`, { method: 'POST', body: JSON.stringify(body) }),
+  patchSeasonById: (orgId, seasonId, body) => request(`/api/admin/orgs/${orgId}/seasons/${seasonId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteSeason: (orgId, seasonId) => request(`/api/admin/orgs/${orgId}/seasons/${seasonId}`, { method: 'DELETE' }),
+  patchSeasonRound: (orgId, body) => request(`/api/admin/orgs/${orgId}/season-rounds`, { method: 'PATCH', body: JSON.stringify(body) }),
+  getPublicSeason: (orgSlug, season) => request(`/api/public/org/${orgSlug}/season${season ? `?season=${encodeURIComponent(season)}` : ''}`),
+
   // Admin - Courses
   getCourses: (orgId) => request(`/api/admin/orgs/${orgId}/courses`),
   getCourse: (courseId) => request(`/api/admin/courses/${courseId}`),

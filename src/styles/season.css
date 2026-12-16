@@ -1,0 +1,101 @@
+/* Season standings: admin card and public page. */
+
+/* ── Admin card ── */
+.season-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+.season-switch { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.season-switch input { width: 1.2rem; height: 1.2rem; accent-color: var(--green-600); }
+.season-plan { max-width: 520px; }
+.season-hint { font-size: 0.8rem; color: var(--slate-500); margin-top: 0.3rem; }
+.season-error { color: var(--red-500, #dc2626); margin: 0.5rem 0; }
+.season-notice { color: var(--green-700); margin: 0.5rem 0; }
+.season-row { display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.season-rule { background: var(--green-50); border: 1px solid var(--green-100); border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; font-size: 0.9rem; color: var(--slate-700, #334155); }
+.season-editor { border: 1px solid var(--slate-200, #e2e8f0); border-radius: var(--radius-sm); padding: 1rem; margin: 0.75rem 0 1rem; background: var(--slate-50, #f8fafc); }
+.season-editor-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.season-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.season-sub { font-size: 1rem; margin: 1.5rem 0 0.5rem; color: var(--green-900); }
+.season-card select { max-width: 100%; }
+.season-card td select { padding: 0.3rem 0.4rem; font-size: 0.85rem; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); background: white; }
+.season-out { opacity: 0.55; }
+@media (max-width: 640px) {
+  .season-card-head { flex-direction: column; }
+}
+
+/* ── Public page ── */
+.ss-header { margin-bottom: 1.25rem; }
+.ss-logo { max-height: 56px; margin: 0 auto 0.5rem; display: block; }
+.ss-picker { display: flex; gap: 0.4rem; justify-content: center; flex-wrap: wrap; margin-top: 0.75rem; }
+.ss-chip { border: 1px solid var(--slate-300); background: white; color: var(--slate-700, #334155); border-radius: 999px; padding: 0.3rem 0.85rem; font-size: 0.85rem; cursor: pointer; font-family: var(--font-body); text-decoration: none; }
+.ss-chip.active { background: var(--green-700); border-color: var(--green-700); color: white; }
+.ss-chip-locked { color: var(--slate-500); background: var(--slate-50, #f8fafc); }
+.ss-banner { background: #fef3c7; border: 1px solid #fcd34d; color: #78350f; border-radius: var(--radius-sm); padding: 0.65rem 0.9rem; margin-bottom: 1rem; font-size: 0.9rem; }
+.ss-banner a { color: inherit; font-weight: 600; }
+
+.ss-table-wrap { background: white; border: 1px solid var(--slate-200, #e2e8f0); border-radius: 12px; overflow: hidden; }
+.ss-table { width: 100%; border-collapse: collapse; }
+.ss-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); padding: 0.65rem 0.75rem; background: var(--slate-50, #f8fafc); border-bottom: 1px solid var(--slate-200, #e2e8f0); }
+.ss-table td { padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--slate-100, #f1f5f9); font-size: 0.95rem; }
+.ss-table tbody tr { cursor: pointer; }
+.ss-table tbody tr:hover, .ss-table tbody tr:focus { background: var(--green-50); outline: none; }
+.ss-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ss-pos { width: 2.5rem; font-weight: 700; color: var(--slate-500); }
+.ss-name { font-weight: 600; }
+.ss-name small { font-weight: 400; color: var(--slate-500); margin-left: 0.35rem; font-size: 0.75rem; }
+.ss-pts { font-weight: 800; color: var(--green-800, #166534); font-size: 1.05rem; }
+.ss-lead td { background: linear-gradient(90deg, rgba(234, 179, 8, 0.12), transparent 70%); }
+.ss-lead .ss-pos { color: #a16207; }
+.ss-tap { font-size: 0.78rem; color: var(--slate-500); text-align: center; margin: 0.5rem 0; }
+
+.ss-form { display: inline-flex; gap: 3px; }
+.ss-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.ss-dot-win { background: #eab308; }
+.ss-dot-mid { background: var(--green-500, #22c55e); opacity: 0.55; }
+.ss-dot-last { background: var(--slate-300); }
+
+.ss-panel { background: white; border: 1px solid var(--slate-200, #e2e8f0); border-radius: 12px; padding: 1.25rem; margin: 1rem 0; box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.35); }
+.ss-panel h2 { margin: 0.1rem 0 0.4rem; color: var(--green-900); }
+.ss-panel h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--slate-500); margin: 1.25rem 0 0.5rem; }
+.ss-panel-head { display: flex; justify-content: space-between; gap: 1rem; }
+.ss-panel-pos { font-size: 0.8rem; color: #a16207; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.ss-panel-stats { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; color: var(--slate-600); }
+.ss-close { border: none; background: none; font-size: 1.6rem; line-height: 1; cursor: pointer; color: var(--slate-500); }
+.ss-history { list-style: none; padding: 0; margin: 0; }
+.ss-history li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--slate-100, #f1f5f9); }
+.ss-hist-main { display: flex; gap: 0.75rem; align-items: baseline; }
+.ss-hist-place { font-weight: 700; min-width: 3.5rem; }
+.ss-hist-place small { font-weight: 400; color: var(--slate-500); }
+.ss-hist-name small { display: block; color: var(--slate-500); font-size: 0.78rem; }
+.ss-hist-pts { font-weight: 700; color: var(--green-700); }
+.ss-mini { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.ss-mini th { text-align: left; font-size: 0.72rem; color: var(--slate-500); padding: 0.3rem 0.4rem; }
+.ss-mini td { padding: 0.35rem 0.4rem; border-top: 1px solid var(--slate-100, #f1f5f9); }
+
+.ss-locked { position: relative; border-radius: var(--radius-sm); overflow: hidden; }
+.ss-locked-blur { filter: blur(4px); opacity: 0.6; pointer-events: none; user-select: none; }
+.ss-locked-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem; background: rgba(255, 255, 255, 0.7); text-align: center; padding: 0.5rem; font-size: 0.85rem; }
+
+.ss-rule { font-size: 0.88rem; color: var(--slate-600); background: var(--slate-50, #f8fafc); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; margin: 1.25rem 0; }
+.ss-h2 { font-size: 1.15rem; color: var(--green-900); margin: 1.5rem 0 0.5rem; }
+.ss-rounds { list-style: none; padding: 0; margin: 0; }
+.ss-rounds li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--slate-100, #f1f5f9); }
+.ss-rounds small { color: var(--slate-500); font-size: 0.8rem; }
+.ss-round-name { font-weight: 600; }
+.ss-round-win { font-size: 0.9rem; text-align: right; }
+.ss-badge { display: inline-block; margin-left: 0.4rem; font-size: 0.68rem; font-weight: 700; background: #fef3c7; color: #92400e; border-radius: 999px; padding: 0.1rem 0.45rem; vertical-align: middle; }
+.ss-foot { text-align: center; color: var(--slate-500); font-size: 0.8rem; margin-top: 2rem; }
+
+@media (max-width: 560px) {
+  .ss-table .hide-sm { display: none; }
+  .ss-table td, .ss-table th { padding: 0.6rem 0.5rem; }
+  .ss-rounds li { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+  .ss-round-win { text-align: left; }
+}
+
+/* ── Landing: group plans ── */
+.lp-group-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 2.5rem; align-items: stretch; }
+.lp-group-grid .lp-price { padding: 1.6rem 1.4rem; }
+.lp-group-who { font-size: 0.85rem; font-weight: 600; color: var(--lp-green, #14502d); }
+.lp-group-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.lp-group-point { background: white; border: 1px solid var(--lp-line, #e5e0d5); border-radius: 12px; padding: 1.1rem 1.2rem; }
+.lp-group-point strong { display: block; margin-bottom: 0.3rem; }
+.lp-group-point p { margin: 0; font-size: 0.92rem; color: #4b5563; }
