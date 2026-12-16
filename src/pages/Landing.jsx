@@ -114,19 +114,27 @@ const GROUP_PLANS = [
   },
 ];
 
-const PACKAGE_OPTIONS = ['Outing', 'Outing + On-site', 'Course Season', ...GROUP_PLANS.map((g) => g.label), 'Not sure yet'];
+// Every plan someone can pick, by the id used in ?plan= links.
+const PLAN_OPTIONS = [
+  ...PACKAGES.map((p) => ({ id: p.id, label: p.name })),
+  ...GROUP_PLANS.map((g) => ({ id: g.id, label: g.label })),
+  { id: 'unsure', label: 'Not sure yet' },
+];
+const DEFAULT_PLAN = 'Outing + On-site';
+
+function planLabel(id) {
+  return PLAN_OPTIONS.find((x) => x.id === id)?.label || null;
+}
 
 function initialPackage() {
-  if (typeof window === 'undefined') return 'Outing + On-site';
-  const plan = new URLSearchParams(window.location.search).get('plan');
-  const g = GROUP_PLANS.find((x) => x.id === plan);
-  return g ? g.label : 'Outing + On-site';
+  if (typeof window === 'undefined') return DEFAULT_PLAN;
+  return planLabel(new URLSearchParams(window.location.search).get('plan')) || DEFAULT_PLAN;
 }
 
 
-// Pick a group plan from the pricing cards: fill the form's package and
-// scroll to it without reloading the page.
-function pickGroupPlan(e, id) {
+// Pick a plan from the pricing cards: fill the form's plan and scroll to
+// it without reloading the page.
+function pickPlan(e, id) {
   e.preventDefault();
   window.history.replaceState(null, '', `?plan=${id}#book`);
   window.dispatchEvent(new CustomEvent('fl-plan', { detail: id }));
@@ -134,18 +142,20 @@ function pickGroupPlan(e, id) {
 }
 
 function BookingForm() {
-  const [form, setForm] = useState({ name: '', email: '', phone: '', organization: '', event_name: '', event_date: '', course: '', teams: '', format: initialPackage().startsWith('Group') ? 'Golf group season' : 'Scramble', package: initialPackage(), notes: '', website: '' });
+  const [form, setForm] = useState({ name: '', email: '', package: initialPackage(), organization: '', notes: '', website: '' });
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   useEffect(() => {
     const onPlan = (e) => {
-      const g = GROUP_PLANS.find((x) => x.id === e.detail);
-      if (g) setForm((f) => ({ ...f, package: g.label, format: 'Golf group season' }));
+      const label = planLabel(e.detail);
+      if (label) setForm((f) => ({ ...f, package: label }));
     };
     window.addEventListener('fl-plan', onPlan);
     return () => window.removeEventListener('fl-plan', onPlan);
   }, []);
+
+  const isGroup = form.package.startsWith('Group');
 
   const submit = async (e) => {
     e.preventDefault();
@@ -163,8 +173,8 @@ function BookingForm() {
   if (state === 'sent') {
     return (
       <div className="lp-book-done">
-        <h3>Thanks, your date is in.</h3>
-        <p>I'll reach out within one business day to confirm the details and send a quote.</p>
+        <h3>Thanks, you're in.</h3>
+        <p>I'll email you within one business day to get what I need, set you up and send the invoice.</p>
         <p>Questions before then? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
       </div>
     );
@@ -175,32 +185,25 @@ function BookingForm() {
       <div className="lp-book-grid">
         <label>Your name *<input required value={form.name} onChange={set('name')} autoComplete="name" /></label>
         <label>Email *<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
-        <label>Phone<input value={form.phone} onChange={set('phone')} autoComplete="tel" /></label>
-        <label>Organization or charity<input value={form.organization} onChange={set('organization')} /></label>
-        <label>Event name<input value={form.event_name} onChange={set('event_name')} placeholder="Spring Charity Scramble" /></label>
-        <label>Event date<input type="date" value={form.event_date} onChange={set('event_date')} /></label>
-        <label>Course<input value={form.course} onChange={set('course')} /></label>
-        <label>Number of teams<input type="number" min="1" value={form.teams} onChange={set('teams')} /></label>
-        <label>Format
-          <select value={form.format} onChange={set('format')}>
-            {['Scramble', 'Best ball', 'Stroke play', 'Match play', 'League', 'Golf group season', 'Not sure yet'].map((f) => <option key={f}>{f}</option>)}
+        <label>Plan *
+          <select value={form.package} onChange={set('package')}>
+            {PLAN_OPTIONS.map((p) => <option key={p.id}>{p.label}</option>)}
           </select>
         </label>
-        <label>Package
-          <select value={form.package} onChange={set('package')}>
-            {PACKAGE_OPTIONS.map((p) => <option key={p}>{p}</option>)}
-          </select>
+        <label>{isGroup ? 'Group name' : 'Organization, club or course'}
+          <input value={form.organization} onChange={set('organization')} autoComplete="organization"
+            placeholder={isGroup ? 'Tuesday Skins Crew' : 'Optional'} />
         </label>
       </div>
-      <label className="lp-book-notes">Anything else? Side games, sponsors, shotgun start
-        <textarea rows="3" value={form.notes} onChange={set('notes')} />
+      <label className="lp-book-notes">Anything you want me to know? (optional)
+        <textarea rows="2" value={form.notes} onChange={set('notes')} />
       </label>
       <input className="lp-hp" tabIndex="-1" autoComplete="off" value={form.website} onChange={set('website')} aria-hidden="true" />
       {error && <div className="lp-book-error">{error}</div>}
       <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
-        {state === 'sending' ? 'Sending...' : 'Request my date'}
+        {state === 'sending' ? 'Sending...' : 'Get started'}
       </button>
-      <p className="lp-book-fine">No payment now. I'll confirm availability and send an invoice once you're happy with the plan. Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
+      <p className="lp-book-fine">No payment now. I'll email you to sort out the details and send an invoice once you're happy. Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
     </form>
   );
 }
@@ -490,7 +493,8 @@ export default function Landing() {
                   {p.items.map((i) => <li key={i}>{i}</li>)}
                 </ul>
                 {p.note && <div className="lp-price-note">{p.note}</div>}
-                <a href="#book" className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Request a date</a>
+                <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
+                  className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Get {p.name}</a>
               </div>
             ))}
           </div>
@@ -522,7 +526,7 @@ export default function Landing() {
                 <ul className="lp-feat-list">
                   {p.items.map((i) => <li key={i}>{i}</li>)}
                 </ul>
-                <a href={`?plan=${p.id}#book`} onClick={(e) => pickGroupPlan(e, p.id)}
+                <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
                   className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>
                   {p.price === '$0' ? 'Start free' : `Get ${p.name}`}
                 </a>
@@ -530,7 +534,7 @@ export default function Landing() {
             ))}
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Tell me about your group below and I'll set it up for you. Paid plans are invoiced once a season.
+            Pick a plan, leave your email below and I'll set up your group. Paid plans are invoiced once a season.
           </p>
         </div>
       </section>
@@ -539,9 +543,9 @@ export default function Landing() {
       <section id="book" className="lp-section lp-section-book">
         <div className="lp-section-inner lp-book-wrap">
           <div className="lp-section-head">
-            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Book an outing</div>
-            <h2 className="lp-h2">Tell me about <em>your event.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. I build every event myself and answer my own phone. Send your date and I'll get back to you within one business day.</p>
+            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Get started</div>
+            <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. Leave your name and email, and I'll reach out within one business day to set you up. Dates, courses and teams come later.</p>
           </div>
           <BookingForm />
         </div>

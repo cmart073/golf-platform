@@ -1,6 +1,6 @@
 // Error alert tests: masking, live-site only, and the per-window cap.
 import assert from 'node:assert/strict';
-import { reportError, maskTokens, notifyBooking } from '../functions/_alert.js';
+import { reportError, maskTokens, notifyBooking, leadSummary } from '../functions/_alert.js';
 
 const sent = [];
 globalThis.fetch = async (url, init) => { sent.push({ url, init }); return new Response(null); };
@@ -51,6 +51,15 @@ await test('a new booking pushes on the live site without contact details', asyn
   assert.ok(sent[0].init.body.includes('Pat Doe, Lions Club'));
   assert.ok(sent[0].init.body.includes('18 teams'));
   for (const hidden of ['pat@example.com', '555-0100', 'secret note']) assert.ok(!sent[0].init.body.includes(hidden));
+});
+
+await test('a short-form booking push names the plan', async () => {
+  sent.length = 0;
+  const lead = { name: 'Sam Lee', email: 'sam@example.com', organization: 'Tuesday Crew', package: 'Group: Crew', notes: 'we play Tuesdays' };
+  await notifyBooking(ctx('fairwayslive.com'), lead);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].init.body, 'Sam Lee, Tuesday Crew\nPlan: Group: Crew');
+  assert.equal(leadSummary({ name: 'Al' }), 'Al\nPlan: not picked');
 });
 
 if (failed) process.exitCode = 1;

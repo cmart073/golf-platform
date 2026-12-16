@@ -3,7 +3,7 @@
 // site, and, when LEAD_WEBHOOK_URL is set (Slack, Discord
 // or ntfy-style webhook), pings it so a new request is seen right away.
 import { newId, json, err, now } from '../../_shared.js';
-import { notifyBooking } from '../../_alert.js';
+import { notifyBooking, leadSummary } from '../../_alert.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -56,7 +56,7 @@ export async function onRequestPost(context) {
   notifyBooking(context, lead);
 
   if (env.LEAD_WEBHOOK_URL) {
-    const text = `New Fairways Live request: ${lead.name} (${lead.organization || 'no org'}) — ${lead.event_name || 'event'} on ${lead.event_date || 'TBD'} at ${lead.course || 'TBD'}, ${lead.teams || '?'} teams, ${lead.package || 'no package picked'}.`;
+    const text = `New Fairways Live request: ${leadSummary(lead).replace(/\n/g, ' · ')}`;
     context.waitUntil(
       fetch(env.LEAD_WEBHOOK_URL, {
         method: 'POST',

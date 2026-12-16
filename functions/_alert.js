@@ -89,23 +89,28 @@ export function reportError(context, where, error) {
 // New booking request: a friendly push to the same ntfy topic, live site
 // only. It carries what the request is for, not the person's email, phone
 // or notes; those stay in the admin page the push opens.
+// One short summary of a booking request. The form now asks only for
+// name, email, plan, an optional organization and a note; older requests
+// may still carry event details, so those are added when present.
+export function leadSummary(lead) {
+  const who = [lead.name, lead.organization].filter(Boolean).join(', ');
+  const plan = `Plan: ${lead.package || 'not picked'}`;
+  const event = [
+    lead.event_name,
+    lead.event_date ? `on ${lead.event_date}` : null,
+    lead.course ? `at ${lead.course}` : null,
+    lead.teams ? `${lead.teams} teams` : null,
+  ].filter(Boolean).join(' ');
+  return [who, plan, event].filter(Boolean).join('\n').slice(0, 600);
+}
+
 export function notifyBooking(context, lead) {
   const env = context?.env || {};
   const topic = env.ALERT_NTFY_TOPIC;
   if (!topic) return Promise.resolve({ skipped: 'no destination' });
   if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
 
-  const who = [lead.name, lead.organization].filter(Boolean).join(', ');
-  const what = [
-    lead.event_name || 'Event',
-    lead.event_date ? `on ${lead.event_date}` : null,
-    lead.course ? `at ${lead.course}` : null,
-  ].filter(Boolean).join(' ');
-  const extra = [
-    lead.teams ? `${lead.teams} teams` : null,
-    lead.package ? `package: ${lead.package}` : null,
-  ].filter(Boolean).join(', ');
-  const text = [who, what, extra].filter(Boolean).join('\n').slice(0, 600);
+  const text = leadSummary(lead);
 
   const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
     method: 'POST',
