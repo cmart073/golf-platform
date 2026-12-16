@@ -1,0 +1,13 @@
+/* Flight chips, flight tags and the gross line under a net score. */
+.lb-flights { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+.lb-flight-chip {
+  border: 1px solid var(--slate-300, #cbd5e1); background: #fff; color: var(--slate-700, #334155);
+  border-radius: 999px; padding: 0.35rem 0.85rem; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  min-height: 36px;
+}
+.lb-flight-chip.active { background: var(--brand-color, var(--green-800, #166534)); border-color: transparent; color: #fff; }
+.lb-flight-tag {
+  margin-left: 0.4rem; font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.4rem; border-radius: 4px;
+  background: var(--slate-100, #f1f5f9); color: var(--slate-600, #475569); vertical-align: middle;
+}
+.lb-gross-sub { font-size: 0.72rem; color: var(--slate-400, #94a3b8); margin-top: 0.1rem; }

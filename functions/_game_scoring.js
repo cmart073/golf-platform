@@ -1,7 +1,7 @@
 // ============================================================
 // Game Scoring Engine — golf-platform
-// Supports: stroke_play, match_play, skins, bingo/bango/bongo,
-//           nassau, wolf, nine_points, jeff_martin
+// Supports: stroke_play, match_play, skins, net_skins, stableford,
+//           bingo/bango/bongo, nassau, wolf, nine_points, jeff_martin
 // Shotgun start: skins resolved in play order (wrap-around aware)
 // ============================================================
 
@@ -38,6 +38,49 @@ function netScoreForHole(strokes, relHcp, holeCount) {
   return strokes - relHcp / holeCount;
 }
 
+// ── Handicap strokes by hole handicap (stroke index) ─────────
+// Ranks the event's hole handicaps 1..holeCount (a 9-hole event on an
+// 18-hole card keeps the same order). Returns null unless every hole has
+// a different handicap, so old events keep the even-spread fallback.
+export function rankStrokeIndex(hcpByHole, holeCount) {
+  if (!hcpByHole) return null;
+  const list = [];
+  for (let h = 1; h <= holeCount; h++) {
+    const v = Number(hcpByHole[h]);
+    if (!Number.isInteger(v) || v < 1) return null;
+    list.push({ h, v });
+  }
+  if (new Set(list.map(x => x.v)).size !== list.length) return null;
+  list.sort((a, b) => a.v - b.v);
+  const rank = {};
+  list.forEach((x, i) => { rank[x.h] = i + 1; });
+  return rank;
+}
+
+// Strokes a side gets on one hole. A 20 handicap on 18 holes gets 2 strokes
+// on the two hardest holes and 1 on the rest. A plus handicap (negative
+// number) gives strokes back on the easiest holes.
+export function strokesOnHole(hcp, siRank, holeCount = 18) {
+  const h = Math.round(Number(hcp) || 0);
+  if (!siRank || !holeCount || h === 0) return 0;
+  if (h > 0) return Math.floor(h / holeCount) + (siRank <= h % holeCount ? 1 : 0);
+  const give = -h;
+  return -(Math.floor(give / holeCount) + (siRank > holeCount - (give % holeCount) ? 1 : 0)) || 0;
+}
+
+// Net-score function for a set of teams. relative=true gives strokes as a
+// difference from the lowest handicap (match games); false uses the full
+// handicap (net skins, Stableford). Falls back to an even spread when the
+// hole handicaps are missing.
+function makeNet(teams, holeCount, siRank, relative) {
+  const base = relative ? getRelativeHcps(teams) : Object.fromEntries(teams.map(t => [t.id, toNum(t.handicap_strokes, 0)]));
+  return (teamId, hole, strokes) => {
+    const hcp = base[teamId] || 0;
+    if (siRank) return strokes - strokesOnHole(hcp, siRank[hole], holeCount);
+    return netScoreForHole(strokes, hcp, holeCount);
+  };
+}
+
 // ── Hole Order (shotgun wrap-around) ─────────────────────────
 // Returns the ordered array of hole numbers a team plays given
 // their starting hole. For a normal (non-shotgun) round, all
@@ -68,15 +111,16 @@ function strokePlay(teams, byTeamHole) {
 }
 
 // ── Match Play (generic range) ────────────────────────────────
-function matchPlayRange(teams, byTeamHole, holeCount, startHole, endHole) {
+function matchPlayRange(teams, byTeamHole, holeCount, startHole, endHole, net = null) {
   const relHcps = getRelativeHcps(teams);
+  const netOf = net || ((id, hole, s) => netScoreForHole(s, relHcps[id], holeCount));
   const points = {};
   teams.forEach(t => { points[t.id] = 0; });
   for (let hole = startHole; hole <= endHole; hole++) {
     const hs = teams.map(t => {
       const s = byTeamHole[t.id]?.[hole];
       if (s == null) return null;
-      return { team: t, net: netScoreForHole(s, relHcps[t.id], holeCount) };
+      return { team: t, net: netOf(t.id, hole, s) };
     }).filter(Boolean);
     if (hs.length < 2) continue;
     const best = Math.min(...hs.map(x => x.net));
@@ -87,8 +131,8 @@ function matchPlayRange(teams, byTeamHole, holeCount, startHole, endHole) {
   return points;
 }
 
-function matchPlay(teams, byTeamHole, holeCount) {
-  const pts = matchPlayRange(teams, byTeamHole, holeCount, 1, holeCount);
+function matchPlay(teams, byTeamHole, holeCount, net = null) {
+  const pts = matchPlayRange(teams, byTeamHole, holeCount, 1, holeCount, net);
   return teams.map(t => ({
     team_id: t.id, team_name: t.team_name,
     points: Number((pts[t.id] || 0).toFixed(2)),
@@ -108,8 +152,7 @@ function matchPlay(teams, byTeamHole, holeCount) {
 //
 // The existing `skins` key on computeGameResults is the summary array for
 // backward compat. A new `skins_detail` key carries the full breakdown.
-function skins(teams, byTeamHole, holeCount, holeOrder = null) {
-  const relHcps = getRelativeHcps(teams);
+function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null) {
   const wins = {};
   teams.forEach(t => { wins[t.id] = 0; });
 
@@ -122,8 +165,8 @@ function skins(teams, byTeamHole, holeCount, holeOrder = null) {
     const hs = teams.map(t => {
       const s = byTeamHole[t.id]?.[hole];
       if (s == null) return null;
-      // Gross skins (no handicap adjustment for outing-style gross skins)
-      return { team: t, score: s };
+      // Gross skins by default; net skins pass scoreOf.
+      return { team: t, score: scoreOf ? scoreOf(t.id, hole, s) : s };
     }).filter(Boolean);
 
     // Skip holes where not all teams have scored yet
@@ -205,13 +248,13 @@ function bingoBangoBongo(teams, manualPoints) {
 }
 
 // ── Nassau ────────────────────────────────────────────────────
-function nassau(teams, byTeamHole, holeCount, presses = []) {
+function nassau(teams, byTeamHole, holeCount, presses = [], net = null) {
   const front9End = Math.min(9, holeCount);
   const back9Start = holeCount > 9 ? 10 : 1;
 
-  const front = matchPlayRange(teams, byTeamHole, holeCount, 1, front9End);
-  const back = holeCount > 9 ? matchPlayRange(teams, byTeamHole, holeCount, back9Start, holeCount) : null;
-  const overall = matchPlayRange(teams, byTeamHole, holeCount, 1, holeCount);
+  const front = matchPlayRange(teams, byTeamHole, holeCount, 1, front9End, net);
+  const back = holeCount > 9 ? matchPlayRange(teams, byTeamHole, holeCount, back9Start, holeCount, net) : null;
+  const overall = matchPlayRange(teams, byTeamHole, holeCount, 1, holeCount, net);
 
   const pressResults = [];
   presses.filter(p => p.game_type?.startsWith('nassau_')).forEach(press => {
@@ -221,7 +264,7 @@ function nassau(teams, byTeamHole, holeCount, presses = []) {
     else if (press.game_type === 'nassau_back') endH = holeCount;
     else endH = holeCount;
     if (startH <= endH) {
-      const pts = matchPlayRange(teams, byTeamHole, holeCount, startH, endH);
+      const pts = matchPlayRange(teams, byTeamHole, holeCount, startH, endH, net);
       pressResults.push({
         game_type: press.game_type,
         pressed_by: press.team_id,
@@ -308,8 +351,9 @@ function wolf(teams, byTeamHole, holeCount, wolfPicks = []) {
 }
 
 // ── 9 Points (Nines / Dots) ───────────────────────────────────
-function ninePoints(teams, byTeamHole, holeCount) {
+function ninePoints(teams, byTeamHole, holeCount, net = null) {
   const relHcps = getRelativeHcps(teams);
+  const netOf = net || ((id, hole, s) => netScoreForHole(s, relHcps[id], holeCount));
   const pts = {};
   teams.forEach(t => { pts[t.id] = 0; });
 
@@ -317,7 +361,7 @@ function ninePoints(teams, byTeamHole, holeCount) {
     const hs = teams.map(t => {
       const s = byTeamHole[t.id]?.[hole];
       if (s == null) return null;
-      return { team_id: t.id, net: netScoreForHole(s, relHcps[t.id], holeCount) };
+      return { team_id: t.id, net: netOf(t.id, hole, s) };
     }).filter(Boolean);
     if (hs.length < 2) continue;
     hs.sort((a, b) => a.net - b.net);
@@ -426,6 +470,23 @@ function jeffMartin(teams, byTeamHole, holeCount, parByHole, yourHolesByTeam) {
 }
 
 
+// ── Stableford (points per hole against par) ─────────────────
+// Uses net scores (full handicap, by hole handicap) when the event has
+// handicaps on; otherwise gross.
+function stableford(teams, byTeamHole, holeCount, parByHole, net = null) {
+  return teams.map(t => {
+    let points = 0, holes = 0;
+    for (let h = 1; h <= holeCount; h++) {
+      const strokes = byTeamHole[t.id]?.[h];
+      if (strokes == null) continue;
+      const score = net ? Math.round(net(t.id, h, strokes)) : strokes;
+      points += stablefordPoints(score - (parByHole?.[h] ?? 4));
+      holes++;
+    }
+    return { team_id: t.id, team_name: t.team_name, points, holes_scored: holes };
+  }).sort((a, b) => b.points - a.points || b.holes_scored - a.holes_scored);
+}
+
 function applyMultiplier(results, multiplier) {
   if (!multiplier || multiplier <= 1) return results;
   if (!Array.isArray(results)) return results;
@@ -436,12 +497,12 @@ function applyMultiplier(results, multiplier) {
   }));
 }
 
-function applyPresses(teams, byTeamHole, holeCount, presses, gameType) {
+function applyPresses(teams, byTeamHole, holeCount, presses, gameType, net = null) {
   const gp = presses.filter(p => p.game_type === gameType);
   if (gp.length === 0) return [];
   return gp.map(press => {
     const startH = press.hole_number || 1;
-    const pts = matchPlayRange(teams, byTeamHole, holeCount, startH, holeCount);
+    const pts = matchPlayRange(teams, byTeamHole, holeCount, startH, holeCount, net);
     return {
       game_type: gameType,
       pressed_by: press.team_id,
@@ -463,11 +524,18 @@ export function computeGameResults({
   presses = [], wolfPicks = [], multipliers = {},
   yourHoles = [], parByHole = null,
   holeOrder = null,  // NEW: optional play-order array for shotgun skins
+  hcpByHole = null,  // optional { hole: hole handicap } for strokes by hole
 }) {
   const enabled = safeJsonArray(event.enabled_games_json, ['stroke_play']);
   const holeCount = toNum(event.holes, 18);
   const byTeamHole = buildScoreMaps(teams, scores);
   const out = {};
+  // With a full set of hole handicaps, strokes fall on the hardest holes.
+  // Without them, the old even spread stays, so older events score the same.
+  const siRank = rankStrokeIndex(hcpByHole, holeCount);
+  const relNet = siRank ? makeNet(teams, holeCount, siRank, true) : null;
+  const fullNet = makeNet(teams, holeCount, siRank, false);
+  const useHcp = Number(event.use_handicaps) === 1;
 
   // Build yourHoles lookup: { team_id: { hole_number: player_index } }
   const yourHolesByTeam = {};
@@ -480,8 +548,8 @@ export function computeGameResults({
     out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole), multipliers.stroke_play);
 
   if (enabled.includes('match_play')) {
-    out.match_play = applyMultiplier(matchPlay(teams, byTeamHole, holeCount), multipliers.match_play);
-    const mp = applyPresses(teams, byTeamHole, holeCount, presses, 'match_play');
+    out.match_play = applyMultiplier(matchPlay(teams, byTeamHole, holeCount, relNet), multipliers.match_play);
+    const mp = applyPresses(teams, byTeamHole, holeCount, presses, 'match_play', relNet);
     if (mp.length > 0) out.match_play_presses = mp;
   }
 
@@ -496,11 +564,20 @@ export function computeGameResults({
     if (sp.length > 0) out.skins_presses = sp;
   }
 
+  if (enabled.includes('net_skins')) {
+    const ns = skins(teams, byTeamHole, holeCount, holeOrder, fullNet);
+    out.net_skins = applyMultiplier(ns.summary, multipliers.net_skins);
+    out.net_skins_detail = ns.detail;
+  }
+
+  if (enabled.includes('stableford'))
+    out.stableford = stableford(teams, byTeamHole, holeCount, parByHole, useHcp ? fullNet : null);
+
   if (enabled.includes('bingo') && enabled.includes('bango') && enabled.includes('bongo'))
     out.bingo_bango_bongo = applyMultiplier(bingoBangoBongo(teams, manualPoints), multipliers.bingo_bango_bongo);
 
   if (enabled.includes('nassau')) {
-    out.nassau = nassau(teams, byTeamHole, holeCount, presses);
+    out.nassau = nassau(teams, byTeamHole, holeCount, presses, relNet);
     const m = multipliers.nassau;
     if (m && m > 1) {
       if (out.nassau.front) out.nassau.front = applyMultiplier(out.nassau.front, m);
@@ -518,7 +595,7 @@ export function computeGameResults({
   }
 
   if (enabled.includes('nine_points'))
-    out.nine_points = applyMultiplier(ninePoints(teams, byTeamHole, holeCount), multipliers.nine_points);
+    out.nine_points = applyMultiplier(ninePoints(teams, byTeamHole, holeCount, relNet), multipliers.nine_points);
 
   if (enabled.includes('jeff_martin'))
     out.jeff_martin = jeffMartin(teams, byTeamHole, holeCount, parByHole, yourHolesByTeam);

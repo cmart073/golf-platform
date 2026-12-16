@@ -3,6 +3,7 @@ import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
+import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo } from '../hooks/useLivePoll';
 
 function formatToPar(val) {
@@ -15,6 +16,11 @@ function gameLabel(key) {
     stroke_play: 'Stroke Play',
     match_play: 'Match Play',
     skins: 'Skins',
+    net_skins: 'Net Skins',
+    stableford: '⭐ Stableford',
+    nine_points: 'Nine Points',
+    nassau: 'Nassau',
+    wolf: 'Wolf',
     bingo_bango_bongo: 'Bingo Bango Bongo',
     jeff_martin: '🎖️ Jeff Martin',
   };
@@ -30,10 +36,20 @@ function gameStat(game, row) {
     return `${netStr} (gross: ${gross})`;
   }
   if (game === 'match_play') return `${row.points} pts`;
-  if (game === 'skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
+  if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
+  if (game === 'stableford' || game === 'nine_points' || game === 'nassau' || game === 'wolf') return `${row.points} pts`;
   if (game === 'bingo_bango_bongo') return `${row.points} pts`;
   if (game === 'jeff_martin') return `${row.points} pts`;
   return row.net_strokes ?? row.points ?? row.skins_won;
+}
+
+// Side-game rows to list. Nassau shows its overall match and Wolf its
+// standings; detail and press entries are not team rows.
+function sideGameRows(game, data) {
+  if (game === 'nassau') return Array.isArray(data?.overall) ? data.overall : [];
+  if (game === 'wolf') return Array.isArray(data?.standings) ? data.standings : [];
+  if (!Array.isArray(data)) return [];
+  return data.filter((r) => r && r.team_id);
 }
 
 function RankBadge({ rank, label }) {
@@ -55,6 +71,7 @@ function RankBadge({ rank, label }) {
 export default function Leaderboard() {
   const { orgSlug, eventSlug } = useParams();
   const [recentlyUpdated, setRecentlyUpdated] = useState(new Set());
+  const [flight, setFlight] = useState('all');
   const prevTeamsRef = useRef(null);
 
   const fetcher = useCallback(async () => {
@@ -84,23 +101,33 @@ export default function Leaderboard() {
   if (error && !data) return <div className="page-shell"><div className="card" style={{ color: 'var(--red-500)' }}>{error.message || String(error)}</div></div>;
   if (!data) return null;
 
-  const { event, teams, totals, hidden, org, game_results, branding } = data;
+  const { event, totals, hidden, org, game_results, branding } = data;
+  const allTeams = data.teams || [];
+  // Flights: when teams have a flight, viewers can see one flight at a time.
+  const flights = [...new Set(allTeams.map(t => t.flight).filter(Boolean))].sort();
+  const activeFlight = flights.includes(flight) ? flight : 'all';
+  const teams = activeFlight === 'all' ? allTeams : allTeams.filter(t => t.flight === activeFlight);
   const isLive = event.status === 'live';
   const isCompleted = event.status === 'completed';
   const isWeeklyMatch = event.event_type === 'weekly_match';
   const enabledGames = event.enabled_games || [];
-  const jmEnabled = enabledGames.includes('jeff_martin');
+  // Older cached payloads have no rank_by; Jeff Martin events still rank by points.
+  const rankBy = event.rank_by || (enabledGames.includes('jeff_martin') ? 'jeff_martin' : 'gross');
   const hasGameResults = game_results && Object.keys(game_results).length > 0;
   const showSideGames = event.show_side_games !== false;
   const brandColor = branding?.brand_color || null;
   const brandLogo = branding?.logo_url || null;
   // Projected total means nothing once every team is in, so drop the column.
-  const allFinished = teams.length > 0 && teams.every(t => t.holes_completed >= event.holes);
+  const allFinished = allTeams.length > 0 && allTeams.every(t => t.holes_completed >= event.holes);
   const showProj = !isCompleted && !allFinished;
+  const byPoints = rankBy === 'jeff_martin' || rankBy === 'stableford';
+  const isNet = rankBy === 'net';
   const positions = positionLabels(teams, {
     holes: event.holes,
-    scoreOf: jmEnabled ? (t => t.jm_points ?? 0) : (t => t.to_par),
-    cardOff: !jmEnabled,
+    scoreOf: rankBy === 'jeff_martin' ? (t => t.jm_points ?? 0)
+      : rankBy === 'stableford' ? (t => t.sf_points ?? 0)
+      : isNet ? (t => t.net_to_par) : (t => t.to_par),
+    cardOff: !byPoints,
   });
   // Inline `--brand-color` so existing CSS that already uses var(--green-800,
   // …) can be redirected per-event without a global stylesheet change.
@@ -128,22 +155,39 @@ export default function Leaderboard() {
           <h2 style={{ color: 'var(--slate-600)', marginBottom: '0.5rem' }}>Leaderboard Hidden</h2>
           <p style={{ color: 'var(--slate-400)' }}>The leaderboard will be revealed soon. Stay tuned!</p>
         </div>
-      ) : teams.length === 0 ? (
+      ) : allTeams.length === 0 ? (
         <div className="card empty-state">No teams have entered scores yet.</div>
       ) : (
         <>
           {/* Stroke play / main leaderboard */}
+          {flights.length > 0 && (
+            <div className="lb-flights" role="tablist" aria-label="Flights">
+              {['all', ...flights].map(f => (
+                <button key={f} type="button" role="tab" aria-selected={activeFlight === f}
+                  className={`lb-flight-chip ${activeFlight === f ? 'active' : ''}`}
+                  onClick={() => setFlight(f)}>
+                  {f === 'all' ? 'All' : `Flight ${f}`}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="lb-table-wrap">
-            {jmEnabled && (
+            {rankBy === 'jeff_martin' && (
               <div className="lb-mode-tag">🎖️ Ranked by Jeff Martin points (Modified Stableford)</div>
+            )}
+            {rankBy === 'stableford' && (
+              <div className="lb-mode-tag">⭐ Ranked by Stableford points{event.use_handicaps ? ' (net)' : ''}</div>
+            )}
+            {isNet && (
+              <div className="lb-mode-tag">Ranked by net score. Gross is in grey.</div>
             )}
             <table className="lb-table">
               <thead>
                 <tr>
                   <th style={{ width: 50 }}>Pos</th>
                   <th>Team</th>
-                  {jmEnabled && <th style={{ width: 70, textAlign: 'center' }}>Pts</th>}
-                  <th style={{ width: 80, textAlign: 'center' }}>To Par</th>
+                  {byPoints && <th style={{ width: 70, textAlign: 'center' }}>Pts</th>}
+                  <th style={{ width: 80, textAlign: 'center' }}>{isNet ? 'Net' : 'To Par'}</th>
                   <th style={{ width: 70, textAlign: 'center' }}>Thru</th>
                   {showProj && <th style={{ width: 70, textAlign: 'center' }}>Proj</th>}
                 </tr>
@@ -158,6 +202,7 @@ export default function Leaderboard() {
                       <td>
                         <div className="lb-team-name">
                           {team.team_name}
+                          {team.flight && activeFlight === 'all' && <span className="lb-flight-tag">{team.flight}</span>}
                           {team.submitted && <span className="lb-submitted-icon" title="Scores submitted">✓</span>}
                         </div>
                         {team.last_updated && (
@@ -166,7 +211,10 @@ export default function Leaderboard() {
                           </div>
                         )}
                       </td>
-                      {jmEnabled && (
+                      {rankBy === 'stableford' && (
+                        <td className="lb-jm-pts"><span className="lb-jm-pts-val">{team.sf_points ?? 0}</span></td>
+                      )}
+                      {rankBy === 'jeff_martin' && (
                         <td className="lb-jm-pts">
                           <span className="lb-jm-pts-val">{team.jm_points ?? 0}</span>
                           {team.jm_your_hole_count > 0 && (
@@ -177,9 +225,18 @@ export default function Leaderboard() {
                         </td>
                       )}
                       <td className="lb-to-par">
-                        <span className={`lb-to-par-val ${team.to_par < 0 ? 'under' : team.to_par > 0 ? 'over' : 'even'}`}>
-                          {formatToPar(team.to_par)}
-                        </span>
+                        {isNet && team.net_to_par != null ? (
+                          <>
+                            <span className={`lb-to-par-val ${team.net_to_par < 0 ? 'under' : team.net_to_par > 0 ? 'over' : 'even'}`}>
+                              {formatToPar(team.net_to_par)}
+                            </span>
+                            <div className="lb-gross-sub">{formatToPar(team.to_par)}{team.handicap ? ` · hcp ${team.handicap}` : ''}</div>
+                          </>
+                        ) : (
+                          <span className={`lb-to-par-val ${team.to_par < 0 ? 'under' : team.to_par > 0 ? 'over' : 'even'}`}>
+                            {formatToPar(team.to_par)}
+                          </span>
+                        )}
                       </td>
                       <td style={{ textAlign: 'center', color: 'var(--slate-500)', fontSize: '0.9rem' }}>
                         {team.holes_completed === event.holes ? (
@@ -216,7 +273,10 @@ export default function Leaderboard() {
                 🎮 Side Games
               </h2>
               <div style={{ display: 'grid', gap: '0.75rem' }}>
-                {Object.entries(game_results).map(([game, rows]) => (
+                {Object.entries(game_results)
+                  .map(([game, data]) => [game, sideGameRows(game, data)])
+                  .filter(([game, rows]) => rows.length > 0 && !(game === 'stableford' && rankBy === 'stableford'))
+                  .map(([game, rows]) => (
                   <div className="card" key={game} style={{ padding: '0.75rem 1rem' }}>
                     <div style={{ fontWeight: 700, marginBottom: '0.5rem', color: 'var(--green-800)', fontSize: '0.95rem' }}>
                       {gameLabel(game)}

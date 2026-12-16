@@ -128,6 +128,42 @@ export const GAME_GUIDE = {
       'For a shotgun start, the app uses the order that each team plays the holes.',
     ],
   },
+  net_skins: {
+    title: 'Net skins',
+    summary: 'Skins with handicap strokes. Each side gets its full handicap strokes on the hardest holes.',
+    players: '2 or more players or teams',
+    steps: [
+      'Play each hole.',
+      'Write the gross score for each side on each hole.',
+    ],
+    scoring: [
+      'The app removes the handicap strokes from each score.',
+      'The side with the only lowest net score on a hole gets the skin.',
+      'If two or more sides have the same lowest net score, the skin moves to the next hole.',
+    ],
+    notes: [
+      'The app uses the hole handicaps on the scorecard. Hole handicap 1 gets the first stroke.',
+      'If the hole handicaps are missing, the app divides the strokes equally across all holes.',
+    ],
+  },
+  stableford: {
+    title: 'Stableford',
+    summary: 'Each hole gives points for the score against par. The most points is first.',
+    players: 'Any number of players or teams',
+    steps: [
+      'Play each hole.',
+      'Write the score for each hole.',
+      'If your score cannot get a point, you can pick up your ball.',
+    ],
+    scoring: [
+      'Double bogey or more: 0 points.',
+      'Bogey: 1 point. Par: 2 points. Birdie: 3 points.',
+      'Eagle: 4 points. Albatross: 5 points.',
+      'When handicaps are on, the app uses net scores. Strokes fall on the hardest holes first.',
+      'The side with the most points is first.',
+    ],
+    notes: ['For a hole that you did not complete, write a score of double bogey or more.'],
+  },
   bingo_bango_bongo: {
     title: 'Bingo Bango Bongo',
     summary: 'Each hole has three points. The order of play is important.',
@@ -234,6 +270,8 @@ export const GAME_SIDES = {
   match_play: { min: 2, ideal: 2 },
   nassau: { min: 2, ideal: 2 },
   skins: { min: 2 },
+  net_skins: { min: 2 },
+  stableford: { min: 1 },
   bingo: { min: 2, ideal: 4 },
   bango: { min: 2, ideal: 4 },
   bongo: { min: 2, ideal: 4 },
@@ -287,6 +325,13 @@ export const PRESETS = [
     blurb: 'Stableford scramble with "your hole" and mulligans.',
     games: ['jeff_martin'], scoring_mode: 'distributed', team_size: 4,
     use_handicaps: false, start_type: 'standard', rules_key: 'jeff_martin',
+  },
+  {
+    id: 'stableford', group: 'outing', icon: '⭐',
+    label: 'Stableford',
+    blurb: 'Points for each hole against par. Net with handicaps.',
+    games: ['stableford', 'net_skins'], scoring_mode: 'distributed', team_size: 1,
+    use_handicaps: true, start_type: 'tee_times', rules_key: 'stableford',
   },
   {
     id: 'friends_match', group: 'friends', icon: '🥊',

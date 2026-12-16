@@ -13,6 +13,7 @@ const GAME_TITLE = (k) => (GAME_GUIDE[k]?.title || k).toLowerCase();
 const ICONS = {
   stroke_play: '⛳', match_play: '🥊', skins: '🏆', bingo: '🎲',
   nassau: '💰', wolf: '🐺', nine_points: '🎯', jeff_martin: '🎖️',
+  stableford: '⭐', net_skins: '🏆',
 };
 
 export default function FormatStep({ data, setData }) {
@@ -44,8 +45,12 @@ export default function FormatStep({ data, setData }) {
         set.delete(key);
       } else {
         set.add(key);
-        if (key === 'stroke_play') set.delete('match_play');
-        if (key === 'match_play') set.delete('stroke_play');
+        // Picking a game swaps out any game it can't run with (either way).
+        const byId = Object.fromEntries(formats.map((f) => [f.id, f]));
+        for (const other of Array.from(set)) {
+          if (other === key) continue;
+          if (byId[key]?.conflicts_with?.includes(other) || byId[other]?.conflicts_with?.includes(key)) set.delete(other);
+        }
       }
       return { ...d, enabled_games: Array.from(set) };
     });
@@ -58,7 +63,9 @@ export default function FormatStep({ data, setData }) {
   const card = (f) => {
     const isBBB = f.id === 'bingo';
     const checked = isBBB ? hasBBB : games.includes(f.id);
-    const conflicted = !checked && f.conflicts_with.some((c) => games.includes(c));
+    // Conflicting games are swapped on tap (see toggleGame), so no card is locked.
+    const swaps = !checked && games.some((g) => f.conflicts_with.includes(g) || formats.find((x) => x.id === g)?.conflicts_with?.includes(f.id));
+    const conflicted = false;
     const sides = f.sides;
     const sideText = sides
       ? (sides.ideal ? `Usually ${sides.ideal} · ${sides.min} or more can play` : sides.min > 1 ? `${sides.min} or more players or teams` : 'Any field size')
@@ -81,7 +88,7 @@ export default function FormatStep({ data, setData }) {
         <div className="wiz-fmt-name">{isBBB ? 'Bingo Bango Bongo' : f.label}</div>
         <div className="wiz-fmt-desc">{f.guide?.summary || f.description}</div>
         {sideText && <div className="wiz-fmt-badge">{sideText}</div>}
-        {conflicted && <div className="wiz-fmt-badge warn">Can't mix with your main game</div>}
+        {swaps && <div className="wiz-fmt-badge">Tap to use this as your main game instead</div>}
         <GuideToggle guideKey={guideKeyForGame(f.id)} label="Rules" />
       </div>
     );

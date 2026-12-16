@@ -42,6 +42,16 @@ export const FORMATS = [
     conflicts_with: [],
   },
   {
+    id: 'net_skins',
+    label: 'Net Skins',
+    description: 'Skins on net scores; handicap strokes fall on the hardest holes.',
+    default_mode: 'group_card',
+    supports_distributed: true,
+    is_side_game: true,
+    auto_includes: [],
+    conflicts_with: [],
+  },
+  {
     id: 'bingo',
     label: 'Bingo (first on green)',
     description: 'Manually-awarded per-hole point.',
@@ -114,6 +124,16 @@ export const FORMATS = [
     auto_includes: [],
     conflicts_with: [],
   },
+  {
+    id: 'stableford',
+    label: 'Stableford',
+    description: 'Points on each hole against par; the most points wins.',
+    default_mode: 'team_card',
+    supports_distributed: true,
+    is_side_game: false,
+    auto_includes: [],
+    conflicts_with: ['stroke_play', 'match_play', 'jeff_martin'],
+  },
 ];
 
 const FORMAT_BY_ID = Object.fromEntries(FORMATS.map((f) => [f.id, f]));
@@ -159,8 +179,8 @@ export function normalizeGames(input) {
 //
 //   - If any selected format requires group_card (no support for distributed),
 //     the event must use 'single' scoring.
-//   - Otherwise default to 'distributed' (team cards) when stroke_play or
-//     jeff_martin is the primary format; else 'single'.
+//   - Otherwise default to 'distributed' (team cards) when stroke_play,
+//     stableford or jeff_martin is the primary format; else 'single'.
 //
 // V2 organizers can override with an explicit toggle, but only if every
 // selected format reports supports_distributed=true.

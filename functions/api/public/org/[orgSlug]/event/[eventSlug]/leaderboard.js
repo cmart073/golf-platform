@@ -1,4 +1,4 @@
-import { computeGameResults } from '../../../../../../_game_scoring.js';
+import { computeGameResults, rankStrokeIndex, strokesOnHole } from '../../../../../../_game_scoring.js';
 import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
 
 function json(data, status = 200) {
@@ -42,12 +42,16 @@ async function buildLeaderboard(context) {
   };
 
   const { results: eventHoles } = await db.prepare(
-    'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
 
   const parMap = {};
+  const hcpMap = {};
   let totalPar = 0;
-  eventHoles.forEach(h => { parMap[h.hole_number] = h.par; totalPar += h.par; });
+  eventHoles.forEach(h => {
+    parMap[h.hole_number] = h.par; totalPar += h.par;
+    if (h.hcp_index != null) hcpMap[h.hole_number] = h.hcp_index;
+  });
 
   if (!event.leaderboard_visible) {
     return json({
@@ -59,7 +63,7 @@ async function buildLeaderboard(context) {
   }
 
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, locked_at, created_at, handicap_strokes FROM teams WHERE event_id = ? ORDER BY created_at'
+    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight FROM teams WHERE event_id = ? ORDER BY created_at'
   ).bind(event.id).all();
 
   if (teams.length === 0) {
@@ -79,6 +83,12 @@ async function buildLeaderboard(context) {
     `SELECT team_id, hole_number, strokes, updated_at FROM hole_scores WHERE team_id IN (${placeholders}) ORDER BY updated_at DESC`
   ).bind(...teamIds).all();
 
+  // Net scoring: on when the organizer turned handicaps on and at least one
+  // team has a handicap. Strokes fall by hole handicap when the card has a
+  // full set; otherwise they are spread evenly over the holes played.
+  const useNet = Number(event.use_handicaps) === 1 && teams.some(t => Number(t.handicap_strokes));
+  const siRank = rankStrokeIndex(hcpMap, event.holes);
+
   const leaderboard = teams.map(team => {
     const teamScores = allScores.filter(s => s.team_id === team.id);
     const holesCompleted = teamScores.length;
@@ -91,11 +101,26 @@ async function buildLeaderboard(context) {
     // number, the usual committee tie-break for outings.
     const byHole = {};
     teamScores.forEach(s => { byHole[s.hole_number] = s.strokes; });
-    const cardOff = cardOffTotals(byHole, event.holes);
+    const hcp = Number(team.handicap_strokes) || 0;
+    let netToPar = null;
+    let cardOff = cardOffTotals(byHole, event.holes);
+    if (useNet) {
+      if (siRank) {
+        const netByHole = {};
+        Object.entries(byHole).forEach(([h, st]) => { netByHole[h] = st - strokesOnHole(hcp, siRank[h], event.holes); });
+        netToPar = Object.entries(netByHole).reduce((sum, [h, n]) => sum + n - (parMap[h] || 0), 0);
+        cardOff = cardOffTotals(netByHole, event.holes);
+      } else {
+        netToPar = toPar - Math.round((hcp * holesCompleted) / (event.holes || 18));
+      }
+    }
 
     return {
       id: team.id,
       team_name: team.team_name,
+      flight: team.flight || null,
+      handicap: useNet ? hcp : null,
+      net_to_par: netToPar,
       to_par: toPar,
       projected_total: projectedTotal,
       strokes_completed: strokesCompleted,
@@ -108,7 +133,7 @@ async function buildLeaderboard(context) {
 
   // Ties on score and holes played are broken by matching cards when both
   // teams have finished; otherwise fall back to who posted first.
-  rankStrokePlay(leaderboard, event.holes);
+  rankStrokePlay(leaderboard, event.holes, useNet ? 'net_to_par' : 'to_par');
 
   const { results: manualPoints } = await db.prepare(
     'SELECT team_id, hole_number, game_type, points FROM game_points WHERE event_id = ?'
@@ -124,12 +149,13 @@ async function buildLeaderboard(context) {
     yourHoles = results || [];
   } catch { /* table may not exist yet */ }
 
-  const game_results = computeGameResults({ event, teams, scores: allScores, manualPoints, yourHoles, parByHole: parMap });
+  const game_results = computeGameResults({ event, teams, scores: allScores, manualPoints, yourHoles, parByHole: parMap, hcpByHole: hcpMap });
 
   // Strip internal-only skins keys — the public leaderboard only needs the
   // summary array. skins_detail and skins_unresolved_carry are admin-only.
   delete game_results.skins_detail;
   delete game_results.skins_unresolved_carry;
+  delete game_results.net_skins_detail;
 
   // Parse enabled games for the client (so it can decide ranking/column layout)
   let enabledGames = ['stroke_play'];
@@ -159,8 +185,26 @@ async function buildLeaderboard(context) {
     });
   }
 
+  // Stableford ranks the main table by points, like Jeff Martin.
+  if (enabledGames.includes('stableford') && !enabledGames.includes('jeff_martin') && Array.isArray(game_results.stableford)) {
+    const sfByTeam = {};
+    game_results.stableford.forEach(r => { sfByTeam[r.team_id] = r.points; });
+    leaderboard.forEach(row => { row.sf_points = sfByTeam[row.id] ?? 0; });
+    leaderboard.sort((a, b) => {
+      if (b.sf_points !== a.sf_points) return b.sf_points - a.sf_points;
+      if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
+      if (!a.last_updated) return 1;
+      if (!b.last_updated) return -1;
+      return a.last_updated < b.last_updated ? -1 : 1;
+    });
+  }
+
+  const rankBy = enabledGames.includes('jeff_martin') ? 'jeff_martin'
+    : (enabledGames.includes('stableford') && Array.isArray(game_results.stableford)) ? 'stableford'
+    : useNet ? 'net' : 'gross';
+
   return json({
-    event: { name: event.name, date: event.date, holes: event.holes, status: event.status, leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, show_side_games: event.leaderboard_show_side_games !== 0 },
+    event: { name: event.name, date: event.date, holes: event.holes, status: event.status, leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0 },
     org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
     totals: { total_par: totalPar },

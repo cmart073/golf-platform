@@ -39,7 +39,7 @@ export async function onRequestGet(context) {
   const org = await db.prepare('SELECT name, slug FROM organizations WHERE id = ?').bind(event.org_id).first();
 
   const { results: eventHoles } = await db.prepare(
-    'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number',
+    'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number',
   ).bind(eventId).all();
 
   const { results: teams } = await db.prepare(
@@ -73,13 +73,14 @@ export async function onRequestGet(context) {
   const enabled = safeJsonArray(event.enabled_games_json, ['stroke_play']);
   const multipliers = safeJsonObj(event.bet_config_json, {}).multipliers || {};
 
+  // computeGameResults reads the games and hole count from the event row.
   const gameResults = computeGameResults({
+    event: { ...event, enabled_games_json: JSON.stringify(enabled) },
     teams,
     scores,
-    holeCount: event.holes,
-    enabled,
     parByHole: eventHoles.reduce((a, h) => { a[h.hole_number] = h.par; return a; }, {}),
-    yourHolesByTeam: yourHoles,
+    hcpByHole: eventHoles.reduce((a, h) => { if (h.hcp_index != null) a[h.hole_number] = h.hcp_index; return a; }, {}),
+    yourHoles,
     manualPoints,
     presses,
     wolfPicks,
@@ -99,6 +100,8 @@ export async function onRequestGet(context) {
   });
   if (gameResults.match_play) gameResults.match_play.forEach((r) => set(r.team_id, 'match_play_pts', r.points));
   if (gameResults.skins)      gameResults.skins.forEach((r)      => set(r.team_id, 'skins',          r.skins_won));
+  if (gameResults.net_skins)  gameResults.net_skins.forEach((r)  => set(r.team_id, 'net_skins',      r.skins_won));
+  if (gameResults.stableford) gameResults.stableford.forEach((r) => set(r.team_id, 'stableford',     r.points));
   if (gameResults.bingo_bango_bongo) gameResults.bingo_bango_bongo.forEach((r) => set(r.team_id, 'bbb_pts', r.points));
   if (gameResults.nine_points) gameResults.nine_points.forEach((r) => set(r.team_id, 'nine_points',  r.points));
   if (gameResults.jeff_martin) gameResults.jeff_martin.forEach((r) => set(r.team_id, 'jeff_martin',  r.points));
@@ -116,7 +119,7 @@ export async function onRequestGet(context) {
 
   // Header row
   const holeHeaders = eventHoles.map((h) => `H${h.hole_number} (par ${h.par})`);
-  const summaryCols = ['gross', 'net', 'match_play_pts', 'skins', 'bbb_pts', 'nine_points', 'nassau_overall', 'jeff_martin']
+  const summaryCols = ['gross', 'net', 'stableford', 'match_play_pts', 'skins', 'net_skins', 'bbb_pts', 'nine_points', 'nassau_overall', 'jeff_martin']
     .filter((k) => Object.values(summaryByTeam).some((row) => row[k] != null));
   const header = ['Team', 'Players', 'HCP', 'Submitted', ...holeHeaders, 'Total Strokes', ...summaryCols];
   lines.push(rowToLine(header));

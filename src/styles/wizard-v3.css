@@ -98,3 +98,7 @@
   .wiz-preset-grid { grid-template-columns: 1fr; }
   .wiz-field input, .wiz-field select { font-size: 16px; } /* stops iOS zoom on focus */
 }
+
+/* Team handicap helper */
+.wiz-helper { margin: 0.5rem 0 1rem; border: 1px solid var(--slate-200, #e2e8f0); border-radius: 8px; padding: 0.5rem 0.75rem; background: var(--slate-50, #f8fafc); }
+.wiz-helper summary { cursor: pointer; font-weight: 600; color: var(--green-800, #166534); min-height: 32px; display: flex; align-items: center; }

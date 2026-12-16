@@ -229,6 +229,27 @@ export function formatTeeTime(hhmm) {
   return `${h12}:${String(m).padStart(2, '0')} ${ap}`;
 }
 
+// True when every hole has a hole handicap.
+export function fullStrokeIndex(hcpIndex, holes) {
+  if (!hcpIndex) return false;
+  for (let h = 1; h <= holes; h++) {
+    const n = Number(hcpIndex[h]);
+    if (!Number.isInteger(n) || n < 1) return false;
+  }
+  return true;
+}
+
+// Team handicap for a scramble from the players' own handicaps. These are
+// the common allowances: 2 players 35% + 15%, 3 players 20/15/10%,
+// 4 players 25/20/15/10%, lowest handicap first. Returns a whole number.
+export const SCRAMBLE_ALLOWANCE = { 2: [0.35, 0.15], 3: [0.2, 0.15, 0.1], 4: [0.25, 0.2, 0.15, 0.1] };
+export function scrambleHandicap(playerHcps) {
+  const list = (playerHcps || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  const pct = SCRAMBLE_ALLOWANCE[list.length];
+  if (!pct) return null;
+  return Math.round(list.reduce((sum, h, i) => sum + h * pct[i], 0));
+}
+
 // ── Validator ────────────────────────────────────────────────
 // input: {
 //   name, slug, date, today, holes, courseId,
@@ -271,10 +292,16 @@ export function validateSetup(input = {}) {
   }
 
   // Games
-  const primaries = games.filter((g) => ['stroke_play', 'match_play', 'jeff_martin'].includes(g));
+  const primaries = games.filter((g) => ['stroke_play', 'match_play', 'jeff_martin', 'stableford'].includes(g));
   if (games.length === 0) err('games', 'Pick at least one game.');
   else if (primaries.length === 0) warn('games', 'Only side games are picked. Add stroke play or match play for a main leaderboard.');
   if (games.includes('stroke_play') && games.includes('match_play')) err('games', 'Pick stroke play or match play, not both.');
+  if (games.includes('stableford') && primaries.length > 1) err('games', 'Stableford ranks the leaderboard by points. Do not pick it with another main game.');
+  if (games.includes('net_skins') && !input.useHandicaps) warn('games', 'Net skins uses handicaps. Turn on handicaps, or every net score matches gross.');
+  const strokesByHole = input.useHandicaps && games.some((g) => ['net_skins', 'stableford', 'match_play', 'nassau', 'nine_points'].includes(g));
+  if (strokesByHole && input.courseId && !fullStrokeIndex(input.hcpIndex, holes)) {
+    warn('basics', 'Enter the hole handicaps from the scorecard. Without them, handicap strokes are divided equally across all holes.');
+  }
   const groupOnly = games.filter((g) => GROUP_ONLY.has(g));
   if (input.scoringMode === 'distributed' && groupOnly.length > 0) {
     const names = [...new Set(groupOnly.map((g) => GAME_GUIDE[guideKeyForGame(g)]?.title || g))];

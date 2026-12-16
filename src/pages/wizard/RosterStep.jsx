@@ -1,9 +1,41 @@
 import React, { useMemo, useState } from 'react';
-import { parseRoster, assignShotgun, assignTeeTimes, formatTeeTime } from '../../../functions/_setup_checks.js';
+import { parseRoster, assignShotgun, assignTeeTimes, formatTeeTime, scrambleHandicap, SCRAMBLE_ALLOWANCE } from '../../../functions/_setup_checks.js';
 
 // Players and start step. Paste or upload the field, pick how the round
 // starts, and see exactly what will be created. An empty field is allowed:
 // the organizer can add teams later from the event page.
+
+// Team handicap helper for scrambles and other team formats: type each
+// player's handicap and get the team handicap to put in the list.
+function TeamHandicapHelper({ teamSize }) {
+  const [vals, setVals] = useState(['', '', '', '']);
+  const pct = SCRAMBLE_ALLOWANCE[teamSize];
+  if (!pct) return null;
+  const used = vals.slice(0, teamSize);
+  const ready = used.every((v) => v !== '' && Number.isFinite(Number(v)));
+  const result = ready ? scrambleHandicap(used) : null;
+  return (
+    <details className="wiz-helper">
+      <summary>Team handicap helper</summary>
+      <div className="wiz-hint">
+        Type each player's handicap. The team handicap uses {pct.map((p) => `${Math.round(p * 100)}%`).join(' + ')} of the handicaps, lowest first.
+      </div>
+      <div className="wiz-row">
+        {used.map((v, i) => (
+          <label className="wiz-field" key={i} style={{ maxWidth: 90 }}>
+            <span>Player {i + 1}</span>
+            <input type="number" inputMode="decimal" value={v} min={-10} max={54}
+              onChange={(e) => setVals((old) => old.map((x, j) => (j === i ? e.target.value : x)))} />
+          </label>
+        ))}
+        <div className="wiz-field" style={{ maxWidth: 140 }}>
+          <span>Team handicap</span>
+          <strong style={{ fontSize: '1.4rem' }}>{result ?? '—'}</strong>
+        </div>
+      </div>
+    </details>
+  );
+}
 
 // Work out each row's starting hole and tee time from the start type.
 // Values typed in the paste win over the automatic ones.
@@ -92,6 +124,7 @@ export default function RosterStep({ data, setData }) {
       <div className="wiz-hint">
         Optional columns: Handicap, Flight, Hole (starting hole) and Tee time. A header row helps, like the example.
       </div>
+      {data.use_handicaps && Number(data.team_size) > 1 && <TeamHandicapHelper teamSize={Number(data.team_size)} />}
 
       <h3 className="wiz-sub">How does the round start?</h3>
       <div className="wiz-start-row">

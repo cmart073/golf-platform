@@ -49,10 +49,14 @@ export async function onRequestGet(context) {
   } catch { /* table may not exist yet */ }
 
   const { results: eventHoles } = await db.prepare(
-    'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(eventId).all();
   const parByHole = {};
-  (eventHoles || []).forEach(h => { parByHole[h.hole_number] = h.par; });
+  const hcpByHole = {};
+  (eventHoles || []).forEach(h => {
+    parByHole[h.hole_number] = h.par;
+    if (h.hcp_index != null) hcpByHole[h.hole_number] = h.hcp_index;
+  });
 
   const betConfig = safeJsonObj(event.bet_config_json, {});
   const multipliers = betConfig.multipliers || {};
@@ -80,7 +84,7 @@ export async function onRequestGet(context) {
 
   const results = computeGameResults({
     event, teams, scores, manualPoints, presses, wolfPicks, multipliers, yourHoles, parByHole,
-    holeOrder,
+    holeOrder, hcpByHole,
   });
 
   return json({ event_type: event.event_type || 'tournament', results, bet_config: betConfig });

@@ -15,6 +15,8 @@ function gameLabel(key) {
     stroke_play: '⛳ Stroke Play',
     match_play: '🥊 Match Play',
     skins: '🏆 Skins',
+    net_skins: '🏆 Net Skins',
+    stableford: '⭐ Stableford',
     bingo_bango_bongo: '🎲 Bingo Bango Bongo',
     nassau: '💰 Nassau',
     wolf: '🐺 Wolf',
@@ -32,8 +34,8 @@ function gameStat(game, row) {
     if (net === 0) return 'E';
     return net > 0 ? `+${net}` : `${net}`;
   }
-  if (game === 'match_play' || game === 'nine_points' || game === 'jeff_martin') return `${row.points} pts`;
-  if (game === 'skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
+  if (game === 'match_play' || game === 'nine_points' || game === 'jeff_martin' || game === 'stableford') return `${row.points} pts`;
+  if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
   if (game === 'bingo_bango_bongo') return `${row.points} pts`;
   return row.net_strokes ?? row.points ?? row.skins_won;
 }
@@ -640,8 +642,10 @@ export default function EventDetail() {
       if (checked) current.add(key);
       else current.delete(key);
 
-      if (key === 'stroke_play' && checked) current.delete('match_play');
-      if (key === 'match_play' && checked) current.delete('stroke_play');
+      if (key === 'stroke_play' && checked) { current.delete('match_play'); current.delete('stableford'); }
+      if (key === 'match_play' && checked) { current.delete('stroke_play'); current.delete('stableford'); }
+      if (key === 'jeff_martin' && checked) current.delete('stableford');
+      if (key === 'stableford' && checked) { current.delete('stroke_play'); current.delete('match_play'); current.delete('jeff_martin'); }
 
       if (key === 'bingo_bango_bongo') {
         if (checked) {
@@ -1030,7 +1034,9 @@ export default function EventDetail() {
               ['stroke_play', '⛳ Stroke Play'],
               ['match_play', '🥊 Match Play'],
               ['nassau', '💰 Nassau'],
+              ['stableford', '⭐ Stableford'],
               ['skins', '🏆 Skins'],
+              ['net_skins', '🏆 Net Skins'],
               ['wolf', '🐺 Wolf'],
               ['nine_points', '🎯 9 Points (Nines)'],
               ['bingo_bango_bongo', '🎲 Bingo Bango Bongo'],
@@ -1130,7 +1136,7 @@ export default function EventDetail() {
             <div style={{ display: 'grid', gap: '0.75rem' }}>
               {Object.entries(gameResults).map(([game, data]) => {
                 // Skip internal-only skins keys — handled inside the skins card below
-                if (game === 'skins_detail' || game === 'skins_unresolved_carry') return null;
+                if (game === 'skins_detail' || game === 'skins_unresolved_carry' || game === 'net_skins_detail') return null;
 
                 // ── Skins: rich per-hole breakdown ──────────────────────────
                 if (game === 'skins') {

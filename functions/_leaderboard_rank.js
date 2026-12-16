@@ -15,7 +15,8 @@ export function cardOffTotals(byHole, holes) {
   return holes >= 9 ? [lastN(9), lastN(6), lastN(3), lastN(1)] : [lastN(1)];
 }
 
-export function rankStrokePlay(rows, holes) {
+// key picks the score field to rank on: 'to_par' (gross) or 'net_to_par'.
+export function rankStrokePlay(rows, holes, key = 'to_par') {
   const bothDone = (a, b) => a.holes_completed >= holes && b.holes_completed >= holes;
   const compareCardOff = (a, b) => {
     if (!bothDone(a, b)) return 0;
@@ -26,7 +27,7 @@ export function rankStrokePlay(rows, holes) {
   };
 
   rows.sort((a, b) => {
-    if (a.to_par !== b.to_par) return a.to_par - b.to_par;
+    if (a[key] !== b[key]) return a[key] - b[key];
     if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
     const co = compareCardOff(a, b);
     if (co !== 0) return co;
@@ -37,7 +38,7 @@ export function rankStrokePlay(rows, holes) {
 
   rows.forEach((row, i) => {
     const prev = rows[i - 1];
-    if (prev && prev.to_par === row.to_par && bothDone(prev, row) && compareCardOff(prev, row) === 0) {
+    if (prev && prev[key] === row[key] && bothDone(prev, row) && compareCardOff(prev, row) === 0) {
       row.card_off_tied = true;
     }
   });
