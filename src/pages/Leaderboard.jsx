@@ -84,6 +84,26 @@ function gameStat(game, row) {
   return row.net_strokes ?? row.points ?? row.skins_won;
 }
 
+// Places for a side game's list. Before anyone scores, or for a team with no
+// holes in, there is no place yet (a dash). Teams with the same result share
+// a place, shown with a T, the same way the main board does it.
+function sideGamePlaces(game, rows, anyScores) {
+  const stats = rows.map((r) => gameStat(game, r));
+  const out = [];
+  rows.forEach((row, i) => {
+    const unscored = !anyScores || (game === 'stroke_play' && !row.holes_scored);
+    let place = '–';
+    if (!unscored) {
+      const firstSame = stats.indexOf(stats[i]);
+      const n = firstSame + 1;
+      const tied = stats.filter((x) => x === stats[i]).length > 1;
+      place = `${tied ? 'T' : ''}${n}.`;
+    }
+    out.push({ row, place });
+  });
+  return out;
+}
+
 // Side-game rows to list. Nassau shows its overall match and Wolf its
 // standings; detail and press entries are not team rows.
 function sideGameRows(game, data) {
@@ -174,6 +194,7 @@ export default function Leaderboard() {
   const brandColor = branding?.brand_color || null;
   const brandLogo = branding?.logo_url || null;
   // Projected total means nothing once every team is in, so drop the column.
+  const anyScores = allTeams.some(t => t.holes_completed > 0);
   const allFinished = allTeams.length > 0 && allTeams.every(t => t.holes_completed >= event.holes);
   const showProj = !isCompleted && !allFinished;
   const byPoints = rankBy === 'jeff_martin' || rankBy === 'stableford';
@@ -366,17 +387,17 @@ export default function Leaderboard() {
                     <div style={{ fontWeight: 700, marginBottom: '0.5rem', color: 'var(--green-800)', fontSize: '0.95rem' }}>
                       {gameLabel(game)}
                     </div>
-                    {rows.map((r, i) => (
+                    {sideGamePlaces(game, rows, anyScores).map(({ row: r, place }, i) => (
                       <div key={r.team_id} style={{
                         display: 'flex', justifyContent: 'space-between',
                         fontSize: '0.9rem', padding: '0.2rem 0',
                         borderBottom: i < rows.length - 1 ? '1px solid var(--slate-100)' : 'none',
                       }}>
                         <span>
-                          <span style={{ fontWeight: 600, color: 'var(--slate-500)', marginRight: '0.5rem' }}>{i + 1}.</span>
+                          <span style={{ fontWeight: 600, color: 'var(--slate-500)', marginRight: '0.5rem' }}>{place}</span>
                           {r.team_name}
                         </span>
-                        <span style={{ fontWeight: 600, color: 'var(--green-800)' }}>{gameStat(game, r)}</span>
+                        <span style={{ fontWeight: 600, color: 'var(--green-800)' }}>{anyScores ? gameStat(game, r) : 'No scores yet'}</span>
                       </div>
                     ))}
                   </div>
