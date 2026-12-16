@@ -344,7 +344,6 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .tv-row { transition: all 0.4s ease; }
 .tv-row td { padding: 0.9rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.05); }
 .tv-row:nth-child(odd) td { background: rgba(255,255,255,0.02); }
-.tv-row-top td { font-size: 1.1rem; }
 .tv-row-updated { animation: tvFlash 3s ease; }
 @keyframes tvFlash { 0% { background: rgba(74,222,128,0.15); } 100% { background: transparent; } }
 .tv-rank { font-size: 1.1rem; font-weight: 700; color: #94a3b8; width: 60px; text-align: center; }
@@ -358,6 +357,8 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .tv-topar.over { color: #f87171; }
 .tv-topar.even { color: #94a3b8; }
 .tv-thru { text-align: center; font-size: 1rem; color: #64748b; }
+.tv-row-top .tv-team { font-size: 1.35rem; font-weight: 600; }
+.tv-row-top .tv-topar { font-size: 2.3rem; }
 .tv-sponsors { height: 80px; background: #111827; border-top: 1px solid #1e293b; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
 .tv-sponsor { position: absolute; opacity: 0; transition: opacity 0.8s ease; display: flex; align-items: center; justify-content: center; height: 100%; padding: 0.5rem 2rem; }
 .tv-sponsor-active { opacity: 1; }

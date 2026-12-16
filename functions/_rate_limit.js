@@ -11,11 +11,19 @@ export function clientIp(request) {
     || 'unknown';
 }
 
+// Keys are hashed before they are stored, so no IP address is kept in the
+// database, only a one-way fingerprint that expires with its window.
+async function fingerprint(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function hit(db, key, limit, windowSec) {
   const nowSec = Math.floor(Date.now() / 1000);
   const windowStart = nowSec - (nowSec % windowSec);
-  const k = `${key}|${windowStart}`;
   try {
+    const k = `${await fingerprint(key)}|${windowStart}`;
     const row = await db.prepare(
       `INSERT INTO rate_limits (k, n, expires_at) VALUES (?, 1, ?)
        ON CONFLICT(k) DO UPDATE SET n = n + 1

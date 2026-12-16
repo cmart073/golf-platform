@@ -15,10 +15,13 @@ import Landing from './pages/Landing';
 import SeasonStandings from './pages/SeasonStandings';
 import { Privacy, Terms, NotFound } from './pages/Legal';
 
-function PublicBar() {
+// Viewer pages (leaderboard, season) link the logo home. Scoring pages
+// keep it plain so a player can't leave a round by a stray tap.
+function PublicBar({ home = false }) {
+  const logo = <img src="/brand/fairways-live-logo-dark.svg" alt="Fairways Live" width="186" height="42" style={{ height: '42px', width: 'auto' }} />;
   return (
     <div className="top-bar no-print">
-      <img src="/brand/fairways-live-logo-dark.svg" alt="Fairways Live" width="186" height="42" style={{ height: '42px', width: 'auto' }} />
+      {home ? <Link to="/" style={{ display: 'flex', alignItems: 'center' }}>{logo}</Link> : logo}
     </div>
   );
 }
@@ -55,9 +58,9 @@ export default function App() {
         {/* Public routes — clean public nav */}
         <Route path="/score/:accessToken" element={<><PublicBar /><ScoreEntry /></>} />
         <Route path="/match/:scorerToken" element={<><PublicBar /><MatchScorer /></>} />
-        <Route path="/o/:orgSlug/season" element={<><PublicBar /><SeasonStandings /></>} />
-        <Route path="/o/:orgSlug/e/:eventSlug" element={<><PublicBar /><Leaderboard /></>} />
-        <Route path="/o/:orgSlug/e/:eventSlug/leaderboard" element={<><PublicBar /><Leaderboard /></>} />
+        <Route path="/o/:orgSlug/season" element={<><PublicBar home /><SeasonStandings /></>} />
+        <Route path="/o/:orgSlug/e/:eventSlug" element={<><PublicBar home /><Leaderboard /></>} />
+        <Route path="/o/:orgSlug/e/:eventSlug/leaderboard" element={<><PublicBar home /><Leaderboard /></>} />
 
         {/* Legal */}
         <Route path="/privacy" element={<Privacy />} />

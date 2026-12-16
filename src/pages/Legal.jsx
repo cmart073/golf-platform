@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 // Plain-language starting drafts. Review (ideally with a lawyer) before
 // relying on them; update LAST_UPDATED whenever the text changes.
-const LAST_UPDATED = 'December 15, 2026';
+const LAST_UPDATED = 'December 16, 2026';
 
 function LegalShell({ title, children }) {
   return (
@@ -23,7 +23,7 @@ export function Privacy() {
       <p>Fairways Live provides live scoring and leaderboards for golf events. This page explains what we collect when you use it and what we do with it.</p>
       <h2>What we collect</h2>
       <p><strong>Event organizers</strong> give us the event details, team names, player names, starting holes and handicaps they enter or import. <strong>Golfers</strong> enter hole scores on a scorecard link; golfers do not create accounts. If you request a booking, we keep the name, email, phone, organization and event details you send us, and may forward them to our own notification tools so we can reply quickly.</p>
-      <p>Our hosting provider, Cloudflare, processes standard request data such as IP addresses to deliver and protect the service. If you allow it, the organizer setup screen uses your device location once to suggest nearby courses; it is not stored.</p>
+      <p>Our hosting provider, Cloudflare, processes standard request data such as IP addresses to deliver and protect the service. To stop spam on our forms, we keep a one-way fingerprint of your IP address for a short time; we never store the address itself. If you allow it, the organizer setup screen uses your device location once to suggest nearby courses; it is not stored.</p>
       <h2>What is public</h2>
       <p>Leaderboards are public web pages. Anyone with the event link can see team names, player names shown on the board, and scores. Organizers can hide a leaderboard at any time.</p>
       <h2>How we use it</h2>

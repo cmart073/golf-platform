@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
 import '../styles/leaderboard-flights.css';
@@ -138,7 +138,21 @@ export default function Leaderboard() {
   const { data, error, loading, lastSuccessAt, isStale, isOffline, refresh } = useLivePoll(fetcher);
 
   if (loading) return <div className="page-shell"><div className="loading">Loading leaderboard...</div></div>;
-  if (error && !data) return <div className="page-shell"><div className="card" style={{ color: 'var(--red-500)' }}>{error.message || String(error)}</div></div>;
+  if (error && !data) {
+    const missing = error.status === 404;
+    return (
+      <div className="page-shell">
+        <div className="card">
+          <p style={{ margin: 0, color: missing ? undefined : 'var(--red-500)' }}>
+            {missing ? "We couldn't find this event. Check the link with your organizer." : "The leaderboard didn't load. Check your connection and try again."}
+          </p>
+          <p style={{ margin: '0.75rem 0 0' }}>
+            {missing ? <Link to="/">Go to Fairways Live</Link> : <button type="button" className="btn btn-secondary" onClick={refresh}>Try again</button>}
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (!data) return null;
 
   const { event, totals, hidden, org, game_results, branding } = data;
