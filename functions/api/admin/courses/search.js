@@ -103,7 +103,7 @@ async function fetchFromMirrors(query) {
           'Content-Type': 'application/x-www-form-urlencoded',
           // Polite UA so Overpass operators can identify the integration
           // if anything odd ever surfaces in their logs.
-          'User-Agent': 'fairways-live/1.0 (https://fairwayslive.app; admin@fairwayslive.app)',
+          'User-Agent': 'fairways-live/1.0 (https://fairwayslive.com; chris@fairwayslive.com)',
         },
         body: 'data=' + encodeURIComponent(query),
         cf: { cacheTtl: 300, cacheEverything: true },

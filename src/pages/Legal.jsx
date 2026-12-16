@@ -1,4 +1,5 @@
 import React from 'react';
+import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 
 // Plain-language starting drafts. Review (ideally with a lawyer) before
@@ -30,7 +31,7 @@ export function Privacy() {
       <h2>How long we keep it</h2>
       <p>Event data is kept so organizers can view and export results. An organizer can ask us to delete an event and its players at any time, and we will do so within 30 days.</p>
       <h2>Contact</h2>
-      <p>For questions or deletion requests, use the <a href="/#book">booking form</a>.</p>
+      <p>For questions or deletion requests, email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
     </LegalShell>
   );
 }
@@ -50,7 +51,7 @@ export function Terms() {
       <h2>Changes</h2>
       <p>We may update these terms; the date above shows the latest version.</p>
       <h2>Contact</h2>
-      <p>Questions? Use the <a href="/#book">booking form</a>.</p>
+      <p>Questions? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
     </LegalShell>
   );
 }

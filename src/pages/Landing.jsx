@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 
@@ -74,6 +75,7 @@ function BookingForm() {
       <div className="lp-book-done">
         <h3>Thanks, your date is in.</h3>
         <p>I'll reach out within one business day to confirm the details and send a quote.</p>
+        <p>Questions before then? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
       </div>
     );
   }
@@ -108,7 +110,7 @@ function BookingForm() {
       <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
         {state === 'sending' ? 'Sending...' : 'Request my date'}
       </button>
-      <p className="lp-book-fine">No payment now. I'll confirm availability and send an invoice once you're happy with the plan.</p>
+      <p className="lp-book-fine">No payment now. I'll confirm availability and send an invoice once you're happy with the plan. Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
     </form>
   );
 }
@@ -384,7 +386,7 @@ export default function Landing() {
           <div className="lp-section-head lp-section-head-center">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Simple pricing</div>
             <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
-            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off. You pay by invoice once your date is confirmed.</p>
+            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off. You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
           </div>
           <div className="lp-price-grid">
             {PACKAGES.map((p) => (
@@ -438,6 +440,7 @@ export default function Landing() {
           </div>
           <div className="lp-footer-links">
             <a href="#book">Book an outing</a>
+            <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
             <a href="/admin">Organizer login</a>
