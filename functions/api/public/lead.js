@@ -26,7 +26,12 @@ export async function onRequestPost(context) {
   const teams = parseInt(body.teams, 10);
   lead.teams = Number.isFinite(teams) && teams > 0 && teams < 1000 ? teams : null;
 
-  if (!lead.name) return err('Please add your name');
+  // The free golf-group plan asks only for an email; every other plan
+  // asks for a name too. The leads table needs a name, so free sign-ups
+  // store an empty one.
+  const freePlan = lead.package === 'Group: Free';
+  if (!lead.name && !freePlan) return err('Please add your name');
+  if (!lead.name) lead.name = '';
   if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');
 
   // Flood guard without extra storage: three requests per email every 10

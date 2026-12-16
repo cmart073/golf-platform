@@ -62,4 +62,13 @@ await test('a short-form booking push names the plan', async () => {
   assert.equal(leadSummary({ name: 'Al' }), 'Al\nPlan: not picked');
 });
 
+await test('an email-only free sign-up push names the plan and never the email', async () => {
+  sent.length = 0;
+  const lead = { name: '', email: 'free@example.com', package: 'Group: Free' };
+  await notifyBooking(ctx('fairwayslive.com'), lead);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].init.body, 'Plan: Group: Free');
+  assert.ok(!sent[0].init.body.includes('free@example.com'));
+});
+
 if (failed) process.exitCode = 1;

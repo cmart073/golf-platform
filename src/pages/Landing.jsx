@@ -114,23 +114,69 @@ const GROUP_PLANS = [
   },
 ];
 
-// Every plan someone can pick, by the id used in ?plan= links.
+// Every plan someone can pick, cheapest first, by the id used in ?plan=
+// links. Each plan asks only for what Chris needs to set it up: the more
+// a plan costs, the more it asks.
 const PLAN_OPTIONS = [
-  ...PACKAGES.map((p) => ({ id: p.id, label: p.name })),
-  ...GROUP_PLANS.map((g) => ({ id: g.id, label: g.label })),
-  { id: 'unsure', label: 'Not sure yet' },
+  { id: 'free', label: 'Group: Free', name: 'Free', price: '$0', sub: '2 players' },
+  { id: 'foursome', label: 'Group: Foursome', name: 'Foursome', price: '$29', sub: 'Up to 4 players' },
+  { id: 'crew', label: 'Group: Crew', name: 'Crew', price: '$79', sub: 'Up to 16 players' },
+  { id: 'league', label: 'Group: League', name: 'League', price: '$149', sub: '17 players and up' },
+  { id: 'outing', label: 'Outing', name: 'Outing', price: '$249', sub: 'One event' },
+  { id: 'outing_onsite', label: 'Outing + On-site', name: 'Outing + On-site', price: '$399', sub: 'One event, I am there' },
+  { id: 'season', label: 'Course Season', name: 'Course Season', price: '$1,500', sub: 'April to October' },
+  { id: 'unsure', label: 'Not sure yet', name: 'Not sure yet', price: '', sub: 'Ask me anything' },
 ];
-const DEFAULT_PLAN = 'Outing + On-site';
 
-function planLabel(id) {
-  return PLAN_OPTIONS.find((x) => x.id === id)?.label || null;
+// Fields per plan. "req" fields must be filled; the rest are optional.
+const GROUP_FIELDS = { fields: ['name', 'email', 'organization'], req: ['name', 'email', 'organization'] };
+const OUTING_FIELDS = { fields: ['name', 'email', 'phone', 'organization', 'event_date', 'teams', 'notes'], req: ['name', 'email', 'phone', 'organization'] };
+const PLAN_FIELDS = {
+  free: { fields: ['email'], req: ['email'] },
+  foursome: GROUP_FIELDS,
+  crew: GROUP_FIELDS,
+  league: GROUP_FIELDS,
+  outing: OUTING_FIELDS,
+  outing_onsite: OUTING_FIELDS,
+  season: { fields: ['name', 'email', 'phone', 'course', 'notes'], req: ['name', 'email', 'phone', 'course'] },
+  unsure: { fields: ['name', 'email', 'notes'], req: ['name', 'email'] },
+};
+
+const GROUP_IDS = ['free', 'foursome', 'crew', 'league'];
+
+function fieldLabel(key, planId) {
+  const group = GROUP_IDS.includes(planId);
+  switch (key) {
+    case 'name': return 'Your name';
+    case 'email': return 'Email';
+    case 'phone': return 'Phone';
+    case 'organization': return group ? 'Group name' : 'Organization or event';
+    case 'event_date': return 'Event date, or roughly when';
+    case 'teams': return 'About how many teams';
+    case 'course': return 'Course name';
+    case 'notes': return 'Anything you want me to know?';
+    default: return key;
+  }
 }
 
-function initialPackage() {
-  if (typeof window === 'undefined') return DEFAULT_PLAN;
-  return planLabel(new URLSearchParams(window.location.search).get('plan')) || DEFAULT_PLAN;
+const FIELD_INPUT = {
+  name: { autoComplete: 'name' },
+  email: { type: 'email', autoComplete: 'email' },
+  phone: { type: 'tel', autoComplete: 'tel' },
+  organization: { autoComplete: 'organization' },
+  event_date: { placeholder: 'May 2027' },
+  teams: { type: 'number', min: 1, max: 999, inputMode: 'numeric' },
+  course: {},
+};
+
+function validPlan(id) {
+  return PLAN_OPTIONS.some((x) => x.id === id) ? id : null;
 }
 
+function initialPlan() {
+  if (typeof window === 'undefined') return null;
+  return validPlan(new URLSearchParams(window.location.search).get('plan'));
+}
 
 // Pick a plan from the pricing cards: fill the form's plan and scroll to
 // it without reloading the page.
@@ -141,28 +187,33 @@ function pickPlan(e, id) {
   document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
 }
 
+const EMPTY = { name: '', email: '', phone: '', organization: '', event_date: '', teams: '', course: '', notes: '', website: '' };
+
 function BookingForm() {
-  const [form, setForm] = useState({ name: '', email: '', package: initialPackage(), organization: '', notes: '', website: '' });
+  const [plan, setPlan] = useState(initialPlan);
+  const [form, setForm] = useState(EMPTY);
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   useEffect(() => {
-    const onPlan = (e) => {
-      const label = planLabel(e.detail);
-      if (label) setForm((f) => ({ ...f, package: label }));
-    };
+    const onPlan = (e) => { const id = validPlan(e.detail); if (id) setPlan(id); };
     window.addEventListener('fl-plan', onPlan);
     return () => window.removeEventListener('fl-plan', onPlan);
   }, []);
 
-  const isGroup = form.package.startsWith('Group');
+  const choice = PLAN_OPTIONS.find((x) => x.id === plan);
+  const spec = plan ? PLAN_FIELDS[plan] : null;
+  const paid = choice && choice.price && choice.price !== '$0';
 
   const submit = async (e) => {
     e.preventDefault();
+    if (!spec) { setError('Pick a plan first.'); return; }
     setState('sending');
     setError('');
+    const body = { package: choice.label, website: form.website };
+    for (const k of spec.fields) body[k] = form[k];
     try {
-      await api.submitLead(form);
+      await api.submitLead(body);
       setState('sent');
     } catch (ex) {
       setError(ex.message || 'Something went wrong. Please try again.');
@@ -174,7 +225,9 @@ function BookingForm() {
     return (
       <div className="lp-book-done">
         <h3>Thanks, you're in.</h3>
-        <p>I'll email you within one business day to get what I need, set you up and send the invoice.</p>
+        <p>{paid
+          ? "I'll email you within one business day to get what I need, set you up and send the invoice."
+          : "I'll email you within one business day with everything you need to get going."}</p>
         <p>Questions before then? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
       </div>
     );
@@ -182,28 +235,52 @@ function BookingForm() {
 
   return (
     <form className="lp-book-form" onSubmit={submit}>
-      <div className="lp-book-grid">
-        <label>Your name *<input required value={form.name} onChange={set('name')} autoComplete="name" /></label>
-        <label>Email *<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
-        <label>Plan *
-          <select value={form.package} onChange={set('package')}>
-            {PLAN_OPTIONS.map((p) => <option key={p.id}>{p.label}</option>)}
-          </select>
-        </label>
-        <label>{isGroup ? 'Group name' : 'Organization, club or course'}
-          <input value={form.organization} onChange={set('organization')} autoComplete="organization"
-            placeholder={isGroup ? 'Tuesday Skins Crew' : 'Optional'} />
-        </label>
-      </div>
-      <label className="lp-book-notes">Anything you want me to know? (optional)
-        <textarea rows="2" value={form.notes} onChange={set('notes')} />
-      </label>
+      <fieldset className="lp-plan-step">
+        <legend>1. Which plan?</legend>
+        <div className="lp-plan-pick" role="radiogroup">
+          {PLAN_OPTIONS.map((p) => (
+            <label key={p.id} className={`lp-plan-opt ${plan === p.id ? 'is-on' : ''}`}>
+              <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => { setPlan(p.id); setError(''); }} />
+              <span className="lp-plan-opt-name">{p.name}</span>
+              <span className="lp-plan-opt-price">{p.price || ' '}</span>
+              <span className="lp-plan-opt-sub">{p.sub}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {spec && (
+        <fieldset className="lp-plan-step">
+          <legend>2. {plan === 'free' ? 'Where should I send it?' : 'A few details'}</legend>
+          <div className="lp-book-grid">
+            {spec.fields.filter((k) => k !== 'notes').map((k) => (
+              <label key={k} className={spec.fields.length === 1 ? 'lp-book-wide' : ''}>
+                {fieldLabel(k, plan)}{spec.req.includes(k) ? ' *' : ' (optional)'}
+                <input value={form[k]} onChange={set(k)} required={spec.req.includes(k)}
+                  placeholder={k === 'organization' && GROUP_IDS.includes(plan) ? 'Tuesday Skins Crew' : undefined}
+                  {...FIELD_INPUT[k]} />
+              </label>
+            ))}
+          </div>
+          {spec.fields.includes('notes') && (
+            <label className="lp-book-notes">{fieldLabel('notes', plan)} (optional)
+              <textarea rows="2" value={form.notes} onChange={set('notes')} />
+            </label>
+          )}
+        </fieldset>
+      )}
+
       <input className="lp-hp" tabIndex="-1" autoComplete="off" value={form.website} onChange={set('website')} aria-hidden="true" />
       {error && <div className="lp-book-error">{error}</div>}
-      <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
-        {state === 'sending' ? 'Sending...' : 'Get started'}
-      </button>
-      <p className="lp-book-fine">No payment now. I'll email you to sort out the details and send an invoice once you're happy. Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
+      {spec && (
+        <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
+          {state === 'sending' ? 'Sending...' : plan === 'free' ? 'Start free' : 'Get started'}
+        </button>
+      )}
+      <p className="lp-book-fine">
+        {!spec ? 'Pick a plan and I will only ask what that plan needs. ' : paid ? "No payment now. I'll email you, set you up and send an invoice once you're happy. " : "Free, no card needed. "}
+        Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.
+      </p>
     </form>
   );
 }
@@ -223,7 +300,7 @@ export default function Landing() {
             <a href="#pricing">Pricing</a>
             <a href="#groups">Golf groups</a>
             <a href="/admin">Organizer login</a>
-            <a href="#book" className="lp-nav-cta">Book an outing</a>
+            <a href="#book" className="lp-nav-cta">Get started</a>
           </div>
         </div>
       </nav>
@@ -234,28 +311,34 @@ export default function Landing() {
         <div className="lp-hero-inner">
           <div className="lp-hero-copy">
             <div className="lp-eyebrow">
-              <span className="lp-dot"></span> Live scoring for golf outings · Peoria, IL
+              <span className="lp-dot"></span> Live golf scoring · Peoria, IL
             </div>
             <h1 className="lp-h1">
               Live scoring,<br />
               <em>beautifully</em> done.
             </h1>
             <p className="lp-lede">
-              Fairways Live is a boutique scoring platform for the events that deserve more than a paper scorecard. Real-time leaderboards, custom games, and course-branded everything — from the QR code on the cart to the screen in the clubhouse.
+              Real-time leaderboards and any game you play, for charity and company outings, golf courses, and the friends who tee it up every week.
             </p>
+            <div className="lp-audience">
+              <a href="#pricing" className="lp-aud">
+                <strong>Outings and tournaments</strong>
+                <span>Charity, company and club events. From $249.</span>
+              </a>
+              <a href="#pricing" className="lp-aud">
+                <strong>Golf courses</strong>
+                <span>Leagues and member events all season.</span>
+              </a>
+              <a href="#groups" className="lp-aud">
+                <strong>Golf groups and buddies</strong>
+                <span>A season points table. Free for 2 players.</span>
+              </a>
+            </div>
             <div className="lp-cta-row">
               <a href="#book" className="lp-btn lp-btn-primary">
-                Book your outing
+                Get started
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
               </a>
-              <a href="#pricing" className="lp-btn lp-btn-ghost">See pricing</a>
-            </div>
-            <div className="lp-trust">
-              <div className="lp-trust-item"><strong>18</strong><span>holes, hole-by-hole</span></div>
-              <div className="lp-trust-divider"></div>
-              <div className="lp-trust-item"><strong>Live</strong><span>updates, no refresh</span></div>
-              <div className="lp-trust-divider"></div>
-              <div className="lp-trust-item"><strong>QR</strong><span>one tap to score</span></div>
             </div>
           </div>
 
@@ -478,7 +561,7 @@ export default function Landing() {
       <section id="pricing" className="lp-section">
         <div className="lp-section-inner">
           <div className="lp-section-head lp-section-head-center">
-            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Simple pricing</div>
+            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> For outings and courses</div>
             <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
             <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off. You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
           </div>
@@ -534,7 +617,7 @@ export default function Landing() {
             ))}
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Pick a plan, leave your email below and I'll set up your group. Paid plans are invoiced once a season.
+            Free needs only your email. Paid plans are invoiced once a season.
           </p>
         </div>
       </section>
@@ -545,7 +628,7 @@ export default function Landing() {
           <div className="lp-section-head">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Get started</div>
             <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. Leave your name and email, and I'll reach out within one business day to set you up. Dates, courses and teams come later.</p>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. Pick a plan and I'll only ask what that plan needs. I'll reach out within one business day to set you up.</p>
           </div>
           <BookingForm />
         </div>
@@ -554,10 +637,10 @@ export default function Landing() {
       {/* ═══ CTA ═══ */}
       <section className="lp-cta-section">
         <div className="lp-cta-inner">
-          <h2 className="lp-h2">Your next event <em>deserves this.</em></h2>
-          <p>Member-guests, charity outings, Saturday skins games — if there's a scorecard, there's a case for doing it live.</p>
+          <h2 className="lp-h2">Your next round <em>deserves this.</em></h2>
+          <p>Charity outings, course leagues, the Tuesday skins game. If there's a scorecard, there's a case for doing it live.</p>
           <div className="lp-cta-row lp-cta-row-center">
-            <a href="#book" className="lp-btn lp-btn-primary">Book your outing</a>
+            <a href="#book" className="lp-btn lp-btn-primary">Get started</a>
           </div>
         </div>
       </section>
@@ -572,7 +655,7 @@ export default function Landing() {
             <span>Built for the pro shop, the starter, and everyone in between.</span>
           </div>
           <div className="lp-footer-links">
-            <a href="#book">Book an outing</a>
+            <a href="#book">Get started</a>
             <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>

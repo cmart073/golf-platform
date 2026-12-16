@@ -112,7 +112,7 @@ export default function AdminHome() {
             {leads.map((l) => (
               <div key={l.id} style={{ borderTop: '1px solid var(--slate-200)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                 <div style={{ fontSize: '0.9rem', color: 'var(--slate-700)' }}>
-                  <strong>{l.name}</strong>{l.organization ? ` · ${l.organization}` : ''}
+                  <strong>{l.name || 'No name given'}</strong>{l.organization ? ` · ${l.organization}` : ''}
                   <div>{[l.package || 'No plan picked', l.event_name, l.event_date, l.course, l.teams ? `${l.teams} teams` : null].filter(Boolean).join(' · ')}</div>
                   <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>
                   {l.notes && <div style={{ color: 'var(--slate-500)', marginTop: '0.25rem' }}>{l.notes}</div>}

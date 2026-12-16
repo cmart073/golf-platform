@@ -100,3 +100,31 @@
 .lp-group-point { background: white; border: 1px solid var(--lp-line, #e5e0d5); border-radius: 12px; padding: 1.1rem 1.2rem; }
 .lp-group-point strong { display: block; margin-bottom: 0.3rem; }
 .lp-group-point p { margin: 0; font-size: 0.92rem; color: #4b5563; }
+
+/* White cards inside the dark golf-groups section keep dark text. */
+.lp-section-dark .lp-price,
+.lp-section-dark .lp-group-point { color: var(--lp-ink); }
+.lp-section-dark .lp-price h3,
+.lp-section-dark .lp-group-point strong { color: var(--lp-ink); }
+
+/* Hero: who it's for */
+.lp-audience { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; margin: 0 0 1.75rem; animation: lpFadeUp 0.7s 0.2s ease-out both; }
+.lp-aud { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.85rem 0.95rem; background: rgba(255, 255, 255, 0.7); border: 1px solid var(--lp-line-strong); border-radius: 12px; color: var(--lp-ink); text-decoration: none; transition: border-color 0.15s, background 0.15s; }
+.lp-aud:hover { border-color: var(--lp-gold); background: white; text-decoration: none; }
+.lp-aud strong { font-size: 0.95rem; color: var(--lp-green); }
+.lp-aud span { font-size: 0.82rem; line-height: 1.35; color: var(--lp-ink-soft); }
+@media (max-width: 700px) { .lp-audience { grid-template-columns: 1fr; } }
+
+/* Booking form: plan first */
+.lp-plan-step { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.lp-plan-step legend { padding: 0; margin-bottom: 0.6rem; font-weight: 600; font-size: 1rem; color: var(--lp-ink); }
+.lp-plan-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.55rem; }
+.lp-book-form .lp-plan-opt { position: relative; display: flex; flex-direction: column; gap: 0.1rem; padding: 0.7rem 0.8rem; border: 1px solid var(--lp-line-strong); border-radius: 10px; background: white; cursor: pointer; color: var(--lp-ink); }
+.lp-plan-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.lp-plan-opt:hover { border-color: var(--lp-gold); }
+.lp-book-form .lp-plan-opt.is-on { border: 2px solid var(--lp-green); background: var(--lp-cream); padding: calc(0.7rem - 1px) calc(0.8rem - 1px); }
+.lp-plan-opt:focus-within { outline: 2px solid var(--lp-gold-soft); }
+.lp-plan-opt-name { font-weight: 600; font-size: 0.92rem; color: var(--lp-ink); }
+.lp-plan-opt-price { font-family: var(--font-display); font-size: 1.2rem; color: var(--lp-green); line-height: 1.2; }
+.lp-plan-opt-sub { font-size: 0.76rem; font-weight: 400; color: var(--lp-ink-soft); }
+.lp-book-wide { grid-column: 1 / -1; }
