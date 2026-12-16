@@ -1,0 +1,52 @@
+import React from 'react';
+import { PRESETS } from '../../../functions/_game_guide.js';
+import { GuideToggle } from '../../components/GameGuide';
+
+const GROUPS = [
+  ['outing', 'Outings and tournaments', 'Big fields, team links, live leaderboard.'],
+  ['friends', 'Rounds with friends', 'One phone scores the group. Side games and money games.'],
+  ['custom', 'Something else', ''],
+];
+
+export default function PresetStep({ selected, onPick }) {
+  return (
+    <section className="wiz-section">
+      <header className="wiz-section-head">
+        <h2>What are you running?</h2>
+      </header>
+      <p className="wiz-hint" style={{ marginTop: '-0.5rem' }}>
+        Pick the closest match. You can change games and settings on the next screens.
+      </p>
+      {GROUPS.map(([group, title, sub]) => (
+        <div key={group} className="wiz-preset-group">
+          <div className="wiz-preset-group-head">
+            <h3>{title}</h3>
+            {sub && <span>{sub}</span>}
+          </div>
+          <div className="wiz-preset-grid">
+            {PRESETS.filter((p) => p.group === group).map((p) => (
+              <div
+                key={p.id}
+                role="button"
+                tabIndex={0}
+                className={`wiz-preset-card ${selected === p.id ? 'on' : ''}`}
+                onClick={() => onPick(p)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}
+              >
+                <div className="wiz-preset-top">
+                  <span className="wiz-fmt-icon">{p.icon}</span>
+                  <span className="wiz-preset-size">
+                    {p.team_size === 1 ? 'Individual' : `Teams of ${p.team_size}`}
+                  </span>
+                </div>
+                <div className="wiz-fmt-name">{p.label}</div>
+                <div className="wiz-fmt-desc">{p.blurb}</div>
+                {p.id !== 'custom' && <GuideToggle guideKey={p.rules_key} label="Rules" />}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}

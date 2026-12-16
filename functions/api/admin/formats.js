@@ -1,4 +1,5 @@
 import { listFormatsForUI, inferScoringMode, canUseDistributed } from '../../_format_registry.js';
+import { PRESETS } from '../../_game_guide.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -12,7 +13,7 @@ export async function onRequestGet(context) {
   const games = url.searchParams.get('games');
   const selected = games ? games.split(',').filter(Boolean) : null;
 
-  const payload = { formats: listFormatsForUI() };
+  const payload = { formats: listFormatsForUI(), presets: PRESETS };
   if (selected) {
     payload.selected = selected;
     payload.inferred_scoring_mode = inferScoringMode(selected);

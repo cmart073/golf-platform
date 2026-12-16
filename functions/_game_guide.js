@@ -1,0 +1,350 @@
+// Game guide: how-to-play text, player-count rules and setup presets.
+//
+// Shared by the server (/api/admin/formats, public rules) and the React
+// admin (wizard, event page). Pure data + pure functions, no imports, so
+// Vite can bundle it into the browser build and Pages Functions can run it.
+//
+// WRITING RULE for every `rules` entry: ASD-STE100 Simplified Technical
+// English. Short sentences (procedure steps 20 words or fewer, descriptions
+// 25 or fewer), active voice, one instruction per sentence, simple
+// approved words, numbered steps for procedures. Golf words (hole, par,
+// stroke, handicap, skin, tee, green, press) are technical names and are
+// permitted. tests/setup.test.mjs checks the sentence lengths.
+
+// ── How to play ──────────────────────────────────────────────
+// Each entry: { title, summary, players, steps[], scoring[], notes[] }
+//   summary  — one descriptive sentence
+//   players  — who plays, in one short phrase
+//   steps    — numbered procedure (what the golfers do)
+//   scoring  — how the app counts the result
+//   notes    — optional cautions
+export const GAME_GUIDE = {
+  scramble: {
+    title: 'Scramble',
+    summary: 'Each team plays one ball. The team uses the best shot each time.',
+    players: 'Teams of 2 to 4 players',
+    steps: [
+      'All players on the team hit a tee shot.',
+      'Select the best ball.',
+      'Put a mark at that ball.',
+      'All players hit the next shot from within one club length of the mark.',
+      'Do steps 2 to 4 again until the ball is in the hole.',
+      'Write one score for the team on each hole.',
+    ],
+    scoring: [
+      'The team with the lowest total score is first.',
+      'The leaderboard shows each team score against par.',
+    ],
+    notes: ['Do not move the ball nearer to the hole.'],
+  },
+  texas_scramble: {
+    title: 'Texas scramble',
+    summary: 'A scramble with one more rule: the team must use some tee shots from each player.',
+    players: 'Teams of 4 players',
+    steps: [
+      'Before the round, agree on the minimum number of tee shots for each player. Four is usual.',
+      'Play each hole as a scramble.',
+      'Make a record of whose tee shot the team uses.',
+      'Make sure that each player has the minimum number of tee shots at the end.',
+      'Write one score for the team on each hole.',
+    ],
+    scoring: ['The team with the lowest total score is first.'],
+    notes: ['The organizer checks the tee shot count. The app does not check it.'],
+  },
+  alternate_shot: {
+    title: 'Alternate shot',
+    summary: 'Two partners play one ball. They hit the shots one after the other.',
+    players: 'Teams of 2 players',
+    steps: [
+      'Player A hits the tee shot on the odd holes.',
+      'Player B hits the tee shot on the even holes.',
+      'After the tee shot, the partners hit the ball one after the other.',
+      'Continue until the ball is in the hole.',
+      'Write one score for the team on each hole.',
+    ],
+    scoring: ['The team with the lowest total score is first.'],
+    notes: ['A penalty stroke does not change whose turn it is.'],
+  },
+  chapman: {
+    title: 'Chapman (Pinehurst)',
+    summary: 'Two partners hit tee shots, change balls, then select one ball.',
+    players: 'Teams of 2 players',
+    steps: [
+      'Both partners hit a tee shot.',
+      'Each partner hits the second shot with the ball of the other partner.',
+      'Select the better ball after the second shots.',
+      'The partner who did not hit that second shot hits the third shot.',
+      'Hit the ball one after the other until it is in the hole.',
+      'Write one score for the team on each hole.',
+    ],
+    scoring: ['The team with the lowest total score is first.'],
+  },
+  stroke_play: {
+    title: 'Stroke play',
+    summary: 'Count all strokes for the round. The lowest total is first.',
+    players: 'Any number of players or teams',
+    steps: [
+      'Play each hole until the ball is in the hole.',
+      'Count all strokes, including penalty strokes.',
+      'Write the score for each hole.',
+    ],
+    scoring: [
+      'Gross score is the total of all strokes.',
+      'Net score is the gross score minus the handicap.',
+      'The lowest score is first.',
+    ],
+  },
+  match_play: {
+    title: 'Match play',
+    summary: 'Each hole is a separate contest. The lowest net score gets the hole.',
+    players: '2 players or 2 teams. More sides are permitted.',
+    steps: [
+      'Play each hole.',
+      'Write the score for each side on each hole.',
+    ],
+    scoring: [
+      'The side with the lowest net score on a hole gets 1 point.',
+      'If two or more sides have the same low score, they share the point.',
+      'The side with the most points at the end is first.',
+    ],
+    notes: ['The app gives handicap strokes as a difference from the lowest handicap.'],
+  },
+  skins: {
+    title: 'Skins',
+    summary: 'Each hole has a prize, called a skin. One score must be lower than all others to get it.',
+    players: '2 or more players or teams',
+    steps: [
+      'Play each hole.',
+      'Write the score for each side on each hole.',
+    ],
+    scoring: [
+      'The side with the only lowest score on a hole gets the skin.',
+      'If two or more sides have the same lowest score, nobody gets the skin.',
+      'That skin moves to the next hole. This is a carryover.',
+      'The next side that gets a hole alone gets all skins that moved.',
+    ],
+    notes: [
+      'Skins use gross scores.',
+      'For a shotgun start, the app uses the order that each team plays the holes.',
+    ],
+  },
+  bingo_bango_bongo: {
+    title: 'Bingo Bango Bongo',
+    summary: 'Each hole has three points. The order of play is important.',
+    players: '2 to 4 players',
+    steps: [
+      'Bingo: the first player with the ball on the green gets 1 point.',
+      'Bango: the player with the ball nearest the hole, after all balls are on the green, gets 1 point.',
+      'Bongo: the first player with the ball in the hole gets 1 point.',
+      'The scorer adds the three points in the app on each hole.',
+    ],
+    scoring: ['The player with the most points at the end is first.'],
+    notes: ['The player farthest from the hole always plays first.'],
+  },
+  nassau: {
+    title: 'Nassau',
+    summary: 'Three match play games in one round: the front 9, the back 9 and all 18 holes.',
+    players: '2 players or 2 teams',
+    steps: [
+      'Play each hole as match play.',
+      'A side that is behind can start a press. A press is a new game from that hole to the end of the 9.',
+      'The scorer adds each press in the app.',
+    ],
+    scoring: [
+      'The app counts holes for each side on the front 9, the back 9 and all 18 holes.',
+      'Each of the three games has its own result.',
+      'Each press has its own result.',
+    ],
+  },
+  wolf: {
+    title: 'Wolf',
+    summary: 'On each hole one player is the wolf. The wolf selects a partner or plays alone.',
+    players: '4 players. 3 players is permitted.',
+    steps: [
+      'Agree on the order of play. The first player in the order is the wolf on hole 1.',
+      'The wolf hits the tee shot first.',
+      'The wolf watches the tee shot of each other player.',
+      'After a tee shot, the wolf can select that player as partner.',
+      'If the wolf selects no partner, the wolf plays alone. This is a lone wolf.',
+      'The scorer adds the wolf and the partner in the app on each hole.',
+      'On the next hole, the next player in the order is the wolf.',
+    ],
+    scoring: [
+      'If the wolf and partner have the better ball, each gets 2 points for each opponent.',
+      'In that case, each opponent loses 2 points.',
+      'If the opponents have the better ball, each opponent gets 2 points.',
+      'In that case, the wolf and the partner each lose 2 points for each opponent.',
+      'A lone wolf with the best ball gets 4 points for each opponent.',
+      'A lone wolf who loses the hole loses 4 points for each opponent.',
+      'The opponent with the best ball then gets 4 points.',
+      'A tie on the hole gives no points.',
+    ],
+  },
+  nine_points: {
+    title: 'Nine Points',
+    summary: 'Each hole has 9 points. The players share the points by their scores.',
+    players: '3 players',
+    steps: [
+      'Play each hole.',
+      'Write the score for each player on each hole.',
+    ],
+    scoring: [
+      'Lowest score gets 5 points, second gets 3 points, third gets 1 point.',
+      'If two players tie for low, each gets 4 points. The third gets 1 point.',
+      'If two players tie for high, each gets 2 points. The low player gets 5 points.',
+      'If all three tie, each gets 3 points.',
+    ],
+    notes: ['The app uses net scores.'],
+  },
+  jeff_martin: {
+    title: 'Jeff Martin (Stableford scramble)',
+    summary: 'A scramble with Stableford points, a "your hole" bonus and mulligans.',
+    players: 'Teams of 2 to 4 players',
+    steps: [
+      'Play each hole as a scramble.',
+      'A player can make a hole "your hole". That player plays all shots on that hole with no help.',
+      'If a player completes "your hole", the scorer marks it in the app. The team gets 1 stroke off that hole.',
+      'Each player can use 2 mulligans in each group of 6 holes.',
+      'The scorer records each mulligan in the app.',
+    ],
+    scoring: [
+      'Double bogey or more: 0 points.',
+      'Bogey: 1 point. Par: 2 points. Birdie: 3 points.',
+      'Eagle: 4 points. Albatross: 5 points. Better: 6 points.',
+      'The team with the most points is first.',
+    ],
+  },
+};
+
+// Map stored event game ids to guide keys (BBB is three ids in the DB).
+export function guideKeyForGame(gameId) {
+  if (['bingo', 'bango', 'bongo'].includes(gameId)) return 'bingo_bango_bongo';
+  return gameId;
+}
+
+// ── Player-count rules ───────────────────────────────────────
+// sides = number of teams/players the game compares (one "team" row each).
+// min/max are hard limits (block); ideal is the classic count (warn when off).
+export const GAME_SIDES = {
+  stroke_play: { min: 1 },
+  jeff_martin: { min: 1 },
+  match_play: { min: 2, ideal: 2 },
+  nassau: { min: 2, ideal: 2 },
+  skins: { min: 2 },
+  bingo: { min: 2, max: 8 },
+  bango: { min: 2, max: 8 },
+  bongo: { min: 2, max: 8 },
+  wolf: { min: 3, max: 5, ideal: 4 },
+  nine_points: { min: 2, ideal: 3 },
+};
+
+// ── Presets ("What are you running?") ────────────────────────
+// team_size 1 means each player is their own side (individual).
+// rules_key picks the how-to-play text when the preset renames a format
+// (e.g. a Texas scramble still scores as team stroke play).
+export const PRESETS = [
+  {
+    id: 'charity_scramble', group: 'outing', icon: '🎗️',
+    label: 'Charity scramble',
+    blurb: 'Teams of 4 play the best shot. The classic outing.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 4,
+    use_handicaps: false, start_type: 'shotgun', rules_key: 'scramble',
+  },
+  {
+    id: 'texas_scramble', group: 'outing', icon: '🤠',
+    label: 'Texas scramble',
+    blurb: 'A scramble where every player must have some drives used.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 4,
+    use_handicaps: false, start_type: 'shotgun', rules_key: 'texas_scramble',
+  },
+  {
+    id: 'individual_stroke', group: 'outing', icon: '⛳',
+    label: 'Individual stroke play',
+    blurb: 'Everyone plays their own ball. Gross and net.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 1,
+    use_handicaps: true, start_type: 'tee_times', rules_key: 'stroke_play',
+  },
+  {
+    id: 'alternate_shot', group: 'outing', icon: '🔁',
+    label: 'Alternate shot',
+    blurb: 'Pairs share one ball and take turns.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 2,
+    use_handicaps: false, start_type: 'standard', rules_key: 'alternate_shot',
+  },
+  {
+    id: 'chapman', group: 'outing', icon: '🔀',
+    label: 'Chapman / Pinehurst',
+    blurb: 'Pairs both drive, swap balls, then pick one.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 2,
+    use_handicaps: false, start_type: 'standard', rules_key: 'chapman',
+  },
+  {
+    id: 'jeff_martin', group: 'outing', icon: '🎖️',
+    label: 'Jeff Martin Stableford',
+    blurb: 'Stableford scramble with "your hole" and mulligans.',
+    games: ['jeff_martin'], scoring_mode: 'distributed', team_size: 4,
+    use_handicaps: false, start_type: 'standard', rules_key: 'jeff_martin',
+  },
+  {
+    id: 'friends_match', group: 'friends', icon: '🥊',
+    label: 'Match with friends',
+    blurb: 'Hole-by-hole match plus skins and Bingo Bango Bongo.',
+    games: ['match_play', 'skins', 'bingo', 'bango', 'bongo'], scoring_mode: 'single', team_size: 1,
+    use_handicaps: true, start_type: 'standard', rules_key: 'match_play',
+  },
+  {
+    id: 'nassau', group: 'friends', icon: '💰',
+    label: 'Nassau',
+    blurb: 'Front, back and overall matches, with presses.',
+    games: ['match_play', 'nassau', 'skins'], scoring_mode: 'single', team_size: 1,
+    use_handicaps: true, start_type: 'standard', rules_key: 'nassau',
+  },
+  {
+    id: 'skins_game', group: 'friends', icon: '🏆',
+    label: 'Skins game',
+    blurb: 'Win a hole outright to take the skin. Ties carry over.',
+    games: ['stroke_play', 'skins'], scoring_mode: 'single', team_size: 1,
+    use_handicaps: false, start_type: 'standard', rules_key: 'skins',
+  },
+  {
+    id: 'wolf', group: 'friends', icon: '🐺',
+    label: 'Wolf',
+    blurb: 'Four players. The wolf picks a partner or goes alone.',
+    games: ['stroke_play', 'wolf'], scoring_mode: 'single', team_size: 1,
+    use_handicaps: false, start_type: 'standard', rules_key: 'wolf',
+  },
+  {
+    id: 'nine_points', group: 'friends', icon: '🎯',
+    label: 'Nine Points',
+    blurb: 'Three players split 9 points on every hole.',
+    games: ['stroke_play', 'nine_points'], scoring_mode: 'single', team_size: 1,
+    use_handicaps: true, start_type: 'standard', rules_key: 'nine_points',
+  },
+  {
+    id: 'custom', group: 'custom', icon: '🛠️',
+    label: 'Build your own',
+    blurb: 'Pick any mix of games yourself.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 4,
+    use_handicaps: false, start_type: 'standard', rules_key: 'stroke_play',
+  },
+];
+
+export function getPreset(id) {
+  return PRESETS.find((p) => p.id === id) || null;
+}
+
+// Guide keys to show for an event: the preset's own rules first (it may
+// rename the main format), then every enabled game, without repeats.
+export function guideKeysForEvent(enabledGames = [], presetId = null) {
+  const keys = [];
+  const preset = presetId ? getPreset(presetId) : null;
+  if (preset?.rules_key && GAME_GUIDE[preset.rules_key]) keys.push(preset.rules_key);
+  for (const g of enabledGames) {
+    const k = guideKeyForGame(g);
+    // A renamed team format already explains stroke play scoring.
+    if (k === 'stroke_play' && keys.length > 0 && preset && preset.rules_key !== 'stroke_play'
+      && ['scramble', 'texas_scramble', 'alternate_shot', 'chapman'].includes(preset.rules_key)) continue;
+    if (GAME_GUIDE[k] && !keys.includes(k)) keys.push(k);
+  }
+  return keys;
+}

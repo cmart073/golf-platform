@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { allParsDefault, totalPar, strokeIndexProblems } from '../../../functions/_setup_checks.js';
 import { api } from '../../api';
 import { useGeolocation } from '../../hooks/useGeolocation';
 
@@ -28,7 +29,7 @@ function formatDistance(km) {
   return `${Math.round(mi)} mi`;
 }
 
-export default function SetupStep({ data, setData, orgs, onComplete }) {
+export default function SetupStep({ data, setData, orgs }) {
   const [courseMode, setCourseMode] = useState(data.courseId ? 'saved' : 'near');
   const [savedCourses, setSavedCourses] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
@@ -40,10 +41,27 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
   const [newCourseName, setNewCourseName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reusedNote, setReusedNote] = useState('');
   const geo = useGeolocation();
 
-  const handleNameChange = (val) => setData({ ...data, name: val, slug: slugify(val) });
-  const ensureDate = () => { if (!data.date) setData({ ...data, date: nextSaturdayISO() }); };
+  // Pick a course and load its hole pars + hole handicaps for review.
+  const selectCourse = async (c, { reused = false } = {}) => {
+    setReusedNote(reused ? `${c.name} is already saved, so the wizard uses it instead of making a copy.` : '');
+    setData((d) => ({ ...d, courseId: c.id, courseName: c.name, coursePars: null, courseHcp: null, parsConfirmed: false, parsDirty: false }));
+    setCourseMode('saved');
+    try {
+      const res = await api.getCourse(c.id);
+      const pars = {}; const hcp = {};
+      res.holes.forEach((h) => { pars[h.hole_number] = h.par; hcp[h.hole_number] = h.hcp_index ?? ''; });
+      setData((d) => (d.courseId !== c.id ? d : {
+        ...d, coursePars: pars, courseHcp: hcp, courseHoleCount: res.holes.length,
+        parsChecked: !!res.course.pars_checked, parsConfirmed: !!res.course.pars_checked,
+      }));
+    } catch (e) { setError(e.message); }
+  };
+
+  const handleNameChange = (val) => setData((d) => ({ ...d, name: val, slug: d.slugEdited ? d.slug : slugify(val) }));
+  const ensureDate = () => { if (!data.date) setData((d) => ({ ...d, date: nextSaturdayISO() })); };
 
   // Load saved courses for the chosen org.
   useEffect(() => {
@@ -81,9 +99,8 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
     setError('');
     try {
       const c = await api.createCourse(data.orgId, { name: manualQuery.trim(), holes: data.holes });
-      setData({ ...data, courseId: c.id, courseName: c.name });
       setManualQuery('');
-      setCourseMode('saved');
+      await selectCourse(c, { reused: c.reused });
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
@@ -98,10 +115,10 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
         city: osm.city,
         state: osm.state,
         holes: osm.holes_hint === 9 ? 9 : 18,
-        // pars omitted → defaults to par 4 per V2.1 affordance
+        // Pars omitted: the server defaults them to 4 and the course card
+        // below asks the organizer to check them.
       });
-      setData({ ...data, courseId: c.id, courseName: c.name });
-      setCourseMode('saved');
+      await selectCourse(c, { reused: c.reused });
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
@@ -113,23 +130,18 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
     setError('');
     try {
       const c = await api.createCourse(data.orgId, { name: newCourseName.trim(), holes: data.holes });
-      setData({ ...data, courseId: c.id, courseName: c.name });
       setNewCourseName('');
-      setCourseMode('saved');
+      await selectCourse(c, { reused: c.reused });
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
 
-  const orgChooserNeeded = orgs.length !== 1 && !data.orgId;
-
-  const ready = data.orgId && data.courseId && data.name.trim() && data.slug.trim();
-  useEffect(() => { onComplete?.(ready); }, [ready, onComplete]);
+  const orgChooserNeeded = orgs.length > 1;
 
   return (
     <section className="wiz-section">
       <header className="wiz-section-head">
-        <div className="wiz-step-num">1</div>
-        <h2>What &amp; where</h2>
+        <h2>Event and course</h2>
       </header>
 
       {orgChooserNeeded && (
@@ -138,7 +150,7 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
             <span>Organization</span>
             <select value={data.orgId} onChange={(e) => {
               const o = orgs.find((x) => x.id === e.target.value);
-              setData({ ...data, orgId: o?.id || '', orgName: o?.name || '' });
+              setData((d) => ({ ...d, orgId: o?.id || '', orgName: o?.name || '' }));
             }}>
               <option value="">Choose…</option>
               {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -160,15 +172,27 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
         </label>
         <label className="wiz-field">
           <span>Date</span>
-          <input type="date" value={data.date} onChange={(e) => setData({ ...data, date: e.target.value })} />
+          <input type="date" value={data.date} onChange={(e) => setData((d) => ({ ...d, date: e.target.value }))} />
         </label>
         <label className="wiz-field">
           <span>Holes</span>
-          <select value={data.holes} onChange={(e) => setData({ ...data, holes: parseInt(e.target.value) })}>
+          <select value={data.holes} onChange={(e) => setData((d) => ({ ...d, holes: parseInt(e.target.value) }))}>
             <option value={9}>9</option>
             <option value={18}>18</option>
           </select>
         </label>
+      </div>
+
+      <div className="wiz-slug-row">
+        <span className="muted">Leaderboard address:</span>
+        <code>/o/{orgs.find((o) => o.id === data.orgId)?.slug || 'your-org'}/e/</code>
+        <input
+          className="wiz-slug-input"
+          value={data.slug}
+          onChange={(e) => setData((d) => ({ ...d, slug: slugify(e.target.value), slugEdited: true }))}
+          placeholder="spring-scramble"
+          aria-label="Event web address"
+        />
       </div>
 
       <div className="wiz-course-block">
@@ -256,7 +280,7 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
                     key={c.id}
                     type="button"
                     className={`wiz-course-row ${data.courseId === c.id ? 'on' : ''}`}
-                    onClick={() => setData({ ...data, courseId: c.id, courseName: c.name })}
+                    onClick={() => selectCourse(c)}
                   >
                     <span className="wiz-course-name">{c.name}</span>
                     <span className="wiz-course-meta">{[c.city, c.state].filter(Boolean).join(', ') || '—'}</span>
@@ -278,12 +302,75 @@ export default function SetupStep({ data, setData, orgs, onComplete }) {
                 {busy ? 'Creating…' : 'Add'}
               </button>
             </div>
-            <div className="wiz-hint">Pars default to 4 — adjust later from the course detail.</div>
+            <div className="wiz-hint">You set the pars on the next part of this screen.</div>
           </div>
         )}
       </div>
 
+      {reusedNote && <div className="wiz-hint">{reusedNote}</div>}
+      {data.courseId && <CourseCard data={data} setData={setData} />}
+
       {error && <div className="wiz-hint warn">{error}</div>}
     </section>
+  );
+}
+
+
+// Scorecard review: pars and hole handicaps for the holes this event uses.
+// Changes are saved to the course when the organizer moves to the next step.
+function CourseCard({ data, setData }) {
+  if (!data.coursePars) return <div className="wiz-hint">Loading the scorecard…</div>;
+  const holes = data.holes;
+  const list = Array.from({ length: holes }, (_, i) => i + 1);
+  const defaults = allParsDefault(data.coursePars, holes);
+  const idxProblems = strokeIndexProblems(data.courseHcp, holes);
+  const setPar = (h, v) => setData((d) => ({ ...d, coursePars: { ...d.coursePars, [h]: v }, parsDirty: true, parsConfirmed: true }));
+  const setIdx = (h, v) => setData((d) => ({ ...d, courseHcp: { ...d.courseHcp, [h]: v === '' ? '' : Number(v) }, parsDirty: true }));
+  const out = list.filter((h) => h <= 9);
+  const back = list.filter((h) => h > 9);
+
+  const half = (hs, label) => (
+    <div className="wiz-card-half">
+      <div className="wiz-card-grid" style={{ gridTemplateColumns: `4.2rem repeat(${hs.length}, minmax(2.4rem, 1fr)) 3rem` }}>
+        <div className="wiz-card-label">Hole</div>
+        {hs.map((h) => <div key={h} className="wiz-card-hole">{h}</div>)}
+        <div className="wiz-card-total">{label}</div>
+
+        <div className="wiz-card-label">Par</div>
+        {hs.map((h) => (
+          <select key={h} className="wiz-card-input" value={data.coursePars[h] ?? 4} onChange={(e) => setPar(h, Number(e.target.value))} aria-label={`Hole ${h} par`}>
+            {[3, 4, 5, 6].map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        ))}
+        <div className="wiz-card-total">{hs.reduce((t, h) => t + (Number(data.coursePars[h]) || 0), 0)}</div>
+
+        <div className="wiz-card-label" title="Hole handicap (1 = hardest). Optional.">Hcp</div>
+        {hs.map((h) => (
+          <input key={h} className="wiz-card-input" inputMode="numeric" value={data.courseHcp?.[h] ?? ''} onChange={(e) => setIdx(h, e.target.value.replace(/\D/g, '').slice(0, 2))} aria-label={`Hole ${h} handicap`} placeholder="–" />
+        ))}
+        <div />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="wiz-scorecard">
+      <div className="wiz-scorecard-head">
+        <strong>Scorecard: {data.courseName}</strong>
+        <span className="muted">Total par {totalPar(data.coursePars, holes)}</span>
+      </div>
+      <div className="wiz-scorecard-scroll">
+        {half(out, holes === 9 ? 'Tot' : 'Out')}
+        {back.length > 0 && half(back, 'In')}
+      </div>
+      <div className="wiz-hint">Hcp is the hole handicap from the card (1 = hardest). It is optional now and used for net scoring later.</div>
+      {idxProblems.map((p) => <div key={p} className="wiz-hint warn">{p}</div>)}
+      {defaults && (
+        <label className="wiz-confirm">
+          <input type="checkbox" checked={!!data.parsConfirmed} onChange={(e) => setData((d) => ({ ...d, parsConfirmed: e.target.checked }))} />
+          Every hole shows par 4. Check this box only if the course really is all par 4s.
+        </label>
+      )}
+    </div>
   );
 }

@@ -1,67 +1,83 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { parseRoster, assignShotgun, assignTeeTimes, formatTeeTime } from '../../../functions/_setup_checks.js';
 
-// Roster step: paste/upload teams, live preview with duplicate flagging.
-// Empty roster is allowed — the organizer can add teams later.
+// Players and start step. Paste or upload the field, pick how the round
+// starts, and see exactly what will be created. An empty field is allowed:
+// the organizer can add teams later from the event page.
 
-export function parseTeamCsv(raw) {
-  const lines = (raw || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  const [first, ...rest] = lines;
-  const looksLikeHeader = first && /^team|^team\s*name/i.test(first);
-  const dataLines = looksLikeHeader ? rest : lines;
-  return dataLines.map((line) => {
-    const parts = line.split(/[,\t]/).map((p) => p.trim()).filter(Boolean);
-    return { team_name: parts[0] || '', players: parts.slice(1) };
-  }).filter((r) => r.team_name);
+// Work out each row's starting hole and tee time from the start type.
+// Values typed in the paste win over the automatic ones.
+export function buildRoster(data) {
+  const { rows } = parseRoster(data.teamsRaw, { teamSize: data.team_size, useHandicaps: data.use_handicaps });
+  const holes = Number(data.holes) === 9 ? 9 : 18;
+  if (data.start_type === 'shotgun') {
+    const slots = assignShotgun(rows.length, holes, data.coursePars || {});
+    return rows.map((r, i) => ({ ...r, starting_hole: r.starting_hole ?? slots[i]?.hole ?? 1, group: r.starting_hole ? '' : slots[i]?.group || '' }));
+  }
+  if (data.start_type === 'tee_times') {
+    const times = assignTeeTimes(rows.length, data.first_tee_time, data.tee_interval);
+    return rows.map((r, i) => ({ ...r, starting_hole: r.starting_hole ?? 1, tee_time: r.tee_time ?? times[i] ?? null }));
+  }
+  return rows.map((r) => ({ ...r, starting_hole: r.starting_hole ?? 1 }));
 }
 
-export default function RosterStep({ data, setData, onComplete }) {
-  const [dragOver, setDragOver] = useState(false);
-  const parsed = useMemo(() => parseTeamCsv(data.teamsRaw), [data.teamsRaw]);
-  const dupes = useMemo(() => {
-    const seen = new Set(); const list = [];
-    for (const r of parsed) {
-      const k = r.team_name.toLowerCase();
-      if (seen.has(k)) list.push(r.team_name);
-      seen.add(k);
-    }
-    return list;
-  }, [parsed]);
+const START_TYPES = [
+  { id: 'standard', title: 'Everyone off hole 1', desc: 'Friends or small groups that tee off together.' },
+  { id: 'tee_times', title: 'Tee times', desc: 'Groups go off hole 1 one after another.' },
+  { id: 'shotgun', title: 'Shotgun start', desc: 'All groups start at the same time on different holes.' },
+];
 
-  // Roster is "ready" even when empty (organizer can add later).
-  useEffect(() => { onComplete?.(true); }, [onComplete]);
+export default function RosterStep({ data, setData }) {
+  const [dragOver, setDragOver] = useState(false);
+  const individual = data.team_size === 1;
+  const roster = useMemo(() => buildRoster(data), [data.teamsRaw, data.team_size, data.use_handicaps, data.start_type, data.first_tee_time, data.tee_interval, data.holes, data.coursePars]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasFlights = roster.some((r) => r.flight);
+  const word = individual ? 'player' : 'team';
 
   const handleFile = async (file) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert('File over 2MB — trim it.'); return; }
+    if (file.size > 2 * 1024 * 1024) { alert('That file is over 2 MB. Trim it and try again.'); return; }
     const text = await file.text();
-    setData({ ...data, teamsRaw: text });
+    setData((d) => ({ ...d, teamsRaw: text }));
   };
 
-  const onDrop = (e) => {
-    e.preventDefault(); setDragOver(false);
-    const file = e.dataTransfer?.files?.[0];
-    if (file) handleFile(file);
-  };
+  const example = individual
+    ? `Name, Handicap, Flight\nAna Ruiz, 12, A\nBen Cole, 18, B\nCara Diaz, 7, A`
+    : `Team, Player 1, Player 2, Player 3, Player 4${data.use_handicaps ? ', Handicap' : ''}\nThe Hookers, Ana, Beth, Carol, Dee${data.use_handicaps ? ', 6' : ''}\nGimme Three, Ed, Fred, Greg${data.use_handicaps ? ', 9' : ''}`;
 
   return (
     <section className="wiz-section">
       <header className="wiz-section-head">
-        <div className="wiz-step-num">3</div>
-        <h2>Teams</h2>
-        <span className="wiz-section-aside">{parsed.length === 0 ? 'optional — add later if you prefer' : `${parsed.length} team${parsed.length !== 1 ? 's' : ''}`}</span>
+        <h2>{individual ? 'Players' : 'Teams'} and start</h2>
+        <span className="wiz-section-aside">
+          {roster.length === 0 ? 'Optional now. You can add them later.' : `${roster.length} ${word}${roster.length !== 1 ? 's' : ''}`}
+        </span>
       </header>
+
+      <div className="wiz-row">
+        <label className="wiz-field">
+          <span>Players per team</span>
+          <select value={data.team_size} onChange={(e) => setData((d) => ({ ...d, team_size: Number(e.target.value) }))}>
+            <option value={1}>1 (each player on their own)</option>
+            <option value={2}>2</option>
+            <option value={3}>3</option>
+            <option value={4}>4</option>
+          </select>
+        </label>
+      </div>
 
       <div
         className={`wiz-drop ${dragOver ? 'over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
-        onDrop={onDrop}
+        onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFile(e.dataTransfer?.files?.[0]); }}
       >
         <textarea
           value={data.teamsRaw}
-          onChange={(e) => setData({ ...data, teamsRaw: e.target.value })}
-          placeholder={"Paste from Sheets/Excel, type rows, or drop a .csv\n\nTeam Name, Player 1, Player 2, Player 3, Player 4\nThe Hookers, Ana, Beth, Carol, Dee\nGimme Three, Ed, Fred, Greg"}
-          rows={6}
+          onChange={(e) => setData((d) => ({ ...d, teamsRaw: e.target.value }))}
+          placeholder={`Paste from Sheets or Excel, type one ${word} per line, or drop a .csv\n\n${example}`}
+          rows={7}
+          aria-label={`${individual ? 'Players' : 'Teams'} list`}
         />
         <div className="wiz-drop-actions">
           <label className="wiz-link">
@@ -69,26 +85,72 @@ export default function RosterStep({ data, setData, onComplete }) {
             <input type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => handleFile(e.target.files?.[0])} />
           </label>
           {data.teamsRaw && (
-            <button type="button" className="wiz-link" onClick={() => setData({ ...data, teamsRaw: '' })}>Clear</button>
+            <button type="button" className="wiz-link" onClick={() => setData((d) => ({ ...d, teamsRaw: '' }))}>Clear</button>
           )}
         </div>
       </div>
+      <div className="wiz-hint">
+        Optional columns: Handicap, Flight, Hole (starting hole) and Tee time. A header row helps, like the example.
+      </div>
 
-      {parsed.length > 0 && (
+      <h3 className="wiz-sub">How does the round start?</h3>
+      <div className="wiz-start-row">
+        {START_TYPES.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`wiz-mode-card ${data.start_type === s.id ? 'on' : ''}`}
+            onClick={() => setData((d) => ({ ...d, start_type: s.id }))}
+          >
+            <div className="wiz-mode-title">{s.title}</div>
+            <div className="wiz-mode-desc">{s.desc}</div>
+          </button>
+        ))}
+      </div>
+      {data.start_type === 'tee_times' && (
+        <div className="wiz-row">
+          <label className="wiz-field">
+            <span>First tee time</span>
+            <input type="time" value={data.first_tee_time} onChange={(e) => setData((d) => ({ ...d, first_tee_time: e.target.value }))} />
+          </label>
+          <label className="wiz-field">
+            <span>Minutes between groups</span>
+            <select value={data.tee_interval} onChange={(e) => setData((d) => ({ ...d, tee_interval: Number(e.target.value) }))}>
+              {[7, 8, 9, 10, 12, 15].map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {data.start_type === 'shotgun' && roster.length > 0 && (
+        <div className="wiz-hint">Starting holes are spread across the course. Extra groups go on the longest holes as B groups. Holes typed in your list are kept.</div>
+      )}
+
+      {roster.length > 0 && (
         <div className="wiz-preview">
-          {dupes.length > 0 && (
-            <div className="wiz-hint warn">⚠ Duplicate team names: {dupes.join(', ')}</div>
-          )}
           <table className="wiz-preview-table">
-            <thead><tr><th>Team</th><th>Players</th></tr></thead>
+            <thead>
+              <tr>
+                <th>{individual ? 'Player' : 'Team'}</th>
+                {!individual && <th>Players</th>}
+                {data.use_handicaps && <th>Hcp</th>}
+                {hasFlights && <th>Flight</th>}
+                <th>Start</th>
+              </tr>
+            </thead>
             <tbody>
-              {parsed.slice(0, 25).map((r, i) => (
+              {roster.slice(0, 40).map((r, i) => (
                 <tr key={i}>
                   <td>{r.team_name}</td>
-                  <td className="muted">{r.players.join(', ') || '—'}</td>
+                  {!individual && <td className="muted">{r.players.join(', ') || '—'}</td>}
+                  {data.use_handicaps && <td>{r.handicap_strokes || 0}</td>}
+                  {hasFlights && <td>{r.flight || '—'}</td>}
+                  <td className="muted">
+                    Hole {r.starting_hole}{r.group === 'B' || r.group === 'C' ? r.group : ''}
+                    {r.tee_time ? ` · ${formatTeeTime(r.tee_time)}` : ''}
+                  </td>
                 </tr>
               ))}
-              {parsed.length > 25 && <tr><td colSpan={2} className="muted">… and {parsed.length - 25} more</td></tr>}
+              {roster.length > 40 && <tr><td colSpan={5} className="muted">… and {roster.length - 40} more</td></tr>}
             </tbody>
           </table>
         </div>

@@ -136,11 +136,11 @@ export async function onRequestGet(context) {
   const org = await db.prepare('SELECT slug, name FROM organizations WHERE id = ?').bind(event.org_id).first();
 
   const { results: eventHoles } = await db.prepare(
-    'SELECT hole_number, par, tee FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(eventId).all();
 
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, players_json, access_token, starting_hole, handicap_strokes, locked_at, created_at FROM teams WHERE event_id = ? ORDER BY created_at'
+    'SELECT * FROM teams WHERE event_id = ? ORDER BY created_at'
   ).bind(eventId).all();
 
   const { results: sponsors } = await db.prepare(

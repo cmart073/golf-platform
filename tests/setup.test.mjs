@@ -1,0 +1,225 @@
+// Setup wizard checks, roster parsing, start assignment, course matching
+// and the Simplified Technical English rules text.
+// Run with: node tests/setup.test.mjs
+import assert from 'node:assert/strict';
+import {
+  validateSetup, parseRoster, assignShotgun, assignTeeTimes, formatTeeTime,
+  normalizeCourseName, findMatchingCourse, allParsDefault, strokeIndexProblems,
+} from '../functions/_setup_checks.js';
+import { GAME_GUIDE, PRESETS, GAME_SIDES, guideKeyForGame, getPreset } from '../functions/_game_guide.js';
+import { FORMATS } from '../functions/_format_registry.js';
+
+let failed = 0;
+function test(name, fn) {
+  try { fn(); console.log('PASS', name); }
+  catch (e) { failed++; console.log('FAIL', name, '\n  ', e.message); }
+}
+
+const pars18 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, [4, 5, 3, 4, 4, 3, 5, 4, 4][i % 9]]));
+const all4 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, 4]));
+const base = {
+  name: 'Spring Scramble', slug: 'spring-scramble', date: '2027-04-10', today: '2027-01-01',
+  holes: 18, courseId: 'c1', pars: pars18, parsConfirmed: false, hcpIndex: {},
+  games: ['stroke_play'], scoringMode: 'distributed', teamSize: 4, useHandicaps: false,
+  startType: 'standard', firstTeeTime: '08:00', roster: [],
+};
+const team = (n, hcp = 0) => ({ team_name: n, players: ['a', 'b'], handicap_strokes: hcp });
+const steps = (list) => list.map((e) => e.step);
+const msgs = (list) => list.map((e) => e.message).join(' | ');
+
+// ── validateSetup ──────────────────────────────────────────
+test('a complete setup has no errors', () => {
+  const r = validateSetup({ ...base, roster: [team('A'), team('B')] });
+  assert.deepEqual(r.errors, []);
+});
+
+test('missing name, bad slug and no course block the basics step', () => {
+  const r = validateSetup({ ...base, name: ' ', slug: 'Bad Slug', courseId: '' });
+  assert.equal(r.errors.length, 3);
+  assert.ok(steps(r.errors).every((s) => s === 'basics'));
+});
+
+test('all par 4 is an error until confirmed', () => {
+  assert.match(msgs(validateSetup({ ...base, pars: all4 }).errors), /par 4/);
+  assert.doesNotMatch(msgs(validateSetup({ ...base, pars: all4, parsConfirmed: true }).errors), /par 4/);
+});
+
+test('repeated hole handicaps are an error', () => {
+  const r = validateSetup({ ...base, hcpIndex: { 1: 1, 2: 1 } });
+  assert.ok(r.errors.some((e) => e.step === 'basics'));
+});
+
+test('no games and stroke + match together are errors', () => {
+  assert.ok(validateSetup({ ...base, games: [] }).errors.some((e) => e.step === 'games'));
+  assert.match(msgs(validateSetup({ ...base, games: ['stroke_play', 'match_play'] }).errors), /not both/);
+});
+
+test('wolf with team links is blocked; with one scorer it is fine', () => {
+  const four = ['A', 'B', 'C', 'D'].map((n) => team(n));
+  assert.match(msgs(validateSetup({ ...base, games: ['stroke_play', 'wolf'], roster: four }).errors), /one scorer/);
+  assert.deepEqual(validateSetup({ ...base, games: ['stroke_play', 'wolf'], scoringMode: 'single', roster: four, teamSize: 1 }).errors, []);
+});
+
+test('wolf needs 3 to 5 sides', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => team(`T${i}`));
+  const run = (n) => validateSetup({ ...base, games: ['stroke_play', 'wolf'], scoringMode: 'single', roster: mk(n) });
+  assert.match(msgs(run(2).errors), /at least 3/);
+  assert.match(msgs(run(6).errors), /up to 5/);
+  assert.match(msgs(run(3).warnings), /usually played with 4/);
+  assert.deepEqual(run(4).errors, []);
+});
+
+test('empty roster only warns', () => {
+  const r = validateSetup({ ...base, games: ['match_play'], scoringMode: 'single' });
+  assert.deepEqual(r.errors, []);
+  assert.ok(r.warnings.some((w) => w.step === 'roster'));
+});
+
+test('duplicate names and wild handicaps are errors', () => {
+  const r = validateSetup({ ...base, roster: [team('A'), team('a'), team('B', 80)] });
+  assert.match(msgs(r.errors), /share a name/);
+  assert.match(msgs(r.errors), /handicap 80/);
+});
+
+test('shotgun over 36 groups on 18 holes is an error, over 18 warns', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => team(`T${i}`));
+  assert.ok(validateSetup({ ...base, startType: 'shotgun', roster: mk(37) }).errors.some((e) => e.step === 'start'));
+  const r = validateSetup({ ...base, startType: 'shotgun', roster: mk(20) });
+  assert.ok(!r.errors.some((e) => e.step === 'start'));
+  assert.match(msgs(r.warnings), /2 holes will have two groups/);
+});
+
+test('tee times need a first tee time', () => {
+  assert.ok(validateSetup({ ...base, startType: 'tee_times', firstTeeTime: '' }).errors.some((e) => e.step === 'start'));
+});
+
+// ── parseRoster ────────────────────────────────────────────
+test('team rows without header; trailing number is a starting hole', () => {
+  const { rows, hasHeader } = parseRoster('Eagles, Ann, Bo, Cy, Di, 7\nHawks, Ed, Flo', { teamSize: 4 });
+  assert.equal(hasHeader, false);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].starting_hole, 7);
+  assert.deepEqual(rows[0].players, ['Ann', 'Bo', 'Cy', 'Di']);
+  assert.equal(rows[1].starting_hole, null);
+});
+
+test('trailing number is a handicap when handicaps are on', () => {
+  const { rows } = parseRoster('Eagles, Ann, Bo, 7', { teamSize: 2, useHandicaps: true });
+  assert.equal(rows[0].handicap_strokes, 7);
+  assert.equal(rows[0].starting_hole, null);
+});
+
+test('header row maps columns, tabs work, tee time parsed', () => {
+  const raw = 'Team\tPlayer 1\tPlayer 2\tHandicap\tFlight\tTee time\nEagles\tAnn\tBo\t6\tA\t8:10';
+  const { rows, hasHeader } = parseRoster(raw, { teamSize: 2 });
+  assert.equal(hasHeader, true);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].handicap_strokes, 6);
+  assert.equal(rows[0].flight, 'A');
+  assert.equal(rows[0].tee_time, '08:10');
+});
+
+test('individual rows: name, handicap, flight', () => {
+  const { rows } = parseRoster('Name, Handicap, Flight\nAna Ruiz, 12, A\nBen Cole, 18, B', { teamSize: 1 });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].team_name, 'Ana Ruiz');
+  assert.deepEqual(rows[0].players, ['Ana Ruiz']);
+  assert.equal(rows[1].handicap_strokes, 18);
+  assert.equal(rows[1].flight, 'B');
+});
+
+test('individual rows without header', () => {
+  const { rows } = parseRoster('Ana Ruiz, 12\nBen Cole', { teamSize: 1 });
+  assert.equal(rows[0].handicap_strokes, 12);
+  assert.deepEqual(rows[1].players, ['Ben Cole']);
+});
+
+test('blank input gives no rows', () => {
+  assert.deepEqual(parseRoster('   \n\n').rows, []);
+});
+
+// ── start assignment ───────────────────────────────────────
+test('shotgun spreads groups and doubles up on long holes', () => {
+  const nine = assignShotgun(9, 18, pars18);
+  assert.equal(new Set(nine.map((s) => s.hole)).size, 9);
+  const twenty = assignShotgun(20, 18, pars18);
+  assert.equal(twenty.length, 20);
+  const b = twenty.filter((s) => s.group === 'B');
+  assert.equal(b.length, 2);
+  assert.ok(b.every((s) => pars18[s.hole] === 5));
+});
+
+test('tee times step by the interval and wrap midnight', () => {
+  assert.deepEqual(assignTeeTimes(3, '8:00', 10), ['08:00', '08:10', '08:20']);
+  assert.deepEqual(assignTeeTimes(2, '23:55', 10), ['23:55', '00:05']);
+  assert.equal(formatTeeTime('13:05'), '1:05 PM');
+});
+
+// ── courses ────────────────────────────────────────────────
+test('course names match despite suffixes, case and spaces', () => {
+  assert.equal(normalizeCourseName('WeaverRidge Golf Club'), normalizeCourseName('weaverridge '));
+  const list = [
+    { id: 'a', name: 'WeaverRidge ', city: null, pars_checked: 0, event_count: 1 },
+    { id: 'b', name: 'WeaverRidge', city: null, pars_checked: 1, event_count: 10 },
+  ];
+  assert.equal(findMatchingCourse(list, { name: 'WeaverRidge Golf Club' }).id, 'b');
+  assert.equal(findMatchingCourse(list, { name: 'Pine Valley' }), null);
+});
+
+test('par and hole handicap helpers', () => {
+  assert.equal(allParsDefault(all4, 18), true);
+  assert.equal(allParsDefault(pars18, 18), false);
+  assert.deepEqual(strokeIndexProblems({}, 18), []);
+  const full = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, i + 1]));
+  assert.deepEqual(strokeIndexProblems(full, 18), []);
+  assert.ok(strokeIndexProblems({ ...full, 2: 1 }, 18).length > 0);
+});
+
+// ── presets and rules text ─────────────────────────────────
+test('every preset uses known games and has rules', () => {
+  const known = new Set(FORMATS.map((f) => f.id));
+  for (const p of PRESETS) {
+    for (const g of p.games) assert.ok(known.has(g), `${p.id}: unknown game ${g}`);
+    assert.ok(GAME_GUIDE[p.rules_key], `${p.id}: no rules for ${p.rules_key}`);
+    assert.ok(!(p.games.includes('stroke_play') && p.games.includes('match_play')), `${p.id}: stroke + match`);
+    assert.equal(getPreset(p.id), p);
+  }
+});
+
+test('every game in the registry has rules and a player count', () => {
+  for (const f of FORMATS) {
+    assert.ok(GAME_GUIDE[guideKeyForGame(f.id)], `no rules for ${f.id}`);
+    assert.ok(GAME_SIDES[f.id], `no player count for ${f.id}`);
+  }
+});
+
+test('preset defaults pass the checks with a matching roster', () => {
+  for (const p of PRESETS) {
+    const n = GAME_SIDES[p.games.find((g) => GAME_SIDES[g]?.ideal)]?.ideal || 4;
+    const roster = Array.from({ length: n }, (_, i) => team(`T${i}`, p.use_handicaps ? 5 : 0));
+    const r = validateSetup({ ...base, games: p.games, scoringMode: p.scoring_mode, teamSize: p.team_size, useHandicaps: p.use_handicaps, startType: p.start_type, roster });
+    assert.deepEqual(r.errors, [], `${p.id}: ${msgs(r.errors)}`);
+  }
+});
+
+// ASD-STE100: procedural sentences up to 20 words, descriptive up to 25.
+// Steps are instructions; summary, scoring and notes are descriptions.
+const words = (s) => s.split(/\s+/).filter(Boolean).length;
+const sentences = (text) => text.split(/(?<=[.!?:])\s+/).filter(Boolean);
+test('rules text keeps STE sentence lengths', () => {
+  for (const [key, g] of Object.entries(GAME_GUIDE)) {
+    for (const step of g.steps) for (const s of sentences(step)) assert.ok(words(s) <= 20, `${key} step too long (${words(s)}): ${s}`);
+    for (const t of [g.summary, g.players, ...g.scoring, ...(g.notes || [])]) {
+      for (const s of sentences(t)) assert.ok(words(s) <= 25, `${key} text too long (${words(s)}): ${s}`);
+    }
+  }
+});
+
+test('rules steps are instructions (start with a verb, not "you")', () => {
+  for (const [key, g] of Object.entries(GAME_GUIDE)) {
+    for (const step of g.steps) assert.doesNotMatch(step, /^(You|The player should)\b/i, `${key}: ${step}`);
+  }
+});
+
+if (failed) { console.log(`\n${failed} test(s) failed`); process.exit(1); }
+console.log('\nAll setup tests passed');

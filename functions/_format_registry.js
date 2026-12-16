@@ -1,3 +1,5 @@
+import { GAME_GUIDE, GAME_SIDES, guideKeyForGame } from './_game_guide.js';
+
 // Canonical registry for game formats supported by the platform.
 // Single source of truth for: validation, UI metadata, scoring-mode
 // inference, and BBB-style auto-expansion. Imported by event create/edit
@@ -190,6 +192,8 @@ export function canUseDistributed(games) {
 // Public-facing list (drop internal-only fields) for the wizard / UI.
 export function listFormatsForUI() {
   return FORMATS.map((f) => ({
+    guide: GAME_GUIDE[guideKeyForGame(f.id)] || null,
+    sides: GAME_SIDES[f.id] || null,
     id: f.id,
     label: f.label,
     description: f.description,

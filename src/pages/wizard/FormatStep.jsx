@@ -1,104 +1,151 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
+import { GuideToggle } from '../../components/GameGuide';
+import { guideKeyForGame, GAME_GUIDE } from '../../../functions/_game_guide.js';
+import { listFormatsForUI } from '../../../functions/_format_registry.js';
 
-// Format + scoring step. Visual chips for game selection, side-by-side
-// scoring-mode cards. Hits /api/admin/formats whenever the selection
-// changes so we get the canonical inferred mode + capability flag.
+const GAME_TITLE = (k) => (GAME_GUIDE[k]?.title || k).toLowerCase();
 
-export default function FormatStep({ data, setData, onComplete }) {
-  const [formats, setFormats] = useState([]);
-  const [meta, setMeta] = useState({ inferred: 'distributed', canUseDistributed: true });
+// Games step. Game cards with how-to-play rules, the scoring setup in
+// plain words, and the handicap switch. /api/admin/formats tells us which
+// scoring setups the picked games support.
+
+const ICONS = {
+  stroke_play: '⛳', match_play: '🥊', skins: '🏆', bingo: '🎲',
+  nassau: '💰', wolf: '🐺', nine_points: '🎯', jeff_martin: '🎖️',
+};
+
+export default function FormatStep({ data, setData }) {
+  // Start from the bundled registry so the cards show at once (and offline);
+  // the API answer replaces it.
+  const [formats, setFormats] = useState(() => listFormatsForUI());
+  const [meta, setMeta] = useState({ canUseDistributed: true });
 
   const games = data.enabled_games;
   const hasBBB = ['bingo', 'bango', 'bongo'].every((g) => games.includes(g));
 
   useEffect(() => {
     api.getFormats(games).then((res) => {
-      setFormats(res.formats || []);
-      setMeta({
-        inferred: res.inferred_scoring_mode || 'distributed',
-        canUseDistributed: res.can_use_distributed !== false,
-      });
-      if (res.can_use_distributed === false && data.scoring_mode === 'distributed') {
-        setData({ ...data, scoring_mode: 'single' });
+      if (res.formats?.length) setFormats(res.formats);
+      setMeta({ canUseDistributed: res.can_use_distributed !== false });
+      if (res.can_use_distributed === false) {
+        setData((d) => (d.scoring_mode === 'distributed' ? { ...d, scoring_mode: 'single' } : d));
       }
     }).catch(() => {});
   }, [games.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleGame = (key) => {
-    const set = new Set(games);
-    const checked = key === 'bingo_bango_bongo' ? !hasBBB : !set.has(key);
-    if (key === 'bingo_bango_bongo') {
-      ['bingo', 'bango', 'bongo'].forEach((g) => checked ? set.add(g) : set.delete(g));
-    } else {
-      checked ? set.add(key) : set.delete(key);
-      if (key === 'stroke_play' && checked) set.delete('match_play');
-      if (key === 'match_play' && checked) set.delete('stroke_play');
-    }
-    setData({ ...data, enabled_games: Array.from(set) });
+    setData((d) => {
+      const set = new Set(d.enabled_games);
+      const bbbOn = ['bingo', 'bango', 'bongo'].every((g) => set.has(g));
+      if (key === 'bingo_bango_bongo') {
+        ['bingo', 'bango', 'bongo'].forEach((g) => (bbbOn ? set.delete(g) : set.add(g)));
+      } else if (set.has(key)) {
+        set.delete(key);
+      } else {
+        set.add(key);
+        if (key === 'stroke_play') set.delete('match_play');
+        if (key === 'match_play') set.delete('stroke_play');
+      }
+      return { ...d, enabled_games: Array.from(set) };
+    });
   };
 
   const visible = formats.filter((f) => !['bango', 'bongo'].includes(f.id));
-  const ready = games.length > 0;
-  useEffect(() => { onComplete?.(ready); }, [ready, onComplete]);
+  const main = visible.filter((f) => !f.is_side_game);
+  const side = visible.filter((f) => f.is_side_game);
 
-  const ICONS = {
-    stroke_play: '⛳', match_play: '🥊', skins: '🏆', bingo: '🎲',
-    nassau: '💰', wolf: '🐺', nine_points: '🎯', jeff_martin: '🎖️',
+  const card = (f) => {
+    const isBBB = f.id === 'bingo';
+    const checked = isBBB ? hasBBB : games.includes(f.id);
+    const conflicted = !checked && f.conflicts_with.some((c) => games.includes(c));
+    const sides = f.sides;
+    const sideText = sides
+      ? (sides.max ? `${sides.min}–${sides.max} players or teams` : sides.min > 1 ? `${sides.min}+ players or teams` : 'Any field size')
+      : '';
+    return (
+      <div
+        key={f.id}
+        role="button"
+        tabIndex={0}
+        aria-pressed={checked}
+        aria-disabled={conflicted}
+        className={`wiz-format-card ${checked ? 'on' : ''} ${conflicted ? 'disabled' : ''}`}
+        onClick={() => !conflicted && toggleGame(isBBB ? 'bingo_bango_bongo' : f.id)}
+        onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !conflicted) { e.preventDefault(); toggleGame(isBBB ? 'bingo_bango_bongo' : f.id); } }}
+      >
+        <div className="wiz-fmt-top">
+          <span className="wiz-fmt-icon">{ICONS[f.id] || '🏌️'}</span>
+          <span className={`wiz-fmt-check ${checked ? 'on' : ''}`} aria-hidden>{checked ? '✓' : ''}</span>
+        </div>
+        <div className="wiz-fmt-name">{isBBB ? 'Bingo Bango Bongo' : f.label}</div>
+        <div className="wiz-fmt-desc">{f.guide?.summary || f.description}</div>
+        {sideText && <div className="wiz-fmt-badge">{sideText}</div>}
+        {conflicted && <div className="wiz-fmt-badge warn">Can't mix with your main game</div>}
+        <GuideToggle guideKey={guideKeyForGame(f.id)} label="Rules" />
+      </div>
+    );
   };
 
   return (
     <section className="wiz-section">
       <header className="wiz-section-head">
-        <div className="wiz-step-num">2</div>
-        <h2>Formats &amp; scoring</h2>
+        <h2>Games</h2>
+        <span className="wiz-section-aside">Pick one main game. Add side games if you want them.</span>
       </header>
 
-      <div className="wiz-format-grid">
-        {visible.map((f) => {
-          const isBBBProxy = f.id === 'bingo';
-          const checked = isBBBProxy ? hasBBB : games.includes(f.id);
-          const conflicted = f.conflicts_with.some((c) => games.includes(c));
-          return (
-            <button
-              key={f.id}
-              type="button"
-              disabled={conflicted}
-              className={`wiz-format-card ${checked ? 'on' : ''} ${conflicted ? 'disabled' : ''}`}
-              onClick={() => toggleGame(isBBBProxy ? 'bingo_bango_bongo' : f.id)}
-            >
-              <div className="wiz-fmt-icon">{ICONS[f.id] || '🏌️'}</div>
-              <div className="wiz-fmt-name">{isBBBProxy ? 'Bingo Bango Bongo' : f.label}</div>
-              <div className="wiz-fmt-desc">{f.description}</div>
-              {f.is_side_game && <div className="wiz-fmt-badge">side game</div>}
-            </button>
-          );
-        })}
-      </div>
+      {data.rules_key && !games.some((g) => guideKeyForGame(g) === data.rules_key) && (
+        <div className="wiz-format-rules">
+          <GuideToggle guideKey={data.rules_key} label={`How a ${GAME_TITLE(data.rules_key)} works`} />
+          <div className="wiz-hint">Teams post one score per hole. The leaderboard ranks them by that score.</div>
+        </div>
+      )}
 
+      <h3 className="wiz-sub">Main game</h3>
+      <div className="wiz-format-grid">{main.map(card)}</div>
+
+      {side.length > 0 && (
+        <>
+          <h3 className="wiz-sub">Side games</h3>
+          <div className="wiz-format-grid">{side.map(card)}</div>
+        </>
+      )}
+
+      <h3 className="wiz-sub">Who enters scores?</h3>
       <div className="wiz-mode-row">
         <button
           type="button"
-          className={`wiz-mode-card ${data.scoring_mode === 'single' ? 'on' : ''}`}
-          onClick={() => setData({ ...data, scoring_mode: 'single' })}
+          className={`wiz-mode-card ${data.scoring_mode === 'distributed' ? 'on' : ''} ${!meta.canUseDistributed ? 'disabled' : ''}`}
+          disabled={!meta.canUseDistributed}
+          onClick={() => setData((d) => ({ ...d, scoring_mode: 'distributed' }))}
         >
-          <div className="wiz-mode-title">👤 Single scorer</div>
-          <div className="wiz-mode-desc">One person enters every score for the group.</div>
+          <div className="wiz-mode-title">📱 Each team on its own phone</div>
+          <div className="wiz-mode-desc">
+            Every team gets its own link or QR code. Best for outings and big fields.
+            {!meta.canUseDistributed && <em> Your games need one scorer for the group.</em>}
+          </div>
         </button>
         <button
           type="button"
-          disabled={!meta.canUseDistributed}
-          className={`wiz-mode-card ${data.scoring_mode === 'distributed' ? 'on' : ''} ${!meta.canUseDistributed ? 'disabled' : ''}`}
-          onClick={() => meta.canUseDistributed && setData({ ...data, scoring_mode: 'distributed' })}
+          className={`wiz-mode-card ${data.scoring_mode === 'single' ? 'on' : ''}`}
+          onClick={() => setData((d) => ({ ...d, scoring_mode: 'single' }))}
         >
-          <div className="wiz-mode-title">👥 Distributed</div>
-          <div className="wiz-mode-desc">
-            Each team enters their own scores via their own link.
-            {!meta.canUseDistributed && <em> Not supported by current games.</em>}
-          </div>
+          <div className="wiz-mode-title">👤 One scorer for the group</div>
+          <div className="wiz-mode-desc">One person enters every score. Needed for Wolf, Nassau and other group games.</div>
         </button>
       </div>
-      <div className="wiz-hint">Suggested for this mix: <strong>{meta.inferred}</strong></div>
+
+      <label className="wiz-switch">
+        <input
+          type="checkbox"
+          checked={!!data.use_handicaps}
+          onChange={(e) => setData((d) => ({ ...d, use_handicaps: e.target.checked }))}
+        />
+        <span>
+          <strong>Use handicaps</strong>
+          <span className="muted"> Enter strokes for each {data.team_size === 1 ? 'player' : 'team'} on the next step. Net scores show on the leaderboard.</span>
+        </span>
+      </label>
     </section>
   );
 }

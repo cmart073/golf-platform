@@ -1,4 +1,5 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
+import { getPreset } from '../../../../_game_guide.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function newToken(length = 32) {
@@ -29,6 +30,7 @@ export async function onRequestPost(context) {
       name, slug, date, holes, course_id, leaderboard_visible,
       event_type, enabled_games,
       scoring_mode, token_policy, branding_overrides,
+      format_preset, team_size, use_handicaps, start_type,
     } = body;
 
     if (!name || !slug) return err('name and slug required');
@@ -41,7 +43,7 @@ export async function onRequestPost(context) {
     if (!course) return err('course not found');
 
     const { results: courseHoles } = await db.prepare(
-      'SELECT hole_number, par FROM course_holes WHERE course_id = ? AND hole_number <= ? ORDER BY hole_number'
+      'SELECT hole_number, par, hcp_index FROM course_holes WHERE course_id = ? AND hole_number <= ? ORDER BY hole_number'
     ).bind(course_id, holes).all();
 
     if (courseHoles.length < holes) {
@@ -83,6 +85,12 @@ export async function onRequestPost(context) {
     const scorerToken = needsScorerToken ? newToken(32) : null;
     const persistedEventType = needsScorerToken ? 'weekly_match' : 'tournament';
 
+    // Guided-setup fields (migration 0013). All optional.
+    const safePreset = typeof format_preset === 'string' && getPreset(format_preset) ? format_preset : null;
+    const safeTeamSize = Number.isInteger(Number(team_size)) && Number(team_size) >= 1 && Number(team_size) <= 8
+      ? Number(team_size) : null;
+    const safeStartType = ['standard', 'shotgun', 'tee_times'].includes(start_type) ? start_type : 'standard';
+
     const eventId = newId('evt_');
     const timestamp = now();
 
@@ -91,9 +99,10 @@ export async function onRequestPost(context) {
          id, org_id, course_id, slug, name, date, holes,
          leaderboard_visible, status, created_at,
          event_type, enabled_games_json, scorer_token,
-         scoring_mode, token_policy, branding_overrides_json
+         scoring_mode, token_policy, branding_overrides_json,
+         format_preset, team_size, use_handicaps, start_type, shotgun_start
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       eventId, orgId, course_id, slug, name,
       date || null, holes,
@@ -105,12 +114,17 @@ export async function onRequestPost(context) {
       resolvedScoringMode,
       safeTokenPolicy,
       brandingOverridesJson,
+      safePreset,
+      safeTeamSize,
+      use_handicaps ? 1 : 0,
+      safeStartType,
+      safeStartType === 'shotgun' ? 1 : 0,
     ).run();
 
     const stmts = courseHoles.map((ch) =>
       db.prepare(
-        'INSERT INTO event_holes (id, event_id, hole_number, par) VALUES (?, ?, ?, ?)'
-      ).bind(newId('eh_'), eventId, ch.hole_number, ch.par)
+        'INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)'
+      ).bind(newId('eh_'), eventId, ch.hole_number, ch.par, ch.hcp_index ?? null)
     );
     await db.batch(stmts);
 
@@ -120,6 +134,8 @@ export async function onRequestPost(context) {
       scoring_mode: resolvedScoringMode,
       token_policy: safeTokenPolicy,
       enabled_games: normalized.games,
+      format_preset: safePreset,
+      start_type: safeStartType,
     }, 201);
   } catch (e) {
     const msg = String(e?.message || e || '');

@@ -85,149 +85,6 @@ function CreateCourseModal({ orgId, onClose, onCreated }) {
   );
 }
 
-function CreateEventForm({ orgId, courses, onCreated }) {
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [date, setDate] = useState('');
-  const [holes, setHoles] = useState(18);
-  const [courseId, setCourseId] = useState('');
-  const [eventType, setEventType] = useState('tournament');
-  const [enabledGames, setEnabledGames] = useState(['stroke_play']);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const toggleGame = (key, checked) => {
-    setEnabledGames((prev) => {
-      const current = new Set(prev);
-      if (checked) current.add(key);
-      else current.delete(key);
-
-      if (key === 'stroke_play' && checked) current.delete('match_play');
-      if (key === 'match_play' && checked) current.delete('stroke_play');
-
-      if (key === 'bingo_bango_bongo') {
-        if (checked) {
-          current.add('bingo');
-          current.add('bango');
-          current.add('bongo');
-        } else {
-          current.delete('bingo');
-          current.delete('bango');
-          current.delete('bongo');
-        }
-      }
-
-      return Array.from(current);
-    });
-  };
-
-  const hasBBB = ['bingo', 'bango', 'bongo'].every((g) => enabledGames.includes(g));
-
-  const handleNameChange = (val) => {
-    setName(val);
-    setSlug(val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''));
-  };
-
-  const handleSave = async () => {
-    if (!name.trim() || !slug.trim() || !courseId) { setError('Name, slug, and course are required'); return; }
-    setSaving(true);
-    setError('');
-    try {
-      const event = await api.createEvent(orgId, {
-        name,
-        slug,
-        date: date || undefined,
-        holes,
-        course_id: courseId,
-        event_type: eventType,
-        enabled_games: enabledGames,
-      });
-      onCreated(event);
-      setName(''); setSlug(''); setDate(''); setHoles(18); setCourseId('');
-      setEventType('tournament'); setEnabledGames(['stroke_play']);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="card" style={{ marginTop: '1rem' }}>
-      <h3 style={{ fontSize: '1rem', marginBottom: '1rem', color: 'var(--slate-700)' }}>New Event</h3>
-      {error && <div style={{ color: 'var(--red-500)', marginBottom: '0.75rem', fontSize: '0.9rem' }}>{error}</div>}
-      <div className="form-row">
-        <div className="form-group">
-          <label>Event Name *</label>
-          <input value={name} onChange={(e) => handleNameChange(e.target.value)} placeholder="Spring Scramble 2025" />
-        </div>
-        <div className="form-group">
-          <label>Slug *</label>
-          <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="spring-scramble-2025" />
-        </div>
-      </div>
-      <div className="form-row">
-        <div className="form-group">
-          <label>Date</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div className="form-group">
-          <label>Holes *</label>
-          <select value={holes} onChange={(e) => setHoles(parseInt(e.target.value))}>
-            <option value={9}>9 Holes</option>
-            <option value={18}>18 Holes</option>
-          </select>
-        </div>
-      </div>
-      <div className="form-group">
-        <label>Course *</label>
-        <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-          <option value="">Select a course...</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-      </div>
-      <div className="form-row">
-        <div className="form-group">
-          <label>Event Type</label>
-          <select value={eventType} onChange={(e) => setEventType(e.target.value)}>
-            <option value="tournament">Tournament</option>
-            <option value="weekly_match">Weekly Match</option>
-          </select>
-        </div>
-      </div>
-      <div className="form-group">
-        <label>Games to Track</label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-          {[
-            ['stroke_play', '⛳ Stroke Play'],
-            ['match_play', '🥊 Match Play'],
-            ['nassau', '💰 Nassau'],
-            ['skins', '🏆 Skins'],
-            ['wolf', '🐺 Wolf'],
-            ['nine_points', '🎯 9 Points (Nines)'],
-            ['bingo_bango_bongo', '🎲 Bingo Bango Bongo'],
-            ['jeff_martin', '🎖️ Jeff Martin'],
-          ].map(([key, label]) => (
-            <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-              <input
-                type="checkbox"
-                checked={key === 'bingo_bango_bongo' ? hasBBB : enabledGames.includes(key)}
-                onChange={(e) => toggleGame(key, e.target.checked)}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      </div>
-      <button className="btn btn-primary" onClick={handleSave} disabled={saving || courses.length === 0}>
-        {saving ? 'Creating...' : 'Create Event'}
-      </button>
-    </div>
-  );
-}
-
 function BrandingCard({ orgId }) {
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -457,10 +314,10 @@ export default function OrgDetail() {
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <h2 style={{ margin: 0 }}>&#127942; Events</h2>
-            <Link to={`/admin/wizard?org=${orgId}`} className="btn btn-primary btn-sm">+ New Event (Wizard)</Link>
+            <Link to={`/admin/wizard?org=${orgId}`} className="btn btn-primary btn-sm">+ New event</Link>
           </div>
           {events.length === 0 ? (
-            <div className="empty-state">No events yet.</div>
+            <div className="empty-state">No events yet. <Link to={`/admin/wizard?org=${orgId}`}>Set up your first event</Link>. It takes about two minutes.</div>
           ) : (
             <div className="table-wrap">
               <table>
@@ -497,7 +354,6 @@ export default function OrgDetail() {
             </div>
           )}
         </div>
-        <CreateEventForm orgId={orgId} courses={courses} onCreated={(e) => setEvents([e, ...events])} />
       </div>
 
       {showCourseModal && (

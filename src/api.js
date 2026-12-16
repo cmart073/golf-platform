@@ -68,6 +68,8 @@ export const api = {
 
   // Admin - Courses
   getCourses: (orgId) => request(`/api/admin/orgs/${orgId}/courses`),
+  getCourse: (courseId) => request(`/api/admin/courses/${courseId}`),
+  patchCourse: (courseId, body) => request(`/api/admin/courses/${courseId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createCourse: (orgId, body) => request(`/api/admin/orgs/${orgId}/courses`, { method: 'POST', body: JSON.stringify(body) }),
   searchCourses: ({ lat, lng, radiusKm = 40 }) =>
     request(`/api/admin/courses/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=${encodeURIComponent(radiusKm)}`),
@@ -99,6 +101,7 @@ export const api = {
 
   // Admin - Teams (God mode)
   addTeam: (eventId, body) => request(`/api/admin/events/${eventId}/teams`, { method: 'POST', body: JSON.stringify(body) }),
+  importTeams: (eventId, teams) => request(`/api/admin/events/${eventId}/teams/import`, { method: 'POST', body: JSON.stringify({ teams }) }),
   bulkImport: (eventId, rows) => request(`/api/admin/events/${eventId}/teams/bulk`, { method: 'POST', body: JSON.stringify({ rows }) }),
   overrideScore: (eventId, teamId, body) => request(`/api/admin/events/${eventId}/teams/${teamId}/override`, { method: 'POST', body: JSON.stringify(body) }),
   unlockTeam: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/unlock`, { method: 'POST', body: JSON.stringify({}) }),
