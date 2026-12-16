@@ -5,7 +5,8 @@
 //   1. GolfCourseAPI (api.golfcourseapi.com). Needs an API key, kept on
 //      the server only: env.GOLF_COURSE_API_KEY, or the key saved in the
 //      admin (app_settings.golfcourseapi_key). Free plan: 35 calls a day,
-//      so every answer is cached in D1 (course_data_cache) and reused.
+//      so every answer is cached in D1 (course_data_cache) and reused,
+//      and we stop at GCA_DAILY_CAP (default 30) calls a day.
 //   2. OpenStreetMap golf=hole ways near the course (free, no key). Many
 //      courses have no hole data there, but some do.
 // When nothing is found the wizard keeps the editable card, so the
@@ -190,12 +191,40 @@ export async function getApiKey(env) {
   } catch { return null; }
 }
 
-async function gcaGet(key, path) {
+// Daily budget for GolfCourseAPI calls, so a busy setup day can't run
+// past the free plan. The free plan can't bill (no card on file); past
+// its limit it answers 429. We stop a little before that, and after a
+// 429 we stop until the next UTC day, then fall back to OpenStreetMap.
+// The count lives in course_data_cache under gca:quota:YYYY-MM-DD.
+export const GCA_DAILY_CAP_DEFAULT = 30;
+export function gcaDailyCap(env) {
+  const n = parseInt(env?.GCA_DAILY_CAP, 10);
+  return n > 0 ? n : GCA_DAILY_CAP_DEFAULT;
+}
+const quotaKey = () => `gca:quota:${new Date().toISOString().slice(0, 10)}`;
+
+async function quotaUsed(db) {
+  try {
+    const row = await db.prepare('SELECT body FROM course_data_cache WHERE key = ?').bind(quotaKey()).first();
+    return row ? Number(JSON.parse(row.body)) || 0 : 0;
+  } catch { return 0; }
+}
+
+function quotaSet(db, n) { return cachePut(db, quotaKey(), n, 2); }
+
+async function gcaGet(env, key, path) {
+  const cap = gcaDailyCap(env);
+  const used = await quotaUsed(env.DB);
+  if (used >= cap) throw Object.assign(new Error('Course lookups are used up for today.'), { code: 'rate_limited' });
+  await quotaSet(env.DB, used + 1);
   const res = await fetch(GCA_BASE + path, {
     headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
   });
   if (res.status === 401) throw Object.assign(new Error('The course data key was refused.'), { code: 'bad_key' });
-  if (res.status === 429) throw Object.assign(new Error('The course data service hit its daily limit.'), { code: 'rate_limited' });
+  if (res.status === 429) {
+    await quotaSet(env.DB, Math.max(cap, used + 1));
+    throw Object.assign(new Error('The course data service hit its daily limit.'), { code: 'rate_limited' });
+  }
   if (!res.ok) throw Object.assign(new Error(`Course data service error ${res.status}`), { code: 'upstream' });
   return res.json();
 }
@@ -208,7 +237,7 @@ export async function gcaSearch(env, query) {
   const ck = `gca:s:${q.toLowerCase()}`;
   const hit = await cacheGet(env.DB, ck);
   if (hit) return { configured: true, results: hit, cached: true };
-  const j = await gcaGet(key, `/search?search_query=${encodeURIComponent(q)}`);
+  const j = await gcaGet(env, key, `/search?search_query=${encodeURIComponent(q)}`);
   const results = (j.courses || []).map(gcaSummary).slice(0, 25);
   await cachePut(env.DB, ck, results, results.length ? SEARCH_TTL_DAYS : MISS_TTL_DAYS);
   return { configured: true, results };
@@ -221,7 +250,7 @@ export async function gcaCourse(env, id) {
   const ck = `gca:c:${String(id).toLowerCase()}`;
   const hit = await cacheGet(env.DB, ck);
   if (hit) return hit;
-  const j = await gcaGet(key, `/courses/${encodeURIComponent(id)}`);
+  const j = await gcaGet(env, key, `/courses/${encodeURIComponent(id)}`);
   const card = gcaScorecard(j.course || j);
   await cachePut(env.DB, ck, card, DETAIL_TTL_DAYS);
   return card;

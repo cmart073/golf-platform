@@ -4,7 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
 import '../styles/leaderboard-flights.css';
-import { useLivePoll, formatRelativeAgo } from '../hooks/useLivePoll';
+import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -137,7 +137,7 @@ export default function Leaderboard() {
     return d;
   }, [orgSlug, eventSlug]);
 
-  const { data, error, loading, lastSuccessAt, isStale, isOffline, refresh } = useLivePoll(fetcher);
+  const { data, error, loading, lastSuccessAt, isStale, isOffline, refresh } = useLivePoll(fetcher, { intervalMs: (d) => eventPollMs(d?.event?.status) });
 
   if (loading) return <div className="page-shell"><div className="loading">Loading leaderboard...</div></div>;
   if (error && !data) {

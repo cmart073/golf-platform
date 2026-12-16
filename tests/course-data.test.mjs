@@ -3,7 +3,7 @@
 // Run with: node tests/course-data.test.mjs
 import assert from 'node:assert/strict';
 import {
-  normName, nameScore, rankCandidates, gcaScorecard, defaultTee, osmHoles, findScorecard, displayName,
+  normName, nameScore, rankCandidates, gcaScorecard, defaultTee, osmHoles, findScorecard, displayName, gcaSearch, gcaDailyCap,
 } from '../functions/_course_data.js';
 import { courseMeta } from '../functions/api/admin/orgs/[orgId]/courses.js';
 
@@ -142,6 +142,41 @@ test('findScorecard without a key says so and does not call the course database'
     assert.equal(r.found, false);
     assert.equal(r.configured, false);
     assert.equal(gca, 0);
+  } finally { globalThis.fetch = real; }
+});
+
+test('GolfCourseAPI calls stop at the daily cap and fall back to the map', async () => {
+  const real = globalThis.fetch;
+  let gca = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('golfcourseapi')) { gca++; return new Response(JSON.stringify({ courses: [] }), { status: 200 }); }
+    return new Response('{"elements":[]}', { status: 200 });
+  };
+  try {
+    const env = { DB: fakeDb({ golfcourseapi_key: 'test_key_123456' }), GCA_DAILY_CAP: '2' };
+    await gcaSearch(env, 'first course');
+    await gcaSearch(env, 'second course');
+    await assert.rejects(() => gcaSearch(env, 'third course'), (e) => e.code === 'rate_limited');
+    assert.equal(gca, 2, 'no call past the cap');
+    const r = await findScorecard(env, { name: 'Another Course' });
+    assert.equal(r.gca_error, 'rate_limited');
+    assert.equal(gca, 2);
+  } finally { globalThis.fetch = real; }
+});
+
+test('a 429 from GolfCourseAPI stops calls for the rest of the day', async () => {
+  const real = globalThis.fetch;
+  let gca = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('golfcourseapi')) { gca++; return new Response('slow down', { status: 429 }); }
+    return new Response('{"elements":[]}', { status: 200 });
+  };
+  try {
+    const env = { DB: fakeDb({ golfcourseapi_key: 'test_key_123456' }) };
+    await assert.rejects(() => gcaSearch(env, 'first course'), (e) => e.code === 'rate_limited');
+    await assert.rejects(() => gcaSearch(env, 'second course'), (e) => e.code === 'rate_limited');
+    assert.equal(gca, 1);
+    assert.equal(gcaDailyCap({}), 30);
   } finally { globalThis.fetch = real; }
 });
 

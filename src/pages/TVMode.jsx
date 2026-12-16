@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
-import { useLivePoll } from '../hooks/useLivePoll';
+import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
 
 function formatToPar(val) {
@@ -15,11 +15,15 @@ export default function TVMode() {
   const [recentlyUpdated, setRecentlyUpdated] = useState(new Set());
   const prevTeamsRef = useRef(null);
 
+  // Sponsors change rarely: fetch them every 5 minutes, not every poll.
+  const sponsorsRef = useRef({ at: 0, list: [] });
   const fetcher = useCallback(async () => {
+    const needSponsors = Date.now() - sponsorsRef.current.at > 300000;
     const [lb, sp] = await Promise.all([
       api.getLeaderboard(orgSlug, eventSlug),
-      api.getPublicSponsors(orgSlug, eventSlug).catch(() => []),
+      needSponsors ? api.getPublicSponsors(orgSlug, eventSlug).catch(() => sponsorsRef.current.list) : Promise.resolve(null),
     ]);
+    if (sp) sponsorsRef.current = { at: Date.now(), list: sp };
     if (prevTeamsRef.current) {
       const prevMap = {};
       prevTeamsRef.current.forEach(t => { prevMap[t.id] = t; });
@@ -36,10 +40,10 @@ export default function TVMode() {
       }
     }
     prevTeamsRef.current = lb.teams;
-    return { lb, sponsors: sp };
+    return { lb, sponsors: sponsorsRef.current.list };
   }, [orgSlug, eventSlug]);
 
-  const { data: bundle, loading, isStale, isOffline } = useLivePoll(fetcher);
+  const { data: bundle, loading, isStale, isOffline } = useLivePoll(fetcher, { intervalMs: (b) => eventPollMs(b?.lb?.event?.status) });
   const data = bundle?.lb;
   const sponsors = bundle?.sponsors || [];
 

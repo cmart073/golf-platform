@@ -22,6 +22,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 //   refresh: () => void, // force a fetch now
 // }
 
+// intervalMs may be a number or a function of the last data, so a page
+// can poll fast while an event is live and slowly once it is over.
 const DEFAULTS = {
   intervalMs: 5000,
   staleThresholdMs: 30000,
@@ -30,6 +32,16 @@ const DEFAULTS = {
 
 export function useLivePoll(fetchFn, options = {}) {
   const opts = { ...DEFAULTS, ...options };
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const lastDataRef = useRef(null);
+  const curIntervalRef = useRef(5000);
+  const intervalFor = (d) => {
+    const iv = optsRef.current.intervalMs;
+    const ms = typeof iv === 'function' ? iv(d) : iv;
+    curIntervalRef.current = Number(ms) > 0 ? Number(ms) : DEFAULTS.intervalMs;
+    return curIntervalRef.current;
+  };
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -60,32 +72,34 @@ export function useLivePoll(fetchFn, options = {}) {
   function tick() {
     if (typeof document !== 'undefined' && document.hidden) {
       // Reschedule a check shortly; visibilitychange handler will fire when tab returns.
-      schedule(opts.intervalMs);
+      schedule(intervalFor(lastDataRef.current));
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      schedule(opts.intervalMs);
+      schedule(intervalFor(lastDataRef.current));
       return;
     }
     if (inFlightRef.current) {
-      schedule(opts.intervalMs);
+      schedule(intervalFor(lastDataRef.current));
       return;
     }
     inFlightRef.current = true;
     Promise.resolve().then(() => fnRef.current()).then(
       (result) => {
+        lastDataRef.current = result;
         setData(result);
         setError(null);
         setLastSuccessAt(new Date());
         failuresRef.current = 0;
         setLoading(false);
-        schedule(opts.intervalMs);
+        schedule(intervalFor(result));
       },
       (err) => {
         setError(err);
         setLoading(false);
         failuresRef.current += 1;
-        const backoff = Math.min(opts.intervalMs * Math.pow(2, failuresRef.current - 1), opts.maxBackoffMs);
+        const base = intervalFor(lastDataRef.current);
+        const backoff = Math.min(base * Math.pow(2, failuresRef.current - 1), Math.max(optsRef.current.maxBackoffMs, base));
         schedule(backoff);
       },
     ).finally(() => { inFlightRef.current = false; });
@@ -124,12 +138,23 @@ export function useLivePoll(fetchFn, options = {}) {
     const id = setInterval(() => {
       if (!lastSuccessAt) { setIsStale(false); return; }
       const ageMs = Date.now() - lastSuccessAt.getTime();
-      setIsStale(ageMs > opts.staleThresholdMs);
+      // A slow poll (event over) is not stale until a few polls are missed.
+      setIsStale(ageMs > Math.max(opts.staleThresholdMs, curIntervalRef.current * 2.5));
     }, 1000);
     return () => clearInterval(id);
   }, [lastSuccessAt, opts.staleThresholdMs]);
 
   return { data, error, loading, lastSuccessAt, isStale, isOffline, refresh };
+}
+
+// How often a public leaderboard polls: every 5 seconds while the event
+// is live, every 30 seconds before it starts, every 5 minutes once it is
+// over. A board left open on a finished event then costs ~300 requests a
+// day instead of ~17,000.
+export function eventPollMs(status) {
+  if (status === 'completed') return 300000;
+  if (status === 'draft') return 30000;
+  return 5000;
 }
 
 // formatRelativeAgo(date) — "just now", "12s ago", "3m ago".

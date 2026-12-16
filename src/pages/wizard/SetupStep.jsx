@@ -85,7 +85,7 @@ export default function SetupStep({ data, setData, orgs }) {
     setLookup({ status: 'looking' });
     try {
       const res = await api.findScorecard(want);
-      if (!res.found) { setLookup({ status: 'notfound', configured: res.configured !== false, candidates: res.candidates || [], want }); return; }
+      if (!res.found) { setLookup({ status: 'notfound', configured: res.configured !== false, limited: res.gca_error === 'rate_limited', candidates: res.candidates || [], want }); return; }
       setLookup({ status: 'found', ...res, teeKey: res.default_tee, want });
       applyTee(res, res.default_tee);
     } catch {
@@ -128,7 +128,7 @@ export default function SetupStep({ data, setData, orgs }) {
     setNameSearching(true); setError('');
     try {
       const res = await api.searchCatalog(q, geo.coords || {});
-      setNameResults(res.configured === false ? 'off' : (res.results || []));
+      setNameResults(res.configured === false ? 'off' : res.error === 'rate_limited' ? 'limit' : (res.results || []));
     } catch (e) { setNameResults([]); }
     finally { setNameSearching(false); }
   };
@@ -311,6 +311,13 @@ export default function SetupStep({ data, setData, orgs }) {
               <button type="button" className="wiz-link" onClick={() => { setNewCourseName(nameQuery.trim()); setCourseMode('new'); setNameResults(null); }}>add it by hand</button>.
             </div>
           )
+        )}
+        {nameResults === 'limit' && (
+          <div className="wiz-hint">
+            Course name search is used up for today. Use 📍 Near me, or{' '}
+            <button type="button" className="wiz-link" onClick={() => { setNewCourseName(nameQuery.trim()); setCourseMode('new'); setNameResults(null); }}>add “{nameQuery.trim()}”</button>
+            {' '}and type the pars from the card.
+          </div>
         )}
         {nameResults === 'off' && (
           <div className="wiz-hint">
@@ -552,7 +559,7 @@ function ScorecardSource({ data, lookup, applyTee, runLookup }) {
             </div>
           </>
         ) : (
-          <div>We could not find this scorecard. Enter the pars from the card.</div>
+          <div>{lookup.limited ? 'Scorecard lookups are used up for today.' : 'We could not find this scorecard.'} Enter the pars from the card.</div>
         )}
       </div>
     );

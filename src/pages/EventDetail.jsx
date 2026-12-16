@@ -701,7 +701,7 @@ export default function EventDetail() {
   // Auto-refresh when live
   useEffect(() => {
     if (!data || data.event.status !== 'live') return;
-    const interval = setInterval(load, 15000);
+    const interval = setInterval(() => { if (!document.hidden) load(); }, 15000);
     return () => clearInterval(interval);
   }, [data, load]);
 

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { routeScope, resolveAccess, checkScope } from '../functions/_org_access.js';
+import { onRequestPost as addMember, seatCap } from '../functions/api/admin/members/index.js';
 
 let failed = 0;
 const queue = [];
@@ -95,6 +96,29 @@ test('organizer sees only their organization', async () => {
   assert.equal((await checkScope(db, nobody, { kind: 'any' })).status, 403);
   const chris = await resolveAccess(db, 'chris@x.com');
   assert.equal(await checkScope(db, chris, { kind: 'event', id: 'evt_b' }), null);
+});
+
+test('organizer logins stop at the Access seat cap', async () => {
+  const emails = new Set(['a@x.com', 'b@x.com']);
+  let inserted = 0;
+  const db = { prepare(sql) {
+    const st = { a: [] };
+    st.bind = (...a) => { st.a = a; return st; };
+    st.first = async () => {
+      if (/FROM organizations/.test(sql)) return { id: 'org_a', name: 'A' };
+      if (/COUNT\(\*\)/.test(sql)) return { n: emails.size };
+      if (/SELECT 1 AS k/.test(sql)) return emails.has(st.a[0]) ? { k: 1 } : null;
+      return null; // not in this org yet
+    };
+    st.run = async () => { inserted++; emails.add(st.a[2]); return {}; };
+    return st;
+  } };
+  const post = (email) => addMember({ env: { DB: db, ACCESS_SEAT_CAP: '3' }, request: new Request('https://x/api/admin/members', { method: 'POST', body: JSON.stringify({ org_id: 'org_a', email }) }) });
+  assert.equal((await post('c@x.com')).status, 201);
+  assert.equal((await post('d@x.com')).status, 409);
+  assert.equal((await post('a@x.com')).status, 201, 'an email that already has a seat can join another org');
+  assert.equal(inserted, 2);
+  assert.equal(seatCap({}), 45);
 });
 
 for (const [name, fn] of queue) {
