@@ -80,11 +80,11 @@ export async function onRequestPatch(context) {
         return err('Event slug already exists for this organization');
       }
       if (!/no such column/i.test(msg)) {
-        return err('Database error: ' + msg, 500);
+        { console.error('[db]', msg); return err('Database error. Please try again.', 500); }
       }
     }
   }
-  if (!appliedCols) return err('Database error: ' + (lastError || 'unknown'), 500);
+  if (!appliedCols) { console.error('[db]', lastError); return err('Database error. Please try again.', 500); }
 
   const updated = await db.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();
   return json({

@@ -59,7 +59,7 @@ export async function onRequestPatch(context) {
     if (msg.includes('UNIQUE constraint failed: organizations.slug')) {
       return err('Slug already in use');
     }
-    return err('Database error: ' + msg, 500);
+    { console.error('[db]', msg); return err('Database error. Please try again.', 500); }
   }
 
   const updated = await db.prepare(

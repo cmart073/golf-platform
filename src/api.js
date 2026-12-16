@@ -12,6 +12,14 @@ function reauthAdmin() {
   }
 }
 
+// Errors carry the HTTP status so the offline queue can tell a refusal
+// (like a locked card, 403) from a network problem worth retrying.
+function httpError(message, status) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
 async function request(path, options = {}) {
   const isAdmin = path.startsWith('/api/admin');
   let res;
@@ -35,12 +43,12 @@ async function request(path, options = {}) {
   } else {
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(`Request failed: ${res.status} ${res.statusText}. Expected JSON but received ${contentType || 'unknown content type'}.`);
+      throw httpError(`Request failed: ${res.status} ${res.statusText}. Expected JSON but received ${contentType || 'unknown content type'}.`, res.status);
     }
-    throw new Error(`Unexpected non-JSON response from ${path}: ${text.slice(0, 120)}`);
+    throw httpError(`Unexpected non-JSON response from ${path}: ${text.slice(0, 120)}`, res.status);
   }
 
-  if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
+  if (!res.ok) throw httpError(data.error || `Request failed: ${res.status}`, res.status);
   return data;
 }
 

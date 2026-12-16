@@ -52,7 +52,7 @@ export async function onRequestGet(context) {
     if (/no such table.*audit_log/i.test(msg)) {
       return json({ entries: [], count: 0, limit, schema: 'pre-0010' });
     }
-    return err('Database error: ' + msg, 500);
+    { console.error('[db]', msg); return err('Database error. Please try again.', 500); }
   }
 }
 

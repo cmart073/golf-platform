@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLivePoll, formatRelativeAgo } from '../hooks/useLivePoll';
@@ -34,7 +35,7 @@ function gameStat(game, row) {
   return row.net_strokes ?? row.points ?? row.skins_won;
 }
 
-function RankBadge({ rank }) {
+function RankBadge({ rank, label }) {
   const colors = {
     1: { bg: '#fef3c7', color: '#92400e', border: '#fbbf24' },
     2: { bg: '#f1f5f9', color: '#475569', border: '#94a3b8' },
@@ -44,9 +45,9 @@ function RankBadge({ rank }) {
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      width: 32, height: 32, borderRadius: '50%', fontSize: '0.85rem', fontWeight: 700,
+      minWidth: 32, height: 32, padding: '0 4px', borderRadius: 16, fontSize: '0.85rem', fontWeight: 700,
       background: style.bg, color: style.color, border: `2px solid ${style.border}`,
-    }}>{rank}</span>
+    }}>{label ?? rank}</span>
   );
 }
 
@@ -92,6 +93,14 @@ export default function Leaderboard() {
   const showSideGames = event.show_side_games !== false;
   const brandColor = branding?.brand_color || null;
   const brandLogo = branding?.logo_url || null;
+  // Projected total means nothing once every team is in, so drop the column.
+  const allFinished = teams.length > 0 && teams.every(t => t.holes_completed >= event.holes);
+  const showProj = !isCompleted && !allFinished;
+  const positions = positionLabels(teams, {
+    holes: event.holes,
+    scoreOf: jmEnabled ? (t => t.jm_points ?? 0) : (t => t.to_par),
+    cardOff: !jmEnabled,
+  });
   // Inline `--brand-color` so existing CSS that already uses var(--green-800,
   // …) can be redirected per-event without a global stylesheet change.
   const brandStyle = brandColor ? { '--brand-color': brandColor } : undefined;
@@ -103,7 +112,7 @@ export default function Leaderboard() {
         {org && <div className="lb-org" style={brandColor ? { color: brandColor } : undefined}>{org.name}</div>}
         <h1 className="lb-title" style={brandColor ? { color: brandColor } : undefined}>{event.name}</h1>
         <div className="lb-meta">
-          {event.date && <span>{event.date}</span>}
+          {event.date && <span>{formatEventDate(event.date)}</span>}
           <span>Par {totals.total_par}</span>
           <span>{event.holes} holes</span>
           {isWeeklyMatch && <span className="badge badge-draft" style={{ fontSize: '0.7rem' }}>Weekly Match</span>}
@@ -135,16 +144,16 @@ export default function Leaderboard() {
                   {jmEnabled && <th style={{ width: 70, textAlign: 'center' }}>Pts</th>}
                   <th style={{ width: 80, textAlign: 'center' }}>To Par</th>
                   <th style={{ width: 70, textAlign: 'center' }}>Thru</th>
-                  <th style={{ width: 70, textAlign: 'center' }}>Proj</th>
+                  {showProj && <th style={{ width: 70, textAlign: 'center' }}>Proj</th>}
                 </tr>
               </thead>
               <tbody>
                 {teams.map((team, i) => {
-                  const rank = i + 1;
+                  const { place: rank, label: rankLabel } = positions[i];
                   const isUpdated = recentlyUpdated.has(team.id);
                   return (
                     <tr key={team.id} className={`lb-row ${isUpdated ? 'lb-row-updated' : ''}`}>
-                      <td><RankBadge rank={rank} /></td>
+                      <td><RankBadge rank={rank} label={rankLabel} /></td>
                       <td>
                         <div className="lb-team-name">
                           {team.team_name}
@@ -176,9 +185,11 @@ export default function Leaderboard() {
                           <span style={{ color: 'var(--green-700)', fontWeight: 600 }}>F</span>
                         ) : team.holes_completed}
                       </td>
-                      <td style={{ textAlign: 'center', color: 'var(--slate-400)', fontSize: '0.85rem' }}>
-                        {team.projected_total}
-                      </td>
+                      {showProj && (
+                        <td style={{ textAlign: 'center', color: 'var(--slate-400)', fontSize: '0.85rem' }}>
+                          {team.projected_total}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

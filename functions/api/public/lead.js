@@ -27,6 +27,20 @@ export async function onRequestPost(context) {
   if (!lead.name) return err('Please add your name');
   if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');
 
+  // Flood guard without extra storage: three requests per email every 10
+  // minutes, and at most 20 requests site-wide in any 10 minutes.
+  const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const recent = await env.DB.prepare(
+    `SELECT COUNT(*) AS total, SUM(CASE WHEN lower(email) = lower(?) THEN 1 ELSE 0 END) AS same
+       FROM leads WHERE created_at >= ?`
+  ).bind(lead.email, since).first();
+  if (recent?.same >= 3) {
+    return json({ ok: true, duplicate: true });
+  }
+  if (recent?.total >= 20) {
+    return err('We are getting a lot of requests right now. Please try again in a few minutes.', 429);
+  }
+
   const id = newId('lead_');
   await env.DB.prepare(
     `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at)

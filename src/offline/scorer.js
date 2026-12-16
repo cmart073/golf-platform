@@ -27,6 +27,11 @@ function isNetworkError(err) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   // fetch() throws TypeError on transport failure (DNS, no connection, CORS pre-flight).
   if (err?.name === 'TypeError') return true;
+  // HTTP errors from api.js carry their status: 5xx and timeouts are worth
+  // retrying, a 4xx (locked card, event not live) is a real answer.
+  if (typeof err?.status === 'number') {
+    return err.status >= 500 || [408, 425, 429].includes(err.status);
+  }
   // Our request() helper wraps these into Error('Request failed: 500 …') for HTTP errors;
   // anything without a status-prefixed message we treat as a network blip too.
   const m = /^Request failed: (\d+)/.exec(err?.message || '');

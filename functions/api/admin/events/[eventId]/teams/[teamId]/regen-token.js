@@ -35,7 +35,7 @@ export async function onRequestPost(context) {
         token = newToken(32);
         continue;
       }
-      return err('Database error: ' + msg, 500);
+      { console.error('[db]', msg); return err('Database error. Please try again.', 500); }
     }
   }
 

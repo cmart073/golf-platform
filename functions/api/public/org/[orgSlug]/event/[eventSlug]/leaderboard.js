@@ -1,4 +1,5 @@
 import { computeGameResults } from '../../../../../../_game_scoring.js';
+import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -90,12 +91,7 @@ async function buildLeaderboard(context) {
     // number, the usual committee tie-break for outings.
     const byHole = {};
     teamScores.forEach(s => { byHole[s.hole_number] = s.strokes; });
-    const lastN = (n) => {
-      let sum = 0;
-      for (let h = event.holes - n + 1; h <= event.holes; h++) sum += byHole[h] ?? 99;
-      return sum;
-    };
-    const cardOff = event.holes >= 9 ? [lastN(9), lastN(6), lastN(3), lastN(1)] : [lastN(1)];
+    const cardOff = cardOffTotals(byHole, event.holes);
 
     return {
       id: team.id,
@@ -112,24 +108,7 @@ async function buildLeaderboard(context) {
 
   // Ties on score and holes played are broken by matching cards when both
   // teams have finished; otherwise fall back to who posted first.
-  const compareCardOff = (a, b) => {
-    if (a.holes_completed < event.holes || b.holes_completed < event.holes) return 0;
-    for (let i = 0; i < a._card_off.length; i++) {
-      if (a._card_off[i] !== b._card_off[i]) return a._card_off[i] - b._card_off[i];
-    }
-    return 0;
-  };
-
-  leaderboard.sort((a, b) => {
-    if (a.to_par !== b.to_par) return a.to_par - b.to_par;
-    if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
-    const co = compareCardOff(a, b);
-    if (co !== 0) return co;
-    if (!a.last_updated) return 1;
-    if (!b.last_updated) return -1;
-    return a.last_updated < b.last_updated ? -1 : 1;
-  });
-  leaderboard.forEach(row => { delete row._card_off; });
+  rankStrokePlay(leaderboard, event.holes);
 
   const { results: manualPoints } = await db.prepare(
     'SELECT team_id, hole_number, game_type, points FROM game_points WHERE event_id = ?'

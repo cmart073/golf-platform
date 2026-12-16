@@ -384,7 +384,7 @@ export default function Landing() {
           <div className="lp-section-head lp-section-head-center">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Simple pricing</div>
             <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
-            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off.</p>
+            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off. You pay by invoice once your date is confirmed.</p>
           </div>
           <div className="lp-price-grid">
             {PACKAGES.map((p) => (

@@ -126,6 +126,6 @@ export async function onRequestPost(context) {
     if (msg.includes('UNIQUE constraint failed: events.org_id, events.slug')) {
       return err('Event slug already exists for this organization');
     }
-    return err(`Failed to create event: ${msg}`, 500);
+    { console.error('[db]', msg); return err('Could not create the event. Please try again.', 500); }
   }
 }

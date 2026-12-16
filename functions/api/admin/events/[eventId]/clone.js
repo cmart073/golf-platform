@@ -145,6 +145,6 @@ export async function onRequestPost(context) {
     if (/no such column.*scoring_mode/i.test(msg)) {
       return err('Run migration 0009 before using the clone endpoint', 500);
     }
-    return err('Failed to clone event: ' + msg, 500);
+    { console.error('[db]', msg); return err('Could not copy the event. Please try again.', 500); }
   }
 }

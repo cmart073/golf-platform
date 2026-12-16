@@ -107,13 +107,13 @@ export async function onRequestPost(context) {
       const msg = String(e?.message || e);
       lastError = msg;
       if (!/no such column/i.test(msg)) {
-        return err('Database error: ' + msg, 500);
+        { console.error('[db]', msg); return err('Database error. Please try again.', 500); }
       }
       // fall through to next layer
     }
   }
   if (!appliedLayer) {
-    return err('Database error: ' + (lastError || 'unknown'), 500);
+    { console.error('[db]', lastError); return err('Database error. Please try again.', 500); }
   }
 
   return json({
