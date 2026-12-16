@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql } from '../functions/_multiday.js';
+
+const t = (name, to_par, holes = 18, extra = {}) => ({ team_name: name, to_par, holes_completed: holes, ...extra });
+
+// Gross: lower total wins; names match across rounds without case or extra spaces.
+let rows = combineRounds([
+  { round_number: 1, teams: [t('Smith', -3), t('Jones', 1), t('Lee', 0)] },
+  { round_number: 2, teams: [t('smith ', 2), t('Jones', -4), t('Lee', 0, 0)] },
+]);
+assert.deepEqual(rows.map((r) => [r.team_name, r.total, r.position]), [['Jones', -3, 1], ['Smith', -1, 2], ['Lee', 0, 3]]);
+assert.equal(rows[0].by_round[2], -4);
+assert.equal(rows[2].rounds_played, 1);
+
+// Ties share a position.
+rows = combineRounds([{ round_number: 1, teams: [t('A', -2), t('B', -2), t('C', 1)] }]);
+assert.deepEqual(rows.map((r) => r.position), [1, 1, 3]);
+
+// A team with no score is last and has no position.
+rows = combineRounds([{ round_number: 1, teams: [t('A', 0, 0), t('B', 3)] }]);
+assert.deepEqual(rows.map((r) => [r.team_name, r.position]), [['B', 1], ['A', null]]);
+
+// Stableford: more points wins.
+rows = combineRounds([
+  { round_number: 1, teams: [t('A', 0, 18, { sf_points: 30 }), t('B', 0, 18, { sf_points: 36 })] },
+  { round_number: 2, teams: [t('A', 0, 18, { sf_points: 40 }), t('B', 0, 18, { sf_points: 30 })] },
+], 'stableford');
+assert.deepEqual(rows.map((r) => [r.team_name, r.total]), [['A', 70], ['B', 66]]);
+
+// Net uses net_to_par.
+rows = combineRounds([{ round_number: 1, teams: [t('A', 5, 18, { net_to_par: -1 }), t('B', 2, 18, { net_to_par: 2 })] }], 'net');
+assert.equal(rows[0].team_name, 'A');
+
+// Round rows copy setup and new columns, never identity or state.
+const root = { id: 'evt_1', org_id: 'o', slug: 'club-champ', name: 'Club Champ', date: '2027-06-01', status: 'live', locked_at: 'x',
+  scorer_token: 'old', enabled_games_json: '["stableford"]', use_handicaps: 1, future_col: 7, parent_event_id: null, round_number: null };
+const ev = eventRowForRound(root, { id: 'evt_2', slug: 'club-champ-r2', name: roundName(root.name, 2), date: '2027-06-02', round: 2, scorerToken: 'new', createdAt: 'now' });
+assert.equal(ev.parent_event_id, 'evt_1'); assert.equal(ev.round_number, 2); assert.equal(ev.status, 'draft');
+assert.equal(ev.scorer_token, 'new'); assert.equal(ev.locked_at, undefined); assert.equal(ev.future_col, 7);
+assert.equal(ev.enabled_games_json, '["stableford"]'); assert.equal(ev.name, 'Club Champ - Round 2');
+assert.equal(roundName('Club Champ - Round 2', 3), 'Club Champ - Round 3');
+assert.equal(eventRowForRound({ ...root, scorer_token: null }, { id: 'x', slug: 's', name: 'n', round: 2, scorerToken: 'new' }).scorer_token, undefined);
+
+const tm = teamRowForRound({ id: 'tm_1', event_id: 'evt_1', team_name: 'A', access_token: 'secret', locked_at: 'x', handicap_strokes: 4, flight: 'B' },
+  { id: 'tm_2', eventId: 'evt_2', token: 'tok', createdAt: 'now' });
+assert.deepEqual(tm, { team_name: 'A', handicap_strokes: 4, flight: 'B', id: 'tm_2', event_id: 'evt_2', access_token: 'tok', created_at: 'now' });
+
+assert.equal(roundSlug('club-champ', 2), 'club-champ-r2');
+assert.equal(roundSlug('club-champ-r2', 3), 'club-champ-r3');
+assert.equal(roundSlug('club-champ', 2, new Set(['club-champ-r2'])), 'club-champ-r2-2');
+
+const q = insertSql('teams', { id: 'a', 'bad col': 1, name: undefined });
+assert.equal(q.sql, 'INSERT INTO teams (id, name) VALUES (?, ?)');
+assert.deepEqual(q.values, ['a', null]);
+
+console.log('All multi-day tests passed');

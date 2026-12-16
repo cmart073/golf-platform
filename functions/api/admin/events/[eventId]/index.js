@@ -102,6 +102,12 @@ export async function onRequestDelete(context) {
   const event = await db.prepare('SELECT id, name FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
+  // Round 1 of a multi-day event keeps the later rounds together.
+  try {
+    const later = await db.prepare('SELECT COUNT(*) AS n FROM events WHERE parent_event_id = ?').bind(eventId).first();
+    if (later && later.n > 0) return err('This event has more rounds. Delete the later rounds first.', 409);
+  } catch { /* column not there before migration 0019 */ }
+
   // Get all team IDs for this event so we can cascade delete their scores
   const { results: teams } = await db.prepare('SELECT id FROM teams WHERE event_id = ?').bind(eventId).all();
   const teamIds = teams.map(t => t.id);

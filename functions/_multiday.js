@@ -1,0 +1,134 @@
+// Multi-day events.
+//
+// Round 1 is the event the organizer made first. Each later round is its own
+// event row with parent_event_id = round 1's id and round_number = 2, 3, ...
+// A round copies the setup of round 1 (games, handicaps, holes, teams) so the
+// scoring code needs no change. The leaderboard adds the rounds together by
+// team name.
+
+// Event columns that describe one round and never copy to the next one.
+const EVENT_SKIP = new Set([
+  'id', 'slug', 'name', 'date', 'status', 'locked_at', 'created_at',
+  'scorer_token', 'token_expires_at', 'parent_event_id', 'round_number',
+  'template_source_event_id',
+]);
+
+// Team columns that belong to one round only.
+const TEAM_SKIP = new Set(['id', 'event_id', 'access_token', 'locked_at', 'created_at']);
+
+export const MAX_ROUNDS = 6;
+
+export function roundRoot(event) {
+  return event.parent_event_id || event.id;
+}
+
+export function roundNumber(event) {
+  return Number(event.round_number) || 1;
+}
+
+// Strip a trailing " - Round N" (or similar) so round names stay clean.
+export function baseName(name) {
+  return String(name || '').replace(/\s*[-–·:]\s*Round\s+\d+\s*$/i, '').trim();
+}
+
+export function roundName(rootName, n) {
+  return `${baseName(rootName)} - Round ${n}`;
+}
+
+export function roundSlug(rootSlug, n, taken = new Set()) {
+  const base = String(rootSlug).replace(/-r\d+$/, '').slice(0, 60);
+  let slug = `${base}-r${n}`;
+  let i = 2;
+  while (taken.has(slug)) slug = `${base}-r${n}-${i++}`;
+  return slug;
+}
+
+// Build the new event row from round 1's row. Any column the code does not
+// know about (added by a later migration) copies across as is.
+export function eventRowForRound(root, { id, slug, name, date, round, scorerToken, createdAt }) {
+  const row = {};
+  for (const [k, v] of Object.entries(root)) {
+    if (!EVENT_SKIP.has(k)) row[k] = v;
+  }
+  row.id = id;
+  row.slug = slug;
+  row.name = name;
+  row.date = date ?? null;
+  row.status = 'draft';
+  row.created_at = createdAt;
+  row.parent_event_id = root.id;
+  row.round_number = round;
+  if (root.scorer_token) row.scorer_token = scorerToken;
+  return row;
+}
+
+export function teamRowForRound(team, { id, eventId, token, createdAt }) {
+  const row = {};
+  for (const [k, v] of Object.entries(team)) {
+    if (!TEAM_SKIP.has(k)) row[k] = v;
+  }
+  row.id = id;
+  row.event_id = eventId;
+  row.access_token = token;
+  row.created_at = createdAt;
+  return row;
+}
+
+export function insertSql(table, row) {
+  const cols = Object.keys(row).filter((k) => /^[a-z_][a-z0-9_]*$/i.test(k));
+  return {
+    sql: `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+    values: cols.map((c) => (row[c] === undefined ? null : row[c])),
+  };
+}
+
+const teamKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+// What each round adds to the total, by how the event ranks teams.
+function roundValue(row, rankBy) {
+  if (rankBy === 'stableford') return Number(row.sf_points) || 0;
+  if (rankBy === 'jeff_martin') return Number(row.jm_points) || 0;
+  if (rankBy === 'net') return row.net_to_par ?? row.to_par ?? 0;
+  return Number(row.to_par) || 0;
+}
+
+// rounds: [{ round_number, teams: [leaderboard rows] }]
+// Returns rows sorted best first, with a shared position for ties.
+export function combineRounds(rounds, rankBy = 'gross') {
+  const higherWins = rankBy === 'stableford' || rankBy === 'jeff_martin';
+  const byTeam = new Map();
+  for (const r of rounds) {
+    for (const t of r.teams || []) {
+      const key = teamKey(t.team_name);
+      if (!key) continue;
+      if (!byTeam.has(key)) {
+        byTeam.set(key, { team_name: t.team_name, flight: t.flight || null, by_round: {}, total: 0, holes_completed: 0, rounds_played: 0 });
+      }
+      const row = byTeam.get(key);
+      const holes = Number(t.holes_completed) || 0;
+      if (holes === 0) continue;
+      const v = roundValue(t, rankBy);
+      row.by_round[r.round_number] = v;
+      row.total += v;
+      row.holes_completed += holes;
+      row.rounds_played += 1;
+    }
+  }
+  const rows = [...byTeam.values()];
+  rows.sort((a, b) => {
+    // Teams with no score go last.
+    if (!a.holes_completed !== !b.holes_completed) return a.holes_completed ? -1 : 1;
+    if (a.total !== b.total) return higherWins ? b.total - a.total : a.total - b.total;
+    if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
+    return a.team_name.localeCompare(b.team_name);
+  });
+  let pos = 0;
+  rows.forEach((row, i) => {
+    const prev = rows[i - 1];
+    const tied = prev && prev.holes_completed && row.holes_completed &&
+      prev.total === row.total && prev.holes_completed === row.holes_completed;
+    pos = tied ? pos : i + 1;
+    row.position = row.holes_completed ? pos : null;
+  });
+  return rows;
+}

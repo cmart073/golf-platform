@@ -110,6 +110,8 @@ export const api = {
   updateGameSettings: (eventId, body) => request(`/api/admin/events/${eventId}/game-settings`, { method: 'POST', body: JSON.stringify(body) }),
   setGamePoint: (eventId, body) => request(`/api/admin/events/${eventId}/game-points`, { method: 'POST', body: JSON.stringify(body) }),
   cloneEvent: (eventId, body) => request(`/api/admin/events/${eventId}/clone`, { method: 'POST', body: JSON.stringify(body) }),
+  getRounds: (eventId) => request(`/api/admin/events/${eventId}/rounds`),
+  addRound: (eventId, body = {}) => request(`/api/admin/events/${eventId}/rounds`, { method: 'POST', body: JSON.stringify(body) }),
   patchEvent: (eventId, body) => request(`/api/admin/events/${eventId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   getAuditLog: (eventId, params = {}) => {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString();

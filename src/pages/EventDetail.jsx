@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
+import RoundsCard from '../components/RoundsCard';
 import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
 import '../styles/wizard-v3.css';
 
@@ -987,6 +988,8 @@ export default function EventDetail() {
           </div>
         )}
       </div>
+
+      <RoundsCard key={eventId} eventId={eventId} onToast={showToast} />
 
       {/* Weekly Match / Game Settings */}
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>

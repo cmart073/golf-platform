@@ -11,6 +11,45 @@ function formatToPar(val) {
   return val > 0 ? `+${val}` : `${val}`;
 }
 
+function CombinedTable({ combined, rounds }) {
+  const byPoints = combined.rank_by === 'stableford' || combined.rank_by === 'jeff_martin';
+  const fmt = (v) => (v == null ? '–' : byPoints ? v : formatToPar(v));
+  const rows = combined.rows || [];
+  if (rows.length === 0) return <div className="card empty-state">No scores yet in any round.</div>;
+  return (
+    <div className="lb-table-wrap">
+      <div className="lb-mode-tag">
+        Total of all rounds{byPoints ? ' (points)' : combined.rank_by === 'net' ? ' (net)' : ''}. Teams with the same name add together.
+      </div>
+      <table className="lb-table">
+        <thead>
+          <tr>
+            <th style={{ width: 50 }}>Pos</th>
+            <th>Team</th>
+            {rounds.map(r => <th key={r.round_number} style={{ width: 56, textAlign: 'center' }}>R{r.round_number}</th>)}
+            <th style={{ width: 70, textAlign: 'center' }}>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => {
+            const tied = row.position != null && rows.some((o, j) => j !== i && o.position === row.position);
+            return (
+              <tr key={row.team_name} className="lb-row">
+                <td>{row.position == null ? '–' : `${tied ? 'T' : ''}${row.position}`}</td>
+                <td><div className="lb-team-name">{row.team_name}</div></td>
+                {rounds.map(r => (
+                  <td key={r.round_number} style={{ textAlign: 'center', color: 'var(--slate-600)' }}>{fmt(row.by_round[r.round_number])}</td>
+                ))}
+                <td className="lb-to-par" style={{ textAlign: 'center', fontWeight: 700 }}>{row.holes_completed ? fmt(row.total) : '–'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function gameLabel(key) {
   const labels = {
     stroke_play: 'Stroke Play',
@@ -72,6 +111,7 @@ export default function Leaderboard() {
   const { orgSlug, eventSlug } = useParams();
   const [recentlyUpdated, setRecentlyUpdated] = useState(new Set());
   const [flight, setFlight] = useState('all');
+  const [view, setView] = useState('round');
   const prevTeamsRef = useRef(null);
 
   const fetcher = useCallback(async () => {
@@ -132,6 +172,9 @@ export default function Leaderboard() {
   // Inline `--brand-color` so existing CSS that already uses var(--green-800,
   // …) can be redirected per-event without a global stylesheet change.
   const brandStyle = brandColor ? { '--brand-color': brandColor } : undefined;
+  // Multi-day events: one chip for each round, and one for the total.
+  const rounds = Array.isArray(data.rounds) && data.rounds.length > 1 ? data.rounds : null;
+  const showTotal = !!rounds && view === 'total' && !!data.combined;
 
   return (
     <div className="page-shell" style={{ maxWidth: 800, ...brandStyle }}>
@@ -149,7 +192,31 @@ export default function Leaderboard() {
         </div>
       </div>
 
-      {hidden ? (
+      {rounds && (
+        <div className="lb-flights" role="tablist" aria-label="Rounds">
+          {rounds.map(r => r.current ? (
+            <button key={r.slug} type="button" role="tab" aria-selected={!showTotal}
+              className={`lb-flight-chip ${!showTotal ? 'active' : ''}`} onClick={() => setView('round')}>
+              Round {r.round_number}
+            </button>
+          ) : (
+            <a key={r.slug} role="tab" aria-selected="false" className="lb-flight-chip"
+              href={`/o/${orgSlug}/e/${r.slug}`} style={{ textDecoration: 'none' }}>
+              Round {r.round_number}
+            </a>
+          ))}
+          {data.combined && (
+            <button type="button" role="tab" aria-selected={showTotal}
+              className={`lb-flight-chip ${showTotal ? 'active' : ''}`} onClick={() => setView('total')}>
+              Total
+            </button>
+          )}
+        </div>
+      )}
+
+      {showTotal ? (
+        <CombinedTable combined={data.combined} rounds={rounds} />
+      ) : hidden ? (
         <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>🏌️</div>
           <h2 style={{ color: 'var(--slate-600)', marginBottom: '0.5rem' }}>Leaderboard Hidden</h2>
