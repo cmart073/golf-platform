@@ -133,6 +133,7 @@ export const api = {
   getScoreContext: (token) => request(`/api/score/${token}/context`),
   submitScore: (token, body) => request(`/api/score/${token}/hole`, { method: 'POST', body: JSON.stringify(body) }),
   submitFinal: (token) => request(`/api/score/${token}/submit`, { method: 'POST', body: JSON.stringify({}) }),
+  submitPlayersHole: (token, body) => request(`/api/score/${token}/players-hole`, { method: 'POST', body: JSON.stringify(body) }),
   setYourHole: (token, body) => request(`/api/score/${token}/your-hole`, { method: 'POST', body: JSON.stringify(body) }),
   logMulligan: (token, body) => request(`/api/score/${token}/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 

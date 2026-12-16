@@ -79,6 +79,37 @@ export const GAME_GUIDE = {
     ],
     scoring: ['The team with the lowest total score is first.'],
   },
+  best_ball: {
+    title: 'Best ball (four-ball)',
+    summary: 'Each player plays their own ball. The best score on each hole is the team score.',
+    players: 'Teams of 2. Teams of 3 or 4 can also play.',
+    steps: [
+      'Each player plays their own ball from tee to hole.',
+      'Write the score for each player on each hole.',
+      'If a player cannot help the team on a hole, that player can pick up.',
+    ],
+    scoring: [
+      'The app uses the lowest player score as the team score for the hole.',
+      'When the event counts 2 scores, the app adds the 2 lowest scores.',
+      'The team with the lowest total is first.',
+    ],
+  },
+  shamble: {
+    title: 'Shamble',
+    summary: 'All players tee off. The team picks the best drive. Then each player plays their own ball.',
+    players: 'Teams of 4. Teams of 2 or 3 can also play.',
+    steps: [
+      'All players hit a tee shot.',
+      'The team picks the best tee shot.',
+      'Each player puts a ball at that spot.',
+      'Each player plays their own ball into the hole.',
+      'Write the score for each player on each hole.',
+    ],
+    scoring: [
+      'The app adds the lowest player scores on each hole. The event sets how many scores count.',
+      'The team with the lowest total is first.',
+    ],
+  },
   stroke_play: {
     title: 'Stroke play',
     summary: 'Count all strokes for the round. The lowest total is first.',
@@ -320,6 +351,20 @@ export const PRESETS = [
     use_handicaps: false, start_type: 'standard', rules_key: 'chapman',
   },
   {
+    id: 'best_ball', group: 'outing', icon: '🎱',
+    label: 'Best ball (four-ball)',
+    blurb: 'Pairs play their own balls. The best score on each hole counts.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 2, balls_counted: 1,
+    use_handicaps: false, start_type: 'standard', rules_key: 'best_ball',
+  },
+  {
+    id: 'shamble', group: 'outing', icon: '🏌️',
+    label: 'Shamble',
+    blurb: 'Pick the best drive, then everyone plays their own ball in.',
+    games: ['stroke_play'], scoring_mode: 'distributed', team_size: 4, balls_counted: 2,
+    use_handicaps: false, start_type: 'shotgun', rules_key: 'shamble',
+  },
+  {
     id: 'jeff_martin', group: 'outing', icon: '🎖️',
     label: 'Jeff Martin Stableford',
     blurb: 'Stableford scramble with "your hole" and mulligans.',
@@ -391,7 +436,7 @@ export function guideKeysForEvent(enabledGames = [], presetId = null) {
     const k = guideKeyForGame(g);
     // A renamed team format already explains stroke play scoring.
     if (k === 'stroke_play' && keys.length > 0 && preset && preset.rules_key !== 'stroke_play'
-      && ['scramble', 'texas_scramble', 'alternate_shot', 'chapman'].includes(preset.rules_key)) continue;
+      && ['scramble', 'texas_scramble', 'alternate_shot', 'chapman', 'best_ball', 'shamble'].includes(preset.rules_key)) continue;
     if (GAME_GUIDE[k] && !keys.includes(k)) keys.push(k);
   }
   return keys;

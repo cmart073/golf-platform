@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   validateSetup, parseRoster, assignShotgun, assignTeeTimes, formatTeeTime,
   normalizeCourseName, findMatchingCourse, allParsDefault, strokeIndexProblems,
+  teamScoreFromPlayers,
 } from '../functions/_setup_checks.js';
 import { GAME_GUIDE, PRESETS, GAME_SIDES, guideKeyForGame, getPreset } from '../functions/_game_guide.js';
 import { FORMATS } from '../functions/_format_registry.js';
@@ -229,6 +230,37 @@ test('rules text keeps STE sentence lengths', () => {
 test('rules steps are instructions (start with a verb, not "you")', () => {
   for (const [key, g] of Object.entries(GAME_GUIDE)) {
     for (const step of g.steps) assert.doesNotMatch(step, /^(You|The player should)\b/i, `${key}: ${step}`);
+  }
+});
+
+// ── Best ball / shamble ───────────────────────────────────
+test('teamScoreFromPlayers adds the lowest scores', () => {
+  assert.equal(teamScoreFromPlayers([5, 4, 6, 7], 1), 4);
+  assert.equal(teamScoreFromPlayers([5, 4, 6, 7], 2), 9);
+  assert.equal(teamScoreFromPlayers([5, null, 3], 2), 8);
+  assert.equal(teamScoreFromPlayers(['', 4], 1), 4);
+});
+test('teamScoreFromPlayers waits for enough scores', () => {
+  assert.equal(teamScoreFromPlayers([5, null, null, null], 2), null);
+  assert.equal(teamScoreFromPlayers([], 1), null);
+  assert.equal(teamScoreFromPlayers([4, 5], 0), null);
+});
+test('best ball: count must be less than team size', () => {
+  const r = validateSetup({ ...base, teamSize: 2, ballsCounted: 2 });
+  assert.match(msgs(r.errors), /at most 1 score/);
+  const ok = validateSetup({ ...base, teamSize: 2, ballsCounted: 1 });
+  assert.doesNotMatch(msgs(ok.errors), /at most/);
+});
+test('best ball: teams need enough named players', () => {
+  const r = validateSetup({ ...base, teamSize: 4, ballsCounted: 2, roster: [{ team_name: 'A', players: ['x'] }, team('B')] });
+  assert.match(msgs(r.errors), /player names for best ball/);
+});
+test('best ball and shamble presets', () => {
+  for (const k of ['best_ball', 'shamble']) {
+    const p = getPreset(k);
+    assert.ok(p, k);
+    assert.ok(p.balls_counted >= 1 && p.balls_counted < p.team_size, k);
+    assert.ok(GAME_GUIDE[k], `${k} has rules`);
   }
 });
 

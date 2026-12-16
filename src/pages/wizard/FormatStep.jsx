@@ -104,7 +104,22 @@ export default function FormatStep({ data, setData }) {
       {data.rules_key && !games.some((g) => guideKeyForGame(g) === data.rules_key) && (
         <div className="wiz-format-rules">
           <GuideToggle guideKey={data.rules_key} label={`How a ${GAME_TITLE(data.rules_key)} works`} />
-          <div className="wiz-hint">Teams post one score per hole. The leaderboard ranks them by that score.</div>
+          {data.balls_counted ? (
+            <div className="wiz-row" style={{ alignItems: 'center' }}>
+              <label className="wiz-field" style={{ maxWidth: 260 }}>
+                <span>Scores that count on each hole</span>
+                <select value={data.balls_counted}
+                  onChange={(e) => setData((d) => ({ ...d, balls_counted: Number(e.target.value) }))}>
+                  {[1, 2, 3].filter((n) => n < Math.max(2, Number(data.team_size) || 2) || n === 1).map((n) => (
+                    <option key={n} value={n}>{n === 1 ? 'Best 1 score' : `Best ${n} scores added`}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="wiz-hint">Players enter their own scores. The app adds the lowest ones for the team.</div>
+            </div>
+          ) : (
+            <div className="wiz-hint">Teams post one score per hole. The leaderboard ranks them by that score.</div>
+          )}
         </div>
       )}
 

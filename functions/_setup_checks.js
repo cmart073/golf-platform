@@ -250,6 +250,14 @@ export function scrambleHandicap(playerHcps) {
   return Math.round(list.reduce((sum, h, i) => sum + h * pct[i], 0));
 }
 
+// Best ball / shamble: the team score on a hole is the sum of the lowest
+// `count` player scores. Null until enough players have a score.
+export function teamScoreFromPlayers(strokes, count) {
+  const list = (strokes || []).map(Number).filter((s) => Number.isInteger(s) && s > 0).sort((a, b) => a - b);
+  if (!count || list.length < count) return null;
+  return list.slice(0, count).reduce((a, b) => a + b, 0);
+}
+
 // ── Validator ────────────────────────────────────────────────
 // input: {
 //   name, slug, date, today, holes, courseId,
@@ -341,6 +349,12 @@ export function validateSetup(input = {}) {
   }
   if (input.useHandicaps && sides > 0 && roster.every((r) => !Number(r.handicap_strokes))) {
     warn('roster', 'Handicaps are on, but every handicap is 0. Net scores will match gross.');
+  }
+  const balls = Number(input.ballsCounted) || 0;
+  if (balls && teamSize > 1 && balls >= teamSize) err('games', `Teams of ${teamSize} can count at most ${teamSize - 1} score${teamSize - 1 > 1 ? 's' : ''} on each hole.`);
+  if (balls && teamSize === 1) warn('games', 'Best ball needs teams. With 1 player on each team, each player posts their own score.');
+  if (balls && teamSize > 1 && sides > 0 && roster.some((r) => (r.players || []).length < balls)) {
+    err('roster', `Each team needs player names for best ball. Some teams have fewer than ${balls} player${balls > 1 ? 's' : ''}.`);
   }
   if (input.scoringMode === 'single' && sides > 8) {
     warn('games', `One scorer for ${sides} ${sideWord} is a lot. Use one link per team for big fields.`);

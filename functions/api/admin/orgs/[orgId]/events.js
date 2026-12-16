@@ -30,7 +30,7 @@ export async function onRequestPost(context) {
       name, slug, date, holes, course_id, leaderboard_visible,
       event_type, enabled_games,
       scoring_mode, token_policy, branding_overrides,
-      format_preset, team_size, use_handicaps, start_type,
+      format_preset, team_size, use_handicaps, start_type, balls_counted,
     } = body;
 
     if (!name || !slug) return err('name and slug required');
@@ -121,6 +121,13 @@ export async function onRequestPost(context) {
       safeStartType === 'shotgun' ? 1 : 0,
     ).run();
 
+    // Best ball / shamble (migration 0016): set only when asked for, so
+    // ordinary events never touch the column.
+    const safeBalls = Number(balls_counted);
+    if (Number.isInteger(safeBalls) && safeBalls >= 1 && safeBalls <= 4 && (safeTeamSize || 0) > 1) {
+      await db.prepare('UPDATE events SET balls_counted = ? WHERE id = ?').bind(safeBalls, eventId).run();
+    }
+
     const stmts = courseHoles.map((ch) =>
       db.prepare(
         'INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)'
@@ -136,6 +143,7 @@ export async function onRequestPost(context) {
       enabled_games: normalized.games,
       format_preset: safePreset,
       start_type: safeStartType,
+      balls_counted: Number.isInteger(safeBalls) && safeBalls >= 1 && safeBalls <= 4 && (safeTeamSize || 0) > 1 ? safeBalls : null,
     }, 201);
   } catch (e) {
     const msg = String(e?.message || e || '');

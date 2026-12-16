@@ -3,7 +3,9 @@ import { EventRules } from '../components/GameGuide';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { submitTeamHole } from '../offline/scorer';
+import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
 import SyncStatusPill from '../components/SyncStatusPill';
+import '../styles/best-ball.css';
 
 function ScoreDiff({ strokes, par }) {
   const diff = strokes - par;
@@ -137,6 +139,7 @@ export default function ScoreEntry() {
   const [error, setError] = useState('');
   const [selectedHole, setSelectedHole] = useState(null); // null until ctx loaded
   const [strokes, setStrokes] = useState('');
+  const [playerStrokes, setPlayerStrokes] = useState([]); // best ball: one entry per player
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -193,6 +196,9 @@ export default function ScoreEntry() {
     if (!ctx || selectedHole === null) return;
     const existing = ctx.scores[selectedHole];
     setStrokes(existing ? String(existing.strokes) : '');
+    const ps = ctx.player_scores?.[selectedHole] || {};
+    const n = Array.isArray(ctx.team?.players) ? ctx.team.players.length : 0;
+    setPlayerStrokes(Array.from({ length: n }, (_, i) => (ps[i] != null ? String(ps[i]) : '')));
   }, [selectedHole, ctx]);
 
   useEffect(() => {
@@ -248,6 +254,44 @@ export default function ScoreEntry() {
         }
       }
       // All holes filled — stay on current
+    } catch (e) { showToast('Error: ' + e.message); }
+    finally { setSaving(false); }
+  };
+
+  // Best ball / shamble: save each player's score. The server adds the
+  // lowest ones for the team. Without a signal, the team total is queued
+  // so the hole is not lost; the player scores can be entered again later.
+  const handleSavePlayers = async () => {
+    const count = Number(ctx.event.balls_counted) || 1;
+    const vals = playerStrokes.map((v) => (v === '' ? null : parseInt(v)));
+    if (vals.some((v) => v !== null && (isNaN(v) || v < 1 || v > 20))) { showToast('Enter strokes 1–20'); return; }
+    const teamScore = teamScoreFromPlayers(vals, count);
+    setSaving(true);
+    let currentScores = ctx.scores || {};
+    try {
+      try {
+        const res = await api.submitPlayersHole(accessToken, { hole_number: selectedHole, strokes: vals });
+        currentScores = res.scores;
+        setCtx((prev) => ({
+          ...prev,
+          scores: res.scores,
+          player_scores: { ...(prev.player_scores || {}), [selectedHole]: Object.fromEntries(vals.map((v, i) => [i, v]).filter(([, v]) => v != null)) },
+        }));
+        if (res.team_score == null) { showToast(`Saved. Enter ${count} score${count > 1 ? 's' : ''} to post the team score.`); return; }
+        showToast(`Saved ✓ Team score ${res.team_score}`);
+      } catch (e) {
+        if (e.status || teamScore == null) throw e;
+        const outcome = await submitTeamHole({ accessToken, hole_number: selectedHole, strokes: teamScore });
+        currentScores = outcome.queued
+          ? { ...currentScores, [selectedHole]: { strokes: teamScore, updated_at: new Date().toISOString(), pending: true } }
+          : outcome.response.scores;
+        setCtx((prev) => ({ ...prev, scores: currentScores }));
+        showToast(`No signal. Team score ${teamScore} saved and will sync.`);
+      }
+      for (let i = 1; i <= totalHoles; i++) {
+        const nextHole = holeOrder[(holeOrder.indexOf(selectedHole) + i) % totalHoles];
+        if (!currentScores[nextHole]) { setSelectedHole(nextHole); return; }
+      }
     } catch (e) { showToast('Error: ' + e.message); }
     finally { setSaving(false); }
   };
@@ -343,6 +387,7 @@ export default function ScoreEntry() {
   const jmEnabled = enabledGames.includes('jeff_martin');
   const jmShowMulligans = event.jm_show_mulligans !== false;
   const roster = Array.isArray(team.players) ? team.players : [];
+  const bestBall = Number(event.balls_counted) > 0 && roster.length > 0;
   const yourHoles = ctx.your_holes || {};
   const mulligans = ctx.mulligans || {};
   const selectedHoleYourPlayer = yourHoles[selectedHole];
@@ -546,6 +591,27 @@ export default function ScoreEntry() {
             {isNotLive || isEventLocked ? (
               <div style={{ fontSize: '2.5rem', fontWeight: 600, color: 'var(--green-900)', padding: '0.5rem 0' }}>
                 {scores[selectedHole] ? scores[selectedHole].strokes : '—'}
+              </div>
+            ) : bestBall ? (
+              <div className="bb-entry">
+                {roster.map((name, i) => (
+                  <label key={i} className="bb-row">
+                    <span className="bb-name">{name || `Player ${i + 1}`}</span>
+                    <input type="number" min="1" max="20" inputMode="numeric" value={playerStrokes[i] ?? ''}
+                      onChange={(e) => setPlayerStrokes((old) => old.map((v, j) => (j === i ? e.target.value : v)))}
+                      onKeyDown={(e) => e.key === 'Enter' && handleSavePlayers()}
+                      placeholder="—" aria-label={`${name || `Player ${i + 1}`} strokes`} />
+                  </label>
+                ))}
+                <div className="bb-team">
+                  Team score: <strong>{teamScoreFromPlayers(playerStrokes, Number(event.balls_counted)) ?? '—'}</strong>
+                  <span className="bb-note">{Number(event.balls_counted) === 1 ? 'best score counts' : `best ${event.balls_counted} scores added`}</span>
+                </div>
+                <div className="save-row">
+                  <button className="btn btn-primary" onClick={handleSavePlayers} disabled={saving || playerStrokes.every((v) => v === '')}>
+                    {saving ? 'Saving...' : scores[selectedHole] ? 'Update' : 'Save'}
+                  </button>
+                </div>
               </div>
             ) : (
               <>

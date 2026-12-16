@@ -67,6 +67,21 @@ export async function onRequestGet(context) {
     } catch { /* table missing */ }
   }
 
+  // Best ball / shamble: each player's score per hole (migration 0016).
+  const ballsCounted = Number(event.balls_counted) || null;
+  const playerScores = {};
+  if (ballsCounted) {
+    try {
+      const { results: ps } = await db.prepare(
+        'SELECT hole_number, player_index, strokes FROM player_hole_scores WHERE team_id = ?'
+      ).bind(team.id).all();
+      (ps || []).forEach(r => {
+        playerScores[r.hole_number] ||= {};
+        playerScores[r.hole_number][r.player_index] = r.strokes;
+      });
+    } catch { /* table missing */ }
+  }
+
   // Determine shotgun flag — try the new column, fall back gracefully for
   // pre-migration DBs.
   const shotgunStart = event.shotgun_start === 1 || event.shotgun_start === true;
@@ -92,6 +107,7 @@ export async function onRequestGet(context) {
       event_type: event.event_type,
       enabled_games: enabledGames,
       format_preset: event.format_preset || null,
+      balls_counted: ballsCounted,
       jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
       scoring_mode: event.scoring_mode
         || (event.event_type === 'weekly_match' ? 'single' : 'distributed'),
@@ -107,6 +123,7 @@ export async function onRequestGet(context) {
     scores: scoresMap,
     your_holes: yourHoles,
     mulligans,
+    player_scores: playerScores,
   });
 }
 

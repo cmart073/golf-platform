@@ -18,6 +18,7 @@ export default function ReviewStep({ data, setData, roster, checks, preset, onJu
     ['Games', gameNames.join(', ') || '—', 2],
     ['Scores', data.scoring_mode === 'single' ? 'One scorer for the group' : 'Each team on its own phone', 2],
     ['Handicaps', data.use_handicaps ? 'On (net scores shown)' : 'Off', 2],
+    ...(data.balls_counted && data.team_size > 1 ? [['Scores that count', data.balls_counted === 1 ? 'Best score on each hole' : `Best ${data.balls_counted} scores on each hole`, 2]] : []),
     [data.team_size === 1 ? 'Players' : 'Teams', roster.length ? `${roster.length}${data.team_size > 1 ? ` teams of up to ${data.team_size}` : ''}` : 'None yet', 3],
     ['Start', `${START_LABEL[data.start_type]}${data.start_type === 'tee_times' && firstTee ? ` from ${formatTeeTime(firstTee)}` : ''}`, 3],
   ];
