@@ -7,6 +7,7 @@
 // their own copy of the pars in event_holes.
 
 import { strokeIndexProblems } from '../../../_setup_checks.js';
+import { courseMeta } from '../orgs/[orgId]/courses.js';
 
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
@@ -19,7 +20,7 @@ async function load(db, courseId) {
   ).bind(courseId).first();
   if (!course) return null;
   const { results: holes } = await db.prepare(
-    'SELECT hole_number, par, hcp_index, par_checked FROM course_holes WHERE course_id = ? ORDER BY hole_number'
+    'SELECT * FROM course_holes WHERE course_id = ? ORDER BY hole_number'
   ).bind(courseId).all();
   const parsChecked = holes.some((h) => h.par !== 4 || h.par_checked === 1);
   return { course: { ...course, pars_checked: parsChecked }, holes };
@@ -47,6 +48,7 @@ export async function onRequestPatch(context) {
   }
   if (body.city !== undefined) fields.city = body.city ? String(body.city).trim() : null;
   if (body.state !== undefined) fields.state = body.state ? String(body.state).trim() : null;
+  Object.assign(fields, courseMeta(body));
   const keys = Object.keys(fields);
   if (keys.length) {
     stmts.push(db.prepare(`UPDATE courses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
@@ -67,6 +69,11 @@ export async function onRequestPatch(context) {
       stmts.push(db.prepare(
         'UPDATE course_holes SET par = ?, hcp_index = ?, par_checked = ? WHERE course_id = ? AND hole_number = ?'
       ).bind(par, hi, body.par_checked === false ? 0 : 1, courseId, n));
+      if (h.yardage !== undefined) {
+        const y = parseInt(h.yardage);
+        stmts.push(db.prepare('UPDATE course_holes SET yardage = ? WHERE course_id = ? AND hole_number = ?')
+          .bind(y > 0 && y < 1000 ? y : null, courseId, n));
+      }
     }
     if (Object.keys(idx).length === holeCount) {
       const problems = strokeIndexProblems(idx, holeCount);

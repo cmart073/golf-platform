@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import CourseDataCard from '../components/CourseDataCard';
 
 export default function AdminHome() {
   const [orgs, setOrgs] = useState([]);
@@ -119,6 +120,8 @@ export default function AdminHome() {
           ))}
         </div>
       )}
+
+      <CourseDataCard />
     </div>
   );
 }

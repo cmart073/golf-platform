@@ -102,3 +102,14 @@
 /* Team handicap helper */
 .wiz-helper { margin: 0.5rem 0 1rem; border: 1px solid var(--slate-200, #e2e8f0); border-radius: 8px; padding: 0.5rem 0.75rem; background: var(--slate-50, #f8fafc); }
 .wiz-helper summary { cursor: pointer; font-weight: 600; color: var(--green-800, #166534); min-height: 32px; display: flex; align-items: center; }
+
+/* Automatic scorecards */
+.wiz-namesearch { margin-bottom: 0.5rem; }
+.wiz-source { margin: 0.5rem 0; padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--slate-50, #f8fafc); border: 1px solid var(--slate-200, #e2e8f0); font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.wiz-source.ok { background: #f0fdf4; border-color: #bbf7d0; color: var(--green-800, #166534); }
+.wiz-tee { display: flex; align-items: center; gap: 0.5rem; }
+.wiz-tee span { font-weight: 700; font-size: 0.8rem; text-transform: uppercase; }
+.wiz-tee select { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--slate-200, #e2e8f0); background: white; font-size: 0.95rem; }
+.wiz-cand { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.wiz-card-yds { text-align: center; font-size: 0.72rem; color: var(--slate-500); font-variant-numeric: tabular-nums; }
+.wiz-looking { padding: 1rem; text-align: center; }

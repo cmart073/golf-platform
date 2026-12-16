@@ -5,6 +5,19 @@ function json(data, status = 200) { return new Response(JSON.stringify(data), { 
 function err(message, status = 400) { return json({ error: message }, status); }
 function now() { return new Date().toISOString(); }
 
+// Where the scorecard came from and which tee it is (all optional).
+export function courseMeta(body) {
+  const m = {};
+  if (body.source === 'gca' || body.source === 'osm' || body.source === 'manual') m.source = body.source;
+  if (body.source_id && /^[0-9a-z]{4,12}$/i.test(String(body.source_id))) m.source_id = String(body.source_id).toLowerCase();
+  if (body.tee_name) m.tee_name = String(body.tee_name).slice(0, 40);
+  const cr = Number(body.course_rating); if (body.course_rating != null && cr > 20 && cr < 90) m.course_rating = cr;
+  const sr = parseInt(body.slope_rating); if (sr >= 55 && sr <= 155) m.slope_rating = sr;
+  const lat = Number(body.lat), lng = Number(body.lng);
+  if (body.lat != null && body.lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) { m.lat = lat; m.lng = lng; }
+  return m;
+}
+
 export async function onRequestGet(context) {
   const db = context.env.DB;
   // Return all courses across all organizations — courses are shared globally.
@@ -22,7 +35,8 @@ export async function onRequestPost(context) {
   const db = context.env.DB;
   const orgId = context.params.orgId;
   const body = await context.request.json().catch(() => ({}));
-  const { name, city, state, pars, holes, hcp_index, par_checked } = body;
+  const { name, city, state, pars, holes, hcp_index, par_checked, yardage } = body;
+  const meta = courseMeta(body);
 
   if (!name || !String(name).trim()) return err('name required');
   const cleanName = String(name).trim().replace(/\s+/g, ' ');
@@ -68,7 +82,17 @@ export async function onRequestPost(context) {
     idxByHole[h] = Number.isInteger(idx) && idx >= 1 && idx <= 18 ? idx : null;
   }
   const idxProblems = strokeIndexProblems(idxByHole, holeCount);
-  if (hcp_index && idxProblems.length) return err(idxProblems[0]);
+  if (hcp_index && idxProblems.length) {
+    // Data from a lookup service with a bad handicap row: keep the pars
+    // and leave the hole handicaps for the organizer.
+    if (meta.source) for (let h = 1; h <= holeCount; h++) idxByHole[h] = null;
+    else return err(idxProblems[0]);
+  }
+  const yardsByHole = {};
+  for (let h = 1; h <= holeCount; h++) {
+    const y = yardage ? parseInt(yardage[String(h)] ?? yardage[h]) : null;
+    yardsByHole[h] = y > 0 && y < 1000 ? y : null;
+  }
 
   const courseId = newId('crs_');
   const timestamp = now();
@@ -78,6 +102,11 @@ export async function onRequestPost(context) {
     await db.prepare(
       'INSERT INTO courses (id, org_id, name, city, state, created_at) VALUES (?, ?, ?, ?, ?, ?)'
     ).bind(courseId, orgId, cleanName, city || null, state || null, timestamp).run();
+    if (Object.keys(meta).length) {
+      const keys = Object.keys(meta);
+      await db.prepare(`UPDATE courses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+        .bind(...keys.map((k) => meta[k]), courseId).run();
+    }
   } catch (e) {
     if (String(e?.message || '').includes('UNIQUE')) return err('This organization already has a course with that name');
     console.error('[db]', e?.message || e);
@@ -88,8 +117,8 @@ export async function onRequestPost(context) {
   for (let h = 1; h <= holeCount; h++) {
     stmts.push(
       db.prepare(
-        'INSERT INTO course_holes (id, course_id, hole_number, par, hcp_index, par_checked) VALUES (?, ?, ?, ?, ?, ?)'
-      ).bind(newId('ch_'), courseId, h, parsByHole[h], idxByHole[h], checked)
+        'INSERT INTO course_holes (id, course_id, hole_number, par, hcp_index, par_checked, yardage) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).bind(newId('ch_'), courseId, h, parsByHole[h], idxByHole[h], checked, yardsByHole[h])
     );
   }
   await db.batch(stmts);
@@ -98,6 +127,7 @@ export async function onRequestPost(context) {
     id: courseId, name: cleanName, city, state,
     holes: holeCount,
     pars_default: !pars,
+    source: meta.source || null,
     pars_checked: checked === 1 || Object.values(parsByHole).some((p) => p !== 4),
     reused: false,
   }, 201);

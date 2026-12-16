@@ -132,8 +132,9 @@ export default function EventWizard() {
         hole_number: h,
         par: Number(data.coursePars[h]) || 4,
         hcp_index: data.courseHcp?.[h] === '' || data.courseHcp?.[h] == null ? null : Number(data.courseHcp[h]),
+        ...(data.courseYards ? { yardage: data.courseYards[h] ?? null } : {}),
       }));
-      await api.patchCourse(data.courseId, { holes });
+      await api.patchCourse(data.courseId, { holes, ...(data.courseMeta || {}) });
       setData((d) => ({ ...d, parsDirty: false, parsChecked: true }));
     } else if (data.parsConfirmed && !data.parsChecked) {
       await api.patchCourse(data.courseId, { par_checked: true });

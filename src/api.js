@@ -71,6 +71,18 @@ export const api = {
   getCourse: (courseId) => request(`/api/admin/courses/${courseId}`),
   patchCourse: (courseId, body) => request(`/api/admin/courses/${courseId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createCourse: (orgId, body) => request(`/api/admin/orgs/${orgId}/courses`, { method: 'POST', body: JSON.stringify(body) }),
+  findScorecard: (want) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(want || {})) if (v != null && v !== '') qs.set(k, v);
+    return request(`/api/admin/courses/scorecard?${qs}`);
+  },
+  searchCatalog: (q, near = {}) => {
+    const qs = new URLSearchParams({ q });
+    if (near.lat != null) { qs.set('lat', near.lat); qs.set('lng', near.lng); }
+    return request(`/api/admin/courses/catalog?${qs}`);
+  },
+  getCourseDataSetting: () => request('/api/admin/settings/course-data'),
+  setCourseDataKey: (api_key) => request('/api/admin/settings/course-data', { method: 'PUT', body: JSON.stringify({ api_key }) }),
   searchCourses: ({ lat, lng, radiusKm = 40 }) =>
     request(`/api/admin/courses/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=${encodeURIComponent(radiusKm)}`),
 
