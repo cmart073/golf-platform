@@ -21,7 +21,10 @@
 //   ACCESS_TEAM_DOMAIN  e.g. "yourteam.cloudflareaccess.com"
 //   ACCESS_AUD          the Application Audience (AUD) tag of the Access
 //                       application that covers fairwayslive.com/admin
-//                       AND fairwayslive.com/api/admin
+//                       AND fairwayslive.com/api/admin. Comma-separate
+//                       several tags to also accept the Pages preview
+//                       Access application.
+// Both are plain values (not secrets) and are set in wrangler.toml [vars].
 // Optional:
 //   ADMIN_EMAILS        comma-separated allow-list checked on top of Access
 //
@@ -102,7 +105,8 @@ export async function verifyAccessJwt(token, { teamDomain, aud }) {
   if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 60) throw new Error('not yet valid');
   if (payload.iss !== `https://${teamDomain}`) throw new Error('wrong issuer');
   const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-  if (!auds.includes(aud)) throw new Error('wrong audience');
+  const allowed = Array.isArray(aud) ? aud : [aud];
+  if (!auds.some((a) => allowed.includes(a))) throw new Error('wrong audience');
   return payload;
 }
 
@@ -115,8 +119,8 @@ export async function onRequest(context) {
   }
 
   const teamDomain = (env.ACCESS_TEAM_DOMAIN || '').trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const aud = (env.ACCESS_AUD || '').trim();
-  if (!teamDomain || !aud) {
+  const aud = (env.ACCESS_AUD || '').split(',').map((a) => a.trim()).filter(Boolean);
+  if (!teamDomain || aud.length === 0) {
     return deny(500, 'Admin API is locked: ACCESS_TEAM_DOMAIN and ACCESS_AUD are not configured.');
   }
 

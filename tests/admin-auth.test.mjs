@@ -34,3 +34,6 @@ await run('allow-list blocks', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: au
 await run('allow-list allows', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'Chris@Example.com' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
 await run('dev bypass only on localhost', { env: { ADMIN_AUTH_DISABLED: '1' } }, 500);
 await run('dev bypass on localhost', { env: { ADMIN_AUTH_DISABLED: '1' }, url: 'http://localhost:8788/api/admin/orgs' }, 200);
+await run('second audience in list accepted', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud, ' + aud }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('audience not in list refused', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud,preview-aud' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 401);
+await run('blank audience list fails closed', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: ' , ' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 500);
