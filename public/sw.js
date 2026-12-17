@@ -2,7 +2,7 @@
 // no signal. It only handles players' pages and their data. Admin pages,
 // admin API calls and Cloudflare Access are never touched, so sign-in keeps
 // working exactly as before.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL = `fl-shell-${VERSION}`;
 const ASSETS = `fl-assets-${VERSION}`;
 const DATA = `fl-data-${VERSION}`;
@@ -62,13 +62,22 @@ async function playerPage(request) {
   }
 }
 
-// Built files have a hash in their name and never change, so the saved copy is safe.
+// The site answers any unknown path with index.html (status 200), so a
+// built file asked for while a deploy is going out can come back as a web
+// page. Never keep that: a page saved under a .css or .js name breaks the
+// whole site until the cache is cleared.
+function isHtml(res) {
+  return /text\/html/i.test(res.headers.get('content-type') || '');
+}
+
+// Built files have a hash in their name and never change, so a real saved copy is safe.
 async function asset(request) {
   const cache = await caches.open(ASSETS);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached && !isHtml(cached)) return cached;
+  if (cached) await cache.delete(request);
   const res = await fetch(request);
-  if (usable(res)) {
+  if (usable(res) && !isHtml(res)) {
     cache.put(request, res.clone());
     trim(ASSETS, 80);
   }
@@ -95,9 +104,10 @@ async function playerData(request) {
 // Logos and fonts: show the saved copy, refresh it in the background.
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(ASSETS);
-  const cached = await cache.match(request);
+  let cached = await cache.match(request);
+  if (cached && isHtml(cached)) { await cache.delete(request); cached = undefined; }
   const fresh = fetch(request).then((res) => {
-    if (res && (res.ok || res.type === 'opaque')) cache.put(request, res.clone());
+    if (res && (res.ok || res.type === 'opaque') && !isHtml(res)) cache.put(request, res.clone());
     return res;
   }).catch(() => cached);
   return cached || fresh;

@@ -1822,3 +1822,9 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .plan-strip.over { color: #b45309; }
 .plan-chip { border: 1px solid var(--green-300); background: var(--green-50); color: var(--green-800); font-weight: 700; font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.15rem 0.55rem; border-radius: 999px; }
 .plan-lock { background: var(--slate-50); border: 1px dashed var(--slate-300); border-radius: var(--radius-md); padding: 0.8rem 1rem; color: var(--slate-600); font-size: 0.9rem; }
+
+/* Keep phone browsers from resizing text on their own. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
