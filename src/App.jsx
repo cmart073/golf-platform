@@ -15,6 +15,7 @@ import Landing from './pages/Landing';
 import SeasonStandings from './pages/SeasonStandings';
 import Login from './pages/Login';
 import ResultsRecap from './pages/ResultsRecap';
+import RosterFill from './pages/RosterFill';
 import { Privacy, Terms, NotFound } from './pages/Legal';
 
 // Viewer pages (leaderboard, season) link the logo home. Scoring pages
@@ -63,6 +64,7 @@ export default function App() {
         {/* Public routes — clean public nav */}
         <Route path="/score/:accessToken" element={<><PublicBar /><ScoreEntry /></>} />
         <Route path="/match/:scorerToken" element={<><PublicBar /><MatchScorer /></>} />
+        <Route path="/roster/:token" element={<><PublicBar /><RosterFill /></>} />
         <Route path="/o/:orgSlug/season" element={<><PublicBar home /><SeasonStandings /></>} />
         <Route path="/o/:orgSlug/e/:eventSlug/results" element={<><PublicBar home /><ResultsRecap /></>} />
         <Route path="/o/:orgSlug/e/:eventSlug" element={<><PublicBar home /><Leaderboard /></>} />

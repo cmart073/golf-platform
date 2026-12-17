@@ -493,6 +493,89 @@ async function main() {
     await call('DELETE', `/api/admin/events/${id}`);
   }
 
+  // FL-6: roster fill-in links. Organizer makes a link for a team missing
+  // names; the captain fills names only; the link closes once scoring starts.
+  {
+    const rIp = { 'CF-Connecting-IP': `203.0.113.${Math.floor(Math.random() * 200)}` };
+    // Its own event in org A: one seed team with one player plus two empty
+    // teams (an empty team counts as one entry for plan limits).
+    const RE = await must('POST', `/api/admin/orgs/${A.org.id}/events`, {
+      body: { name: 'zz-sec roster', slug: `zz-sec-roster-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play'] },
+    });
+    const seedT = await must('POST', `/api/admin/events/${RE.id}/teams`, { body: { team_name: `zz-sec roster seed ${RUN}`, players: ['zz-sec Solo'] } });
+    const r1 = await must('POST', `/api/admin/events/${RE.id}/teams`, { body: { team_name: `zz-sec roster one ${RUN}` } });
+    const r2 = await must('POST', `/api/admin/events/${RE.id}/teams`, { body: { team_name: `zz-sec roster two ${RUN}` } });
+    const r1id = r1.id || r1.team?.id;
+    const r2id = r2.id || r2.team?.id;
+    const bulk = await call('POST', `/api/admin/events/${RE.id}/roster-links`, { as: ORG_A_USER });
+    const l1 = (bulk.data?.links || []).find((l) => l.team_id === r1id);
+    const l2 = (bulk.data?.links || []).find((l) => l.team_id === r2id);
+    ok(bulk.status === 200 && l1 && l2 && !(bulk.data.links || []).some((l) => l.team_id === seedT.id), `roster links bulk -> ${bulk.status} ${JSON.stringify(bulk.data).slice(0, 200)}`);
+    const crossMake = await call('POST', `/api/admin/events/${RE.id}/teams/${r1id}/roster-link`, { as: ORG_B_USER });
+    ok([401, 403, 404].includes(crossMake.status), `org B made a roster link for org A -> ${crossMake.status}`);
+    const wrongEv = await call('POST', `/api/admin/events/${B.ev.id}/teams/${r1id}/roster-link`);
+    ok(wrongEv.status === 404, `roster link through another event -> ${wrongEv.status}`);
+    if (l1 && l2) {
+      const g = await call('GET', `/api/public/roster/${l1.roster_token}`, { headers: rIp });
+      const gTxt = JSON.stringify(g.data);
+      ok(g.status === 200 && g.data.team_name === r1.team_name && g.data.slots === 2 && g.data.names.length === 0
+        && !gTxt.includes(r1id) && !gTxt.includes(RE.id) && !gTxt.includes(l1.roster_token) && !/access_token|team_id|event_id/.test(gTxt),
+        `roster GET -> ${g.status} ${gTxt.slice(0, 200)}`);
+      ok(/no-store/.test(g.headers.get('cache-control') || ''), 'roster GET is cacheable');
+      const bad = await call('GET', `/api/public/roster/zzzzzzzzzzzzzzzzzzzzzzzz`, { headers: rIp });
+      const junk = await call('GET', `/api/public/roster/${encodeURIComponent("' OR '1'='1")}`, { headers: rIp });
+      ok(bad.status === 404 && junk.status === 404 && bad.data?.error === junk.data?.error, `roster unknown token -> ${bad.status} ${junk.status}`);
+      const xs = await call('PUT', `/api/public/roster/${l1.roster_token}`, { headers: { ...rIp, Origin: 'https://evil.example' }, body: { names: ['X'] } });
+      ok(xs.status === 403, `cross-site roster PUT -> ${xs.status}`);
+      const tooMany = await call('PUT', `/api/public/roster/${l1.roster_token}`, { headers: rIp, body: { names: ['A', 'B', 'C'] } });
+      ok(tooMany.status === 400, `3 names into 2 slots -> ${tooMany.status}`);
+      const tooLong = await call('PUT', `/api/public/roster/${l1.roster_token}`, { headers: rIp, body: { names: ['x'.repeat(61)] } });
+      ok(tooLong.status === 400, `61-char roster name -> ${tooLong.status}`);
+      await setPlan('foursome');
+      const put = await call('PUT', `/api/public/roster/${l1.roster_token}`, { headers: rIp, body: { names: [' zz-sec Ann\u0007 ', 'zz-sec Bob'] } });
+      ok(put.status === 200 && JSON.stringify(put.data.names) === JSON.stringify(['zz-sec Ann', 'zz-sec Bob']), `roster PUT -> ${put.status} ${JSON.stringify(put.data).slice(0, 160)}`);
+      const over = await call('PUT', `/api/public/roster/${l2.roster_token}`, { headers: rIp, body: { names: ['zz-sec Cal', 'zz-sec Dee'] } });
+      ok(over.status === 403, `roster PUT past the plan player limit -> ${over.status} ${JSON.stringify(over.data).slice(0, 120)}`);
+      await setPlan('full');
+      const ev = await must('GET', `/api/admin/events/${RE.id}`, {});
+      const saved = (ev.teams || []).find((t) => t.id === r1id);
+      ok(saved && saved.players.join() === 'zz-sec Ann,zz-sec Bob' && saved.access_token !== l1.roster_token, `roster names in admin ${JSON.stringify(saved?.players)}`);
+      const scoreCtx = await call('GET', `/api/score/${l1.roster_token}/context`);
+      ok(scoreCtx.status === 404, `roster token opened scoring -> ${scoreCtx.status}`);
+      // New link: old one dies.
+      const nl = await must('POST', `/api/admin/events/${RE.id}/teams/${r2id}/roster-link`, {});
+      ok(nl.roster_token && nl.roster_token !== l2.roster_token, 'new roster link same as old');
+      ok((await call('GET', `/api/public/roster/${l2.roster_token}`, { headers: rIp })).status === 404, 'old roster link still works');
+      ok((await call('GET', `/api/public/roster/${nl.roster_token}`, { headers: rIp })).status === 200, 'new roster link does not work');
+      const off = await call('DELETE', `/api/admin/events/${RE.id}/teams/${r2id}/roster-link`);
+      ok(off.status === 200 && (await call('GET', `/api/public/roster/${nl.roster_token}`, { headers: rIp })).status === 404, 'turned-off roster link still works');
+      // Closes once the team has a score.
+      const live = await call('POST', `/api/admin/events/${RE.id}/status`, { body: { status: 'live' } });
+      if (live.status === 200 && saved?.access_token) {
+        const sc = await call('POST', `/api/score/${saved.access_token}/hole`, { body: { hole_number: 1, strokes: 4 } });
+        ok(sc.status === 200, `score on roster team -> ${sc.status}`);
+        const after = await call('PUT', `/api/public/roster/${l1.roster_token}`, { headers: rIp, body: { names: ['zz-sec Mid', 'Round'] } });
+        ok(after.status === 404, `roster PUT after a score -> ${after.status}`);
+        await call('POST', `/api/admin/events/${RE.id}/status`, { body: { status: 'draft' } });
+      } else {
+        ok(false, `could not set event live for roster close check -> ${live.status} ${JSON.stringify(live.data).slice(0, 120)}`);
+      }
+      // Per-network limit: 20 saves an hour.
+      const limIp2 = { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` };
+      const ln = await must('POST', `/api/admin/events/${RE.id}/teams/${r2id}/roster-link`, {});
+      const sts = [];
+      for (let i = 0; i < 21; i++) sts.push((await call('PUT', `/api/public/roster/${ln.roster_token}`, { headers: limIp2, body: { names: ['zz-sec Lim'] } })).status);
+      ok(sts.slice(0, 20).every((x) => x === 200) && sts[20] === 429, `roster PUT rate limit ${sts.join(',')}`);
+    }
+    // Free groups get no roster links.
+    await setPlan('group_free');
+    const freeMk = await call('POST', `/api/admin/events/${RE.id}/teams/${r1id}/roster-link`, { as: ORG_A_USER });
+    ok(freeMk.status === 403, `roster link on a Free plan -> ${freeMk.status}`);
+    await setPlan('full');
+    await call('POST', `/api/admin/events/${RE.id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `/api/admin/events/${RE.id}`);
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

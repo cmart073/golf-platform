@@ -60,6 +60,9 @@ export const api = {
   // Public - a Free group asks to upgrade from its season page (FL-15)
   requestUpgrade: (orgSlug, body) => request(`/api/public/org/${encodeURIComponent(orgSlug)}/upgrade-request`, { method: 'POST', body: JSON.stringify(body) }),
   // Public - a Free group gets back to its round with its group code (FL-14)
+  // Public - a team captain fills in player names from a roster link (FL-6)
+  getRoster: (token) => request(`/api/public/roster/${encodeURIComponent(token)}`),
+  saveRoster: (token, names) => request(`/api/public/roster/${encodeURIComponent(token)}`, { method: 'PUT', body: JSON.stringify({ names }) }),
   groupLogin: (code) => request('/api/public/group-login', { method: 'POST', body: JSON.stringify({ code }) }),
 
   // Admin - Booking requests
@@ -125,6 +128,9 @@ export const api = {
     return request(`/api/admin/events/${eventId}/audit${qs ? '?' + qs : ''}`);
   },
   regenTeamToken: (eventId, teamId, body = {}) => request(`/api/admin/events/${eventId}/teams/${teamId}/regen-token`, { method: 'POST', body: JSON.stringify(body) }),
+  makeRosterLink: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/roster-link`, { method: 'POST', body: JSON.stringify({}) }),
+  stopRosterLink: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/roster-link`, { method: 'DELETE' }),
+  makeRosterLinks: (eventId) => request(`/api/admin/events/${eventId}/roster-links`, { method: 'POST', body: JSON.stringify({}) }),
   regenScorerToken: (eventId, body = {}) => request(`/api/admin/events/${eventId}/regen-scorer-token`, { method: 'POST', body: JSON.stringify(body) }),
   getFormats: (selectedGames) => {
     const qs = selectedGames && selectedGames.length > 0

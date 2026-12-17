@@ -5,6 +5,7 @@ import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
 import RoundsCard from '../components/RoundsCard';
 import ShareResults from '../components/ShareResults';
+import RosterLinks from '../components/RosterLinks';
 import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
 import '../styles/wizard-v3.css';
 
@@ -1510,6 +1511,11 @@ export default function EventDetail() {
               {importing ? 'Importing...' : 'Import Teams'}
             </button>
           </div>
+        )}
+
+        {/* Roster fill-in links for teams missing names (FL-6) */}
+        {plan?.id !== 'group_free' && (
+          <RosterLinks eventId={eventId} event={event} teams={teams} onUpdate={load} showToast={showToast} />
         )}
 
         {/* Team scorecards */}
