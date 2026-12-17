@@ -1870,3 +1870,19 @@ html {
 .announcement-tv .announcement-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .announcement-tv .announcement-time { font-size: 1.1rem; }
 .announcement-input { width: 100%; box-sizing: border-box; font: inherit; padding: 0.5rem; border: 1px solid var(--slate-300, #cbd5e1); border-radius: 8px; resize: vertical; }
+
+/* Birdie and eagle highlights (FL-9) */
+.hl-ticker { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1.5rem; background: #0b1220; border-top: 1px solid #1e293b; color: #e2e8f0; font-size: 1.6rem; font-weight: 600; overflow: hidden; min-height: 64px; }
+.hl-ticker-label { flex: none; font-size: 0.8rem; letter-spacing: 0.12em; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; padding: 0.15rem 0.5rem; }
+.hl-ticker-line { display: inline-flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; animation: hl-in 0.4s ease-out; overflow-wrap: anywhere; }
+.hl-ticker.hl-big .hl-ticker-line { color: #fde68a; font-size: 1.9rem; }
+.hl-sponsor { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.75em; font-weight: 400; color: #94a3b8; }
+.hl-sponsor-logo { height: 36px; max-width: 120px; object-fit: contain; }
+.hl-strip { display: flex; align-items: flex-start; gap: 0.75rem; margin: -1rem 0 1.25rem; padding: 0.6rem 0.85rem; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; font-size: 0.9rem; }
+.hl-strip-label { flex: none; font-weight: 700; color: #92400e; }
+.hl-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.hl-strip .hl-item { overflow-wrap: anywhere; color: #334155; }
+.hl-strip .hl-eagle, .hl-strip .hl-albatross, .hl-strip .hl-ace { font-weight: 700; color: #92400e; }
+@keyframes hl-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hl-ticker-line { animation: none; } }
+@media (max-width: 600px) { .hl-ticker { font-size: 1.1rem; padding: 0.5rem 0.75rem; } .hl-ticker.hl-big .hl-ticker-line { font-size: 1.25rem; } }

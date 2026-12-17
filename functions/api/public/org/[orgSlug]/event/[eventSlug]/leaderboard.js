@@ -3,10 +3,13 @@ import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_ra
 import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multiday.js';
 import { err, replyWith } from '../../../../../../_shared.js';
 import { publicAnnouncement } from '../../../../../../_announcement.js';
+import { buildHighlights } from '../../../../../../_highlights.js';
+import { eventPlan } from '../../../../../../_plan_limits.js';
+import { holeSponsorMap } from '../../../../../../_sponsors.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
-async function computeBoard(db, event) {
+async function computeBoard(db, event, { withHighlights = true } = {}) {
   const { results: eventHoles } = await db.prepare(
     'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
@@ -155,7 +158,33 @@ async function computeBoard(db, event) {
     : (enabledGames.includes('stableford') && Array.isArray(game_results.stableford)) ? 'stableford'
     : useNet ? 'net' : 'gross';
 
-  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet };
+  const highlights = withHighlights ? await loadHighlights(db, event, teams, allScores, parMap) : [];
+
+  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights };
+}
+
+// Birdie and eagle ticker (FL-9): from the scores already loaded. Hole
+// sponsors only on plans that include sponsors, the same gate as the scoring
+// screen (FL-1). Any failure leaves the ticker empty, never the board.
+async function loadHighlights(db, event, teams, allScores, parMap) {
+  try {
+    const teamsById = {};
+    teams.forEach(t => { teamsById[t.id] = t.team_name; });
+    const completed = event.status === 'completed';
+    const draft = buildHighlights(allScores, parMap, teamsById, null, { completed });
+    if (draft.length === 0) return [];
+    let holeSponsors = null;
+    try {
+      const plan = await eventPlan(db, event.id);
+      if (plan?.features?.sponsors) {
+        const { results: sp } = await db.prepare(
+          'SELECT * FROM sponsors WHERE event_id = ? AND hole_number IS NOT NULL ORDER BY display_order ASC'
+        ).bind(event.id).all();
+        holeSponsors = holeSponsorMap(sp);
+      }
+    } catch { /* no sponsors before migration 0022 */ }
+    return holeSponsors ? buildHighlights(allScores, parMap, teamsById, holeSponsors, { completed }) : draft;
+  } catch { return []; }
 }
 
 async function buildLeaderboard(context) {
@@ -213,7 +242,7 @@ async function buildLeaderboard(context) {
     });
   }
 
-  const { teams: leaderboard, game_results, enabledGames, rankBy, useNet } = board;
+  const { teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights } = board;
   return json({
     event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0 },
     org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
@@ -221,6 +250,7 @@ async function buildLeaderboard(context) {
     totals: { total_par: totalPar },
     teams: leaderboard,
     game_results,
+    highlights: highlights || [],
     hidden: false,
     ...multi,
   });
@@ -247,7 +277,7 @@ async function multiDay(db, event, board) {
   const scored = [];
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
-    const b = r.id === event.id ? board : await computeBoard(db, r);
+    const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false });
     if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';

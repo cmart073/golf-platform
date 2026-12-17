@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
 import AnnouncementBanner from '../components/AnnouncementBanner';
+import HighlightTicker from '../components/HighlightTicker';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -147,6 +148,9 @@ export default function TVMode() {
           </table>
         </div>
       )}
+
+      {/* Birdie and eagle highlights (FL-9); none when the board is hidden */}
+      {!hidden && <HighlightTicker highlights={data.highlights} variant="tv" completed={isCompleted} />}
 
       {/* Sponsor Banner */}
       {sponsors.length > 0 && (

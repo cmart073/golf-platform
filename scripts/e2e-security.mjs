@@ -348,6 +348,26 @@ async function main() {
     ok(huge.status === 400, `out of range hole -> ${huge.status}`);
     const neg = await call('POST', `/api/score/${token}/hole`, { body: { hole_number: 1, strokes: -3 } });
     ok(neg.status === 400, `negative strokes -> ${neg.status}`);
+
+    // FL-9: a birdie on hole 7 (par 4) shows in the leaderboard highlights
+    // with that hole's sponsor on a plan with sponsors (Full).
+    const bird = await call('POST', `/api/score/${token}/hole`, { body: { hole_number: 7, strokes: 3 } });
+    ok(bird.status === 200, `birdie save -> ${bird.status}`);
+    const lbH = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl=${Date.now()}`);
+    const hl0 = (lbH.data?.highlights || [])[0];
+    ok(hl0?.kind === 'birdie' && hl0?.hole === 7 && hl0?.team_name === (A.team.team_name || "zz-sec team a"), `highlight birdie -> ${JSON.stringify(lbH.data?.highlights).slice(0, 200)}`);
+    ok(hl0?.sponsor?.name === 'Acme', `highlight hole sponsor on Full -> ${JSON.stringify(hl0?.sponsor)}`);
+    ok(!(lbH.data?.highlights || []).some((x) => x.hole === 1), 'par shown as a highlight');
+    ok(!/team_id|access_token|"id"/.test(JSON.stringify(lbH.data?.highlights || [])), 'highlights carry ids or tokens');
+    await setPlan('foursome');
+    const lbNoSp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl2=${Date.now()}`);
+    const hlNoSp = (lbNoSp.data?.highlights || [])[0];
+    ok(hlNoSp?.hole === 7 && hlNoSp.sponsor === null, `highlight sponsor on a plan without sponsors -> ${JSON.stringify(hlNoSp)}`);
+    await setPlan('full');
+    await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
+    const lbHid = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl3=${Date.now()}`);
+    ok(lbHid.data?.hidden === true && !lbHid.data?.highlights, 'hidden board sends highlights');
+    await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
   } else {
     ok(false, 'team create did not return access_token');
   }

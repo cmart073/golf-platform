@@ -5,6 +5,7 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
 import AnnouncementBanner from '../components/AnnouncementBanner';
+import HighlightTicker from '../components/HighlightTicker';
 import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 
@@ -238,6 +239,7 @@ export default function Leaderboard() {
         </div>
       </div>
 
+      {!hidden && !showTotal && <HighlightTicker highlights={data.highlights} variant="strip" completed={isCompleted} />}
       <AnnouncementBanner variant="board" announcement={event.announcement} />
 
       {rounds && (
