@@ -127,12 +127,30 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .qr-card .team-name { font-family: var(--font-display); font-size: 1.3rem; color: var(--green-900); margin-bottom: 1rem; }
 .qr-card .fallback-code { font-family: monospace; font-size: 0.9rem; color: var(--slate-600); background: var(--slate-100); padding: 0.25rem 0.6rem; border-radius: var(--radius-sm); display: inline-block; margin-bottom: 0.5rem; }
 .qr-card .full-url { font-size: 0.65rem; color: var(--slate-400); word-break: break-all; }
+.qr-warning { background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.9rem; color: #92400e; }
+.qr-start-hole { font-size: 1rem; font-weight: 700; color: var(--green-800); margin-bottom: 0.4rem; letter-spacing: 0.02em; }
+.qr-start-hole.big { font-size: 1.6rem; margin: 0.5rem 0 1rem; }
+.qr-signs { display: flex; flex-direction: column; gap: 1.5rem; padding: 1rem; }
+.qr-sign { border: 2px solid var(--slate-300); border-radius: var(--radius-md); padding: 2rem 1.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; break-inside: avoid; page-break-inside: avoid; }
+.qr-sign .event-name { font-size: 1.1rem; color: var(--slate-500); margin-bottom: 0.5rem; }
+.qr-sign .team-name { font-family: var(--font-display); font-size: 3rem; line-height: 1.1; color: var(--green-900); margin-bottom: 0.5rem; overflow-wrap: anywhere; max-width: 100%; }
+.qr-sign .players { font-size: 1.2rem; color: var(--slate-700); margin-bottom: 0.5rem; overflow-wrap: anywhere; max-width: 100%; }
+.qr-sign .qr-image { margin: 0.5rem 0; }
+.qr-sign .sign-hint { font-size: 1.3rem; font-weight: 600; color: var(--green-800); margin: 0.5rem 0; }
+.qr-sign .fallback-code { font-family: monospace; font-size: 1rem; color: var(--slate-600); background: var(--slate-100); padding: 0.25rem 0.6rem; border-radius: var(--radius-sm); }
+.qr-sign .full-url { font-size: 0.8rem; color: var(--slate-500); word-break: break-all; }
+.qr-sponsors { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; align-items: center; margin-top: 1.5rem; }
+.qr-sponsors img { max-height: 48px; max-width: 160px; object-fit: contain; }
 
 @media print {
   .top-bar, .top-bar-admin, .no-print { display: none !important; }
   body { background: white; }
   .page-shell { max-width: 100%; padding: 0; }
+  .qr-signs { display: block; padding: 0; }
+  .qr-sign { border: none; min-height: 0; height: 9.5in; page-break-after: always; break-after: page; }
+  .qr-sign:last-child { page-break-after: auto; break-after: auto; }
 }
+@page { size: letter portrait; margin: 0.5in; }
 
 /* ═══════════════════════════════════════════
    GOD MODE — ADMIN EVENT DETAIL

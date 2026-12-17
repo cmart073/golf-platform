@@ -1421,7 +1421,7 @@ export default function EventDetail() {
               {showBulk ? 'Hide Bulk' : '📋 Bulk Import'}
             </button>
             <Link to={`/admin/event/${eventId}/qr-pack`} className="btn btn-secondary btn-sm">
-              🖨 QR Pack
+              🖨 QR signs and cards
             </Link>
             <Link to={`/admin/event/${eventId}/audit`} className="btn btn-secondary btn-sm">
               📜 Audit Log
