@@ -643,7 +643,7 @@ export default function Landing() {
           <div className="lp-section-head">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Get started</div>
             <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. Pick a plan and I'll only ask what that plan needs. I'll reach out within one business day to set you up.</p>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. Free starts right here: pick Free and enter your two names. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
           </div>
           <BookingForm />
         </div>

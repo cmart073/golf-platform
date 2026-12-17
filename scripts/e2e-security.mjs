@@ -284,6 +284,8 @@ async function main() {
   ok(noEmail.status === 400, `lead without email -> ${noEmail.status}`);
   const bot = await call('POST', '/api/public/lead', { body: { name: 'zz', email: 'a@b.co', website: 'spam' } });
   ok(bot.status === 200 && !bot.data.id, 'honeypot lead was stored');
+  const oldFree = await call('POST', '/api/public/lead', { body: { email: 'zz-free@example.com', package: 'Group: Free' } });
+  ok(oldFree.status === 409 && /Refresh the page/.test(oldFree.data?.error || ''), `old Free email sign-up -> ${oldFree.status} (should ask to refresh, not save)`);
   const notJson = await fetch(BASE + '/api/public/lead', { method: 'POST', body: 'nope' });
   ok(notJson.status === 400, `non-JSON lead -> ${notJson.status}`);
 

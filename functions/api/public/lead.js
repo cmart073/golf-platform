@@ -28,12 +28,14 @@ export async function onRequestPost(context) {
   const teams = parseInt(body.teams, 10);
   lead.teams = Number.isFinite(teams) && teams > 0 && teams < 1000 ? teams : null;
 
-  // The free golf-group plan asks only for an email; every other plan
-  // asks for a name too. The leads table needs a name, so free sign-ups
-  // store an empty one.
-  const freePlan = lead.package === 'Group: Free';
-  if (!lead.name && !freePlan) return err('Please add your name');
-  if (!lead.name) lead.name = '';
+  // Free groups start their own round on the page now (/api/public/start-round),
+  // so a Free "sign-up" here would only sit in the leads table with nobody
+  // answering it. A page loaded before that change still posts here: tell it
+  // to refresh instead of saving a request that promises a reply.
+  if (lead.package === 'Group: Free') {
+    return err('Free groups now start their round right on the page. Refresh the page, tap Start free and enter your two names.', 409);
+  }
+  if (!lead.name) return err('Please add your name');
   if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');
 
   // Per-address limit: 5 requests from one network every 10 minutes.
