@@ -156,3 +156,24 @@ export function notifyFreeStart(context, groupName) {
   if (context?.waitUntil) context.waitUntil(send);
   return send;
 }
+
+// FL-15: an existing Free group asked to upgrade from its season page.
+// Live site only; names the group and the plan, not the person.
+export function notifyUpgrade(context, { group, plan, verified }) {
+  const env = context?.env || {};
+  const topic = env.ALERT_NTFY_TOPIC;
+  if (!topic) return Promise.resolve({ skipped: 'no destination' });
+  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  const body = `Upgrade request: ${String(group || 'A Free group').slice(0, 80)} -> ${String(plan || '').slice(0, 30)}${verified ? ' (from their scorecard device)' : ''}`;
+  const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+    method: 'POST',
+    headers: { Title: 'Fairways Live upgrade request', Priority: 'high', Tags: 'golf,arrow_up', Click: 'https://fairwayslive.com/admin' },
+    body,
+  }).then((r) => ({ ntfy: r.status }))
+    .catch((e) => {
+      console.error(`[fairways-live] upgrade push failed: ${e?.message || e}`);
+      return { ntfy_error: String(e?.message || e).slice(0, 200) };
+    });
+  if (context?.waitUntil) context.waitUntil(send);
+  return send;
+}

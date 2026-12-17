@@ -57,6 +57,8 @@ export const api = {
   submitLead: (body) => request('/api/public/lead', { method: 'POST', body: JSON.stringify(body) }),
   // Public - a Free group starts its own round
   startFreeRound: (body) => request('/api/public/start-round', { method: 'POST', body: JSON.stringify(body) }),
+  // Public - a Free group asks to upgrade from its season page (FL-15)
+  requestUpgrade: (orgSlug, body) => request(`/api/public/org/${encodeURIComponent(orgSlug)}/upgrade-request`, { method: 'POST', body: JSON.stringify(body) }),
   // Public - a Free group gets back to its round with its group code (FL-14)
   groupLogin: (code) => request('/api/public/group-login', { method: 'POST', body: JSON.stringify({ code }) }),
 

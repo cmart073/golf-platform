@@ -179,3 +179,20 @@
 .ms-group-code p { margin: 0; }
 .ms-group-code strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .ms-group-code .fs-textbtn { color: var(--lp-green, #166534); }
+
+/* FL-15: upgrade request panel on a Free group's season page */
+.ss-upgrade-form { display: grid; gap: 0.75rem; }
+.ss-upgrade-form label { display: grid; gap: 0.25rem; font-size: 0.9rem; font-weight: 600; }
+.ss-upgrade-form input, .ss-upgrade-form textarea { font: inherit; padding: 0.55rem 0.65rem; border: 1px solid var(--slate-300, #cbd5e1); border-radius: 8px; width: 100%; box-sizing: border-box; }
+.ss-upgrade-plans { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.ss-upgrade-plans legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.25rem; }
+.ss-upgrade-plan { display: block !important; border: 1px solid var(--slate-200, #e2e8f0); border-radius: 10px; padding: 0.6rem 0.75rem; cursor: pointer; font-weight: 400 !important; }
+.ss-upgrade-plan.active { border-color: var(--green-600, #16a34a); background: rgba(22, 163, 74, 0.06); }
+.ss-upgrade-plan input { width: auto !important; margin-right: 0.4rem; }
+.ss-upgrade-plan small { display: block; color: var(--slate-500, #64748b); margin-top: 0.15rem; }
+.ss-upgrade-error { color: #b91c1c; margin: 0; }
+.ss-upgrade-fine { font-size: 0.8rem; margin: 0; }
+.ss-upgrade-done { margin: 0; }
+.ss-hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.ss-link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
+button.ss-chip-locked { font: inherit; cursor: pointer; }

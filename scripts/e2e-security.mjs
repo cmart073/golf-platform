@@ -412,6 +412,26 @@ async function main() {
     const orgSlug = fs.data.season_url.split('/')[2];
     const season = await call('GET', `/api/public/org/${orgSlug}/season`);
     ok(season.status === 200 && season.data.player_count === 2 && season.data.rounds.length === 1, `free season table ${JSON.stringify(season.data).slice(0, 200)}`);
+    // FL-15: upgrade request from the Free group's season page.
+    const upIp = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200)}` };
+    const upBody = { plan: 'crew', name: 'zz-sec upgrader', email: `zz-sec-up-${RUN}@example.com`, note: 'zz-sec', scorer_token: fTok };
+    const upX = await call('POST', `/api/public/org/${orgSlug}/upgrade-request`, { headers: { ...upIp, Origin: 'https://evil.example' }, body: upBody });
+    ok(upX.status === 403, `cross-site upgrade request -> ${upX.status}`);
+    const upNone = await call('POST', `/api/public/org/zz-sec-no-such-${RUN}/upgrade-request`, { headers: upIp, body: upBody });
+    ok(upNone.status === 404, `upgrade request unknown group -> ${upNone.status}`);
+    const upBad = await call('POST', `/api/public/org/${orgSlug}/upgrade-request`, { headers: upIp, body: { ...upBody, plan: 'league' } });
+    ok(upBad.status === 400, `upgrade request bad plan -> ${upBad.status}`);
+    const upPaid = await call('POST', `/api/public/org/${A.org.slug}/upgrade-request`, { headers: upIp, body: { ...upBody, scorer_token: undefined } });
+    ok(upPaid.status === 400, `upgrade request from a paid group -> ${upPaid.status}`);
+    const upOk = await call('POST', `/api/public/org/${orgSlug}/upgrade-request`, { headers: upIp, body: upBody });
+    ok(upOk.status === 201 && !JSON.stringify(upOk.data).includes(fTok), `upgrade request -> ${upOk.status} ${JSON.stringify(upOk.data).slice(0, 120)}`);
+    const upLeads = await must('GET', '/api/admin/leads', {});
+    const upLead = (Array.isArray(upLeads) ? upLeads : upLeads.leads || []).find((l) => l.email === upBody.email);
+    ok(upLead && upLead.source === 'season_upgrade' && upLead.package === 'Group: Crew' && upLead.organization === `zz-sec free ${RUN}`
+      && /own scorecard device/.test(upLead.notes || '') && !(upLead.notes || '').includes(fTok), `upgrade lead row ${JSON.stringify(upLead).slice(0, 240)}`);
+    const upLim = [];
+    for (let i = 0; i < 3; i++) upLim.push((await call('POST', `/api/public/org/${orgSlug}/upgrade-request`, { headers: upIp, body: { ...upBody, scorer_token: undefined } })).status);
+    ok(upLim.slice(0, 2).every((x) => x === 201) && upLim[2] === 429, `upgrade request rate limit ${upLim}`);
     const lbf = await call('GET', `/api/public${fs.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`);
     ok(lbf.status === 200, `free leaderboard -> ${lbf.status}`);
     const re = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });

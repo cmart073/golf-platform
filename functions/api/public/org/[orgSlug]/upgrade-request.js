@@ -1,0 +1,49 @@
+// POST /api/public/org/:orgSlug/upgrade-request (FL-15)
+// A Free group asks to move to a paid group plan from its season page.
+// Saved as a lead (source season_upgrade) tied to that group, with an ntfy
+// push to Chris. No payment, no plan change, no email to anyone.
+import { newId, json, err, now } from '../../../../_shared.js';
+import { notifyUpgrade } from '../../../../_alert.js';
+import { hit, clientIp, sameOrigin, readJson } from '../../../../_rate_limit.js';
+import { cleanUpgrade, upgradeNotes } from '../../../../_upgrade_request.js';
+
+export async function onRequestPost(context) {
+  const { request, env, params } = context;
+  if (!sameOrigin(request)) return err('Please use the form on fairwayslive.com', 403);
+  const body = await readJson(request, 6000);
+  const c = cleanUpgrade(body);
+  if (c.bot) return json({ ok: true });
+  if (c.error) return err(c.error);
+
+  const org = await env.DB.prepare('SELECT id, slug, name, group_plan FROM organizations WHERE slug = ?')
+    .bind(String(params.orgSlug || '').slice(0, 120)).first();
+  if (!org) return err('Group not found', 404);
+  if (org.group_plan !== 'group_free') return err('This group is already on a paid plan. Email chris@fairwayslive.com to change it.', 400);
+
+  const ip = await hit(env.DB, `upg:${clientIp(request)}`, 3, 600);
+  if (!ip.allowed) return err('Too many requests from your network. Please try again in a few minutes.', 429);
+  const perOrg = await hit(env.DB, `upg:org:${org.id}`, 5, 86400);
+  if (!perOrg.allowed) return err('This group already asked to upgrade today. Chris will be in touch.', 429);
+  const site = await hit(env.DB, 'upg:all', 100, 86400);
+  if (!site.allowed) return err('We are getting a lot of requests right now. Please try again later.', 429);
+
+  const { name, email, plan, note, token } = c.value;
+  let verified = false;
+  if (token) {
+    const row = await env.DB.prepare('SELECT 1 AS ok FROM events WHERE org_id = ? AND scorer_token = ? LIMIT 1')
+      .bind(org.id, token).first();
+    verified = !!row;
+  }
+
+  const lead = {
+    name, email, organization: org.name, package: plan.label,
+    notes: upgradeNotes({ slug: org.slug, note, verified }),
+  };
+  await env.DB.prepare(
+    `INSERT INTO leads (id, name, email, organization, package, notes, status, source, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'new', 'season_upgrade', ?)`
+  ).bind(newId('lead_'), lead.name, lead.email, lead.organization, lead.package, lead.notes, now()).run();
+
+  notifyUpgrade(context, { group: org.name, plan: plan.label.replace(/^Group: /, ''), verified });
+  return json({ ok: true }, 201);
+}

@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
+import UpgradeRequest from '../components/UpgradeRequest';
 import '../styles/season.css';
 
 // Public season standings for a golf group: points table, each player's
 // rounds, rivalries and partners, and the rounds that counted.
 
-const UPGRADE_URL = '/?plan=foursome#groups';
+// Every upgrade link opens one panel tied to this group (FL-15).
+const UpgradeContext = React.createContext(() => {});
 
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -29,13 +31,14 @@ function FormDots({ form }) {
 }
 
 function Locked({ title, children }) {
+  const openUpgrade = React.useContext(UpgradeContext);
   return (
     <div className="ss-locked">
       <div className="ss-locked-blur" aria-hidden="true">{children}</div>
       <div className="ss-locked-msg">
         <strong>{title}</strong>
         <span>Comes with the Foursome plan and up.</span>
-        <a className="btn btn-primary btn-sm" href={UPGRADE_URL}>Upgrade the group</a>
+        <button type="button" className="btn btn-primary btn-sm" onClick={openUpgrade}>Upgrade the group</button>
       </div>
     </div>
   );
@@ -120,6 +123,7 @@ export default function SeasonStandings() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
+  const [upgrading, setUpgrading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -140,8 +144,12 @@ export default function SeasonStandings() {
   const brand = org.brand_color || undefined;
   const openPlayer = open ? standings.find(p => p.key === open) : null;
   const lockedAllTime = !plan.extras;
+  // Only Free groups ask here; a paid group over its cap still sees the plan list.
+  const canUpgrade = plan.id === 'group_free';
+  const openUpgrade = () => { setOpen(null); setUpgrading(true); };
 
   return (
+    <UpgradeContext.Provider value={openUpgrade}>
     <div className="page-shell ss-page" style={{ maxWidth: 860 }}>
       <div className="lb-header ss-header">
         {org.logo_url && <img src={org.logo_url} alt="" className="ss-logo" />}
@@ -150,23 +158,25 @@ export default function SeasonStandings() {
         <div className="ss-picker">
           {seasons.map(s => (
             s.locked ? (
-              <a key={s.id} className="ss-chip ss-chip-locked" href={UPGRADE_URL} title="Past seasons come with a paid plan">🔒 {s.name}</a>
+              <button key={s.id} type="button" className="ss-chip ss-chip-locked" onClick={openUpgrade} title="Past seasons come with a paid plan">🔒 {s.name}</button>
             ) : (
               <button key={s.id} className={`ss-chip ${season?.id === s.id ? 'active' : ''}`} onClick={() => { setOpen(null); setSeasonId(s.id); }}>{s.name}</button>
             )
           ))}
           {lockedAllTime ? (
-            <a className="ss-chip ss-chip-locked" href={UPGRADE_URL} title="All-time standings come with a paid plan">🔒 All time</a>
+            <button type="button" className="ss-chip ss-chip-locked" onClick={openUpgrade} title="All-time standings come with a paid plan">🔒 All time</button>
           ) : (
             <button className={`ss-chip ${season?.id === 'all' ? 'active' : ''}`} onClick={() => { setOpen(null); setSeasonId('all'); }}>All time</button>
           )}
         </div>
       </div>
 
+      {upgrading && <UpgradeRequest orgSlug={orgSlug} groupName={org.name} onClose={() => setUpgrading(false)} />}
+
       {data.over_limit && (
         <div className="ss-banner">
           {data.player_count} players have played this season, and the {plan.name} plan covers {plan.players}.{' '}
-          <a href={UPGRADE_URL}>See group plans</a>
+          {canUpgrade ? <button type="button" className="ss-link" onClick={openUpgrade}>Upgrade the group</button> : <a href="/?plan=crew#groups">See group plans</a>}
         </div>
       )}
 
@@ -228,5 +238,6 @@ export default function SeasonStandings() {
 
       <p className="ss-foot">Scored live with <a href="/">Fairways Live</a>.</p>
     </div>
+    </UpgradeContext.Provider>
   );
 }
