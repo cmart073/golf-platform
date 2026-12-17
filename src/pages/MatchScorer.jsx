@@ -5,6 +5,7 @@ import { submitMatchHole as submitMatchHoleQueued } from '../offline/scorer';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { EventRules } from '../components/GameGuide';
 import '../styles/season.css';
+import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -282,6 +283,7 @@ export default function MatchScorer() {
   const [toast, setToast] = useState('');
   const [showStandings, setShowStandings] = useState(false);
   const [roundBusy, setRoundBusy] = useState(false);
+  const [groupCode, setGroupCode] = useState(null); // FL-14
   const navigate = useNavigate();
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
@@ -352,16 +354,27 @@ export default function MatchScorer() {
   // finish it so it counts in the season, then play the next one.
   const selfServe = !!ctx.self_serve;
   const links = ctx.links || {};
+  // FL-14: the group code that gets a Free group back to its round. Shown
+  // only if this phone started the group (or made the code); otherwise the
+  // scorer can make a new one, which replaces the old code.
+  const saved = savedFreeRound();
+  const savedCode = saved && saved.scorer_url === `/match/${scorerToken}` ? saved.group_code : (saved?.group_code && saved?.season_url && saved.season_url === links.season_url ? saved.group_code : null);
+  const shownCode = groupCode || savedCode;
+  const makeGroupCode = async () => {
+    if (savedCode && !window.confirm('Make a new group code? Your old code will stop working.')) return;
+    try {
+      const r = await api.matchGroupCode(scorerToken);
+      setGroupCode(r.group_code);
+      saveFreeRound({ scorer_url: `/match/${scorerToken}`, season_url: links.season_url, leaderboard_url: links.leaderboard_url, players: teams.map((t) => t.team_name), group_code: r.group_code });
+    } catch (e) { showToast('Error: ' + e.message); }
+  };
   const handleRound = async (action) => {
     if (action === 'finish' && !window.confirm('Finish the round? Scores lock and the round goes into your season table.')) return;
     setRoundBusy(true);
     try {
       const r = await api.matchRound(scorerToken, action);
       if (action === 'rematch' && r.scorer_url) {
-        try {
-          const saved = JSON.parse(localStorage.getItem('fl-free-round') || 'null') || {};
-          localStorage.setItem('fl-free-round', JSON.stringify({ ...saved, ...r, players: teams.map((t) => t.team_name), saved_at: Date.now() }));
-        } catch {}
+        saveFreeRound({ ...r, players: teams.map((t) => t.team_name) });
         setCtx(null); setLoading(true); setSelectedHole(1);
         navigate(r.scorer_url);
         return;
@@ -837,6 +850,13 @@ export default function MatchScorer() {
               <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Play another round</button>
             </>
           )}
+          <div className="ms-group-code">
+            {shownCode ? (
+              <p>Your group code: <strong>{shownCode}</strong>. Use it on Log in to get back here from any phone.</p>
+            ) : (
+              <p>Want to get back here from another phone? <button type="button" className="fs-textbtn" onClick={makeGroupCode}>Get our group code</button></p>
+            )}
+          </div>
           <div className="ms-self-serve-links">
             {links.leaderboard_url && <a href={links.leaderboard_url}>Leaderboard</a>}
             {links.season_url && <a href={links.season_url}>Season table</a>}

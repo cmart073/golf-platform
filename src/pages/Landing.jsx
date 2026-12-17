@@ -314,7 +314,7 @@ export default function Landing() {
             <a href="#how">How it works</a>
             <a href="#pricing">Pricing</a>
             <a href="#groups">Golf groups</a>
-            <a href="/admin">Organizer login</a>
+            <a href="/login">Log in</a>
             <a href="#book" className="lp-nav-cta">Get started</a>
           </div>
         </div>
@@ -674,7 +674,7 @@ export default function Landing() {
             <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
-            <a href="/admin">Organizer login</a>
+            <a href="/login">Log in</a>
           </div>
         </div>
       </footer>

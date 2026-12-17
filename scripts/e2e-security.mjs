@@ -369,6 +369,31 @@ async function main() {
       `free round context ${JSON.stringify(fctx.data).slice(0, 200)}`);
     ok(fctx.data.links?.season_url === fs.data.season_url && fctx.data.links?.leaderboard_url === fs.data.leaderboard_url, 'free round links');
     ok(!JSON.stringify(fctx.data).includes('access_token'), 'free scorer context leaks team tokens');
+
+    // FL-14: group code shown once at start; Log in with it finds the round.
+    const gc = fs.data.group_code;
+    ok(/^[a-z]+-[a-z]+-[a-z]+-[0-9]{2}$/.test(gc || ''), `free start group code ${gc}`);
+    const glIp = { 'CF-Connecting-IP': `203.0.113.${Math.floor(Math.random() * 200)}` };
+    const typed = gc ? gc.toUpperCase().replace(/-/g, ' ') : '';
+    const gl = await call('POST', '/api/public/group-login', { headers: glIp, body: { code: typed } });
+    ok(gl.status === 200 && gl.data.scorer_url === fs.data.scorer_url, `group login -> ${gl.status} ${JSON.stringify(gl.data).slice(0, 120)}`);
+    const glWrong = await call('POST', '/api/public/group-login', { headers: glIp, body: { code: 'maple-birdie-river-00' } });
+    const glJunk = await call('POST', '/api/public/group-login', { headers: glIp, body: { code: "' OR '1'='1" } });
+    ok(glWrong.status === 404 && glJunk.status === 404 && glWrong.data.error === glJunk.data.error, `group login misses ${glWrong.status} ${glJunk.status}`);
+    const glX = await call('POST', '/api/public/group-login', { headers: { ...glIp, Origin: 'https://evil.example' }, body: { code: gc } });
+    ok(glX.status === 403, `cross-site group login -> ${glX.status}`);
+    ok(gc && !JSON.stringify(fctx.data).includes(gc), 'group code shows in the scorer context');
+    const lbCode = await call('GET', `/api/public${fs.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`);
+    ok(gc && !JSON.stringify(lbCode.data).includes(gc) && !JSON.stringify(lbCode.data).includes('access_code'), 'group code shows on the leaderboard');
+    const newCode = await call('POST', `/api/score/match/${fTok}/group-code`, { headers: glIp });
+    ok(newCode.status === 201 && newCode.data.group_code && newCode.data.group_code !== gc, `new group code -> ${newCode.status}`);
+    const glOld = await call('POST', '/api/public/group-login', { headers: glIp, body: { code: gc } });
+    const glNew = await call('POST', '/api/public/group-login', { headers: glIp, body: { code: newCode.data.group_code } });
+    ok(glOld.status === 404 && glNew.status === 200, `old code ${glOld.status}, new code ${glNew.status}`);
+    // 10 tries per network every 10 minutes (5 counted above; cross-site is refused first).
+    const glLim = [];
+    for (let i = 0; i < 6; i++) glLim.push((await call('POST', '/api/public/group-login', { headers: glIp, body: { code: 'maple-birdie-river-01' } })).status);
+    ok(glLim.slice(0, 5).every((x) => x === 404) && glLim[5] === 429, `group login rate limit ${glLim}`);
     const evRow = (await must('GET', `/api/admin/orgs`, {})).find((o) => o.name === `zz-sec free ${RUN}`);
     ok(evRow && evRow.group_plan === 'group_free' && Number(evRow.season_tracking) === 1, `free org row ${JSON.stringify(evRow).slice(0, 160)}`);
     const early = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'finish' } });
@@ -408,6 +433,8 @@ async function main() {
   ok(notFree.status === 403, `round control on an organizer event -> ${notFree.status}`);
   const orgCtx = await call('GET', `/api/score/match/${orgEv.scorer_token}/context`);
   ok(orgCtx.data?.self_serve === false && orgCtx.data?.event?.status === 'draft', 'organizer event shows Free controls or went live');
+  const paidCode = await call('POST', `/api/score/match/${orgEv.scorer_token}/group-code`);
+  ok(paidCode.status === 403, `group code on an organizer event -> ${paidCode.status}`);
   await call('DELETE', `/api/admin/events/${orgEv.id}`);
   const junk = await call('POST', `/api/score/match/${encodeURIComponent("' OR '1'='1")}/round`, { body: { action: 'start' } });
   ok(junk.status === 404, `round control with junk token -> ${junk.status}`);

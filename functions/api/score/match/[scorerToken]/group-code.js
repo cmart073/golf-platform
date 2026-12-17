@@ -1,0 +1,29 @@
+// POST /api/score/match/:scorerToken/group-code — FL-14. A Free group that
+// started before group codes existed (or lost its code) makes a new one
+// from its scorecard. The scorer link proves the group is theirs. A new
+// code replaces the old one, which stops working.
+import { json, err } from '../../../../_shared.js';
+import { hit, clientIp, sameOrigin } from '../../../../_rate_limit.js';
+import { isEventTokenExpired } from '../../../../_tokens.js';
+import { assignCode } from '../../../../_group_code.js';
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  const db = env.DB;
+  if (!sameOrigin(request)) return err('Please use your scorecard on fairwayslive.com', 403);
+  const event = await db.prepare(
+    `SELECT e.id, e.org_id, e.token_policy, e.token_expires_at, e.created_at, e.date, e.status, o.group_plan
+       FROM events e JOIN organizations o ON o.id = e.org_id
+      WHERE e.scorer_token = ?`
+  ).bind(context.params.scorerToken).first();
+  if (!event) return err('Invalid scorer token', 404);
+  if (event.group_plan !== 'group_free') return err('Group codes are for Free groups. Your organizer signs in through Log in.', 403);
+  if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
+
+  const limit = await hit(db, `gcode:${clientIp(request)}`, 5, 3600);
+  if (!limit.allowed) return err('Too many new codes. Please wait an hour and try again.', 429);
+
+  const code = await assignCode(db, event.org_id);
+  if (!code) return err('Group codes are not switched on yet. Keep your scorecard link for now.', 503);
+  return json({ ok: true, group_code: code }, 201);
+}

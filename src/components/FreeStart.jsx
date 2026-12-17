@@ -1,21 +1,12 @@
 import React, { useState } from 'react';
 import { api } from '../api';
+import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 
 // Free group start: two names and go. The round is made on the spot and
 // the scorecard link is their key, so we keep it on this device too.
 const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
-const SAVED_KEY = 'fl-free-round';
-
-export function savedFreeRound() {
-  try {
-    const r = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null');
-    return r && typeof r.scorer_url === 'string' && r.scorer_url.startsWith('/match/') ? r : null;
-  } catch { return null; }
-}
-
-function saveFreeRound(r) {
-  try { localStorage.setItem(SAVED_KEY, JSON.stringify({ ...r, saved_at: Date.now() })); } catch {}
-}
+// The saved round helpers live in src/lib/freeRound.js (shared with /login).
+export { savedFreeRound };
 
 function absolute(path) {
   return typeof window === 'undefined' ? path : window.location.origin + path;
@@ -44,6 +35,24 @@ function CopyLink({ path, label }) {
   );
 }
 
+// FL-14: the group's code, shown once at start. It's the way back to the
+// round on another phone (Log in on the home page).
+export function GroupCode({ code }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
+  };
+  return (
+    <div className="fs-link fs-code">
+      <div className="fs-link-label">Your group code. Use it on Log in to get back to your round from any phone. Keep it to yourselves.</div>
+      <div className="fs-link-row">
+        <input readOnly value={code} onFocus={(e) => e.target.select()} aria-label="Your group code" />
+        <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+      </div>
+    </div>
+  );
+}
+
 export function FreeRoundReady({ round, onAnother }) {
   return (
     <div className="lp-book-done">
@@ -52,6 +61,7 @@ export function FreeRoundReady({ round, onAnother }) {
       <p><a className="lp-btn lp-btn-primary" href={round.scorer_url}>Open the scorecard</a></p>
       <CopyLink path={round.scorer_url} label="Scorecard link. Keep it: it's your key, and anyone with it can enter scores." />
       <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddy (view only)" />
+      {round.group_code && <GroupCode code={round.group_code} />}
       <p className="lp-book-fine">
         When you're done, tap Finish round on the scorecard so it counts in your <a href={round.season_url}>season table</a>.
         Next time, tap Play another round on the finished scorecard to keep the same group going.
@@ -149,7 +159,7 @@ export default function FreeStart() {
         {state === 'sending' ? 'Starting...' : 'Start our round'}
       </button>
       <p className="lp-book-fine">
-        Free for 2 players. No email, no card and no login: you get a scorecard link to keep. Scores show on a public leaderboard
+        Free for 2 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
         only people with the link can find.
       </p>
     </form>

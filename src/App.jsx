@@ -13,6 +13,7 @@ import Leaderboard from './pages/Leaderboard';
 import TVMode from './pages/TVMode';
 import Landing from './pages/Landing';
 import SeasonStandings from './pages/SeasonStandings';
+import Login from './pages/Login';
 import { Privacy, Terms, NotFound } from './pages/Legal';
 
 // Viewer pages (leaderboard, season) link the logo home. Scoring pages
@@ -54,6 +55,9 @@ export default function App() {
         <Route path="/admin/event/:eventId/qr-pack" element={<><AdminBar /><QRPack /></>} />
         <Route path="/admin/event/:eventId/audit" element={<><AdminBar /><AuditLog /></>} />
         <Route path="/admin/event/:eventId/print" element={<PrintResults />} />
+
+        {/* Log in: Free groups by code or saved round; organizers go on to /admin */}
+        <Route path="/login" element={<><PublicBar home /><Login /></>} />
 
         {/* Public routes — clean public nav */}
         <Route path="/score/:accessToken" element={<><PublicBar /><ScoreEntry /></>} />
