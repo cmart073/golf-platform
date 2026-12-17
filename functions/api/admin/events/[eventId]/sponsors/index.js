@@ -1,5 +1,6 @@
 import { cleanUrl } from '../../../../../_shared.js';
 import { eventPlan, requireFeature } from '../../../../../_plan_limits.js';
+import { cleanSponsorName, cleanHoleNumber } from '../../../../../_sponsors.js';
 
 function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
@@ -26,16 +27,44 @@ export async function onRequestPost(context) {
   if (!logo_url) return err('Add the sponsor logo as a web address that starts with https://');
   if (link_url === undefined) return err('The sponsor link must be a web address that starts with https://');
 
-  const event = await db.prepare('SELECT id FROM events WHERE id = ?').bind(eventId).first();
+  const name = cleanSponsorName(body.name);
+  if (name && typeof name === 'object') return err(name.error);
+
+  const event = await db.prepare('SELECT id, holes FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
   const locked = await requireFeature(context, await eventPlan(db, eventId), 'sponsors');
   if (locked) return locked;
 
-  const id = newId('sp_');
-  await db.prepare(
-    'INSERT INTO sponsors (id, event_id, logo_url, display_order, link_url, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).bind(id, eventId, logo_url, display_order || 0, link_url || null, now()).run();
+  const hole = cleanHoleNumber(body.hole_number, event.holes);
+  if (hole.error) return err(hole.error);
 
-  return json({ id, logo_url, display_order: display_order || 0, link_url }, 201);
+  const id = newId('sp_');
+  if (hole.value == null && !name) {
+    // Event-wide sponsor with no name: same insert as before hole sponsors
+    // existed, so it works even before migration 0022 is applied.
+    await db.prepare(
+      'INSERT INTO sponsors (id, event_id, logo_url, display_order, link_url, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(id, eventId, logo_url, display_order || 0, link_url || null, now()).run();
+    return json({ id, logo_url, display_order: display_order || 0, link_url, name: null, hole_number: null }, 201);
+  }
+
+  try {
+    if (hole.value != null) {
+      const taken = await db.prepare(
+        'SELECT id FROM sponsors WHERE event_id = ? AND hole_number = ?'
+      ).bind(eventId, hole.value).first();
+      if (taken) return err(`Hole ${hole.value} already has a sponsor. Remove it first to add another.`, 409);
+    }
+    await db.prepare(
+      'INSERT INTO sponsors (id, event_id, logo_url, display_order, link_url, created_at, name, hole_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(id, eventId, logo_url, display_order || 0, link_url || null, now(), name || null, hole.value).run();
+  } catch (e) {
+    if (/no such column|has no column/i.test(String(e?.message || e))) {
+      return err('Hole sponsors are not switched on yet. Please try again later.', 503);
+    }
+    throw e;
+  }
+
+  return json({ id, logo_url, display_order: display_order || 0, link_url, name: name || null, hole_number: hole.value }, 201);
 }

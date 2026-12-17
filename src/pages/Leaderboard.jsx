@@ -159,6 +159,16 @@ export default function Leaderboard() {
 
   const { data, error, loading, lastSuccessAt, isStale, isOffline, refresh } = useLivePoll(fetcher, { intervalMs: (d) => eventPollMs(d?.event?.status) });
 
+  // Sponsor strip (FL-1): fetched once per page load; failures show nothing.
+  const [sponsors, setSponsors] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    api.getPublicSponsors(orgSlug, eventSlug)
+      .then((list) => { if (alive && Array.isArray(list)) setSponsors(list); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [orgSlug, eventSlug]);
+
   if (loading) return <div className="page-shell"><div className="loading">Loading leaderboard...</div></div>;
   if (error && !data) {
     const missing = error.status === 404;
@@ -408,6 +418,25 @@ export default function Leaderboard() {
 
           <EventRules enabledGames={event.enabled_games} presetId={event.format_preset} title="How to play" />
         </>
+      )}
+
+      {sponsors.length > 0 && (
+        <div className="lb-sponsors" aria-label="Sponsors">
+          {sponsors.map((sp) => {
+            const caption = [sp.hole_number ? `Hole ${sp.hole_number}` : null, sp.name].filter(Boolean).join(' · ');
+            const href = typeof sp.link_url === 'string' && sp.link_url.startsWith('https://') ? sp.link_url : null;
+            const inner = (
+              <>
+                <img src={sp.logo_url} alt={sp.name || 'Sponsor'} loading="lazy" referrerPolicy="no-referrer"
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                {caption && <span>{caption}</span>}
+              </>
+            );
+            return href
+              ? <a key={sp.id} className="lb-sponsor" href={href} target="_blank" rel="noopener noreferrer">{inner}</a>
+              : <div key={sp.id} className="lb-sponsor">{inner}</div>;
+          })}
+        </div>
       )}
     </div>
   );

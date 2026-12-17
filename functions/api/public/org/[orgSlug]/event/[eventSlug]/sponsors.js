@@ -20,9 +20,19 @@ export async function onRequestGet(context) {
   ).bind(org.id, eventSlug).first();
   if (!event) return err('Event not found', 404);
 
-  const { results: sponsors } = await db.prepare(
-    'SELECT id, logo_url, display_order, link_url FROM sponsors WHERE event_id = ? ORDER BY display_order ASC'
+  // SELECT * so this keeps working before migration 0022 adds name and
+  // hole_number; only the public fields are returned.
+  const { results } = await db.prepare(
+    'SELECT * FROM sponsors WHERE event_id = ? ORDER BY display_order ASC'
   ).bind(event.id).all();
 
+  const sponsors = (results || []).map((s) => ({
+    id: s.id,
+    logo_url: s.logo_url,
+    display_order: s.display_order,
+    link_url: s.link_url || null,
+    name: s.name || null,
+    hole_number: Number.isInteger(s.hole_number) ? s.hole_number : null,
+  }));
   return json(sponsors);
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { EventRules } from '../components/GameGuide';
 import { useParams, Link } from 'react-router-dom';
+import HoleSponsor from '../components/HoleSponsor';
 import { api } from '../api';
 import { submitTeamHole } from '../offline/scorer';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
@@ -594,6 +595,7 @@ export default function ScoreEntry() {
               </div>
             )}
             <div className="par-display">Par <strong>{currentPar}</strong></div>
+            <HoleSponsor sponsor={ctx?.hole_sponsors?.[selectedHole]} />
 
             {isNotLive || isEventLocked ? (
               <div style={{ fontSize: '2.5rem', fontWeight: 600, color: 'var(--green-900)', padding: '0.5rem 0' }}>

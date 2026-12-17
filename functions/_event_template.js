@@ -58,6 +58,8 @@ export function extractTemplate(eventRow, sponsors = []) {
       logo_url: s.logo_url,
       link_url: s.link_url || null,
       display_order: s.display_order ?? 0,
+      name: s.name || null,
+      hole_number: Number.isInteger(s.hole_number) ? s.hole_number : null,
     })),
     source_event_id: eventRow.id,
   };

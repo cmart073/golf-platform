@@ -1,4 +1,6 @@
 import { isEventTokenExpired, tokenStateSnapshot } from '../../../_tokens.js';
+import { eventPlan } from '../../../_plan_limits.js';
+import { holeSponsorMap } from '../../../_sponsors.js';
 
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
@@ -82,6 +84,20 @@ export async function onRequestGet(context) {
     } catch { /* table missing */ }
   }
 
+  // Hole sponsors (FL-1): only on plans that include sponsors, so a
+  // downgraded event shows none. SELECT * keeps this safe before migration
+  // 0022; rows without hole_number are skipped.
+  let holeSponsors = {};
+  try {
+    const plan = await eventPlan(db, event.id);
+    if (plan?.features?.sponsors) {
+      const { results: sp } = await db.prepare(
+        'SELECT * FROM sponsors WHERE event_id = ? ORDER BY display_order ASC'
+      ).bind(event.id).all();
+      holeSponsors = holeSponsorMap(sp);
+    }
+  } catch { /* leave empty */ }
+
   // Determine shotgun flag — try the new column, fall back gracefully for
   // pre-migration DBs.
   const shotgunStart = event.shotgun_start === 1 || event.shotgun_start === true;
@@ -124,6 +140,7 @@ export async function onRequestGet(context) {
     your_holes: yourHoles,
     mulligans,
     player_scores: playerScores,
+    hole_sponsors: holeSponsors,
   });
 }
 

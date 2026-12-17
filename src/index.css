@@ -1847,3 +1847,12 @@ html {
   -moz-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+
+/* FL-1 hole sponsors */
+.hole-sponsor { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0.25rem auto 0.5rem; padding: 0.35rem 0.75rem; border: 1px solid var(--slate-200); border-radius: var(--radius-md); background: white; color: var(--slate-700); font-size: 0.9rem; text-decoration: none; max-width: 100%; }
+.hole-sponsor-logo { max-height: 48px; max-width: 120px; object-fit: contain; }
+.hole-sponsor-text { overflow-wrap: anywhere; }
+.lb-sponsors { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; align-items: flex-end; margin: 2rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--slate-200); }
+.lb-sponsor { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: 0.75rem; color: var(--slate-500); text-decoration: none; }
+.lb-sponsor img { max-height: 44px; max-width: 140px; object-fit: contain; }
+.tv-sponsor-caption { font-size: 0.5em; opacity: 0.85; margin-top: 0.3em; text-align: center; }

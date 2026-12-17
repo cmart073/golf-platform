@@ -98,10 +98,13 @@ function StartingHoleEditor({ teamId, initialValue, eventId, onSaved, showToast 
 }
 
 /* ── Sponsor management ── */
-function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '' }) {
+function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '', holeCount = 18 }) {
   const [sponsors, setSponsors] = useState(initialSponsors || []);
   const [logoUrl, setLogoUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
+  const [name, setName] = useState('');
+  const [hole, setHole] = useState('');
+  const takenHoles = new Set(sponsors.filter(sp => Number.isInteger(sp.hole_number)).map(sp => sp.hole_number));
   const [adding, setAdding] = useState(false);
 
   useEffect(() => { setSponsors(initialSponsors || []); }, [initialSponsors]);
@@ -110,8 +113,11 @@ function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked =
     if (!logoUrl.trim()) return;
     setAdding(true);
     try {
-      await api.addSponsor(eventId, { logo_url: logoUrl, display_order: sponsors.length, link_url: linkUrl || undefined });
-      setLogoUrl(''); setLinkUrl('');
+      await api.addSponsor(eventId, {
+        logo_url: logoUrl, display_order: sponsors.length, link_url: linkUrl || undefined,
+        name: name.trim() || undefined, hole_number: hole ? Number(hole) : null,
+      });
+      setLogoUrl(''); setLinkUrl(''); setName(''); setHole('');
       onUpdate();
     } catch (e) { alert(e.message); }
     finally { setAdding(false); }
@@ -132,6 +138,11 @@ function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked =
           {sponsors.map(sp => (
             <div key={sp.id} className="sponsor-card">
               <img src={sp.logo_url} alt="Sponsor" onError={(e) => { e.target.style.display = 'none'; }} />
+              {(sp.hole_number || sp.name) && (
+                <div style={{ fontSize: '0.8rem', color: 'var(--slate-600)', marginTop: '0.3rem' }}>
+                  {[sp.hole_number ? `Hole ${sp.hole_number}` : null, sp.name].filter(Boolean).join(' · ')}
+                </div>
+              )}
               <button className="sponsor-delete" onClick={() => handleDelete(sp.id)} title="Remove">✕</button>
             </div>
           ))}
@@ -148,6 +159,19 @@ function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked =
         <div style={{ flex: '1 1 150px' }}>
           <label className="input-label">Link URL</label>
           <input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} placeholder="https://sponsor.com" className="input" />
+        </div>
+        <div style={{ flex: '1 1 140px' }}>
+          <label className="input-label">Sponsor name</label>
+          <input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="Acme Hardware" className="input" />
+        </div>
+        <div style={{ flex: '0 1 130px' }}>
+          <label className="input-label">Hole</label>
+          <select value={hole} onChange={e => setHole(e.target.value)} className="input">
+            <option value="">Whole event</option>
+            {Array.from({ length: holeCount }, (_, i) => i + 1).map(n => (
+              <option key={n} value={n} disabled={takenHoles.has(n)}>Hole {n}{takenHoles.has(n) ? ' (taken)' : ''}</option>
+            ))}
+          </select>
         </div>
         <button className="btn btn-primary" onClick={handleAdd} disabled={adding || !logoUrl.trim()}>
           {adding ? 'Adding...' : '+ Add'}
@@ -1410,7 +1434,8 @@ export default function EventDetail() {
 
       {/* Sponsors */}
       <SponsorSection eventId={eventId} sponsors={sponsors} onUpdate={load}
-        locked={!owner && plan && !plan.features?.sponsors} planName={plan?.name} />
+        locked={!owner && plan && !plan.features?.sponsors} planName={plan?.name}
+        holeCount={Number(event?.holes) || 18} />
 
       {/* Teams */}
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>

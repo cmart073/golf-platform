@@ -120,10 +120,17 @@ export async function onRequestPost(context) {
       && (isOwner(context) || (await eventPlan(db, sourceId)).features.sponsors);
     if (copySponsors) {
       for (const s of template.sponsors) {
-        stmts.push(
-          db.prepare(
+        // A hole the new event doesn't have (18 -> 9) becomes event-wide.
+        const hole = Number.isInteger(s.hole_number) && s.hole_number <= (Number(template.holes) || 18) ? s.hole_number : null;
+        const plain = s.name == null && hole == null;
+        stmts.push(plain
+          ? db.prepare(
             'INSERT INTO sponsors (id, event_id, logo_url, display_order, link_url) VALUES (?, ?, ?, ?, ?)',
-          ).bind(newId('spn_'), newEventId, s.logo_url, s.display_order ?? 0, s.link_url || null),
+          ).bind(newId('spn_'), newEventId, s.logo_url, s.display_order ?? 0, s.link_url || null)
+          // Rows that have name/hole_number exist only after migration 0022.
+          : db.prepare(
+            'INSERT INTO sponsors (id, event_id, logo_url, display_order, link_url, name, hole_number) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          ).bind(newId('spn_'), newEventId, s.logo_url, s.display_order ?? 0, s.link_url || null, s.name ?? null, hole),
         );
       }
     }

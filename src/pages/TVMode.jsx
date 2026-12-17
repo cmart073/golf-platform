@@ -153,6 +153,11 @@ export default function TVMode() {
               className={`tv-sponsor ${i === activeSponsor ? 'tv-sponsor-active' : ''}`}
             >
               <img src={sp.logo_url} alt="Sponsor" />
+              {(sp.hole_number || sp.name) && (
+                <div className="tv-sponsor-caption">
+                  {[sp.hole_number ? `Hole ${sp.hole_number}` : null, sp.name].filter(Boolean).join(' · ')}
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -154,6 +154,39 @@ async function main() {
   ok(jsLink.status === 400, `javascript: sponsor link accepted -> ${jsLink.status}`);
   const jsLogo = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'javascript:alert(1)' } });
   ok(jsLogo.status === 400, `javascript: sponsor logo accepted -> ${jsLogo.status}`);
+
+  // Hole sponsors (FL-1): checks on hole and name, one sponsor per hole,
+  // org scoping on PATCH, and the scoring context shows only this event's.
+  const h7 = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/h7.png', name: '  Acme\u0007 Hardware ', hole_number: 7 } });
+  ok(h7.status === 201 && h7.data?.hole_number === 7 && h7.data?.name === 'Acme Hardware', `hole sponsor add -> ${h7.status} ${JSON.stringify(h7.data).slice(0, 120)}`);
+  const h7dup = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/x.png', hole_number: 7 } });
+  ok(h7dup.status === 409, `second hole-7 sponsor -> ${h7dup.status}`);
+  const h19 = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/x.png', hole_number: 19 } });
+  ok(h19.status === 400, `hole 19 sponsor on 18 holes -> ${h19.status}`);
+  const hBad = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/x.png', hole_number: '3; DROP TABLE sponsors' } });
+  ok(hBad.status === 400, `junk hole number -> ${hBad.status}`);
+  const longName = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/x.png', name: 'x'.repeat(61) } });
+  ok(longName.status === 400, `61-char sponsor name -> ${longName.status}`);
+  const bH7 = await call('POST', `/api/admin/events/${B.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/b7.png', name: 'zz-sec B only', hole_number: 7 } });
+  ok(bH7.status === 201, `org B hole sponsor add -> ${bH7.status}`);
+  if (h7.data?.id) {
+    const crossPatch = await call('PATCH', `/api/admin/events/${A.ev.id}/sponsors/${h7.data.id}`, { as: ORG_B_USER, body: { name: 'hijack' } });
+    ok([401, 403, 404].includes(crossPatch.status), `org B organizer patched org A sponsor -> ${crossPatch.status}`);
+    const wrongEv = await call('PATCH', `/api/admin/events/${B.ev.id}/sponsors/${h7.data.id}`, { body: { name: 'moved' } });
+    ok(wrongEv.status === 404, `sponsor patched through another event -> ${wrongEv.status}`);
+    const mv = await call('PATCH', `/api/admin/events/${A.ev.id}/sponsors/${h7.data.id}`, { body: { hole_number: 8, name: 'Acme' } });
+    ok(mv.status === 200 && mv.data?.hole_number === 8, `move hole sponsor -> ${mv.status}`);
+    const back = await call('PATCH', `/api/admin/events/${A.ev.id}/sponsors/${h7.data.id}`, { body: { hole_number: 7 } });
+    ok(back.status === 200, `move hole sponsor back -> ${back.status}`);
+  }
+  if (A.team.access_token) {
+    const hctx = await call('GET', `/api/score/${A.team.access_token}/context`);
+    const hs = hctx.data?.hole_sponsors || {};
+    ok(hctx.status === 200 && hs['7']?.name === 'Acme', `context hole sponsor -> ${JSON.stringify(hs).slice(0, 160)}`);
+    ok(!JSON.stringify(hs).includes('zz-sec B only') && !hs['8'] && Object.keys(hs).length === 1, 'context shows another hole or event sponsor');
+  }
+  const pubSp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors`);
+  ok(pubSp.status === 200 && (pubSp.data || []).some((x) => x.hole_number === 7 && x.name === 'Acme'), 'public sponsors missing hole/name');
   const badSlug = await call('PATCH', `/api/admin/events/${A.ev.id}`, { body: { slug: '../../Admin Page<script>' } });
   ok(badSlug.status === 200 && /^[a-z0-9-]+$/.test(badSlug.data?.event?.slug || badSlug.data?.slug || 'admin-page-script'), `event slug not cleaned ${JSON.stringify(badSlug.data).slice(0, 120)}`);
   await call('PATCH', `/api/admin/events/${A.ev.id}`, { body: { slug: 'zz-sec-ev-a' } });

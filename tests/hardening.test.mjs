@@ -30,4 +30,44 @@ t('posts from another site are refused', () => {
   assert.equal(sameOrigin(req('https://evil.example')), false);
 });
 
+
+// FL-1 hole sponsors: name and hole checks.
+const { cleanSponsorName, cleanHoleNumber, holeSponsorMap } = await import('../functions/_sponsors.js');
+
+t('sponsor names are plain, trimmed and at most 60 characters', () => {
+  assert.equal(cleanSponsorName(null), null);
+  assert.equal(cleanSponsorName('   '), null);
+  assert.equal(cleanSponsorName('  Acme\u0007  Hardware\n'), 'Acme Hardware');
+  assert.equal(cleanSponsorName('Bob\u202eevil'), 'Bobevil');
+  assert.equal(cleanSponsorName('x'.repeat(60)), 'x'.repeat(60));
+  assert.ok(cleanSponsorName('x'.repeat(61)).error);
+  assert.ok(cleanSponsorName(42).error);
+  assert.equal(cleanSponsorName('<b>Acme</b>'), '<b>Acme</b>', 'kept as text; React escapes it');
+});
+
+t('sponsor hole must be a whole number on the course, or the whole event', () => {
+  assert.deepEqual(cleanHoleNumber(null, 18), { value: null });
+  assert.deepEqual(cleanHoleNumber('', 18), { value: null });
+  assert.deepEqual(cleanHoleNumber(7, 18), { value: 7 });
+  assert.deepEqual(cleanHoleNumber('9', 9), { value: 9 });
+  assert.ok(cleanHoleNumber(10, 9).error);
+  assert.ok(cleanHoleNumber(0, 18).error);
+  assert.ok(cleanHoleNumber(7.5, 18).error);
+  assert.ok(cleanHoleNumber('7; DROP TABLE x', 18).error);
+  assert.ok(cleanHoleNumber(-1, 18).error);
+  assert.deepEqual(cleanHoleNumber(18, undefined), { value: 18 });
+});
+
+t('hole sponsor map keeps hole rows only, first wins', () => {
+  const m = holeSponsorMap([
+    { hole_number: null, logo_url: 'https://a', name: 'Event' },
+    { hole_number: 7, logo_url: 'https://b', name: 'Acme', link_url: 'https://acme' },
+    { hole_number: 7, logo_url: 'https://c', name: 'Second' },
+    { logo_url: 'https://d' },
+  ]);
+  assert.deepEqual(Object.keys(m), ['7']);
+  assert.deepEqual(m[7], { name: 'Acme', logo_url: 'https://b', link_url: 'https://acme' });
+  assert.deepEqual(holeSponsorMap(undefined), {});
+});
+
 console.log('All hardening tests passed');

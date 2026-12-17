@@ -146,6 +146,7 @@ export const api = {
   getSponsors: (eventId) => request(`/api/admin/events/${eventId}/sponsors`),
   addSponsor: (eventId, body) => request(`/api/admin/events/${eventId}/sponsors`, { method: 'POST', body: JSON.stringify(body) }),
   deleteSponsor: (eventId, sponsorId) => request(`/api/admin/events/${eventId}/sponsors/${sponsorId}`, { method: 'DELETE' }),
+  updateSponsor: (eventId, sponsorId, body) => request(`/api/admin/events/${eventId}/sponsors/${sponsorId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   // Public - Scoring (individual team)
   getScoreContext: (token) => request(`/api/score/${token}/context`),
