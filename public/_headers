@@ -13,7 +13,7 @@
 /sw.js
   Cache-Control: no-cache
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: no-cache
 /score/*
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
