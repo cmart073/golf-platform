@@ -305,6 +305,35 @@ async function main() {
   ok(lbHidden.data?.hidden === true && !(lbHidden.data?.teams || []).length, 'hidden board still sends teams (results page would show them)');
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
 
+  // FL-7: organizer announcements. Org B can't post on org A's event; the
+  // note reaches the public leaderboard (hidden or not) and the scorecard as
+  // plain JSON text; clearing it removes it.
+  const annPath = `/api/admin/events/${A.ev.id}/announcement`;
+  const annCross = await call('PUT', annPath, { as: ORG_B_USER, body: { text: 'pwned' } });
+  ok([401, 403, 404].includes(annCross.status), `org B announcement on org A -> ${annCross.status}`);
+  const annBad = await call('PUT', annPath, { body: { text: 42 } });
+  ok(annBad.status === 400, `non-string announcement -> ${annBad.status}`);
+  const annSet = await call('PUT', annPath, { body: { text: '  <script>x</script>  ' } });
+  ok(annSet.status === 200 && annSet.data?.announcement?.text === '<script>x</script>', `set announcement -> ${annSet.status} ${JSON.stringify(annSet.data)}`);
+  const annLong = await call('PUT', annPath, { body: { text: 'b'.repeat(400) } });
+  ok(annLong.status === 200 && annLong.data?.announcement?.text?.length === 200, 'announcement not capped at 200');
+  await must('PUT', annPath, { body: { text: 'Lunch at the turn' } });
+  const annLb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?ann=${Date.now()}`);
+  ok(annLb.data?.event?.announcement?.text === 'Lunch at the turn', `leaderboard announcement -> ${JSON.stringify(annLb.data?.event?.announcement)}`);
+  ok(Object.keys(annLb.data?.event?.announcement || {}).sort().join() === 'text,updated_at', 'announcement carries more than text and time');
+  if (A.team.access_token) {
+    const annCtx = await call('GET', `/api/score/${A.team.access_token}/context`);
+    ok(annCtx.data?.event?.announcement?.text === 'Lunch at the turn', 'scorecard context misses the announcement');
+  }
+  await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
+  const annHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?annh=${Date.now()}`);
+  ok(annHidden.data?.hidden === true && annHidden.data?.event?.announcement?.text === 'Lunch at the turn', 'hidden board drops the announcement');
+  await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
+  const annClear = await call('PUT', annPath, { body: { text: '' } });
+  ok(annClear.status === 200 && annClear.data?.announcement === null, `clear announcement -> ${annClear.status}`);
+  const annGone = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?annc=${Date.now()}`);
+  ok(annGone.data?.event?.announcement === null, 'cleared announcement still shows');
+
   // 5. Scoring link: right token works, wrong/garbage token refused, SQL
   // metacharacters handled.
   const token = A.team.access_token;

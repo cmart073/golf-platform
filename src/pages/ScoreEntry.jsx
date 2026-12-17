@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { EventRules } from '../components/GameGuide';
 import { useParams, Link } from 'react-router-dom';
 import HoleSponsor from '../components/HoleSponsor';
+import AnnouncementBanner from '../components/AnnouncementBanner';
 import { api } from '../api';
 import { submitTeamHole } from '../offline/scorer';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
@@ -423,6 +424,7 @@ export default function ScoreEntry() {
   return (
     <div className="score-page">
       <SyncStatusPill />
+      <AnnouncementBanner variant="phone" announcement={lbData?.event ? (lbData.event.announcement ?? null) : (event.announcement ?? null)} />
       {/* Header */}
       <div className="score-header">
         <h1>{event.name}</h1>

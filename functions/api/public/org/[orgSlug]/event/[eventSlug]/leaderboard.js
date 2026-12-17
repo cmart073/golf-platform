@@ -2,6 +2,7 @@ import { computeGameResults, rankStrokeIndex, strokesOnHole } from '../../../../
 import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
 import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multiday.js';
 import { err, replyWith } from '../../../../../../_shared.js';
+import { publicAnnouncement } from '../../../../../../_announcement.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
@@ -191,7 +192,7 @@ async function buildLeaderboard(context) {
   const totalPar = board.totalPar;
   if (board.hidden) {
     return json({
-      event: { name: event.name, date: event.date, holes: event.holes, status: event.status, leaderboard_visible: false },
+      event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: false },
       totals: { total_par: totalPar },
       teams: [],
       hidden: true,
@@ -202,7 +203,7 @@ async function buildLeaderboard(context) {
 
   if (board.empty) {
     return json({
-      event: { name: event.name, date: event.date, holes: event.holes, status: event.status, leaderboard_visible: true },
+      event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true },
       totals: { total_par: totalPar },
       org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
@@ -214,7 +215,7 @@ async function buildLeaderboard(context) {
 
   const { teams: leaderboard, game_results, enabledGames, rankBy, useNet } = board;
   return json({
-    event: { name: event.name, date: event.date, holes: event.holes, status: event.status, leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0 },
+    event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0 },
     org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
     totals: { total_par: totalPar },

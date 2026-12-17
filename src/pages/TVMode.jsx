@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
+import AnnouncementBanner from '../components/AnnouncementBanner';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -99,6 +100,8 @@ export default function TVMode() {
           {isCompleted && <div className="tv-final-badge">FINAL RESULTS</div>}
         </div>
       </div>
+
+      <AnnouncementBanner variant="tv" announcement={event.announcement} />
 
       {/* Leaderboard */}
       {hidden ? (

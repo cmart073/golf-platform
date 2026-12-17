@@ -4,6 +4,7 @@ import { fmtToPar } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
+import AnnouncementBanner from '../components/AnnouncementBanner';
 import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 
@@ -236,6 +237,8 @@ export default function Leaderboard() {
           {isCompleted && <span className="badge badge-completed">FINAL RESULTS</span>}
         </div>
       </div>
+
+      <AnnouncementBanner variant="board" announcement={event.announcement} />
 
       {rounds && (
         <div className="lb-flights" role="tablist" aria-label="Rounds">

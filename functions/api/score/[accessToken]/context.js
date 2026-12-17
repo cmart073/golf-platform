@@ -2,6 +2,7 @@ import { isEventTokenExpired, tokenStateSnapshot } from '../../../_tokens.js';
 import { eventPlan } from '../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../_sponsors.js';
 import { json, err } from '../../../_shared.js';
+import { publicAnnouncement } from '../../../_announcement.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -128,6 +129,7 @@ export async function onRequestGet(context) {
       shotgun_start: shotgunStart,
       slug: event.slug,
       show_side_games: event.leaderboard_show_side_games !== 0,
+      announcement: publicAnnouncement(event),
       ...tokenStateSnapshot(event),
     },
     token_expired: isEventTokenExpired(event),

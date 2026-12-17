@@ -6,6 +6,7 @@ import { EventRules } from '../components/GameGuide';
 import RoundsCard from '../components/RoundsCard';
 import ShareResults from '../components/ShareResults';
 import RosterLinks from '../components/RosterLinks';
+import AnnouncementSection from '../components/AnnouncementSection';
 import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
 import '../styles/wizard-v3.css';
 
@@ -950,6 +951,11 @@ export default function EventDetail() {
           <div className="god-stats-label">Still Playing</div>
         </div>
       </div>
+
+      {event.status !== 'completed' && (
+        <AnnouncementSection eventId={eventId} announcement={event.announcement || ''}
+          updatedAt={event.announcement_updated_at || null} onUpdate={load} />
+      )}
 
       {event.status === 'completed' && org && (
         <ShareResults orgSlug={org.slug} eventSlug={event.slug} eventName={event.name} />
