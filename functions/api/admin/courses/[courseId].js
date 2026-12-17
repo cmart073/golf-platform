@@ -8,9 +8,7 @@
 
 import { strokeIndexProblems } from '../../../_setup_checks.js';
 import { courseMeta } from '../orgs/[orgId]/courses.js';
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../_shared.js';
 
 async function load(db, courseId) {
   const course = await db.prepare(

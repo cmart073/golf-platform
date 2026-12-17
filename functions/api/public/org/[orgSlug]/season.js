@@ -3,10 +3,9 @@
 import {
   loadCompletedRounds, seasonView, parseAliases, describeRule, planFor,
 } from '../../../../_season.js';
+import { replyWith } from '../../../../_shared.js';
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30' } });
-}
+const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
 export async function onRequestGet(context) {
   const db = context.env.DB;

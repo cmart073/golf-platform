@@ -11,20 +11,13 @@
 //   - Coverage is broad; names + coordinates are very reliable.
 //   - Per-hole pars are rarely tagged — we default all 18 holes to par 4
 //     when the organizer picks an OSM course; they can edit later.
+import { json, err } from '../../../_shared.js';
 
 const OVERPASS_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.openstreetmap.fr/api/interpreter',
 ];
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-function err(message, status = 400) { return json({ error: message }, status); }
 
 function clampRadiusMeters(km) {
   const n = Number(km);

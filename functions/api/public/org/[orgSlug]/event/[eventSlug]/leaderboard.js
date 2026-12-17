@@ -1,16 +1,9 @@
 import { computeGameResults, rankStrokeIndex, strokesOnHole } from '../../../../../../_game_scoring.js';
 import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
 import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multiday.js';
+import { err, replyWith } from '../../../../../../_shared.js';
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=5' },
-  });
-}
-function err(message, status = 400) {
-  return new Response(JSON.stringify({ error: message }), { status, headers: { 'Content-Type': 'application/json' } });
-}
+const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
 async function computeBoard(db, event) {
   const { results: eventHoles } = await db.prepare(
@@ -231,9 +224,6 @@ async function buildLeaderboard(context) {
     ...multi,
   });
 }
-
-
-
 
 // Rounds of a multi-day event, and the total of all rounds by team name.
 // Empty for a one-day event.

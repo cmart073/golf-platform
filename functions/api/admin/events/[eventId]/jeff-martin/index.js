@@ -3,9 +3,7 @@
 //   - teams (with rosters)
 //   - your_holes: { team_id: { hole_number: player_index } }
 //   - mulligans: { team_id: { player_index: { used_count, holes_used } } }
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../../../_shared.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;

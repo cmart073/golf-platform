@@ -1,18 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { getPreset } from '../../../../_game_guide.js';
-import { cleanSlug } from '../../../../_shared.js';
+import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
 import { orgPlan, isOwner } from '../../../../_plan_limits.js';
-
-function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
-function newToken(length = 32) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  const arr = new Uint8Array(length);
-  crypto.getRandomValues(arr);
-  return Array.from(arr, (b) => chars[b % chars.length]).join('');
-}
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
-function now() { return new Date().toISOString(); }
 
 export async function onRequestGet(context) {
   const db = context.env.DB;

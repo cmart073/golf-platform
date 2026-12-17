@@ -3,15 +3,14 @@
 //                             the standings for the chosen season.
 //   PATCH { season_tracking, aliases }  → turn tracking on/off, merge names.
 //   POST  { name, starts_on, ends_on, ... } → add a season.
-import { newId } from '../../../../_shared.js';
+import { newId, replyWith } from '../../../../_shared.js';
 import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
   roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, defaultSeason,
 } from '../../../../_season.js';
 import { orgPlan, planInfo, seasonPlanCheck } from '../../../../_plan_limits.js';
 
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+const { json, err } = replyWith({ 'Cache-Control': 'no-store' });
 
 // The default for a new season lives in _season.js (shared with the free
 // self-serve start); re-exported here for anything that imported it.

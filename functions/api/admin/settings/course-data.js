@@ -1,9 +1,8 @@
 // GET /api/admin/settings/course-data  → { configured, from, last4 }
 // PUT /api/admin/settings/course-data  { api_key } → saves the GolfCourseAPI
 //     key (empty string removes it). The key is never sent back.
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-}
+import { replyWith } from '../../../_shared.js';
+const { json } = replyWith({ 'Cache-Control': 'no-store' });
 
 async function state(env) {
   if (env.GOLF_COURSE_API_KEY) return { configured: true, from: 'env', last4: String(env.GOLF_COURSE_API_KEY).slice(-4) };

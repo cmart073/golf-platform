@@ -1,12 +1,6 @@
 import { listFormatsForUI, inferScoringMode, canUseDistributed } from '../../_format_registry.js';
 import { PRESETS } from '../../_game_guide.js';
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
+import { json } from '../../_shared.js';
 
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);

@@ -2,9 +2,7 @@
 // rounds or scores; the rounds simply stop showing under that season.
 import { cleanSeason } from '../../../../../_season.js';
 import { orgPlan, seasonPlanCheck } from '../../../../../_plan_limits.js';
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../../../_shared.js';
 
 async function find(db, orgId, seasonId) {
   return db.prepare('SELECT * FROM seasons WHERE id = ? AND org_id = ?').bind(seasonId, orgId).first();

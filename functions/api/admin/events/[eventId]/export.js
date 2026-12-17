@@ -7,6 +7,7 @@
 // the encoding.
 
 import { computeGameResults, safeJsonArray, safeJsonObj } from '../../../../_game_scoring.js';
+import { err } from '../../../../_shared.js';
 
 function escapeCsv(value) {
   if (value === null || value === undefined) return '';
@@ -17,13 +18,6 @@ function escapeCsv(value) {
 
 function rowToLine(cells) {
   return cells.map(escapeCsv).join(',');
-}
-
-function err(message, status = 400) {
-  return new Response(JSON.stringify({ error: message }), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
 }
 
 export async function onRequestGet(context) {

@@ -8,11 +8,7 @@
 import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
 import { teamScoreFromPlayers } from '../../../_setup_checks.js';
-
-function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
-
+import { newId, json, err } from '../../../_shared.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;

@@ -1,9 +1,7 @@
 // Organizer logins (owner only; the middleware enforces that).
 // GET  /api/admin/members            → every organizer email and its organization
 // POST /api/admin/members { org_id, email }
-function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { newId, json, err } from '../../../_shared.js';
 
 export function normEmail(s) {
   const e = String(s || '').trim().toLowerCase();

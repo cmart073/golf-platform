@@ -1,7 +1,5 @@
 import { tokenStateSnapshot } from '../../../../_tokens.js';
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../../_shared.js';
 
 function safeJsonArray(raw, fallback = []) {
   try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; }

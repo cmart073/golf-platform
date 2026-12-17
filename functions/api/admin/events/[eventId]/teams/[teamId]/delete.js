@@ -1,8 +1,6 @@
 // DELETE /api/admin/events/:eventId/teams/:teamId
 // Removes a team and all associated scores, game points, and mulligan data.
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../../../../_shared.js';
 
 export async function onRequestDelete(context) {
   const db = context.env.DB;

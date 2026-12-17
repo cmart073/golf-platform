@@ -1,7 +1,4 @@
-function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
-function now() { return new Date().toISOString(); }
+import { newId, json, err, now } from '../../../../_shared.js';
 
 const ALLOWED = ['bingo', 'bango', 'bongo', 'nassau_front', 'nassau_back', 'nassau_overall', 'wolf', 'nine_points'];
 

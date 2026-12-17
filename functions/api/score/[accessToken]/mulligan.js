@@ -3,11 +3,7 @@
 // Increments (delta=+1, default) or decrements (delta=-1) the mulligan counter
 // for a player on this team. Enforces the Jeff Martin cap: max 2 per player
 // per 6-hole block (so over 18 holes: 2 on holes 1-6, 2 on 7-12, 2 on 13-18).
-
-function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
-function now() { return new Date().toISOString(); }
+import { newId, json, err, now } from '../../../_shared.js';
 
 // Which 6-hole block a hole belongs to (1-based block: 1, 2, or 3)
 function blockOf(hole) {

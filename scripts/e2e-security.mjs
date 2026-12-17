@@ -332,6 +332,12 @@ async function main() {
   // 8. API answers carry security headers.
   const h = (await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard`)).headers;
   ok(h.get('x-content-type-options') === 'nosniff' && h.get('x-frame-options') === 'DENY', 'API security headers missing');
+  // FL-10: replies built by the shared helper keep each route's cache rule.
+  ok(h.get('cache-control') === 'public, max-age=5', `leaderboard Cache-Control ${h.get('cache-control')}`);
+  const sph = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors`);
+  ok(sph.status === 200 && sph.headers.get('cache-control') === 'public, max-age=30', `sponsors Cache-Control ${sph.status} ${sph.headers.get('cache-control')}`);
+  const badTok = await call('GET', '/api/score/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz/context');
+  ok(badTok.status === 404 && typeof badTok.data?.error === 'string' && (badTok.headers.get('content-type') || '').includes('application/json'), `bad scoring link -> ${badTok.status} ${JSON.stringify(badTok.data).slice(0, 80)}`);
 
   // 9. Booking form: another site's page is refused; one network is
   // limited to 5 requests in 10 minutes.

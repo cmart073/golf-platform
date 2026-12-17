@@ -2,13 +2,8 @@
 // wizard to populate the branding step and by OrgDetail to edit the
 // org's name / slug / logo / brand color.
 
-import { cleanSlug, cleanUrl } from '../../../../_shared.js';
+import { json, err, cleanSlug, cleanUrl } from '../../../../_shared.js';
 import { orgPlan, requireFeature } from '../../../../_plan_limits.js';
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-}
-function err(message, status = 400) { return json({ error: message }, status); }
 
 export async function onRequestGet(context) {
   const db = context.env.DB;

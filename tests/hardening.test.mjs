@@ -85,3 +85,69 @@ console.log('All hardening tests passed');
     }
   });
 }
+
+// FL-10: one shared helper for API replies and tokens.
+{
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const shared = await import('../functions/_shared.js');
+  const tokens = await import('../functions/_tokens.js');
+  const root = new URL('../functions/', import.meta.url);
+  const walk = (dir) => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(`${dir}${e.name}/`) : e.name.endsWith('.js') ? [`${dir}${e.name}`] : []);
+  const files = walk('');
+
+  await (async () => {
+    const r = shared.json({ a: 1 });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('Content-Type'), 'application/json');
+    assert.equal(r.headers.get('Cache-Control'), null);
+    assert.deepEqual(await r.json(), { a: 1 });
+    const h = shared.json({}, 201, { 'Cache-Control': 'no-store' });
+    assert.equal(h.status, 201);
+    assert.equal(h.headers.get('Cache-Control'), 'no-store');
+    assert.equal(h.headers.get('Content-Type'), 'application/json');
+    const e = shared.err('nope', 404);
+    assert.equal(e.status, 404);
+    assert.deepEqual(await e.json(), { error: 'nope' });
+    assert.equal(shared.err('x').status, 400);
+    const w = shared.replyWith({ 'Cache-Control': 'public, max-age=5' });
+    assert.equal(w.json({}).headers.get('Cache-Control'), 'public, max-age=5');
+    assert.equal(w.err('x', 403).headers.get('Cache-Control'), 'public, max-age=5');
+    assert.equal(w.err('x', 403).status, 403);
+    console.log('PASS json/err/replyWith keep their headers');
+  })();
+
+  t('one token maker, same strength as before', () => {
+    assert.equal(tokens.newToken, shared.newToken);
+    const tok = shared.newToken();
+    assert.match(tok, /^[A-Za-z0-9]{32}$/);
+    assert.match(shared.newToken(12), /^[A-Za-z0-9]{12}$/);
+    assert.match(shared.newId('lead_'), /^lead_[0-9a-f]{20}$/);
+  });
+
+  t('no function file keeps its own copy of the shared helpers', () => {
+    const copy = /^(export\s+)?(async\s+)?function\s+(json|err|newId|newToken|now)\s*\(|^(export\s+)?(const|let|var)\s+(json|err|newId|newToken|now)\s*=/m;
+    for (const f of files) {
+      if (f === '_shared.js') continue;
+      const text = readFileSync(new URL(f, root), 'utf8');
+      assert.doesNotMatch(text, copy, `functions/${f} defines its own reply/token helper; import it from _shared.js`);
+    }
+  });
+
+  t('routes keep the cache headers they had before the move', () => {
+    const expect = {
+      'api/public/org/[orgSlug]/event/[eventSlug]/leaderboard.js': 'public, max-age=5',
+      'api/public/org/[orgSlug]/event/[eventSlug]/sponsors.js': 'public, max-age=30',
+      'api/public/org/[orgSlug]/season.js': 'public, max-age=30',
+      'api/admin/orgs/[orgId]/season.js': 'no-store',
+      'api/admin/orgs/[orgId]/summary.js': 'no-store',
+      'api/admin/courses/catalog.js': 'no-store',
+      'api/admin/courses/scorecard.js': 'no-store',
+      'api/admin/settings/course-data.js': 'no-store',
+    };
+    for (const [f, cc] of Object.entries(expect)) {
+      const text = readFileSync(new URL(f, root), 'utf8');
+      assert.ok(text.includes(`replyWith({ 'Cache-Control': '${cc}' })`), `${f} lost Cache-Control: ${cc}`);
+    }
+  });
+}

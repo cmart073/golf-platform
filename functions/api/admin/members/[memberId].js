@@ -1,5 +1,5 @@
 // DELETE /api/admin/members/:memberId → removes one organizer login (owner only).
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
+import { json } from '../../../_shared.js';
 
 export async function onRequestDelete(context) {
   const id = String(context.params.memberId || '');

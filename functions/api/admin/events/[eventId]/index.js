@@ -1,7 +1,5 @@
-import { cleanSlug } from '../../../../_shared.js';
+import { json, err, cleanSlug } from '../../../../_shared.js';
 import { planInfo, eventPlan, requireFeature, isOwner, countPlayers } from '../../../../_plan_limits.js';
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
 
 // PATCH /api/admin/events/:eventId — partial edit of event metadata.
 // Accepts any subset of: name, slug, date, leaderboard_visible,

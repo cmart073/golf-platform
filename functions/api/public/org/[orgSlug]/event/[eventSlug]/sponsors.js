@@ -1,12 +1,5 @@
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30' },
-  });
-}
-function err(message, status = 400) {
-  return new Response(JSON.stringify({ error: message }), { status, headers: { 'Content-Type': 'application/json' } });
-}
+import { err, replyWith } from '../../../../../../_shared.js';
+const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
 export async function onRequestGet(context) {
   const db = context.env.DB;

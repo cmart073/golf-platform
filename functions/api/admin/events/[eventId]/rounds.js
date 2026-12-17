@@ -8,16 +8,7 @@ import {
   MAX_ROUNDS, roundRoot, roundNumber, roundName, roundSlug,
   eventRowForRound, teamRowForRound, insertSql,
 } from '../../../../_multiday.js';
-
-function newId(prefix = '') { return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 20); }
-function newToken(length = 32) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  const arr = new Uint8Array(length);
-  crypto.getRandomValues(arr);
-  return Array.from(arr, (b) => chars[b % chars.length]).join('');
-}
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { newId, newToken, json, err } from '../../../../_shared.js';
 
 async function loadGroup(db, eventId) {
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();

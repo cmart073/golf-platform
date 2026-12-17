@@ -1,9 +1,6 @@
-import { cleanUrl } from '../../../../../../_shared.js';
+import { json, err, cleanUrl } from '../../../../../../_shared.js';
 import { eventPlan, requireFeature } from '../../../../../../_plan_limits.js';
 import { cleanSponsorName, cleanHoleNumber } from '../../../../../../_sponsors.js';
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
 
 export async function onRequestDelete(context) {
   const db = context.env.DB;

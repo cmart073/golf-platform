@@ -1,9 +1,7 @@
 // PATCH /api/admin/events/:eventId/holes/:holeNumber/tee
 // Sets or clears the tee assignment for a single hole.
 // Body: { tee: "red" | "white" | "blue" | null }
-
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../../../../_shared.js';
 
 export async function onRequestPatch(context) {
   const db = context.env.DB;

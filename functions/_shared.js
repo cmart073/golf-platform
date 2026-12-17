@@ -13,15 +13,27 @@ export function newToken(length = 32) {
   return Array.from(arr, (b) => chars[b % chars.length]).join('');
 }
 
-export function json(data, status = 200) {
+// Every API reply goes through json()/err() here, so a header fix is one
+// edit. Extra headers (e.g. Cache-Control) are merged over Content-Type.
+export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
   });
 }
 
-export function err(message, status = 400) {
-  return json({ error: message }, status);
+export function err(message, status = 400, headers = {}) {
+  return json({ error: message }, status, headers);
+}
+
+// For a route whose replies all carry the same extra headers:
+//   const { json, err } = replyWith({ 'Cache-Control': 'no-store' });
+export function replyWith(headers) {
+  const fixed = { ...headers };
+  return {
+    json: (data, status = 200, extra = {}) => json(data, status, { ...fixed, ...extra }),
+    err: (message, status = 400, extra = {}) => err(message, status, { ...fixed, ...extra }),
+  };
 }
 
 export function now() {

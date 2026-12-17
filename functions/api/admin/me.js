@@ -1,5 +1,5 @@
 // GET /api/admin/me → who is signed in and what they can manage.
-function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }); }
+import { json } from '../../_shared.js';
 
 export async function onRequestGet(context) {
   const a = context.data.access || { owner: true, orgIds: [] };

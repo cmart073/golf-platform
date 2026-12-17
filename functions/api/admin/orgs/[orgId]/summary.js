@@ -3,10 +3,9 @@
 // and what the plan covers, how much of it is in use, and the events.
 import { planInfo, orgUsage, isOwner } from '../../../../_plan_limits.js';
 import { GROUP_PLANS } from '../../../../_season.js';
+import { replyWith } from '../../../../_shared.js';
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-}
+const { json } = replyWith({ 'Cache-Control': 'no-store' });
 
 export async function onRequestGet(context) {
   const db = context.env.DB;

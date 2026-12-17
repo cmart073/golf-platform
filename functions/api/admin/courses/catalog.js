@@ -1,10 +1,9 @@
 // GET /api/admin/courses/catalog?q=kellogg&lat=&lng=&state=
 // Name search in the course database, best match first.
 import { gcaSearch, rankCandidates } from '../../../_course_data.js';
+import { replyWith } from '../../../_shared.js';
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-}
+const { json } = replyWith({ 'Cache-Control': 'no-store' });
 
 export async function onRequestGet(context) {
   const u = new URL(context.request.url);

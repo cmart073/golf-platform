@@ -25,9 +25,6 @@ export function tokenStateSnapshot(eventRow) {
   };
 }
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-export function newToken(length = 32) {
-  const arr = new Uint8Array(length);
-  crypto.getRandomValues(arr);
-  return Array.from(arr, (b) => ALPHABET[b % ALPHABET.length]).join('');
-}
+// One token maker for the whole site (62 letters and digits, 32 long by
+// default); kept here as a re-export so existing imports keep working.
+export { newToken } from './_shared.js';

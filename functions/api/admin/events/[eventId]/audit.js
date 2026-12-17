@@ -6,11 +6,7 @@
 // Returns the most-recent-first audit log entries for an event. Returns
 // an empty list (not an error) when migration 0010 hasn't run yet, so the
 // admin UI can render its empty state cleanly.
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-}
-function err(message, status = 400) { return json({ error: message }, status); }
+import { json, err } from '../../../../_shared.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
