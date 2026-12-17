@@ -1,0 +1,144 @@
+// Self-serve Free group rounds (no login, no email, no help needed).
+//
+// Two friends start a round from the home page. We make a Group Free
+// organization with season tracking on, a course with their pars, a live
+// single-scorer event and one entry per player, then hand back the match
+// scorer link. That link is their only key, exactly like the scorer links
+// an organizer shares; nothing here touches the Access-protected admin.
+//
+// From the scorer link a Free group can also start a draft round, finish a
+// round (so it counts in the season table) and start the next round with
+// the same two players. Every public write is rate limited in rate_limits.
+
+import { newId, newToken, now } from './_shared.js';
+import { defaultSeason, normalizeName } from './_season.js';
+
+// A plain par-72 card (and its front nine for 9 holes) when they don't
+// enter their own pars.
+export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
+
+export const FREE_GAMES = ['match_play', 'stroke_play'];
+
+// One line of plain text: no control characters, single spaces, capped.
+export function cleanText(v, max) {
+  return String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+// Validates the start form. Returns { error } or the clean values.
+export function cleanStart(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Invalid request' };
+  const p1 = cleanText(body.player1, 40);
+  const p2 = cleanText(body.player2, 40);
+  if (!p1 || !p2) return { error: 'Add both players\u2019 names' };
+  if (normalizeName(p1) === normalizeName(p2)) return { error: 'The two players need different names' };
+
+  const holes = Number(body.holes) === 9 ? 9 : 18;
+  let pars = STANDARD_PARS.slice(0, holes);
+  if (body.pars != null) {
+    if (!Array.isArray(body.pars) || body.pars.length !== holes) return { error: `Give a par for each of the ${holes} holes` };
+    const n = body.pars.map((x) => Number(x));
+    if (!n.every((x) => Number.isInteger(x) && x >= 3 && x <= 6)) return { error: 'Each par must be 3, 4, 5 or 6' };
+    pars = n;
+  }
+
+  const game = FREE_GAMES.includes(body.game) ? body.game : 'match_play';
+  const games = body.skins ? [game, 'skins'] : [game];
+
+  return {
+    players: [p1, p2],
+    holes,
+    pars,
+    games,
+    group: cleanText(body.group, 60) || `${p1} & ${p2}`,
+    course: cleanText(body.course, 80) || 'Our course',
+  };
+}
+
+// Today's date in Central time, YYYY-MM-DD (the date the round counts on).
+export function todayCT(at = new Date()) {
+  return new Date(at.getTime() - 6 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function prettyDate(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[m - 1]} ${d}`;
+}
+
+// Random, hard-to-guess org slug, so nobody can walk the list of groups.
+export function groupSlug() {
+  return 'g-' + newToken(10).toLowerCase();
+}
+
+// Makes a live round in an existing org. `pars` is one par per hole.
+export async function createRound(db, { orgId, courseId, players, holes, pars, games }) {
+  const date = todayCT();
+  const base = `round-${date}`;
+  const taken = await db.prepare(
+    "SELECT slug FROM events WHERE org_id = ? AND (slug = ? OR slug LIKE ?)"
+  ).bind(orgId, base, `${base}-%`).all();
+  const used = new Set((taken.results || []).map((r) => r.slug));
+  let slug = base;
+  for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;
+  const name = used.size ? `Round ${used.size + 1} on ${prettyDate(date)}` : `Round on ${prettyDate(date)}`;
+
+  const eventId = newId('evt_');
+  const scorerToken = newToken(32);
+  const stamp = now();
+  const stmts = [
+    db.prepare(
+      `INSERT INTO events (
+         id, org_id, course_id, slug, name, date, holes, leaderboard_visible, status, created_at,
+         event_type, enabled_games_json, scorer_token, scoring_mode, token_policy, team_size, start_type
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'live', ?, 'weekly_match', ?, ?, 'single', 'never', 1, 'standard')`
+    ).bind(eventId, orgId, courseId, slug, name, date, holes, stamp, JSON.stringify(games), scorerToken),
+  ];
+  pars.slice(0, holes).forEach((par, i) => {
+    stmts.push(db.prepare(
+      'INSERT INTO event_holes (id, event_id, hole_number, par) VALUES (?, ?, ?, ?)'
+    ).bind(newId('eh_'), eventId, i + 1, par));
+  });
+  players.forEach((p) => {
+    stmts.push(db.prepare(
+      'INSERT INTO teams (id, event_id, team_name, players_json, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(newId('team_'), eventId, p, JSON.stringify([p]), newToken(32), stamp));
+  });
+  await db.batch(stmts);
+  return { eventId, slug, scorerToken };
+}
+
+// Makes the group (org, course, season) and its first live round.
+export async function createFreeGroup(db, start) {
+  const orgId = newId('org_');
+  const courseId = newId('crs_');
+  const slug = groupSlug();
+  const season = defaultSeason();
+  const stmts = [
+    db.prepare(
+      "INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking) VALUES (?, ?, ?, ?, 'group_free', 1)"
+    ).bind(orgId, slug, start.group, now()),
+    db.prepare('INSERT INTO courses (id, org_id, name) VALUES (?, ?, ?)').bind(courseId, orgId, start.course),
+    db.prepare('INSERT INTO seasons (id, org_id, name, starts_on, ends_on) VALUES (?, ?, ?, ?, ?)')
+      .bind(newId('sea_'), orgId, season.name, season.starts_on, season.ends_on),
+  ];
+  start.pars.forEach((par, i) => {
+    stmts.push(db.prepare('INSERT INTO course_holes (id, course_id, hole_number, par) VALUES (?, ?, ?, ?)')
+      .bind(newId('ch_'), courseId, i + 1, par));
+  });
+  await db.batch(stmts);
+  const round = await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games });
+  return { orgId, orgSlug: slug, ...round };
+}
+
+export function roundLinks(orgSlug, eventSlug, scorerToken) {
+  return {
+    scorer_url: `/match/${scorerToken}`,
+    leaderboard_url: `/o/${orgSlug}/e/${eventSlug}`,
+    season_url: `/o/${orgSlug}/season`,
+  };
+}

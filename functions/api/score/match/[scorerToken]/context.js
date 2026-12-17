@@ -15,7 +15,9 @@ export async function onRequestGet(context) {
   // Look up event by scorer_token. SELECT * so we pick up V2 columns
   // (token_expires_at, token_policy) when migration 0009 is in place.
   const event = await db.prepare(
-    `SELECT * FROM events WHERE scorer_token = ?`
+    `SELECT e.*, o.slug AS org_slug, o.group_plan AS org_group_plan, o.season_tracking AS org_season_tracking
+       FROM events e LEFT JOIN organizations o ON o.id = e.org_id
+      WHERE e.scorer_token = ?`
   ).bind(scorerToken).first();
 
   if (!event) return err('Invalid scorer token', 404);
@@ -135,6 +137,14 @@ export async function onRequestGet(context) {
       event_type: event.event_type,
       ...tokenStateSnapshot(event),
     },
+    // Free groups run their own round from this link (see round.js). The
+    // leaderboard and season pages are public already; the slugs let the
+    // scorer link to them.
+    self_serve: event.org_group_plan === 'group_free',
+    links: event.org_slug ? {
+      leaderboard_url: event.leaderboard_visible ? `/o/${event.org_slug}/e/${event.slug}` : null,
+      season_url: Number(event.org_season_tracking) === 1 ? `/o/${event.org_slug}/season` : null,
+    } : null,
     holes: eventHoles,
     teams: teams.map(t => ({
       id: t.id,

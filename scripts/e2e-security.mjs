@@ -315,6 +315,85 @@ async function main() {
   }
   ok(errSpam.includes(429), `client-error rate limit statuses ${errSpam}`);
 
+  // 10. Free group self-serve start (FL-13): no login, rate limited, and
+  // the scorer link only runs Free rounds.
+  const freeIp = { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` };
+  const xsiteStart = await call('POST', '/api/public/start-round', { headers: { ...freeIp, Origin: 'https://evil.example' }, body: { player1: 'zz-sec A', player2: 'zz-sec B' } });
+  ok(xsiteStart.status === 403, `cross-site free start -> ${xsiteStart.status}`);
+  const botStart = await call('POST', '/api/public/start-round', { headers: freeIp, body: { player1: 'zz-sec A', player2: 'zz-sec B', website: 'x' } });
+  ok(botStart.status === 200 && !botStart.data.scorer_url, 'honeypot free start made a round');
+  const sameName = await call('POST', '/api/public/start-round', { headers: freeIp, body: { player1: 'zz-sec A', player2: 'zz-sec a' } });
+  ok(sameName.status === 400, `free start with one name twice -> ${sameName.status}`);
+  const fs = await call('POST', '/api/public/start-round', { headers: freeIp, body: { player1: 'zz-sec Mike', player2: 'zz-sec Dave', holes: 9, group: `zz-sec free ${RUN}`, skins: true } });
+  ok(fs.status === 201 && /^\/match\/[A-Za-z0-9]{32}$/.test(fs.data?.scorer_url || ''), `free start -> ${fs.status} ${JSON.stringify(fs.data).slice(0, 160)}`);
+  const freeEventIds = [];
+  if (fs.status === 201) {
+    const fTok = fs.data.scorer_url.split('/').pop();
+    const fctx = await call('GET', `/api/score/match/${fTok}/context`);
+    ok(fctx.status === 200 && fctx.data.self_serve === true && fctx.data.event.status === 'live' && fctx.data.teams.length === 2 && fctx.data.holes.length === 9,
+      `free round context ${JSON.stringify(fctx.data).slice(0, 200)}`);
+    ok(fctx.data.links?.season_url === fs.data.season_url && fctx.data.links?.leaderboard_url === fs.data.leaderboard_url, 'free round links');
+    ok(!JSON.stringify(fctx.data).includes('access_token'), 'free scorer context leaks team tokens');
+    const evRow = (await must('GET', `/api/admin/orgs`, {})).find((o) => o.name === `zz-sec free ${RUN}`);
+    ok(evRow && evRow.group_plan === 'group_free' && Number(evRow.season_tracking) === 1, `free org row ${JSON.stringify(evRow).slice(0, 160)}`);
+    const early = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'finish' } });
+    ok(early.status === 409, `finish with no scores -> ${early.status}`);
+    const reEarly = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
+    ok(reEarly.status === 409, `rematch before finish -> ${reEarly.status}`);
+    const [t1, t2] = fctx.data.teams;
+    for (let h = 1; h <= 9; h++) {
+      const r = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: h, scores: [{ team_id: t1.id, strokes: 4 }, { team_id: t2.id, strokes: h === 1 ? 3 : 5 }] } });
+      ok(r.status === 200, `free hole ${h} -> ${r.status}`);
+    }
+    const fin = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'finish' } });
+    ok(fin.status === 200 && fin.data.status === 'completed', `free finish -> ${fin.status}`);
+    const locked = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: 1, scores: [{ team_id: t1.id, strokes: 9 }] } });
+    ok(locked.status === 403, `score after finish -> ${locked.status}`);
+    const orgSlug = fs.data.season_url.split('/')[2];
+    const season = await call('GET', `/api/public/org/${orgSlug}/season`);
+    ok(season.status === 200 && season.data.player_count === 2 && season.data.rounds.length === 1, `free season table ${JSON.stringify(season.data).slice(0, 200)}`);
+    const lbf = await call('GET', `/api/public${fs.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`);
+    ok(lbf.status === 200, `free leaderboard -> ${lbf.status}`);
+    const re = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
+    ok(re.status === 201 && re.data.scorer_url && re.data.scorer_url !== fs.data.scorer_url && re.data.season_url === fs.data.season_url, `rematch -> ${re.status} ${JSON.stringify(re.data).slice(0, 160)}`);
+    if (re.status === 201) {
+      const rctx = await call('GET', `/api/score/match/${re.data.scorer_url.split('/').pop()}/context`);
+      ok(rctx.data?.event?.status === 'live' && rctx.data.teams.map((t) => t.team_name).sort().join() === 'zz-sec Dave,zz-sec Mike' && rctx.data.holes.length === 9
+        && rctx.data.event.enabled_games.includes('skins'), `rematch context ${JSON.stringify(rctx.data).slice(0, 200)}`);
+      freeEventIds.push(rctx.data?.event?.id);
+    }
+    freeEventIds.push(fctx.data.event.id);
+  }
+  // An organizer's event: the scorer link cannot start or finish it.
+  const orgEv = await must('POST', `/api/admin/orgs/${B.org.id}/events`, {
+    body: { name: 'zz-sec match', slug: `zz-sec-match-${RUN}`, holes: 18, course_id: B.courseId, enabled_games: ['match_play'] },
+  });
+  ok(!!orgEv.scorer_token, 'organizer match event has no scorer link');
+  const notFree = await call('POST', `/api/score/match/${orgEv.scorer_token}/round`, { body: { action: 'start' } });
+  ok(notFree.status === 403, `round control on an organizer event -> ${notFree.status}`);
+  const orgCtx = await call('GET', `/api/score/match/${orgEv.scorer_token}/context`);
+  ok(orgCtx.data?.self_serve === false && orgCtx.data?.event?.status === 'draft', 'organizer event shows Free controls or went live');
+  await call('DELETE', `/api/admin/events/${orgEv.id}`);
+  const junk = await call('POST', `/api/score/match/${encodeURIComponent("' OR '1'='1")}/round`, { body: { action: 'start' } });
+  ok(junk.status === 404, `round control with junk token -> ${junk.status}`);
+  // One network: 3 new groups an hour.
+  const limIp = { 'CF-Connecting-IP': `198.18.0.${Math.floor(Math.random() * 200)}` };
+  const limStatuses = [];
+  const limitEvents = [];
+  for (let i = 0; i < 4; i++) {
+    const r = await call('POST', '/api/public/start-round', { headers: limIp, body: { player1: `zz-sec L${i}`, player2: 'zz-sec M', group: `zz-sec limit ${RUN}` } });
+    limStatuses.push(r.status);
+    if (r.data?.scorer_url) {
+      const c = await call('GET', `/api/score/match/${r.data.scorer_url.split('/').pop()}/context`);
+      if (c.data?.event?.id) limitEvents.push(c.data.event.id);
+    }
+  }
+  ok(limStatuses.slice(0, 3).every((s) => s === 201) && limStatuses[3] === 429, `free start rate limit statuses ${limStatuses}`);
+  for (const id of [...freeEventIds, ...limitEvents].filter(Boolean)) {
+    await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `/api/admin/events/${id}`);
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

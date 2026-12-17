@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { submitMatchHole as submitMatchHoleQueued } from '../offline/scorer';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { EventRules } from '../components/GameGuide';
+import '../styles/season.css';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -280,6 +281,8 @@ export default function MatchScorer() {
   const [bbbSaving, setBbbSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [showStandings, setShowStandings] = useState(false);
+  const [roundBusy, setRoundBusy] = useState(false);
+  const navigate = useNavigate();
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
 
@@ -345,6 +348,30 @@ export default function MatchScorer() {
       await load();
     } catch (e) { showToast('Error: ' + e.message); }
   };
+  // Free groups run their own round from this link: start a draft round,
+  // finish it so it counts in the season, then play the next one.
+  const selfServe = !!ctx.self_serve;
+  const links = ctx.links || {};
+  const handleRound = async (action) => {
+    if (action === 'finish' && !window.confirm('Finish the round? Scores lock and the round goes into your season table.')) return;
+    setRoundBusy(true);
+    try {
+      const r = await api.matchRound(scorerToken, action);
+      if (action === 'rematch' && r.scorer_url) {
+        try {
+          const saved = JSON.parse(localStorage.getItem('fl-free-round') || 'null') || {};
+          localStorage.setItem('fl-free-round', JSON.stringify({ ...saved, ...r, players: teams.map((t) => t.team_name), saved_at: Date.now() }));
+        } catch {}
+        setCtx(null); setLoading(true); setSelectedHole(1);
+        navigate(r.scorer_url);
+        return;
+      }
+      showToast(action === 'start' ? 'Round started' : 'Round finished');
+      await load();
+    } catch (e) { showToast('Error: ' + e.message); }
+    finally { setRoundBusy(false); }
+  };
+
   const isLocked = !!event.locked_at || event.status === 'completed';
   const isNotLive = event.status !== 'live' && event.status !== 'completed';
   const currentHolePar = holes.find(h => h.hole_number === selectedHole)?.par ?? 4;
@@ -471,7 +498,12 @@ export default function MatchScorer() {
       )}
       {isNotLive && (
         <div className="locked-banner" style={{ background: 'var(--slate-100)', borderColor: 'var(--slate-200)' }}>
-          Round hasn't started yet. Check back soon!
+          {selfServe ? (
+            <>
+              Round hasn't started yet.{' '}
+              <button className="btn btn-primary btn-sm" disabled={roundBusy} onClick={() => handleRound('start')}>Start the round</button>
+            </>
+          ) : "Round hasn't started yet. Check back soon!"}
         </div>
       )}
 
@@ -790,6 +822,27 @@ export default function MatchScorer() {
           </table>
         </div>
       </div>
+
+      {selfServe && (
+        <div className="ms-self-serve">
+          {event.status === 'live' && (
+            <>
+              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}Finish the round when you're done so it counts in your season table.</p>
+              <button className="btn btn-primary" disabled={roundBusy || holesComplete === 0} onClick={() => handleRound('finish')}>Finish round</button>
+            </>
+          )}
+          {event.status === 'completed' && (
+            <>
+              <p>Same two players next time? Start a fresh scorecard for today's or your next round.</p>
+              <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Play another round</button>
+            </>
+          )}
+          <div className="ms-self-serve-links">
+            {links.leaderboard_url && <a href={links.leaderboard_url}>Leaderboard</a>}
+            {links.season_url && <a href={links.season_url}>Season table</a>}
+          </div>
+        </div>
+      )}
 
       <div className="ms-rules">
         <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />

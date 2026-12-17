@@ -1,0 +1,41 @@
+// POST /api/public/start-round — a Free group (2 players) starts a live
+// round on its own from the home page. No login, no email, no account.
+// Answers with the scorer link (their key), the public leaderboard and the
+// season table. See _free_start.js.
+import { json, err } from '../../_shared.js';
+import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
+import { cleanStart, createFreeGroup, roundLinks } from '../../_free_start.js';
+import { notifyFreeStart } from '../../_alert.js';
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  if (!sameOrigin(request)) return err('Please start your round on fairwayslive.com', 403);
+  const body = await readJson(request, 4000);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return err('Invalid request');
+
+  // Honeypot: real people never fill the hidden "website" field.
+  if (body.website) return json({ ok: true });
+
+  const start = cleanStart(body);
+  if (start.error) return err(start.error);
+
+  // One network: 3 new groups an hour and 8 a day. Site-wide: 150 a day.
+  const ip = clientIp(request);
+  const hour = await hit(env.DB, `start:h:${ip}`, 3, 3600);
+  const day = await hit(env.DB, `start:d:${ip}`, 8, 86400);
+  if (!hour.allowed || !day.allowed) {
+    return err('Too many new rounds from your network. If you already started one, open the scorecard link you saved.', 429);
+  }
+  const site = await hit(env.DB, 'start:all', 150, 86400);
+  if (!site.allowed) return err('Lots of groups are starting right now. Please try again in a little while.', 429);
+
+  const made = await createFreeGroup(env.DB, start);
+  notifyFreeStart(context, start.group);
+
+  return json({
+    ok: true,
+    group: start.group,
+    players: start.players,
+    ...roundLinks(made.orgSlug, made.slug, made.scorerToken),
+  }, 201);
+}

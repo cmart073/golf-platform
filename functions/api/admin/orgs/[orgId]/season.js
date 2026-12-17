@@ -6,19 +6,16 @@
 import { newId } from '../../../../_shared.js';
 import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
-  roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS,
+  roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, defaultSeason,
 } from '../../../../_season.js';
 import { orgPlan, planInfo, seasonPlanCheck } from '../../../../_plan_limits.js';
 
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }); }
 function err(message, status = 400) { return json({ error: message }, status); }
 
-// A new season defaults to the coming calendar year in December, else this one.
-export function defaultSeason(now = new Date()) {
-  const ct = new Date(now.getTime() - 6 * 3600 * 1000);
-  const year = ct.getUTCMonth() === 11 ? ct.getUTCFullYear() + 1 : ct.getUTCFullYear();
-  return { name: `${year} Season`, starts_on: `${year}-01-01`, ends_on: `${year}-12-31` };
-}
+// The default for a new season lives in _season.js (shared with the free
+// self-serve start); re-exported here for anything that imported it.
+export { defaultSeason };
 
 async function loadOrg(db, orgId) {
   return db.prepare('SELECT id, slug, name, season_tracking, group_plan, player_aliases_json FROM organizations WHERE id = ?').bind(orgId).first();

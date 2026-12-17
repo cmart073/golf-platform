@@ -55,6 +55,8 @@ async function request(path, options = {}) {
 export const api = {
   // Public - booking requests
   submitLead: (body) => request('/api/public/lead', { method: 'POST', body: JSON.stringify(body) }),
+  // Public - a Free group starts its own round
+  startFreeRound: (body) => request('/api/public/start-round', { method: 'POST', body: JSON.stringify(body) }),
 
   // Admin - Booking requests
   getLeads: () => request('/api/admin/leads'),
@@ -160,6 +162,7 @@ export const api = {
 
   // Public - Match Scorer (single scorecard for whole group)
   getMatchContext: (scorerToken) => request(`/api/score/match/${scorerToken}/context`),
+  matchRound: (scorerToken, action) => request(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ action }) }),
   submitMatchHole: (scorerToken, body) => request(`/api/score/match/${scorerToken}/hole`, { method: 'POST', body: JSON.stringify(body) }),
   submitMatchBBB: (scorerToken, body) => request(`/api/score/match/${scorerToken}/bbb`, { method: 'POST', body: JSON.stringify(body) }),
   submitMatchWolf: (scorerToken, body) => request(`/api/score/match/${scorerToken}/wolf`, { method: 'POST', body: JSON.stringify(body) }),

@@ -129,3 +129,30 @@ export function notifyBooking(context, lead) {
   if (context?.waitUntil) context.waitUntil(send);
   return send;
 }
+
+// A Free group started a round on its own: a quiet push to the same topic,
+// live site only, at most a few per 10 minutes per Worker instance so a
+// burst of sign-ups can't flood the phone. It names the group, not players.
+let freeWindow = 0;
+let freeSent = 0;
+export function notifyFreeStart(context, groupName) {
+  const env = context?.env || {};
+  const topic = env.ALERT_NTFY_TOPIC;
+  if (!topic) return Promise.resolve({ skipped: 'no destination' });
+  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  const t = Date.now();
+  if (t - freeWindow > QUIET_MS) { freeWindow = t; freeSent = 0; }
+  if (freeSent >= 3) return Promise.resolve({ skipped: 'quiet period' });
+  freeSent++;
+  const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+    method: 'POST',
+    headers: { Title: 'Free group started a round', Priority: 'default', Tags: 'golf', Click: 'https://fairwayslive.com/admin' },
+    body: `${String(groupName || 'A Free group').slice(0, 80)} started scoring on its own.`,
+  }).then((r) => ({ ntfy: r.status }))
+    .catch((e) => {
+      console.error(`[fairways-live] free start push failed: ${e?.message || e}`);
+      return { ntfy_error: String(e?.message || e).slice(0, 200) };
+    });
+  if (context?.waitUntil) context.waitUntil(send);
+  return send;
+}

@@ -52,6 +52,20 @@ export const GROUP_PLANS = {
 };
 export function planFor(id) { return GROUP_PLANS[id] || GROUP_PLANS.full; }
 
+// A new season's default dates, in Central time. Most of the year it is
+// this calendar year. In December it is next year's season, but it starts
+// on December 1 so a round played this month still counts (a group that
+// starts in December would otherwise see an empty table until January).
+export function defaultSeason(now = new Date()) {
+  const ct = new Date(now.getTime() - 6 * 3600 * 1000);
+  const thisYear = ct.getUTCFullYear();
+  if (ct.getUTCMonth() === 11) {
+    const next = thisYear + 1;
+    return { name: `${next} Season`, starts_on: `${thisYear}-12-01`, ends_on: `${next}-12-31` };
+  }
+  return { name: `${thisYear} Season`, starts_on: `${thisYear}-01-01`, ends_on: `${thisYear}-12-31` };
+}
+
 function toNum(v, def = 0) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 const round2 = (n) => Math.round(n * 100) / 100;
 

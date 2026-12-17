@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import FreeStart from '../components/FreeStart';
 import '../styles/season.css';
 
 const PACKAGES = [
@@ -233,8 +234,7 @@ function BookingForm() {
     );
   }
 
-  return (
-    <form className="lp-book-form" onSubmit={submit}>
+  const picker = (
       <fieldset className="lp-plan-step">
         <legend>1. Which plan?</legend>
         <div className="lp-plan-pick" role="radiogroup">
@@ -248,10 +248,25 @@ function BookingForm() {
           ))}
         </div>
       </fieldset>
+  );
+
+  // Free starts the round right here: no email and no waiting on a reply.
+  if (plan === 'free') {
+    return (
+      <div className="lp-book-form">
+        {picker}
+        <FreeStart />
+      </div>
+    );
+  }
+
+  return (
+    <form className="lp-book-form" onSubmit={submit}>
+      {picker}
 
       {spec && (
         <fieldset className="lp-plan-step">
-          <legend>2. {plan === 'free' ? 'Where should I send it?' : 'A few details'}</legend>
+          <legend>2. A few details</legend>
           <div className="lp-book-grid">
             {spec.fields.filter((k) => k !== 'notes').map((k) => (
               <label key={k} className={spec.fields.length === 1 ? 'lp-book-wide' : ''}>
@@ -274,7 +289,7 @@ function BookingForm() {
       {error && <div className="lp-book-error">{error}</div>}
       {spec && (
         <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
-          {state === 'sending' ? 'Sending...' : plan === 'free' ? 'Start free' : 'Get started'}
+          {state === 'sending' ? 'Sending...' : 'Get started'}
         </button>
       )}
       <p className="lp-book-fine">
@@ -617,7 +632,7 @@ export default function Landing() {
             ))}
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Free needs only your email. Paid plans are invoiced once a season.
+            Free starts right here in a minute, with no email or card. Paid plans are invoiced once a season.
           </p>
         </div>
       </section>
