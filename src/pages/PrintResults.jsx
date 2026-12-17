@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
+import { fmtToPar } from '../lib/format';
 
 // Print-friendly final-results view at /admin/event/:eventId/print.
 // Renders cleanly on letter / A4 with @media print rules; the user
@@ -10,11 +11,6 @@ import { api } from '../api';
 // constraint for V2 — no new paid third-party services and CSV
 // first per the V2 plan).
 
-function fmtToPar(v) {
-  if (v == null) return '—';
-  if (v === 0) return 'E';
-  return v > 0 ? `+${v}` : `${v}`;
-}
 
 export default function PrintResults() {
   const { eventId } = useParams();

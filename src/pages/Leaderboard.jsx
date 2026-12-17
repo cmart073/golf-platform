@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
+import { fmtToPar } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
 import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 
-function formatToPar(val) {
-  if (val === 0) return 'E';
-  return val > 0 ? `+${val}` : `${val}`;
-}
+const formatToPar = fmtToPar;
 
 function CombinedTable({ combined, rounds }) {
   const byPoints = combined.rank_by === 'stableford' || combined.rank_by === 'jeff_martin';

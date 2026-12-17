@@ -293,6 +293,17 @@ async function main() {
   ok(!/access_token|scorer_token/.test(lbText) && !lbText.includes(A.team.access_token || '@@'), 'leaderboard leaks a scoring token');
   const sp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors`);
   ok(sp.status === 200 && !/access_token/.test(JSON.stringify(sp.data)), 'public sponsors leak');
+  // FL-5: the public results page is the app shell (data comes from the
+  // public leaderboard above), and never carries a scoring token.
+  const rr = await fetch(`${BASE}/o/${A.org.slug}/e/zz-sec-ev-a/results`);
+  const rrText = await rr.text();
+  ok(rr.status === 200 && /text\/html/.test(rr.headers.get('content-type') || '') && rrText.includes('id="root"'), `results page -> ${rr.status}`);
+  ok(!rrText.includes(A.team.access_token || '@@'), 'results page leaks a scoring token');
+  await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
+  // The leaderboard is edge-cached for 5 s by URL, so ask with a fresh query.
+  const lbHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?fresh=${Date.now()}`);
+  ok(lbHidden.data?.hidden === true && !(lbHidden.data?.teams || []).length, 'hidden board still sends teams (results page would show them)');
+  await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
 
   // 5. Scoring link: right token works, wrong/garbage token refused, SQL
   // metacharacters handled.

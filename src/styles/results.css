@@ -1,0 +1,41 @@
+/* Public results recap (FL-5) */
+.rr-page { max-width: 760px; }
+.rr-header { text-align: center; margin: 1rem 0 1.25rem; }
+.rr-logo { max-height: 64px; margin-bottom: 0.5rem; }
+.rr-org { font-weight: 600; color: var(--slate-500); }
+.rr-title { font-family: var(--font-display); color: var(--green-900); margin: 0.25rem 0; }
+.rr-meta { display: flex; gap: 0.75rem; justify-content: center; align-items: center; color: var(--slate-500); font-size: 0.9rem; }
+.rr-actions { display: flex; justify-content: center; margin-bottom: 1rem; }
+.rr-waiting { text-align: center; padding: 2rem 1rem; }
+.rr-section { margin-bottom: 1rem; }
+.rr-section h2 { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--green-900); }
+.rr-table { width: 100%; border-collapse: collapse; }
+.rr-table th, .rr-table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--slate-100); }
+.rr-table th { font-size: 0.8rem; color: var(--slate-500); font-weight: 600; }
+.rr-table tr { break-inside: avoid; page-break-inside: avoid; }
+.rr-num { text-align: right !important; font-weight: 600; white-space: nowrap; }
+.rr-flight { color: var(--slate-400); font-size: 0.85rem; }
+.rr-muted { color: var(--slate-500); margin: 0; }
+.rr-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.rr-podium-spot { border-radius: 12px; padding: 0.9rem; text-align: center; background: var(--slate-50, #f8fafc); border: 2px solid var(--slate-200); }
+.rr-place-1 { background: #fef3c7; border-color: #fbbf24; }
+.rr-place-2 { background: #f1f5f9; border-color: #94a3b8; }
+.rr-place-3 { background: #fff7ed; border-color: #fb923c; }
+.rr-podium-place { font-weight: 800; font-size: 1.3rem; }
+.rr-podium-team { font-weight: 700; margin: 0.25rem 0; word-break: break-word; }
+.rr-podium-score { color: var(--slate-600); }
+.rr-winners { margin: 0; padding-left: 1.1rem; }
+.rr-winners li { margin: 0.25rem 0; }
+.rr-sponsors-wrap { text-align: center; }
+.rr-sponsors-wrap .lb-sponsors { margin-top: 0.5rem; }
+.rr-footer { text-align: center; color: var(--slate-500); font-size: 0.85rem; margin: 2rem 0 1rem; }
+.share-results-url { width: 100%; padding: 0.5rem; font-size: 0.9rem; border: 1px solid var(--slate-200); border-radius: 8px; }
+
+@media print {
+  .rr-page { max-width: none; color: #000; }
+  .rr-page .card { box-shadow: none; border: 1px solid #ccc; }
+  .rr-podium { grid-template-columns: repeat(3, 1fr); }
+  .rr-podium-spot { background: none !important; border-color: #999 !important; }
+  .rr-title, .rr-section h2 { color: #000 !important; }
+  .rr-footer a { color: #000; }
+}

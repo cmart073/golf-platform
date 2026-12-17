@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api';
 import { EventRules } from '../components/GameGuide';
 import RoundsCard from '../components/RoundsCard';
+import ShareResults from '../components/ShareResults';
 import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
 import '../styles/wizard-v3.css';
 
@@ -948,6 +949,10 @@ export default function EventDetail() {
           <div className="god-stats-label">Still Playing</div>
         </div>
       </div>
+
+      {event.status === 'completed' && org && (
+        <ShareResults orgSlug={org.slug} eventSlug={event.slug} eventName={event.name} />
+      )}
 
       {/* Controls */}
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>

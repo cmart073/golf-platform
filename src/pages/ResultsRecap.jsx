@@ -1,0 +1,209 @@
+// Public results recap (FL-5): one shareable page per finished event.
+// Built only from the public leaderboard and sponsors APIs, so it shows the
+// same data the live leaderboard does and nothing more. Nothing is sent from
+// here; organizers copy the link and send it however they like.
+import React, { useCallback, useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { api } from '../api';
+import { formatEventDate } from '../lib/leaderboard';
+import { fmtToPar } from '../lib/format';
+import { standings, podium, gameWinners } from '../lib/recap';
+import { useLivePoll } from '../hooks/useLivePoll';
+import '../styles/results.css';
+
+const GAME_NAMES = {
+  match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
+  nine_points: 'Nine Points', nassau: 'Nassau', wolf: 'Wolf', bingo_bango_bongo: 'Bingo Bango Bongo',
+  jeff_martin: 'Jeff Martin',
+};
+const gameName = (k) => GAME_NAMES[k] || String(k).replaceAll('_', ' ');
+
+function scoreText(team, rankBy) {
+  if (team.holes_completed === 0) return '–';
+  if (rankBy === 'jeff_martin') return `${team.jm_points ?? 0} pts`;
+  if (rankBy === 'stableford') return `${team.sf_points ?? 0} pts`;
+  if (rankBy === 'net' && team.net_to_par != null) return `${fmtToPar(team.net_to_par)} net`;
+  return fmtToPar(team.to_par);
+}
+
+function gameScoreText(game, score) {
+  if (game === 'skins' || game === 'net_skins') return `${score} skin${score === 1 ? '' : 's'}`;
+  return `${score} pts`;
+}
+
+export default function ResultsRecap() {
+  const { orgSlug, eventSlug } = useParams();
+  const fetcher = useCallback(() => api.getLeaderboard(orgSlug, eventSlug), [orgSlug, eventSlug]);
+  // Finished events never change, so stop polling; before that, check each minute.
+  const { data, error, loading, refresh } = useLivePoll(fetcher, {
+    intervalMs: (d) => (d?.event?.status === 'completed' ? 24 * 60 * 60 * 1000 : 60000),
+  });
+
+  const [sponsors, setSponsors] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    api.getPublicSponsors(orgSlug, eventSlug)
+      .then((list) => { if (alive && Array.isArray(list)) setSponsors(list); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [orgSlug, eventSlug]);
+
+  useEffect(() => {
+    if (data?.event?.name) document.title = `${data.event.name} results · Fairways Live`;
+  }, [data?.event?.name]);
+
+  if (loading) return <div className="page-shell"><div className="loading">Loading results...</div></div>;
+  if (error && !data) {
+    const missing = error.status === 404;
+    return (
+      <div className="page-shell">
+        <div className="card">
+          <p style={{ margin: 0 }}>{missing ? "We couldn't find this event. Check the link with your organizer." : "The results didn't load. Check your connection and try again."}</p>
+          <p style={{ margin: '0.75rem 0 0' }}>
+            {missing ? <Link to="/">Go to Fairways Live</Link> : <button type="button" className="btn btn-secondary" onClick={refresh}>Try again</button>}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  if (!data) return null;
+
+  const { event, org, branding, hidden, game_results } = data;
+  const brandColor = branding?.brand_color || null;
+  const brandLogo = branding?.logo_url || null;
+  const enabledGames = event.enabled_games || [];
+  const rankBy = event.rank_by || (enabledGames.includes('jeff_martin') ? 'jeff_martin' : 'gross');
+  const done = event.status === 'completed';
+  const lbPath = `/o/${orgSlug}/e/${eventSlug}`;
+
+  const header = (
+    <div className="rr-header">
+      {brandLogo && <img src={brandLogo} alt="" className="rr-logo" referrerPolicy="no-referrer" />}
+      {org && <div className="rr-org" style={brandColor ? { color: brandColor } : undefined}>{org.name}</div>}
+      <h1 className="rr-title" style={brandColor ? { color: brandColor } : undefined}>{event.name}</h1>
+      <div className="rr-meta">
+        {event.date && <span>{formatEventDate(event.date)}</span>}
+        {done && <span className="badge badge-completed">FINAL RESULTS</span>}
+      </div>
+    </div>
+  );
+
+  if (hidden || !done) {
+    return (
+      <div className="page-shell rr-page">
+        {header}
+        <div className="card rr-waiting">
+          <p>Results will be posted when the round is finished.</p>
+          {!hidden && <p><Link to={lbPath}>See the live leaderboard</Link></p>}
+        </div>
+        <RecapFooter />
+      </div>
+    );
+  }
+
+  const rows = standings(data.teams || [], { holes: event.holes, rankBy });
+  const top = podium(rows);
+  const winners = gameWinners(game_results, { showSideGames: event.show_side_games !== false, rankBy });
+  const combined = data.combined && Array.isArray(data.rounds) && data.rounds.length > 1 ? data.combined : null;
+  const comboPoints = combined && (combined.rank_by === 'stableford' || combined.rank_by === 'jeff_martin');
+
+  return (
+    <div className="page-shell rr-page">
+      {header}
+
+      <div className="rr-actions no-print">
+        <button type="button" className="btn btn-secondary" onClick={() => window.print()}>Print / Save as PDF</button>
+      </div>
+
+      {combined && (combined.rows || []).length > 0 && (
+        <section className="card rr-section">
+          <h2>All rounds</h2>
+          <table className="rr-table">
+            <thead><tr><th>Pos</th><th>Team</th><th className="rr-num">Total</th></tr></thead>
+            <tbody>
+              {combined.rows.map((r, i) => {
+                const tied = r.position != null && combined.rows.some((o, j) => j !== i && o.position === r.position);
+                return (
+                  <tr key={r.team_name}>
+                    <td>{r.position == null ? '–' : `${tied ? 'T' : ''}${r.position}`}</td>
+                    <td>{r.team_name}</td>
+                    <td className="rr-num">{r.holes_completed ? (comboPoints ? `${r.total} pts` : fmtToPar(r.total)) : '–'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {top.length > 0 && (
+        <section className="rr-podium" aria-label="Top finishers">
+          {top.map(({ team, label, place }) => (
+            <div key={team.id} className={`rr-podium-spot rr-place-${place}`}>
+              <div className="rr-podium-place">{label}</div>
+              <div className="rr-podium-team">{team.team_name}</div>
+              <div className="rr-podium-score">{scoreText(team, rankBy)}</div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="card rr-section">
+        <h2>{combined ? 'This round' : 'Final standings'}</h2>
+        {rows.length === 0 ? <p className="rr-muted">No scores were posted.</p> : (
+          <table className="rr-table">
+            <thead><tr><th>Pos</th><th>Team</th><th className="rr-num">{rankBy === 'net' ? 'Net' : rankBy === 'stableford' || rankBy === 'jeff_martin' ? 'Points' : 'To par'}</th></tr></thead>
+            <tbody>
+              {rows.map(({ team, label }) => (
+                <tr key={team.id}>
+                  <td>{label}</td>
+                  <td>{team.team_name}{team.flight ? <span className="rr-flight"> · Flight {team.flight}</span> : null}</td>
+                  <td className="rr-num">{scoreText(team, rankBy)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {winners.length > 0 && (
+        <section className="card rr-section">
+          <h2>Side game winners</h2>
+          <ul className="rr-winners">
+            {winners.map((w) => (
+              <li key={w.game}><strong>{gameName(w.game)}:</strong> {w.winners.join(', ')} ({gameScoreText(w.game, w.score)})</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {sponsors.length > 0 && (
+        <section className="rr-section rr-sponsors-wrap">
+          <h2>Thank you to our sponsors</h2>
+          <div className="lb-sponsors" aria-label="Sponsors">
+            {sponsors.map((sp) => {
+              const caption = [sp.hole_number ? `Hole ${sp.hole_number}` : null, sp.name].filter(Boolean).join(' · ');
+              const href = typeof sp.link_url === 'string' && sp.link_url.startsWith('https://') ? sp.link_url : null;
+              const inner = (
+                <>
+                  <img src={sp.logo_url} alt={sp.name || 'Sponsor'} loading="lazy" referrerPolicy="no-referrer"
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                  {caption && <span>{caption}</span>}
+                </>
+              );
+              return href
+                ? <a key={sp.id} className="lb-sponsor" href={href} target="_blank" rel="noopener noreferrer sponsored">{inner}</a>
+                : <div key={sp.id} className="lb-sponsor">{inner}</div>;
+            })}
+          </div>
+        </section>
+      )}
+
+      <RecapFooter />
+    </div>
+  );
+}
+
+function RecapFooter() {
+  return <div className="rr-footer">Live scoring by <Link to="/">Fairways Live</Link></div>;
+}
