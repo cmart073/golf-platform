@@ -71,3 +71,17 @@ t('hole sponsor map keeps hole rows only, first wins', () => {
 });
 
 console.log('All hardening tests passed');
+
+
+// FL-12: brand copy stays location-free (no town or state tag on the public site).
+{
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const root = new URL('../', import.meta.url);
+  const files = ['index.html', ...readdirSync(new URL('src/pages/', root)).filter((f) => f.endsWith('.jsx')).map((f) => `src/pages/${f}`)];
+  t('public site copy names no town or state', () => {
+    for (const f of files) {
+      const text = readFileSync(new URL(f, root), 'utf8');
+      assert.doesNotMatch(text, /peoria|central illinois|bloomington|, IL\b/i, `${f} has a location tag`);
+    }
+  });
+}

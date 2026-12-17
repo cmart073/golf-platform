@@ -35,7 +35,7 @@ const PACKAGES = [
       'Sponsor slides rotating on the TV',
       'Rules-desk fixes handled for you all day',
     ],
-    note: 'Peoria and Bloomington-Normal area',
+    note: 'On-site area confirmed when you book',
   },
   {
     id: 'season',
@@ -326,7 +326,7 @@ export default function Landing() {
         <div className="lp-hero-inner">
           <div className="lp-hero-copy">
             <div className="lp-eyebrow">
-              <span className="lp-dot"></span> Live golf scoring · Peoria, IL
+              <span className="lp-dot"></span> Live golf scoring for outings and golf groups
             </div>
             <h1 className="lp-h1">
               Live scoring,<br />
@@ -568,7 +568,7 @@ export default function Landing() {
       {/* ═══ PROOF ═══ */}
       <section className="lp-proof">
         <div className="lp-section-inner">
-          <p className="lp-proof-quote">Run live in July 2026 at a full-field four-person shotgun scramble in Peoria: QR scorecards on every cart, tee-box assignments by hole, skins settled automatically and the leaderboard on the clubhouse TV.</p>
+          <p className="lp-proof-quote">Run live in July 2026 at a full-field four-person shotgun scramble: QR scorecards on every cart, tee-box assignments by hole, skins settled automatically and the leaderboard on the clubhouse TV.</p>
         </div>
       </section>
 
@@ -643,7 +643,7 @@ export default function Landing() {
           <div className="lp-section-head">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Get started</div>
             <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a Peoria golfer and software engineer. Free starts right here: pick Free and enter your two names. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. Free starts right here: pick Free and enter your two names. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
           </div>
           <BookingForm />
         </div>
