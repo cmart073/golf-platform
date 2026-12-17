@@ -1,0 +1,48 @@
+# Scoring, games and standings
+
+## Two kinds of scorecard
+- **Team card** (`/score/<key>`): each team has its own link and enters its own scores. Used for stroke play, skins and similar where teams play their own ball. This is "distributed" scoring.
+- **Group card** (`/match/<key>`): one link and one card for the whole group. Needed for games that compare players hole by hole (match play, nassau, wolf, bingo bango bongo, nine points, Jeff Martin).
+
+The game list lives in `functions/_format_registry.js`, the single source of truth for which games exist and which card each needs.
+
+## The games
+| Game | In plain words |
+| --- | --- |
+| Stroke play | Total strokes over the round, gross or net |
+| Match play | Best net score wins each hole; ties split |
+| Skins | Lowest score alone wins the hole; ties carry over |
+| Net skins | Skins on net scores; handicap strokes fall on the hardest holes |
+| Bingo / Bango / Bongo | First on the green, closest to the pin, first in the hole: a point each, awarded by hand |
+| Nassau | Front 9, back 9 and overall, each its own match |
+| Wolf | A rotating wolf picks a partner or goes alone |
+| Nine points | 9 points a hole, split by finishing order |
+| Jeff Martin | A Stableford scramble with "your hole" and mulligans |
+| Stableford | Points on each hole against par; most points wins |
+
+Side bets (presses, multipliers) are kept per event (`bet_config_json`, `event_bets`). No money is handled.
+
+## Entering scores
+- Strokes per hole must be 1 to 20.
+- Scores save straight away when there is signal. Without signal they wait in a queue on the phone and send when it comes back; the pill at the top shows what is waiting.
+- A team can submit its card, which locks it.
+- Hole score changes are written to the audit log.
+
+## Leaderboard order (stroke play)
+From `functions/_leaderboard_rank.js`:
+1. Teams that have not posted a hole sit below everyone who has.
+2. Lower score to par wins.
+3. Same score: more holes played ranks higher.
+4. Both finished and level: card-off on the last 9, then last 6, last 3, last hole.
+5. Still level: whoever posted first stays ahead. A full tie after the card-off shows as a shared place.
+
+The leaderboard API is cached at the edge for 5 seconds, so the page is never more than a few seconds behind.
+
+## Season standings
+From `functions/_season.js`. Any completed round of any game can count toward a group's season.
+- Each round's main game decides the finishing order (the organizer can pick which game; otherwise Jeff Martin, then Stableford, then stroke play, and so on).
+- Every player on an entry gets that entry's points.
+- Points rule, set per season: **beat the field** (1 point for every entry you finish ahead of, half for a tie) or **points by place** (for example 5, 3, 2, 1; last place gets 0).
+- Optional: show-up points, a weight per round (2 = double points), and "best N rounds count".
+- Players are matched by name; the organizer can add aliases ("chris m" = "Chris Martin").
+- A season started in December belongs to next year but starts Dec 1, so a December round counts.

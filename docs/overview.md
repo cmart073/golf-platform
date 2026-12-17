@@ -1,0 +1,48 @@
+# What Fairways Live is and who uses it
+
+Fairways Live (fairwayslive.com) is live scoring for golf outings, course events, leagues and friend groups.
+Players enter scores on their phones, everyone watches a live leaderboard, and the organizer gets results at the end.
+No app to install: it is a website that works on a phone, and it keeps working offline on the course and catches up when signal comes back.
+
+## The people
+
+- **Owner (Chris / Fairways Live):** sets up customers, sees every organization, can go past any plan limit.
+- **Organizer:** runs events for one organization (a charity outing, a course, a league). Signs in through the admin lock and sees only their own organizations (`org_members`).
+- **Scorer / player:** gets a scorecard link (or scans a QR code). No account. The link itself is the key.
+- **Spectator:** opens the public leaderboard, TV screen or results page. Read only.
+- **Free group:** two friends who start a round themselves from the home page. No account; they get a scorecard link and can get a group code to come back later.
+
+## The screens
+
+### Public (no sign-in)
+| Path | Screen | Who |
+| --- | --- | --- |
+| `/` | Home page: pitch, pricing, booking form, "Start free" round | Everyone |
+| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/admin` | Free groups, organizers |
+| `/score/<link key>` | Team scorecard: one card per team | Players |
+| `/match/<link key>` | Group scorecard: one card for the whole group (match play, wolf, nassau and similar) | Players, Free groups |
+| `/o/<org>/e/<event>` (also `/leaderboard`) | Live leaderboard | Everyone |
+| `/o/<org>/e/<event>/tv` | Big-screen leaderboard for the clubhouse | Clubhouse TV |
+| `/o/<org>/e/<event>/results` | Results recap after the round: podium, standings, side-game winners, sponsor thank-yous, print to PDF | Organizer shares it |
+| `/o/<org>/season` | Season standings for a group; upgrade request panel for Free groups | Groups, leagues |
+| `/privacy`, `/terms` | Legal pages | Everyone |
+
+### Admin (behind Cloudflare Access)
+| Path | Screen |
+| --- | --- |
+| `/admin` | All organizations you can see |
+| `/admin/org/<id>` | One organization: events, courses, organizers, season settings, plan usage |
+| `/admin/wizard` | New event, step by step: course, format, teams |
+| `/admin/event/<id>` | One event: teams and links, games, sponsors (including hole sponsors), status (draft, live, completed), share results |
+| `/admin/event/<id>/qr-pack` | Printable QR sheets: cart signs per team and a clubhouse leaderboard sign |
+| `/admin/event/<id>/audit` | Who changed what in this event |
+| `/admin/event/<id>/print` | Printable results for the organizer |
+
+## How an event goes, start to finish
+
+1. Owner or organizer creates the organization and course (hole pars, handicap order, optional course data lookup).
+2. The wizard makes the event: games, teams, players, start type (standard or shotgun), handicaps.
+3. Each team gets a scorecard link; the QR pack prints them as cart signs.
+4. Organizer sets the event live. Players score hole by hole; the leaderboard updates every few seconds.
+5. Organizer marks it completed. The results page and printable results are ready to share.
+6. If the organization tracks a season, the finished round adds points to the season table.

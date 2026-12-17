@@ -1,0 +1,37 @@
+# The data, in words
+
+One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The tables are made by the files in `migrations/`, run in number order.
+
+## Who and what
+- **organizations:** a customer (outing, course, league or friend group). Has a slug used in public links, a group plan, season tracking on/off, player name aliases, and for Free groups a hashed group code.
+- **org_members:** which organizer emails can see which organization.
+- **admin_users:** the site owner(s) recorded on first admin visit when no owner list is set.
+- **app_settings:** small site-wide settings.
+- **leads:** booking form and upgrade requests. Where each came from is in `source`.
+
+## Courses
+- **courses:** a course for an organization, with ratings, slope, tee and where its data came from.
+- **course_holes:** par, handicap order and yardage per hole.
+- **course_data_cache:** cached results from the course data lookup.
+
+## Events and teams
+- **events:** one round or tournament: games on, scoring mode, status, start type, handicaps, side-bet settings, season weight, branding, link expiry rules, and the group scorer link key. Multi-day events link rounds with `parent_event_id`.
+- **event_holes:** the hole list for this event (copied from the course, can be changed per event).
+- **teams:** a team (1 or more players) with its scorecard link key, flight, tee time, handicap strokes, lock time.
+- **sponsors:** sponsor logos and links for an event; `hole_number` and `name` for hole sponsors.
+
+## Scores and games
+- **hole_scores:** a team's strokes on a hole.
+- **player_hole_scores:** a player's strokes on a hole (group cards).
+- **game_points:** hand-awarded points (bingo bango bongo and similar).
+- **wolf_picks:** who the wolf picked each hole.
+- **hole_your_holes, team_mulligans:** Jeff Martin game: "your hole" picks and mulligans used.
+- **event_bets:** presses and other side-bet records.
+
+## Seasons and safety
+- **seasons:** a group's season: dates, points rule and options.
+- **audit_log:** who changed what and when.
+- **rate_limits:** counters for rate limits. Keys are hashed, so no IP address is stored.
+
+## Link keys
+Scorecard links are long random keys. Anyone with the link can score for that team, so links are never put in alerts or logs and scorer pages tell search engines not to index them.
