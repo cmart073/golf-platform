@@ -17,6 +17,7 @@ import { normEmail, seatCap } from '../../members/index.js';
 import {
   APPROVE_PLANS, welcomeEmail, mailtoLink, sendWelcome, addToOrganizersGroup, invoiceAmount, packageInfo,
 } from '../../../../_welcome.js';
+import { tickApproved } from '../../../../_onboarding.js';
 
 export async function onRequestPost(context) {
   const { request, env, params } = context;
@@ -86,6 +87,7 @@ export async function onRequestPost(context) {
   const welcome = body.send_email === false || !sendTo
     ? { skipped: 'not sent' }
     : await sendWelcome(context, { to: sendTo, ...mail });
+  const onboarding = await tickApproved(db, lead.id, { access, welcome });
 
   return json({
     org: { id: orgId, slug, name, plan },
@@ -94,5 +96,6 @@ export async function onRequestPost(context) {
     welcome,
     mailto: sendTo ? mailtoLink(sendTo, mail) : null,
     invoice: invoiceAmount(lead.package, { nonprofit: !!body.nonprofit, founding: !!body.founding }),
+    onboarding,
   }, 201);
 }

@@ -25,6 +25,17 @@ test('sets the page title and puts the default back on leave', () => {
   assert.doesNotThrow(() => applyTitle(null, 'x')());
 });
 
+test('leaving an admin sub-page puts "Admin" back, not the site default', () => {
+  const doc = { title: DEFAULT_TITLE };
+  const leaveAdmin = applyTitle(doc, 'Admin');
+  const leaveQr = applyTitle(doc, 'QR signs');
+  assert.equal(doc.title, 'QR signs · Fairways Live');
+  leaveQr();
+  assert.equal(doc.title, 'Admin · Fairways Live');
+  leaveAdmin();
+  assert.equal(doc.title, DEFAULT_TITLE);
+});
+
 const PAGES = [
   'src/pages/Legal.jsx', 'src/pages/Login.jsx', 'src/pages/Leaderboard.jsx', 'src/pages/TVMode.jsx',
   'src/pages/ResultsRecap.jsx', 'src/pages/SeasonStandings.jsx', 'src/pages/EmbedLeaderboard.jsx',

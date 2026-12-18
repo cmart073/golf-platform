@@ -72,6 +72,12 @@ test('before migration 0034: PATCH says not switched on, GET has no onboarding f
   assert.equal(list[0].onboarding, undefined);
 });
 
+test('Approve ticking is best effort: no column means no tick and no error', async () => {
+  const { tickApproved } = await import('../functions/_onboarding.js');
+  const db = fakeDb({ hasColumn: false });
+  assert.equal(await tickApproved(db, 'l1', { access: { automatic: true }, welcome: { sent: true } }), null);
+});
+
 test('status PATCH still works', async () => {
   const db = fakeDb();
   assert.equal((await patch(db, { id: 'l1', status: 'booked' })).status, 200);

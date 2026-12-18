@@ -51,7 +51,7 @@ export default function ApproveLead({ lead, onDone }) {
     try {
       const r = await api.approveLead(lead.id, { name, slug, plan, email, nonprofit, founding, send_email: sendEmail });
       setResult(r);
-      onDone?.({ ...lead, status: 'booked', org_id: r.org.id });
+      onDone?.({ ...lead, status: 'booked', org_id: r.org.id, ...(r.onboarding ? { onboarding: r.onboarding } : {}) });
     } catch (e) {
       setError(e.message);
     } finally {

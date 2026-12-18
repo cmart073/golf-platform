@@ -23,34 +23,38 @@ until this page matches (tests/onboarding.test.mjs).
 Nonprofit discount: 20% for a 501(c) or a park district (ask for the EIN).
 Not combined with the founding rate or the group plans.
 
-Steps for every paid plan (the checklist on the booking request):
+Steps for every paid plan (the checklist on the booking request). Press
+**Approve and set up** on the request first (FL-55): it makes the
+organization with the plan, adds the organizer, and sends the welcome email to
+the booking's own address, and it ticks those steps for you.
 
-1. **Organization made:** read the request, then on the admin home use Create Organization with the club or event name.
-2. **Organizer added:** on the organization page, Organizers, add the email from the request.
-3. **Plan set:** on the organization page, Plan card, pick the plan they booked.
-4. **Access allowed:** see section 2.
+1. **Organization made:** done by Approve and set up. By hand: admin home, Create Organization with the club or event name.
+2. **Organizer added:** done by Approve and set up. By hand: organization page, Organizers, add the email from the request.
+3. **Plan set:** done by Approve and set up. By hand: organization page, Plan card.
+4. **Access allowed:** automatic; see section 2.
 5. **Login tested:** see section 2.
-6. **Welcome sent:** short note from chris@fairwayslive.com with the login link (`/login`), what is included, and how to reach you on event day.
+6. **Welcome sent:** ticked when Approve sent it. If it didn't send, use Send welcome again, or the email link the panel offers.
 7. **Invoice sent:** see section 3.
 8. **Invoice paid:** tick it when the money arrives.
 
-Set the booking request to **booked** once the invoice is sent.
+Approve marks the booking request **booked**.
 
 ## 2. Organizer access
 
-An organizer needs two things, the same day:
-
-- Their email in the **Organizers** Access group: Cloudflare dashboard, Zero Trust, Access, Access groups, Organizers, add the email, save.
-- Their email in the organization's **Organizers** list in the admin (step 2 above).
+Signing in is automatic (FL-55b). The Access policy "Organizers" asks the
+site whether an email may in, and the site says yes for anyone on an
+organization's Organizers list. So adding the organizer (Approve, or step 2 by
+hand) is all it takes, and removing them takes their access away at their next
+sign-in. Details: [operations.md](operations.md), "The admin lock".
 
 Access is free up to 50 people for the whole account; the admin refuses new
 organizers at the seat limit.
 
-Before sending the welcome note, test with a spare email of your own (add it
-the same way, sign in at `/admin` in a private window, check you only see that
-organization, then remove it). Group plan captains (Foursome, Crew, League)
-need the same steps before their first round. Helpers and co-organizers: only
-the owner can add them today; same steps, same day.
+To test before an important event, add a spare email of your own as an
+organizer of that organization, sign in at `/admin` in a private window, check
+you only see that organization, then remove it. Group plan captains (Foursome,
+Crew, League) sign in the same way. Helpers and co-organizers: only the owner
+can add them today; add them as organizers the same day.
 
 ## 3. Invoices
 
@@ -72,7 +76,7 @@ the owner can add them today; same steps, same day.
 
 Answer chris@fairwayslive.com within one business day. Saved answers:
 
-1. **Can't sign in:** check their email is in the Access group and the organization's Organizers list; try a private window.
+1. **Can't sign in:** check their email is on the organization's Organizers list (that is what lets them in), then try a private window and the newest one-time code.
 2. **Lost scoring link:** event page, Teams, copy the team's scoring link again.
 3. **Add a helper:** send me their email and I'll add them today.
 4. **Change pars:** event page, holes; changes apply to that event only.

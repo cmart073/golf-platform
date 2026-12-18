@@ -4,12 +4,12 @@
 // The how-to lines are the short form of docs/runbook.md.
 
 export const ONBOARDING_STEPS = [
-  { key: 'org', label: 'Organization made', how: 'Admin home: Create Organization with the club or event name.' },
-  { key: 'organizer', label: 'Organizer added', how: 'Organization page: Organizers, add the email from this request.' },
-  { key: 'plan', label: 'Plan set', how: 'Organization page: Plan card, pick the plan they booked.' },
-  { key: 'access', label: 'Access allowed', how: 'Cloudflare Zero Trust: add the email to the Organizers Access group.' },
-  { key: 'login_tested', label: 'Login tested', how: 'Open /admin in a private window with a spare email first, then confirm theirs signs in.' },
-  { key: 'welcome_sent', label: 'Welcome sent', how: 'Welcome note from chris@fairwayslive.com with the login link and how to reach you on event day.' },
+  { key: 'org', label: 'Organization made', how: 'Done by Approve and set up on this request (by hand: Admin home, Create Organization).' },
+  { key: 'organizer', label: 'Organizer added', how: 'Done by Approve and set up (by hand: Organization page, Organizers, add the email).' },
+  { key: 'plan', label: 'Plan set', how: 'Done by Approve and set up (by hand: Organization page, Plan card).' },
+  { key: 'access', label: 'Access allowed', how: 'Automatic: Access lets in anyone on an organization\'s Organizers list (FL-55b).' },
+  { key: 'login_tested', label: 'Login tested', how: 'Open /admin in a private window as a spare organizer of this org, or confirm they signed in.' },
+  { key: 'welcome_sent', label: 'Welcome sent', how: 'Sent by Approve when ticked there; otherwise Send welcome again, or the email link it offers.' },
   { key: 'invoice_sent', label: 'Invoice sent', how: 'Invoice template from the runbook, due in 14 days, Terms line included.' },
   { key: 'invoice_paid', label: 'Invoice paid', how: 'Zelle, Venmo business or check received.' },
 ];
@@ -45,4 +45,21 @@ export function applyOnboarding(currentRaw, patch, now = new Date().toISOString(
   const next = parseOnboarding(currentRaw);
   for (const k of keys) next[k] = patch[k] ? { done: true, at: next[k].done ? next[k].at : now } : { done: false, at: null };
   return { next };
+}
+
+// FL-42: tick the onboarding steps Approve just did, so the checklist on the
+// booking request shows what is left (login test, invoice). Best effort:
+// before migration 0034 there is no column and nothing is ticked.
+export async function tickApproved(db, leadId, { access, welcome } = {}) {
+  const steps = { org: true, organizer: true, plan: true };
+  if (access && (access.added || access.already || access.automatic)) steps.access = true;
+  if (welcome && welcome.sent) steps.welcome_sent = true;
+  try {
+    const row = await db.prepare('SELECT onboarding_json FROM leads WHERE id = ?').bind(leadId).first();
+    const { next } = applyOnboarding(row?.onboarding_json ?? null, steps);
+    await db.prepare('UPDATE leads SET onboarding_json = ? WHERE id = ?').bind(JSON.stringify(next), leadId).run();
+    return next;
+  } catch {
+    return null;
+  }
 }

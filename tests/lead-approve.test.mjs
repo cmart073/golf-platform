@@ -101,6 +101,11 @@ await t('approve makes the org, organizer login and books the lead in one go', a
   assert.equal(r.invoice, 249);
   assert.equal(r.welcome.sent, true);
   assert.equal(r.access.automatic, true);
+  // FL-42: Approve ticks the steps it did; login test and invoice stay open.
+  const ob = JSON.parse(db.raw.prepare('SELECT onboarding_json FROM leads WHERE id = ?').get('lead_1').onboarding_json);
+  for (const k of ['org', 'organizer', 'plan', 'access', 'welcome_sent']) assert.equal(ob[k].done, true, k);
+  for (const k of ['login_tested', 'invoice_sent', 'invoice_paid']) assert.equal(ob[k].done, false, k);
+  assert.equal(r.onboarding.org.done, true);
 });
 
 await t('the welcome goes only to the booking\'s own address, from the mail Worker\'s welcome path', async () => {

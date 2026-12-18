@@ -1,7 +1,8 @@
 // Browser tab title per page (FL-45).
 //
 // usePageTitle('Log in') sets the tab to "Log in · Fairways Live" and puts
-// the default title back when the page goes away, so a results page's
+// back the title from before it when the page goes away (the default on a
+// fresh page, "Admin" when leaving an admin sub-page), so a results page's
 // title doesn't stick to the next page. An empty title shows the default.
 //
 // Scorer, match and roster pages pass a fixed word ("Scorecard",
@@ -20,8 +21,9 @@ export function pageTitle(title) {
 // Pure helper so tests can drive it with a fake document.
 export function applyTitle(doc, title) {
   if (!doc) return () => {};
+  const before = doc.title || DEFAULT_TITLE;
   doc.title = pageTitle(title);
-  return () => { doc.title = DEFAULT_TITLE; };
+  return () => { doc.title = before; };
 }
 
 export function usePageTitle(title) {

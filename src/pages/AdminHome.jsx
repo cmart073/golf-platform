@@ -122,7 +122,7 @@ export default function AdminHome() {
   const [justApproved, setJustApproved] = useState([]);
   const approved = (l) => {
     setJustApproved(prev => [...prev, l.id]);
-    setLeads(prev => prev.map(x => (x.id === l.id ? { ...x, status: l.status, org_id: l.org_id } : x)));
+    setLeads(prev => prev.map(x => (x.id === l.id ? { ...x, status: l.status, org_id: l.org_id, ...(l.onboarding && x.onboarding ? { onboarding: l.onboarding } : {}) } : x)));
     api.getOrgs().then(setOrgs).catch(() => {});
   };
 
