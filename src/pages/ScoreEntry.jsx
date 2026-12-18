@@ -5,6 +5,7 @@ import HoleSponsor from '../components/HoleSponsor';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import DayOfCard from '../components/DayOfCard';
 import { api } from '../api';
+import { sendView } from '../lib/viewBeacon';
 import { submitTeamHole } from '../offline/scorer';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
 import SyncStatusPill from '../components/SyncStatusPill';
@@ -195,6 +196,12 @@ export default function ScoreEntry() {
     lbPollRef.current = setInterval(fetchLb, 60000);
     return () => { clearInterval(lbPollRef.current); lbRefreshRef.current = null; };
   }, [lbOrgSlug, lbEventSlug, lbEventStatus, lbTeamLocked]);
+
+  // Sponsor exposure count (FL-32): once per device per hour, live or finished only.
+  // Sends the event's public slugs, never this team's scoring link.
+  useEffect(() => {
+    if (lbEventStatus === 'live' || lbEventStatus === 'completed') sendView(lbOrgSlug, lbEventSlug, 'scoring');
+  }, [lbOrgSlug, lbEventSlug, lbEventStatus]);
 
   const strokesInputRef = useRef(null);
 

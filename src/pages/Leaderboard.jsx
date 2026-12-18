@@ -3,6 +3,7 @@ import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
+import { sendView } from '../lib/viewBeacon';
 import { EventRules } from '../components/GameGuide';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
@@ -170,6 +171,12 @@ export default function Leaderboard() {
       .catch(() => {});
     return () => { alive = false; };
   }, [orgSlug, eventSlug]);
+
+  // Sponsor exposure count (FL-32): once per device per hour, live or finished only.
+  const viewStatus = data?.event?.status;
+  useEffect(() => {
+    if (viewStatus === 'live' || viewStatus === 'completed') sendView(orgSlug, eventSlug, 'leaderboard');
+  }, [orgSlug, eventSlug, viewStatus]);
 
   if (loading) return <div className="page-shell"><div className="loading">Loading leaderboard...</div></div>;
   if (error && !data) {

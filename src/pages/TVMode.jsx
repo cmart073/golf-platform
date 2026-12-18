@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
+import { sendView } from '../lib/viewBeacon';
 import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
 import AnnouncementBanner from '../components/AnnouncementBanner';
@@ -50,6 +51,12 @@ export default function TVMode() {
   const { data: bundle, loading, isStale, isOffline } = useLivePoll(fetcher, { intervalMs: (b) => eventPollMs(b?.lb?.event?.status) });
   const data = bundle?.lb;
   const sponsors = bundle?.sponsors || [];
+
+  // Sponsor exposure count (FL-32): once per device per hour, live or finished only.
+  const viewStatus = bundle?.lb?.event?.status;
+  useEffect(() => {
+    if (viewStatus === 'live' || viewStatus === 'completed') sendView(orgSlug, eventSlug, 'tv');
+  }, [orgSlug, eventSlug, viewStatus]);
 
   // Sponsor rotation
   useEffect(() => {

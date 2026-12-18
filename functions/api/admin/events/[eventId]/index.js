@@ -144,6 +144,12 @@ export async function onRequestDelete(context) {
 
   await db.batch(stmts);
 
+  // Page-open counts (FL-32). Separate from the batch so an event can still
+  // be deleted before migration 0028 adds the table.
+  try {
+    await db.prepare('DELETE FROM event_view_counts WHERE event_id = ?').bind(eventId).run();
+  } catch { /* table not there yet */ }
+
   return json({ success: true, deleted: event.name });
 }
 

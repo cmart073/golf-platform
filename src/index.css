@@ -1902,3 +1902,30 @@ html {
 .dayof-time input { padding: 0.3rem 0.4rem; border: 1px solid var(--slate-300); border-radius: 6px; }
 .dayof-note { font-size: 0.82rem; color: var(--slate-600); margin-top: 0.4rem; }
 .dayof-collapsed { margin: 0.5rem 0; font-size: 0.85rem; }
+
+/* Sponsor exposure (FL-32) */
+.exposure-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
+.exposure-totals > div { background: var(--slate-100, #f1f5f9); border-radius: 8px; padding: 0.6rem; text-align: center; }
+.exposure-totals strong { display: block; font-size: 1.5rem; }
+.exposure-totals span { font-size: 0.8rem; color: var(--slate-600, #475569); }
+.exposure-days { margin: 0 0 0.75rem; padding-left: 1.1rem; font-size: 0.85rem; }
+.exposure-note { font-size: 0.8rem; color: var(--slate-600, #475569); margin: 0 0 0.75rem; }
+.sponsor-report { max-width: 8in; margin: 0 auto; padding: 1rem; }
+.sponsor-report .print-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.sponsor-report-page { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
+.sponsor-report-page header { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.25rem; }
+.sponsor-report-page h1 { margin: 0.1rem 0; font-size: 1.4rem; }
+.sr-org-logo { max-height: 56px; max-width: 120px; object-fit: contain; }
+.sr-org, .sr-date { color: #475569; font-size: 0.9rem; }
+.sr-sponsor { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.25rem; }
+.sr-sponsor img { max-height: 90px; max-width: 220px; object-fit: contain; }
+.sr-sponsor h2 { margin: 0; }
+.sr-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+.sr-table th, .sr-table td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid #e2e8f0; }
+.sr-table td:last-child, .sr-table th:last-child { text-align: right; }
+.sr-note { font-size: 0.8rem; color: #475569; }
+.sr-small { font-size: 0.75rem; color: #64748b; }
+@media print {
+  .sponsor-report { max-width: 100%; padding: 0; }
+  .sponsor-report-page { border: none; border-radius: 0; page-break-after: always; break-after: page; margin: 0; }
+}

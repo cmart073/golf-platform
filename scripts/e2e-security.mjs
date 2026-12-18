@@ -893,6 +893,66 @@ async function main() {
     await call('DELETE', `/api/admin/events/${SK.id}`);
   }
 
+  // FL-32: sponsor exposure counts. Empty 204 every time; counted only for
+  // live/finished events on a sponsor plan; nothing about the device stored.
+  {
+    await setPlan('full');
+    const vIp = { 'CF-Connecting-IP': `203.0.113.${Math.floor(Math.random() * 200)}` };
+    const beacon = (body, headers = {}) => call('POST', '/api/public/view', { headers: { ...vIp, ...headers }, body });
+    const views = async () => (await must('GET', `/api/admin/events/${A.ev.id}/views`, { as: ORG_A_USER }));
+    const lbCount = async () => (await views()).totals?.leaderboard;
+    const vb = { org: A.org.slug, event: A.ev.slug, page: 'leaderboard' };
+    await call('POST', `/api/admin/events/${A.ev.id}/status`, { body: { status: 'draft' } });
+    const draft = await beacon(vb);
+    ok(draft.status === 204 && draft.data === '', `view beacon on draft -> ${draft.status}`);
+    ok((await lbCount()) === 0, 'draft event counted a page open');
+    const live = await call('POST', `/api/admin/events/${A.ev.id}/status`, { body: { status: 'live' } });
+    ok(live.status === 200, `set event live for view counts -> ${live.status}`);
+    for (let i = 0; i < 3; i++) {
+      const r = await beacon(vb);
+      ok(r.status === 204 && r.data === '' && /no-store/.test(r.headers.get('cache-control') || ''), `view beacon -> ${r.status} ${r.headers.get('cache-control')}`);
+    }
+    ok((await lbCount()) === 3, `3 leaderboard opens counted -> ${await lbCount()}`);
+    await beacon({ ...vb, page: 'tv' });
+    await beacon({ ...vb, page: 'scoring' });
+    const v = await views();
+    ok(v.switched_on === true && v.counted === true && v.totals.tv === 1 && v.totals.scoring === 1 && v.totals.all === 5, `view totals ${JSON.stringify(v.totals)}`);
+    ok(Array.isArray(v.perSponsor) && v.perSponsor.length >= 1 && v.perSponsor[0].opens === 4, `per-sponsor opens ${JSON.stringify(v.perSponsor?.[0])}`);
+    ok(Array.isArray(v.byDay) && v.byDay.length === 1, `views by day ${JSON.stringify(v.byDay)}`);
+    // Junk, unknown and other-site posts: same empty 204, nothing written.
+    for (const [label, body, headers] of [
+      ['bad page', { ...vb, page: 'results' }], ['unknown event', { ...vb, event: 'zz-nope' }],
+      ['unknown org', { ...vb, org: 'zz-nope-org' }], ['not a slug', { ...vb, org: 'A B' }],
+      ['other site', vb, { Origin: 'https://evil.example' }], ['no body', undefined],
+    ]) {
+      const r = await beacon(body, headers);
+      ok(r.status === 204 && r.data === '', `view beacon ${label} -> ${r.status}`);
+    }
+    ok((await views()).totals.all === 5, 'junk view beacons were counted');
+    // Plans without sponsors are not counted.
+    await setPlan('foursome');
+    await beacon(vb);
+    await setPlan('full');
+    ok((await lbCount()) === 3, 'plan without sponsors counted a page open');
+    // Hidden board: leaderboard/TV not counted, team scoring still is.
+    await call('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
+    await beacon(vb);
+    ok((await lbCount()) === 3, 'hidden board counted a leaderboard open');
+    await beacon({ ...vb, page: 'scoring' });
+    ok((await views()).totals.scoring === 2, 'hidden board stopped team scoring counts');
+    await call('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
+    // Per-network limit: 120 per 10 minutes, then quietly not counted.
+    const limIp = { 'CF-Connecting-IP': `198.18.0.${Math.floor(Math.random() * 200)}` };
+    const before = await lbCount();
+    for (let i = 0; i < 125; i++) await call('POST', '/api/public/view', { headers: limIp, body: vb });
+    const after = await lbCount();
+    ok(after - before === 120, `view network limit counted ${after - before} of 125`);
+    // Organizer B can't read A's counts (also covered by the route sweep).
+    const bRead = await call('GET', `/api/admin/events/${A.ev.id}/views`, { as: ORG_B_USER });
+    ok([401, 403, 404].includes(bRead.status), `organizer B read A's view counts -> ${bRead.status}`);
+    await call('POST', `/api/admin/events/${A.ev.id}/status`, { body: { status: 'draft' } });
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

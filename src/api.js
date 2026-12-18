@@ -192,6 +192,7 @@ export const api = {
 
   // Public - Leaderboard
   getLeaderboard: (orgSlug, eventSlug) => request(`/api/public/org/${orgSlug}/event/${eventSlug}/leaderboard`),
+  getEventViews: (eventId) => request(`/api/admin/events/${eventId}/views`),
   getPublicSponsors: (orgSlug, eventSlug) => request(`/api/public/org/${orgSlug}/event/${eventSlug}/sponsors`),
 };
 

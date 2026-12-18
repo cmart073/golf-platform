@@ -9,6 +9,7 @@ import EmbedCard from '../components/EmbedCard';
 import AnnouncementSection from '../components/AnnouncementSection';
 import { StatusBadge } from '../components/event/format.jsx';
 import SponsorSection from '../components/event/SponsorSection.jsx';
+import SponsorExposureCard from '../components/event/SponsorExposureCard.jsx';
 import JeffMartinAdminPanel from '../components/event/JeffMartinAdminPanel.jsx';
 import EventControlsCard from '../components/event/EventControlsCard.jsx';
 import GameSettingsCard from '../components/event/GameSettingsCard.jsx';
@@ -260,6 +261,7 @@ export default function EventDetail() {
       <SponsorSection eventId={eventId} sponsors={sponsors} onUpdate={load}
         locked={!owner && plan && !plan.features?.sponsors} planName={plan?.name}
         holeCount={Number(event?.holes) || 18} />
+      <SponsorExposureCard eventId={eventId} sponsorCount={(sponsors || []).length} plan={plan} owner={owner} />
 
       <TeamsCard eventId={eventId} event={event} teams={teams} holes={holes} plan={plan}
         enabledGames={enabledGames} gameResults={gameResults} onUpdate={load} showToast={showToast} />
