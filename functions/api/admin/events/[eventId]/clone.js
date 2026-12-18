@@ -14,7 +14,7 @@
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { eventPlan, isOwner, countPlayers, playersNote, featureNote } from '../../../../_plan_limits.js';
+import { eventPlan, isOwner, countPlayers, playersNote, featureNote, checkEventLimit } from '../../../../_plan_limits.js';
 
 export async function onRequestPost(context) {
   try {
@@ -24,6 +24,10 @@ export async function onRequestPost(context) {
 
     const sourceEvent = await db.prepare('SELECT * FROM events WHERE id = ?').bind(sourceId).first();
     if (!sourceEvent) return err('Source event not found', 404);
+
+    // FL-56: a clone or rematch is a new event for the plan's event limit.
+    const limited = await checkEventLimit(context, sourceEvent.org_id, 'create');
+    if (limited) return limited;
 
     const { results: sponsorsRows } = await db.prepare(
       'SELECT * FROM sponsors WHERE event_id = ? ORDER BY display_order ASC',

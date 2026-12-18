@@ -1,7 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { getPreset } from '../../../../_game_guide.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { orgPlan, isOwner } from '../../../../_plan_limits.js';
+import { orgPlan, isOwner, checkEventLimit } from '../../../../_plan_limits.js';
 import { setSkinsCarryover } from '../../../../_game_scoring.js';
 
 export async function onRequestGet(context) {
@@ -35,6 +35,10 @@ export async function onRequestPost(context) {
     if (!name || !slug) return err('name and slug required');
     if (holes !== 9 && holes !== 18) return err('holes must be 9 or 18');
     if (!course_id) return err('course_id required');
+
+    // FL-56: an Outing covers one event; an ended Course Season adds none.
+    const limited = await checkEventLimit(context, orgId, 'create');
+    if (limited) return limited;
 
     const course = await db.prepare(
       'SELECT id FROM courses WHERE id = ?'

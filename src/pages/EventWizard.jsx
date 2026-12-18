@@ -8,6 +8,7 @@ import RosterStep, { buildRoster } from './wizard/RosterStep';
 import { planInfo, countPlayers, playersNote } from '../../functions/_plan_limits.js';
 import ReviewStep from './wizard/ReviewStep';
 import AgreeLine from '../components/AgreeLine.jsx';
+import PlanLimitNote from '../components/PlanLimitNote.jsx';
 import '../styles/wizard-v3.css';
 import { getPreset } from '../../functions/_game_guide.js';
 import { validateSetup } from '../../functions/_setup_checks.js';
@@ -72,6 +73,7 @@ export default function EventWizard() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [limitError, setLimitError] = useState(null); // FL-56
   const [result, setResult] = useState(null);
 
   useEffect(() => {
@@ -179,6 +181,7 @@ export default function EventWizard() {
     if (checks.errors.length > 0 || busy) return;
     setBusy(true);
     setError('');
+    setLimitError(null);
     let event = null;
     try {
       await saveCourseIfNeeded();
@@ -219,7 +222,9 @@ export default function EventWizard() {
     } catch (e) {
       if (event) {
         // The event exists; send them to it rather than creating a second one.
-        setResult({ event, imported: 0, status: 'draft', partialError: e.message });
+        setResult({ event, imported: 0, status: 'draft', partialError: e.message, limit: e.planLimit ? e : null });
+      } else if (e.planLimit) {
+        setLimitError(e);
       } else {
         setError(e.message);
       }
@@ -227,7 +232,7 @@ export default function EventWizard() {
   };
 
   if (result) {
-    const { event, imported, status, partialError } = result;
+    const { event, imported, status, partialError, limit } = result;
     const word = data.team_size === 1 ? 'player' : 'team';
     return (
       <div className="page-shell wiz-shell">
@@ -240,7 +245,8 @@ export default function EventWizard() {
               ? ' Score links work now.'
               : ' Score links start to work when you open scoring from the event page.'}
           </p>
-          {partialError && <div className="wiz-issues err">The event was created, but this step failed: {partialError}. Finish it from the event page.</div>}
+          {partialError && !limit && <div className="wiz-issues err">The event was created, but this step failed: {partialError}. Finish it from the event page.</div>}
+          {limit && <PlanLimitNote error={limit} />}
           <div className="wiz-success-actions">
             <Link to={`/admin/event/${event.id}`} className="btn btn-primary">Open event page →</Link>
             <Link to={`/admin/event/${event.id}/qr-pack`} className="btn btn-secondary">🖨 QR codes</Link>
@@ -296,6 +302,7 @@ export default function EventWizard() {
         </div>
       )}
       {error && <div className="wiz-issues err" role="alert">{error}</div>}
+      <PlanLimitNote error={limitError} />
 
       {step > 0 && isLast && <AgreeLine className="wiz-agree muted" />}
 

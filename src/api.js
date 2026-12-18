@@ -19,6 +19,12 @@ function httpError(message, status, data = null) {
   e.status = status;
   // FL-19: a Free round cleared after 72 hours answers 410 { expired: true }.
   e.expired = !!(data && data.expired);
+  // FL-56: a plan limit says which plan to book, or that a season can renew.
+  if (data && data.plan_limit) {
+    e.planLimit = true;
+    if (typeof data.book_plan === 'string') e.bookPlan = data.book_plan;
+    if (data.renew) e.renew = true;
+  }
   return e;
 }
 

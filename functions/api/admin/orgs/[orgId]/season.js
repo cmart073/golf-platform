@@ -8,7 +8,8 @@ import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
   roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, defaultSeason,
 } from '../../../../_season.js';
-import { orgPlan, planInfo, seasonPlanCheck } from '../../../../_plan_limits.js';
+import { orgPlan, planInfo, seasonPlanCheck, loadPlanTerms } from '../../../../_plan_limits.js';
+import { cleanDate, defaultSeasonEnd, seasonState } from '../../../../_pricing.js';
 
 const { json, err } = replyWith({ 'Cache-Control': 'no-store' });
 
@@ -56,8 +57,12 @@ export async function onRequestGet(context) {
     };
   }).reverse();
 
+  const terms = await loadPlanTerms(db, orgId);
   return json({
     org: { id: org.id, slug: org.slug, name: org.name },
+    plan_ends_on: terms.plan_ends_on,
+    plan_founding: terms.plan_founding,
+    season_state: seasonState(terms.plan_ends_on),
     season_tracking: Number(org.season_tracking) === 1,
     plan: planInfo(org.group_plan),
     can_change_plan: !context.data?.access || !!context.data.access.owner,
@@ -96,10 +101,45 @@ export async function onRequestPatch(context) {
     await db.prepare('UPDATE organizations SET player_aliases_json = ? WHERE id = ?').bind(JSON.stringify(clean), orgId).run();
   }
 
+  const owner = !context.data?.access || !!context.data.access.owner;
+  // FL-56: the season end date and founding flag are the owner's, like the plan.
+  let endsOn;
+  if (body.plan_ends_on !== undefined || body.plan_founding !== undefined) {
+    if (!owner) return err('Only Fairways Live can change the plan', 403);
+    if (body.plan_ends_on !== undefined) {
+      endsOn = body.plan_ends_on === null || body.plan_ends_on === '' ? null : cleanDate(body.plan_ends_on);
+      if (endsOn === null && body.plan_ends_on !== null && body.plan_ends_on !== '') return err('Season end must be a date like 2027-10-31');
+    }
+    if (body.plan_founding !== undefined && typeof body.plan_founding !== 'boolean') return err('plan_founding must be true or false');
+  }
+
   if (body.group_plan !== undefined) {
-    if (context.data?.access && !context.data.access.owner) return err('Only Fairways Live can change the plan', 403);
+    if (!owner) return err('Only Fairways Live can change the plan', 403);
     if (!GROUP_PLANS[body.group_plan]) return err('Unknown plan');
+    // FL-56: a Course Season needs an end date; give it Oct 31 when none is set.
+    if (body.group_plan === 'course_season' && endsOn === undefined) {
+      const terms = await loadPlanTerms(db, orgId);
+      if (terms.ready && !terms.plan_ends_on) endsOn = defaultSeasonEnd();
+    }
     await db.prepare('UPDATE organizations SET group_plan = ? WHERE id = ?').bind(body.group_plan, orgId).run();
+  }
+
+  if (endsOn !== undefined || body.plan_founding !== undefined) {
+    try {
+      if (endsOn !== undefined) {
+        await db.prepare('UPDATE organizations SET plan_ends_on = ? WHERE id = ?').bind(endsOn, orgId).run();
+      }
+      if (body.plan_founding !== undefined) {
+        await db.prepare('UPDATE organizations SET plan_founding = ? WHERE id = ?').bind(body.plan_founding ? 1 : 0, orgId).run();
+      }
+    } catch (e) {
+      if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
+      // Asked for directly before the migration: say so. Picking Course
+      // Season before the migration still saves the plan.
+      if (body.plan_ends_on !== undefined || body.plan_founding !== undefined) {
+        return err('Season dates are not switched on yet.', 503);
+      }
+    }
   }
 
   if (body.season_tracking !== undefined) {

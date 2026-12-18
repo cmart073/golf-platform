@@ -5,6 +5,9 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import FreeStart from '../components/FreeStart';
 import AgreeLine from '../components/AgreeLine.jsx';
+import {
+  foundingOpen, seasonCardNote, seasonOption, FOUNDING_LINE, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
+} from '../../functions/_pricing.js';
 import '../styles/season.css';
 
 const PACKAGES = [
@@ -13,6 +16,7 @@ const PACKAGES = [
     name: 'Outing',
     price: '$249',
     per: 'per event',
+    includes: OUTING_INCLUDES,
     blurb: 'Everything a charity scramble or club event needs, set up for you.',
     items: [
       'I build the event and load your teams',
@@ -29,6 +33,7 @@ const PACKAGES = [
     price: '$399',
     per: 'per event',
     featured: true,
+    includes: OUTING_INCLUDES,
     blurb: 'Same as Outing, and I am at the course with you on event day.',
     items: [
       'Everything in Outing',
@@ -37,13 +42,14 @@ const PACKAGES = [
       'Sponsor slides rotating on the TV',
       'Rules-desk fixes handled for you all day',
     ],
-    note: 'On-site area confirmed when you book',
+    note: ONSITE_LINE,
   },
   {
     id: 'season',
     name: 'Course Season',
     price: '$1,500',
-    per: 'April to October',
+    per: 'April 1 to October 31',
+    includes: SEASON_INCLUDES,
     blurb: 'For courses that run their own scrambles, leagues and member events.',
     items: [
       'Unlimited club-run events at one course',
@@ -51,7 +57,8 @@ const PACKAGES = [
       'Weekly leagues, skins and match play',
       'Three on-site event days included',
     ],
-    note: 'Founding course rate $995 through March 1, 2027',
+    // FL-56: the founding line shows only while booking is open (seasonCardNote).
+    seasonNote: true,
   },
 ];
 
@@ -129,25 +136,31 @@ const PLAN_OPTIONS = [
   { id: 'league', label: 'Group: League', name: 'League', price: '$149', sub: '17 players and up' },
   { id: 'outing', label: 'Outing', name: 'Outing', price: '$249', sub: 'One event' },
   { id: 'outing_onsite', label: 'Outing + On-site', name: 'Outing + On-site', price: '$399', sub: 'One event, I am there' },
-  { id: 'season', label: 'Course Season', name: 'Course Season', price: '$1,500', sub: 'April to October' },
+  // FL-54: price and line come from seasonOption() (founding $995 until March 1, 2027).
+  { id: 'season', label: 'Course Season', name: 'Course Season', price: '$1,500', sub: 'April 1 to October 31', season: true },
   { id: 'unsure', label: 'Not sure yet', name: 'Not sure yet', price: '', sub: 'Ask me anything' },
 ];
 
 // Fields per plan. "req" fields must be filled; the rest are optional.
 const GROUP_FIELDS = { fields: ['name', 'email', 'organization'], req: ['name', 'email', 'organization'] };
-const OUTING_FIELDS = { fields: ['name', 'email', 'phone', 'organization', 'event_date', 'teams', 'notes'], req: ['name', 'email', 'phone', 'organization'] };
+// FL-54: course and town: optional on Outing, needed on Outing + On-site to
+// confirm the on-site day.
+const OUTING_FIELDS = { fields: ['name', 'email', 'phone', 'organization', 'course', 'event_date', 'teams', 'notes'], req: ['name', 'email', 'phone', 'organization'] };
+const ONSITE_FIELDS = { fields: OUTING_FIELDS.fields, req: [...OUTING_FIELDS.req, 'course'] };
 const PLAN_FIELDS = {
   free: { fields: ['email'], req: ['email'] },
   foursome: GROUP_FIELDS,
   crew: GROUP_FIELDS,
   league: GROUP_FIELDS,
   outing: OUTING_FIELDS,
-  outing_onsite: OUTING_FIELDS,
+  outing_onsite: ONSITE_FIELDS,
   season: { fields: ['name', 'email', 'phone', 'course', 'notes'], req: ['name', 'email', 'phone', 'course'] },
   unsure: { fields: ['name', 'email', 'notes'], req: ['name', 'email'] },
 };
 
 const GROUP_IDS = ['free', 'foursome', 'crew', 'league'];
+// FL-54: the plans a nonprofit or park district can say so on.
+const NONPROFIT_IDS = ['outing', 'outing_onsite', 'season'];
 
 function fieldLabel(key, planId) {
   const group = GROUP_IDS.includes(planId);
@@ -158,7 +171,7 @@ function fieldLabel(key, planId) {
     case 'organization': return group ? 'Group name' : 'Organization or event';
     case 'event_date': return 'Event date, or roughly when';
     case 'teams': return 'About how many teams';
-    case 'course': return 'Course name';
+    case 'course': return planId === 'season' ? 'Course name' : 'Course name and town';
     case 'notes': return 'Anything you want me to know?';
     default: return key;
   }
@@ -196,7 +209,12 @@ function pickPlan(e, id) {
   document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
 }
 
-const EMPTY = { name: '', email: '', phone: '', organization: '', event_date: '', teams: '', course: '', notes: '', website: '' };
+const EMPTY = { name: '', email: '', phone: '', organization: '', event_date: '', teams: '', course: '', notes: '', website: '', nonprofit: false, ein: '' };
+
+// FL-54: the Course Season choice shows the founding rate while it's open.
+function planChoices(now = new Date()) {
+  return PLAN_OPTIONS.map((p) => (p.season ? { ...p, ...seasonOption(now) } : p));
+}
 
 function BookingForm() {
   const [plan, setPlan] = useState(initialPlan);
@@ -210,9 +228,13 @@ function BookingForm() {
     return () => window.removeEventListener('fl-plan', onPlan);
   }, []);
 
-  const choice = PLAN_OPTIONS.find((x) => x.id === plan);
+  const choices = planChoices();
+  const founding = foundingOpen();
+  const choice = choices.find((x) => x.id === plan);
   const spec = plan ? PLAN_FIELDS[plan] : null;
   const paid = choice && choice.price && choice.price !== '$0';
+  const nonprofitOk = NONPROFIT_IDS.includes(plan);
+  const [sentFounding, setSentFounding] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -223,8 +245,14 @@ function BookingForm() {
     const referral = readReferral();
     if (referral) { body.ref = referral.ref; body.via = referral.via; }
     for (const k of spec.fields) body[k] = form[k];
+    // FL-54: the server decides the founding rate; the form never sends it.
+    if (nonprofitOk) {
+      body.nonprofit = !!form.nonprofit;
+      if (form.nonprofit && form.ein.trim()) body.ein = form.ein.trim();
+    }
     try {
       await api.submitLead(body);
+      setSentFounding(plan === 'season' && founding);
       setState('sent');
     } catch (ex) {
       setError(ex.message || 'Something went wrong. Please try again.');
@@ -239,6 +267,7 @@ function BookingForm() {
         <p>{paid
           ? "I'll email you within one business day to get what I need, set you up and send the invoice."
           : "I'll email you within one business day with everything you need to get going."}</p>
+        {sentFounding && <p>Your founding rate of $995 for the 2027 season is noted.</p>}
         <p>Questions before then? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
       </div>
     );
@@ -248,7 +277,7 @@ function BookingForm() {
       <fieldset className="lp-plan-step">
         <legend>1. Which plan?</legend>
         <div className="lp-plan-pick" role="radiogroup">
-          {PLAN_OPTIONS.map((p) => (
+          {choices.map((p) => (
             <label key={p.id} className={`lp-plan-opt ${plan === p.id ? 'is-on' : ''}`}>
               <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => { setPlan(p.id); setError(''); }} />
               <span className="lp-plan-opt-name">{p.name}</span>
@@ -282,11 +311,33 @@ function BookingForm() {
               <label key={k} className={spec.fields.length === 1 ? 'lp-book-wide' : ''}>
                 {fieldLabel(k, plan)}{spec.req.includes(k) ? ' *' : ' (optional)'}
                 <input value={form[k]} onChange={set(k)} required={spec.req.includes(k)}
-                  placeholder={k === 'organization' && GROUP_IDS.includes(plan) ? 'Tuesday Skins Crew' : undefined}
+                  placeholder={k === 'organization' && GROUP_IDS.includes(plan) ? 'Tuesday Skins Crew'
+                    : k === 'course' && plan !== 'season' ? 'Course name, town' : undefined}
                   {...FIELD_INPUT[k]} />
               </label>
             ))}
           </div>
+          {plan === 'season' && founding && <p className="lp-book-fine lp-book-founding">{FOUNDING_LINE}</p>}
+          {nonprofitOk && (
+            <div className="lp-book-nonprofit">
+              <label className="lp-book-check">
+                <input type="checkbox" checked={form.nonprofit}
+                  onChange={(e) => setForm((f) => ({ ...f, nonprofit: e.target.checked }))} />
+                We're a nonprofit or park district (20% off)
+              </label>
+              {form.nonprofit && (
+                <>
+                  <label>EIN (optional, like 12-3456789)
+                    <input value={form.ein} onChange={set('ein')} inputMode="numeric" maxLength={12} autoComplete="off" />
+                  </label>
+                  <p className="lp-book-fine">Or send your determination letter after booking.</p>
+                  {plan === 'season' && founding && (
+                    <p className="lp-book-fine">The founding rate is lower, so you'd pay $995; the nonprofit discount doesn't add to it.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           {spec.fields.includes('notes') && (
             <label className="lp-book-notes">{fieldLabel('notes', plan)} (optional)
               <textarea rows="2" value={form.notes} onChange={set('notes')} />
@@ -589,7 +640,7 @@ export default function Landing() {
           <div className="lp-section-head lp-section-head-center">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> For outings and courses</div>
             <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
-            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits get 20% off. You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
+            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits and park districts get 20% off outings and the standard Course Season. You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
           </div>
           <div className="lp-price-grid">
             {PACKAGES.map((p) => (
@@ -597,11 +648,14 @@ export default function Landing() {
                 {p.featured && <div className="lp-price-tag">Most booked</div>}
                 <h3>{p.name}</h3>
                 <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
+                {p.includes && <div className="lp-plan-includes">{p.includes}</div>}
                 <p className="lp-price-blurb">{p.blurb}</p>
                 <ul className="lp-feat-list">
                   {p.items.map((i) => <li key={i}>{i}</li>)}
                 </ul>
-                {p.note && <div className="lp-price-note">{p.note}</div>}
+                {(p.seasonNote ? seasonCardNote() : p.note) && (
+                  <div className="lp-price-note">{p.seasonNote ? seasonCardNote() : p.note}</div>
+                )}
                 <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
                   className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Get {p.name}</a>
               </div>

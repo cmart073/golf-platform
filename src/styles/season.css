@@ -128,6 +128,13 @@
 .lp-plan-opt-price { font-family: var(--font-display); font-size: 1.2rem; color: var(--lp-green); line-height: 1.2; }
 .lp-plan-opt-sub { font-size: 0.76rem; font-weight: 400; color: var(--lp-ink-soft); }
 .lp-book-wide { grid-column: 1 / -1; }
+/* FL-56: one small line under a plan card's price. */
+.lp-plan-includes { font-size: 0.82rem; color: var(--lp-ink-soft); margin: -0.25rem 0 0.6rem; line-height: 1.35; }
+/* FL-54: nonprofit box and EIN on the booking form. */
+.lp-book-nonprofit { display: grid; gap: 0.4rem; margin-top: 0.75rem; }
+.lp-book-nonprofit label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; color: var(--lp-ink); }
+.lp-book-nonprofit .lp-book-check { flex-direction: row; align-items: center; gap: 0.5rem; }
+.lp-book-nonprofit .lp-book-fine, .lp-book-founding { margin: 0; }
 
 /* Hero text shows at full strength almost at once (the old fade took
    about a second and read as washed out on phones). */
