@@ -7,12 +7,13 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLivePoll } from '../hooks/useLivePoll';
 import { embedRows, embedPollMs } from '../lib/embed';
+import { referralHref } from '../lib/referral';
 import '../styles/embed.css';
 
-function Credit() {
+function Credit({ orgSlug }) {
   return (
     <div className="emb-credit">
-      <a href="https://fairwayslive.com/?ref=embed" target="_blank" rel="noopener">Live scoring by Fairways Live</a>
+      <a href={referralHref(orgSlug, 'embed', 'https://fairwayslive.com')} target="_blank" rel="noopener">Live scoring by Fairways Live</a>
     </div>
   );
 }
@@ -60,5 +61,5 @@ export default function EmbedLeaderboard() {
     );
   }
 
-  return <div className="emb-page">{body}<Credit /></div>;
+  return <div className="emb-page">{body}<Credit orgSlug={orgSlug} /></div>;
 }

@@ -5,6 +5,15 @@ import { planInfo } from '../../functions/_plan_limits.js';
 import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
 
+// FL-34: which outing's "Live scoring by Fairways Live" link sent this
+// visitor. Anyone can type a ref, so this is a hint, not proof.
+const VIA_LABEL = { lb: 'leaderboard', tv: 'TV', recap: 'results page', embed: 'website embed' };
+function refLine(l) {
+  const who = l.ref_org_name || l.ref_org;
+  const where = VIA_LABEL[l.ref_via];
+  return `Came from ${who}'s outing${where ? ` (${where})` : ''}`;
+}
+
 export default function AdminHome() {
   const [orgs, setOrgs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +131,7 @@ export default function AdminHome() {
                   <div>{[l.package || 'No plan picked', l.event_name, l.event_date, l.course, l.teams ? `${l.teams} teams` : null].filter(Boolean).join(' · ')}</div>
                   <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>
                   {l.notes && <div style={{ color: 'var(--slate-500)', marginTop: '0.25rem' }}>{l.notes}</div>}
+                  {l.ref_org && <div style={{ color: 'var(--slate-500)', fontSize: '0.8rem' }}>{refLine(l)}</div>}
                   <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>{new Date(l.created_at).toLocaleString()}</div>
                 </div>
                 <select value={l.status} onChange={(e) => updateLead(l.id, e.target.value)} style={{ alignSelf: 'flex-start' }}>

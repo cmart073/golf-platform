@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { captureReferral, readReferral } from '../lib/referral';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -182,6 +183,10 @@ function initialPlan() {
 
 // Pick a plan from the pricing cards: fill the form's plan and scroll to
 // it without reloading the page.
+// FL-34: catch ?ref=&via= from our own "Live scoring by" links before the
+// plan picker rewrites the address. Runs once when this module loads.
+if (typeof window !== 'undefined') captureReferral();
+
 function pickPlan(e, id) {
   e.preventDefault();
   window.history.replaceState(null, '', `?plan=${id}#book`);
@@ -213,6 +218,8 @@ function BookingForm() {
     setState('sending');
     setError('');
     const body = { package: choice.label, website: form.website };
+    const referral = readReferral();
+    if (referral) { body.ref = referral.ref; body.via = referral.via; }
     for (const k of spec.fields) body[k] = form[k];
     try {
       await api.submitLead(body);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import PoweredBy from '../components/PoweredBy';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
@@ -450,7 +451,8 @@ export default function Leaderboard() {
           })}
         </div>
       )}
+
+      <PoweredBy orgSlug={orgSlug} via="lb" />
     </div>
   );
 }
-

@@ -6,6 +6,7 @@ import { newId, json, err, now } from '../../_shared.js';
 import { leadSummary } from '../../_alert.js';
 import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
+import { resolveReferral } from '../../_referral.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -60,14 +61,29 @@ export async function onRequestPost(context) {
   }
 
   const id = newId('lead_');
-  await env.DB.prepare(
-    `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
-  ).bind(
+  const source = clean(request.headers.get('referer'), 300);
+  const created = now();
+  // FL-34: which outing's "Live scoring by Fairways Live" link sent them.
+  // Saved only for an organization that exists; junk is dropped, never blocks.
+  const { ref_org, ref_via } = await resolveReferral(env.DB, body.ref, body.via);
+  const base = [
     id, lead.name, lead.email, lead.phone, lead.organization, lead.event_name, lead.event_date,
     lead.course, lead.teams, lead.format, lead.package, lead.notes,
-    clean(request.headers.get('referer'), 300), now()
-  ).run();
+  ];
+  try {
+    await env.DB.prepare(
+      `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at, ref_org, ref_via)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`
+    ).bind(...base, source, created, ref_org, ref_via).run();
+  } catch (e) {
+    // Before migration 0029 runs on a database the two columns don't exist:
+    // save the booking the old way so a request is never lost.
+    if (!/no such column|has no column|no column named/i.test(String(e?.message || e))) throw e;
+    await env.DB.prepare(
+      `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+    ).bind(...base, source, created).run();
+  }
 
   emailChris(context, {
     subject: 'New booking request',

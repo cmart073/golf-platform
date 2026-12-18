@@ -11,6 +11,7 @@ import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
 import HoleStats from '../components/HoleStats';
+import { referralHref } from '../lib/referral';
 import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
 
@@ -100,7 +101,7 @@ export default function ResultsRecap() {
           <p>Results will be posted when the round is finished.</p>
           {!hidden && <p><Link to={lbPath}>See the live leaderboard</Link></p>}
         </div>
-        <RecapFooter />
+        <RecapFooter orgSlug={orgSlug} />
       </div>
     );
   }
@@ -210,15 +211,15 @@ export default function ResultsRecap() {
         </section>
       )}
 
-      <RecapFooter />
+      <RecapFooter orgSlug={orgSlug} />
     </div>
   );
 }
 
-function RecapFooter() {
+function RecapFooter({ orgSlug }) {
   return (
     <div className="rr-footer">
-      Live scoring by <Link to="/">Fairways Live</Link>
+      <a href={referralHref(orgSlug, 'recap')}>Live scoring by Fairways Live</a>
       <div className="rr-takedown">Organizer: want this event taken down? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a></div>
     </div>
   );

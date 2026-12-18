@@ -460,6 +460,28 @@ async function main() {
   const staleLeads = await must('GET', '/api/admin/leads?stale=1', {});
   ok(typeof staleLeads.count === 'number' && Array.isArray(staleLeads.leads) && !staleLeads.leads.some((l) => l.email === leadMail || 'email' in l),
     `stale leads list -> ${JSON.stringify(staleLeads).slice(0, 160)}`);
+  // FL-34: a booking from an outing's "Live scoring by" link records that
+  // outing; an unknown or junk ref is dropped and never blocks the booking.
+  {
+    const refIp = { 'CF-Connecting-IP': `198.51.101.${Math.floor(Math.random() * 200)}` };
+    const refMail = `zz-sec-ref-${RUN}@example.com`;
+    const junkMail = `zz-sec-refjunk-${RUN}@example.com`;
+    const goneMail = `zz-sec-refgone-${RUN}@example.com`;
+    const r1 = await call('POST', '/api/public/lead', { headers: refIp, body: { name: 'zz ref', email: refMail, package: 'Outing', ref: A.org.slug, via: 'lb' } });
+    ok(r1.status === 201, `booking with ref -> ${r1.status}`);
+    const r2 = await call('POST', '/api/public/lead', { headers: refIp, body: { name: 'zz ref junk', email: junkMail, package: 'Outing', ref: '<b>x</b>', via: 'evil' } });
+    ok(r2.status === 201, `booking with junk ref -> ${r2.status}`);
+    const r3 = await call('POST', '/api/public/lead', { headers: refIp, body: { name: 'zz ref gone', email: goneMail, package: 'Outing', ref: `zz-nobody-${RUN}`, via: 'embed' } });
+    ok(r3.status === 201, `booking with unknown org ref -> ${r3.status}`);
+    const listed = await must('GET', '/api/admin/leads', {});
+    const arr = Array.isArray(listed) ? listed : [];
+    const L1 = arr.find((l) => l.email === refMail);
+    ok(L1 && L1.ref_org === A.org.slug && L1.ref_via === 'lb' && L1.ref_org_name === A.org.name, `lead ref saved -> ${JSON.stringify(L1 && { ref_org: L1.ref_org, ref_via: L1.ref_via, ref_org_name: L1.ref_org_name })}`);
+    for (const m of [junkMail, goneMail]) {
+      const L = arr.find((l) => l.email === m);
+      ok(L && L.ref_org == null && L.ref_via == null, `junk/unknown ref stored -> ${JSON.stringify(L && { ref_org: L.ref_org, ref_via: L.ref_via })}`);
+    }
+  }
   const leadDel = await call('DELETE', '/api/admin/leads', { body: { id: realLead.data?.id } });
   ok(leadDel.status === 405 || leadDel.status === 404, `leads DELETE should not exist -> ${leadDel.status}`);
 

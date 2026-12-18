@@ -183,6 +183,9 @@ export default function TVMode() {
         </div>
       )}
 
+      {/* FL-34: plain credit (a TV isn't clicked, so no link and no ref) */}
+      <div className="tv-credit">Live scoring by fairwayslive.com</div>
+
       {/* Clock + connection status */}
       <div className="tv-clock">
         {new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}

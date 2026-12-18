@@ -382,6 +382,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .tv-sponsor-active { opacity: 1; }
 .tv-sponsor img { max-height: 50px; max-width: 300px; object-fit: contain; filter: brightness(0.9); }
 .tv-clock { position: fixed; bottom: 1rem; right: 1.5rem; font-size: 0.85rem; color: #475569; font-variant-numeric: tabular-nums; }
+.tv-credit { position: fixed; bottom: 1rem; left: 1.5rem; font-size: 0.75rem; color: #475569; pointer-events: none; }
 
 /* ═══════════════════════════════════════════
    MATCH SCORER
@@ -1949,3 +1950,7 @@ html {
   .hs-scroll { overflow: visible; }
   .hs-row-hard td, .hs-row-easy td, .hs-chip-hard, .hs-chip-easy { color: #000; }
 }
+
+/* FL-34: "Live scoring by Fairways Live" credit link under the leaderboard */
+.powered-by { text-align: center; font-size: 0.8rem; color: var(--slate-500); margin: 1.5rem 0 0.5rem; }
+.powered-by a { color: var(--slate-500); text-decoration: underline; }

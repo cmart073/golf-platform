@@ -19,7 +19,19 @@ export async function onRequestGet({ request, env }) {
     ).bind(since).all();
     return json({ count: count?.n || 0, cutoff: since, leads: results });
   }
-  const { results } = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 200').all();
+  // FL-34: name of the outing whose link sent the visitor, joined at read
+  // time. Falls back to the plain list before migration 0029 has run.
+  let results;
+  try {
+    ({ results } = await env.DB.prepare(
+      `SELECT leads.*, o.name AS ref_org_name FROM leads
+         LEFT JOIN organizations o ON leads.ref_org IS NOT NULL AND o.slug = leads.ref_org
+        ORDER BY leads.created_at DESC LIMIT 200`
+    ).all());
+  } catch (e) {
+    if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
+    ({ results } = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 200').all());
+  }
   return json(results);
 }
 
