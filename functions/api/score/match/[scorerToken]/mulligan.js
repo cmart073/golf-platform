@@ -8,6 +8,7 @@ import { isEventTokenExpired } from '../../../../_tokens.js';
 import { newId, json, err, now } from '../../../../_shared.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
 
 function blockOf(hole) {
   if (hole <= 6) return 1;
@@ -30,9 +31,8 @@ export async function onRequestPost(context) {
   const d = delta === -1 ? -1 : 1;
   const holeNum = hole_number != null ? parseInt(hole_number) : null;
 
-  const event = await db.prepare(
-    'SELECT * FROM events WHERE scorer_token = ?',
-  ).bind(scorerToken).first();
+  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT * FROM events WHERE ${col} = ?`);
+  const event = scorer?.event || null;
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
@@ -44,6 +44,9 @@ export async function onRequestPost(context) {
     'SELECT id, event_id, players_json FROM teams WHERE id = ?',
   ).bind(team_id).first();
   if (!team || team.event_id !== event.id) return err('Team not found in this event', 404);
+  if (scorer.group && !(await groupTeamIds(db, scorer.group.id)).has(team.id)) {
+    return err('That player isn\u2019t in your group');
+  }
 
   let roster = [];
   try { roster = JSON.parse(team.players_json || '[]'); } catch { roster = []; }

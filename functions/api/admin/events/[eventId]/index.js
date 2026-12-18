@@ -1,6 +1,7 @@
 import { cleanTime } from '../../../../_dayof.js';
 import { json, err, cleanSlug } from '../../../../_shared.js';
 import { planInfo, eventPlan, requireFeature, isOwner, countPlayers } from '../../../../_plan_limits.js';
+import { playGroupsReady } from '../../../../_scorer.js';
 
 // PATCH /api/admin/events/:eventId — partial edit of event metadata.
 // Accepts any subset of: name, slug, date, leaderboard_visible,
@@ -133,6 +134,11 @@ export async function onRequestDelete(context) {
   if (teamIds.length > 0) {
     const ph = teamIds.map(() => '?').join(',');
     stmts.push(db.prepare(`DELETE FROM hole_scores WHERE team_id IN (${ph})`).bind(...teamIds));
+  }
+
+  // FL-50: the round's group links go with it (once migration 0033 is in).
+  if (await playGroupsReady(db)) {
+    stmts.push(db.prepare('DELETE FROM play_groups WHERE event_id = ?').bind(eventId));
   }
 
   // Delete game_points, sponsors, event_holes, teams, then the event itself

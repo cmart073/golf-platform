@@ -6,7 +6,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import DayOfCard from '../components/DayOfCard';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
-import { submitTeamHole } from '../offline/scorer';
+import { submitTeamHole, submitPlayersHole } from '../offline/scorer';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
 import SyncStatusPill from '../components/SyncStatusPill';
 import '../styles/best-ball.css';
@@ -290,25 +290,32 @@ export default function ScoreEntry() {
     setSaving(true);
     let currentScores = ctx.scores || {};
     try {
-      try {
-        const res = await api.submitPlayersHole(accessToken, { hole_number: selectedHole, strokes: vals });
+      const playerMap = Object.fromEntries(vals.map((v, i) => [i, v]).filter(([, v]) => v != null));
+      // FL-50: with no signal the player scores are queued (not just a team
+      // total), so nobody's card is lost; the team score shows as pending.
+      const outcome = await submitPlayersHole({ accessToken, hole_number: selectedHole, strokes: vals });
+      if (outcome.queued) {
+        if (teamScore != null) {
+          currentScores = { ...currentScores, [selectedHole]: { strokes: teamScore, updated_at: new Date().toISOString(), pending: true } };
+        }
+        setCtx((prev) => ({
+          ...prev,
+          scores: currentScores,
+          player_scores: { ...(prev.player_scores || {}), [selectedHole]: playerMap },
+        }));
+        showToast('No signal. Scores saved and will sync.');
+        if (teamScore == null) return;
+      } else {
+        const res = outcome.response;
         currentScores = res.scores;
         setCtx((prev) => ({
           ...prev,
           scores: res.scores,
-          player_scores: { ...(prev.player_scores || {}), [selectedHole]: Object.fromEntries(vals.map((v, i) => [i, v]).filter(([, v]) => v != null)) },
+          player_scores: { ...(prev.player_scores || {}), [selectedHole]: playerMap },
         }));
         if (res.team_score == null) { showToast(`Saved. Enter ${count} score${count > 1 ? 's' : ''} to post the team score.`); return; }
         showToast(`Saved ✓ Team score ${res.team_score}`);
         refreshLbSoon();
-      } catch (e) {
-        if (e.status || teamScore == null) throw e;
-        const outcome = await submitTeamHole({ accessToken, hole_number: selectedHole, strokes: teamScore });
-        currentScores = outcome.queued
-          ? { ...currentScores, [selectedHole]: { strokes: teamScore, updated_at: new Date().toISOString(), pending: true } }
-          : outcome.response.scores;
-        setCtx((prev) => ({ ...prev, scores: currentScores }));
-        showToast(`No signal. Team score ${teamScore} saved and will sync.`);
       }
       for (let i = 1; i <= totalHoles; i++) {
         const nextHole = holeOrder[(holeOrder.indexOf(selectedHole) + i) % totalHoles];

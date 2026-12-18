@@ -6,6 +6,7 @@ import { json, err } from '../../../../_shared.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { dayOf } from '../../../../_dayof.js';
 import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
 
 function safeJsonArray(raw, fallback = []) {
   try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; }
@@ -18,11 +19,10 @@ export async function onRequestGet(context) {
 
   // Look up event by scorer_token. SELECT * so we pick up V2 columns
   // (token_expires_at, token_policy) when migration 0009 is in place.
-  const event = await db.prepare(
-    `SELECT e.*, o.slug AS org_slug, o.group_plan AS org_group_plan, o.season_tracking AS org_season_tracking
+  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT e.*, o.slug AS org_slug, o.group_plan AS org_group_plan, o.season_tracking AS org_season_tracking
        FROM events e LEFT JOIN organizations o ON o.id = e.org_id
-      WHERE e.scorer_token = ?`
-  ).bind(scorerToken).first();
+      WHERE e.${col} = ?`);
+  const event = scorer?.event || null;
 
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   // FL-19: an expired Free round is gone; a live one carries its end time.
@@ -36,9 +36,28 @@ export async function onRequestGet(context) {
   ).bind(event.id).all();
 
   // Get all teams for this event
-  const { results: teams } = await db.prepare(
+  const { results: allTeams } = await db.prepare(
     'SELECT id, team_name, players_json, handicap_strokes FROM teams WHERE event_id = ? ORDER BY team_name'
   ).bind(event.id).all();
+
+  // FL-50: a group link sees only its own players. The main link gets the
+  // group links, so the organizer can share them from the course.
+  const group = scorer.group;
+  let teams = allTeams;
+  let groups = null;
+  if (group) {
+    const mine = await groupTeamIds(db, group.id);
+    teams = allTeams.filter(t => mine.has(t.id));
+  } else {
+    try {
+      const { results: gs } = await db.prepare(
+        `SELECT g.label, g.scorer_token, COUNT(t.id) AS n FROM play_groups g
+           LEFT JOIN teams t ON t.play_group_id = g.id
+          WHERE g.event_id = ? GROUP BY g.id ORDER BY g.sort, g.label`
+      ).bind(event.id).all();
+      if (gs && gs.length) groups = gs.map(g => ({ label: g.label, count: Number(g.n) || 0, scorer_url: `/match/${g.scorer_token}` }));
+    } catch { /* before migration 0033: no groups */ }
+  }
 
   // Get all scores for all teams in this event
   const teamIds = teams.map(t => t.id);
@@ -145,7 +164,7 @@ export async function onRequestGet(context) {
   // set a value for at least one game. Scorer link only; never public.
   const settleOn = settleAllowed(betConfig, event.org_group_plan);
   let tally = null;
-  if (settleOn && betConfig && betConfig.values && Object.values(betConfig.values).some((v) => Number(v) > 0)) {
+  if (settleOn && !group && betConfig && betConfig.values && Object.values(betConfig.values).some((v) => Number(v) > 0)) {
     try {
       const loaded = await loadGameResults(db, event);
       const t = buildTally(loaded.results, betConfig, loaded.teams);
@@ -184,6 +203,10 @@ export async function onRequestGet(context) {
       leaderboard_url: event.leaderboard_visible ? `/o/${event.org_slug}/e/${event.slug}` : null,
       season_url: Number(event.org_season_tracking) === 1 ? `/o/${event.org_slug}/season` : null,
     } : null,
+    // FL-50: on a group link, which group and how many players; the round
+    // controls stay with the main link. On the main link, the group links.
+    ...(group ? { group: { label: group.label, count: teams.length } } : {}),
+    ...(groups ? { groups } : {}),
     holes: eventHoles,
     teams: teams.map(t => ({
       id: t.id,

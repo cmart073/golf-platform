@@ -15,6 +15,7 @@ import EventControlsCard from '../components/event/EventControlsCard.jsx';
 import GameSettingsCard from '../components/event/GameSettingsCard.jsx';
 import HoleSetupCard from '../components/event/HoleSetupCard.jsx';
 import TeamsCard from '../components/event/TeamsCard.jsx';
+import PlayGroupsCard from '../components/event/PlayGroupsCard.jsx';
 import DangerZone from '../components/event/DangerZone.jsx';
 import { validateSetup } from '../../functions/_setup_checks.js';
 import '../styles/wizard-v3.css';
@@ -267,6 +268,10 @@ export default function EventDetail() {
 
       <TeamsCard eventId={eventId} event={event} teams={teams} holes={holes} plan={plan}
         enabledGames={enabledGames} gameResults={gameResults} onUpdate={load} showToast={showToast} />
+      {/* FL-50: groups with their own scorer links, single-scorer rounds only */}
+      {(event.scoring_mode === 'single' || (!event.scoring_mode && event.event_type === 'weekly_match')) && (
+        <PlayGroupsCard eventId={eventId} event={event} teams={teams} showToast={showToast} />
+      )}
 
       <DangerZone eventId={eventId} event={event} showToast={showToast} />
 

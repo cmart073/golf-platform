@@ -1,6 +1,7 @@
 import { newId, json, err, now } from '../../../../_shared.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.scorerToken);
@@ -13,9 +14,9 @@ export async function onRequestPost(context) {
   if (!hole_number || !wolf_team_id) return err('hole_number and wolf_team_id required');
   const holeNum = parseInt(hole_number);
 
-  const event = await db.prepare(
-    'SELECT id, holes, status, locked_at FROM events WHERE scorer_token = ?'
-  ).bind(scorerToken).first();
+  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT id, holes, status, locked_at FROM events WHERE ${col} = ?`);
+  const event = scorer?.event || null;
+  if (scorer?.group) return mainLinkOnly();
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;

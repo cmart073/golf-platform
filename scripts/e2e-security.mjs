@@ -1258,6 +1258,99 @@ async function main() {
     }
   }
 
+  // FL-50: a 40-player league round split into groups, each with its own
+  // scorer link that sees and scores only its own players.
+  {
+    const G = await must('POST', '/api/admin/orgs', { body: { name: `zz-sec groups ${RUN}`, slug: `zz-sec-pg-${RUN}` } });
+    await must('PATCH', `/api/admin/orgs/${G.id}/season`, { body: { group_plan: 'league', season_tracking: true } });
+    const gc = await must('POST', `/api/admin/orgs/${G.id}/courses`, { body: { name: `zz-sec pg course ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+    const gCourse = gc.id || gc.course?.id;
+    const pgEvents = [];
+    const newRound = async (tag, games, orgId = G.id, courseId = gCourse) => {
+      const ev = await must('POST', `/api/admin/orgs/${orgId}/events`, {
+        body: { name: `zz-sec ${tag}`, slug: `zz-sec-pg-${tag}-${RUN}`, holes: 9, course_id: courseId, enabled_games: games, scoring_mode: 'single' },
+      });
+      pgEvents.push(ev.id);
+      return ev;
+    };
+    const ev = await newRound('league', ['stroke_play', 'skins']);
+    const bulk = await must('POST', `/api/admin/events/${ev.id}/teams/bulk`, { body: { rows: Array.from({ length: 40 }, (_, i) => `zz-sec G${String(i).padStart(2, '0')}`).join('\n') } });
+    ok((bulk.created || []).length === 40, `FL-50 40 players -> ${(bulk.created || []).length}`);
+    await must('POST', `/api/admin/events/${ev.id}/status`, { body: { status: 'live' } });
+
+    const split = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { mode: 'auto', size: 4 } });
+    ok(split.status === 201 && split.data.groups?.length === 10 && split.data.groups.every((g) => g.team_ids.length === 4), `FL-50 split 40 -> ${split.status} ${split.data.groups?.length}`);
+    const groups = split.data.groups || [];
+    const tok = (g) => (g?.scorer_url || '').split('/').pop();
+    const g1 = groups[0], g2 = groups[1];
+    const gCtx = await call('GET', `/api/score/match/${tok(g1)}/context`);
+    ok(gCtx.status === 200 && gCtx.data.teams?.length === 4 && gCtx.data.group?.label === g1?.label && !gCtx.data.groups, `FL-50 group link shows 4 -> ${gCtx.status} ${gCtx.data.teams?.length}`);
+    ok(!JSON.stringify(gCtx.data).includes(tok(g2)) && !JSON.stringify(gCtx.data).includes(ev.scorer_token), 'FL-50 group link leaks another link');
+    const mCtx = await call('GET', `/api/score/match/${ev.scorer_token}/context`);
+    ok(mCtx.data.teams?.length === 40 && mCtx.data.groups?.length === 10, `FL-50 main link sees 40 and the group links -> ${mCtx.data.teams?.length} ${mCtx.data.groups?.length}`);
+    const own = await call('POST', `/api/score/match/${tok(g1)}/hole`, { body: { hole_number: 1, scores: g1.team_ids.map((id) => ({ team_id: id, strokes: 4 })) } });
+    ok(own.status === 200, `FL-50 group saves its own hole -> ${own.status} ${JSON.stringify(own.data).slice(0, 120)}`);
+    const other = await call('POST', `/api/score/match/${tok(g1)}/hole`, { body: { hole_number: 1, scores: [{ team_id: g2.team_ids[0], strokes: 3 }] } });
+    ok(other.status === 400 && /your group/.test(other.data?.error || ''), `FL-50 other group's player -> ${other.status}`);
+    for (const [route, method] of [['round', 'POST'], ['stakes', 'GET'], ['press', 'POST'], ['wolf', 'POST'], ['bbb', 'POST'], ['your-hole', 'POST'], ['group-code', 'POST']]) {
+      const r = await call(method, `/api/score/match/${tok(g1)}/${route}`, method === 'GET' ? {} : { body: { action: 'finish', team_id: g1.team_ids[0], wolf_team_id: g1.team_ids[0], game_type: 'skins', hole_number: 1, player_index: 0 } });
+      ok(r.status === 403, `FL-50 group link ${route} -> ${r.status}`);
+    }
+    // Everyone else scores hole 1 on the main link; the board is one round of 40.
+    await must('POST', `/api/score/match/${ev.scorer_token}/hole`, { body: { hole_number: 1, scores: groups.slice(1).flatMap((g) => g.team_ids).map((id, i) => ({ team_id: id, strokes: 3 + (i % 3) })) } });
+    const board = await call('GET', `/api/public/org/${G.slug}/event/${ev.slug}/leaderboard`);
+    ok(board.status === 200 && (board.data.teams || []).length === 40, `FL-50 leaderboard shows 40 -> ${board.status} ${(board.data.teams || []).length}`);
+
+    // A new link for one group: the old one stops, the others keep working.
+    const regen = await call('POST', `/api/admin/events/${ev.id}/play-groups/${g1.id}/regen`);
+    ok(regen.status === 200 && tok(regen.data) && tok(regen.data) !== tok(g1), `FL-50 new group link -> ${regen.status}`);
+    ok((await call('GET', `/api/score/match/${tok(g1)}/context`)).status === 404, 'FL-50 old group link still works');
+    ok((await call('GET', `/api/score/match/${tok(regen.data)}/context`)).status === 200, 'FL-50 new group link fails');
+    ok((await call('GET', `/api/score/match/${tok(g2)}/context`)).status === 200, 'FL-50 other group lost its link');
+    // Moving a player keeps each named group's link.
+    const assignments = groups.flatMap((g) => g.team_ids.map((id) => ({ team_id: id, label: g.label })));
+    assignments[0].label = g2.label;
+    const moved = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { assignments } });
+    ok(moved.status === 201 && moved.data.groups.find((g) => g.label === g2.label)?.team_ids.length === 5, `FL-50 move a player -> ${moved.status}`);
+    ok((await call('GET', `/api/score/match/${tok(g2)}/context`)).data?.teams?.length === 5, 'FL-50 moved player missing from new group or link changed');
+    const xOrg = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { as: ORG_B_USER, body: { mode: 'auto' } });
+    ok([401, 403, 404].includes(xOrg.status), `FL-50 organizer B splits org G's round -> ${xOrg.status}`);
+
+    // The main link finishes; the season counts one round of 40.
+    const fin = await call('POST', `/api/score/match/${ev.scorer_token}/round`, { body: { action: 'finish' } });
+    ok(fin.status === 200, `FL-50 main link finish -> ${fin.status} ${JSON.stringify(fin.data).slice(0, 120)}`);
+    const season = await call('GET', `/api/public/org/${G.slug}/season?season=all`);
+    const round = (season.data?.rounds || []).find((r) => r.event_id === ev.id);
+    ok(round && round.field === 40, `FL-50 season counts one round of 40 -> ${round?.field}`);
+    const late = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { mode: 'auto' } });
+    ok(late.status === 409, `FL-50 finished round refused -> ${late.status}`);
+
+    // Games that need one card are refused; outings (a link per team) too.
+    const wolf = await newRound('wolf', ['stroke_play', 'wolf']);
+    await must('POST', `/api/admin/events/${wolf.id}/teams/bulk`, { body: { rows: 'zz-sec W1\nzz-sec W2\nzz-sec W3' } });
+    const wolfSplit = await call('POST', `/api/admin/events/${wolf.id}/play-groups`, { body: { mode: 'auto', size: 2 } });
+    ok(wolfSplit.status === 409 && /Wolf/.test(wolfSplit.data?.error || ''), `FL-50 wolf round -> ${wolfSplit.status}`);
+    const outing = await call('POST', `/api/admin/events/${A.ev.id}/play-groups`, { body: { mode: 'auto' } });
+    ok(outing.status === 409, `FL-50 outing (distributed) -> ${outing.status}`);
+    // Plan: Foursome can't split; Crew can.
+    await setPlan('foursome');
+    const fRound = await newRound('four', ['stroke_play'], A.org.id, A.courseId);
+    await must('POST', `/api/admin/events/${fRound.id}/teams/bulk`, { body: { rows: 'zz-sec F1\nzz-sec F2' } });
+    const four = await call('POST', `/api/admin/events/${fRound.id}/play-groups`, { as: ORG_A_USER, body: { mode: 'auto', size: 2 } });
+    ok(four.status === 403 && four.data?.plan_limit === true, `FL-50 Foursome split -> ${four.status}`);
+    await setPlan('crew');
+    const crew = await call('POST', `/api/admin/events/${fRound.id}/play-groups`, { as: ORG_A_USER, body: { mode: 'auto', size: 2 } });
+    ok(crew.status === 201, `FL-50 Crew split -> ${crew.status} ${JSON.stringify(crew.data).slice(0, 120)}`);
+    await setPlan('full');
+
+    const lastTok = tok(moved.data.groups[1]);
+    for (const id of pgEvents) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+    ok((await call('GET', `/api/score/match/${lastTok}/context`)).status === 404, 'FL-50 group link outlived its deleted round');
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

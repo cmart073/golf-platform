@@ -149,6 +149,11 @@ export const api = {
   stopRosterLink: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/roster-link`, { method: 'DELETE' }),
   makeRosterLinks: (eventId) => request(`/api/admin/events/${eventId}/roster-links`, { method: 'POST', body: JSON.stringify({}) }),
   regenScorerToken: (eventId, body = {}) => request(`/api/admin/events/${eventId}/regen-scorer-token`, { method: 'POST', body: JSON.stringify(body) }),
+  // FL-50: playing groups inside one round, each with its own scorer link.
+  getPlayGroups: (eventId) => request(`/api/admin/events/${eventId}/play-groups`),
+  setPlayGroups: (eventId, body) => request(`/api/admin/events/${eventId}/play-groups`, { method: 'POST', body: JSON.stringify(body) }),
+  clearPlayGroups: (eventId) => request(`/api/admin/events/${eventId}/play-groups`, { method: 'DELETE' }),
+  regenPlayGroup: (eventId, groupId) => request(`/api/admin/events/${eventId}/play-groups/${groupId}/regen`, { method: 'POST', body: '{}' }),
   getFormats: (selectedGames) => {
     const qs = selectedGames && selectedGames.length > 0
       ? `?games=${encodeURIComponent(selectedGames.join(','))}`

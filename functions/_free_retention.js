@@ -30,6 +30,7 @@
 
 import { json, err, now } from './_shared.js';
 import { hit } from './_rate_limit.js';
+import { playGroupsReady } from './_scorer.js';
 
 export const FREE_TTL_HOURS = 72;
 export const FREE_TTL_MS = FREE_TTL_HOURS * 3600 * 1000;
@@ -303,6 +304,7 @@ export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
 // between the find and the delete keeps the whole round (scores included).
 export async function deleteStatements(db, rootEventId, nowIso = now()) {
   const hold = await holdSupported(db);
+  const groups = await playGroupsReady(db); // FL-50, migration 0033
   const nowMs = parseTime(nowIso) ?? Date.now();
   const notHeld = hold ? ` AND org_id NOT IN (${heldOrgsSql('?2', '?3')})` : '';
   const holdArgs = hold ? holdCutoffs(nowMs) : [];
@@ -336,6 +338,7 @@ export async function deleteStatements(db, rootEventId, nowIso = now()) {
     s(`DELETE FROM sponsors WHERE event_id IN (${fam})`),
     s(`DELETE FROM audit_log WHERE event_id IN (${fam})`),
     s(`DELETE FROM event_view_counts WHERE event_id IN (${fam})`),
+    ...(groups ? [s(`DELETE FROM play_groups WHERE event_id IN (${fam})`)] : []),
     s(`DELETE FROM teams WHERE event_id IN (${fam})`),
     // Children first, then the root (no foreign key on parent_event_id).
     s(`DELETE FROM events WHERE parent_event_id = ?1 AND org_id IN (${FREE_ORGS})${notHeld}`),

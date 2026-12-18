@@ -16,6 +16,7 @@ import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
 import { eventPlan, isOwner, countPlayers, playersNote, featureNote, checkEventLimit } from '../../../../_plan_limits.js';
 import { copyEventLeague } from '../../../../_leagues.js';
+import { copyPlayGroups } from '../../../../_play_groups.js';
 
 export async function onRequestPost(context) {
   try {
@@ -156,6 +157,8 @@ export async function onRequestPost(context) {
     if (stmts.length > 0) await db.batch(stmts);
     // FL-51: next week's league round stays in the league.
     await copyEventLeague(db, sourceEvent, newEventId);
+    // FL-50: players copied over keep their groups, with new links.
+    if (teamRows.length) await copyPlayGroups(db, sourceEvent.id, newEventId);
 
     return json({
       id: newEventId,

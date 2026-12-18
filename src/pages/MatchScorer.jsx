@@ -280,6 +280,38 @@ function BBBRow({ label, emoji, gameType, teams, holeNum, currentTeamId, onAssig
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+// FL-50: on the main scorer link, the organizer can share each group's link
+// from the course.
+function GroupLinks({ groups, showToast }) {
+  const [open, setOpen] = useState(false);
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const copy = (text, msg) => {
+    navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => window.prompt('Copy this', text));
+  };
+  const all = groups.map((g) => `${g.label}: ${origin}${g.scorer_url}`).join('\n');
+  return (
+    <div className="ms-group-links">
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide group links' : `Group links (${groups.length})`}
+      </button>
+      {open && (
+        <div className="ms-group-list">
+          {groups.map((g) => (
+            <div key={g.scorer_url} className="ms-group-row">
+              <span>{g.label} · {g.count} {g.count === 1 ? 'player' : 'players'}</span>
+              <button type="button" className="copy-btn" onClick={() => copy(`${origin}${g.scorer_url}`, `${g.label} link copied`)}>Copy</button>
+              {navigator.share && (
+                <button type="button" className="copy-btn" onClick={() => navigator.share({ title: g.label, url: `${origin}${g.scorer_url}` }).catch(() => {})}>Share</button>
+              )}
+            </div>
+          ))}
+          <button type="button" className="copy-btn" onClick={() => copy(all, 'All group links copied')}>Copy all links</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MatchScorer() {
   usePageTitle('Scorecard');
   const { scorerToken } = useParams();
@@ -308,7 +340,7 @@ export default function MatchScorer() {
       setCtx(data);
       // FL-18: a paid group's phone remembers its scorecard so the season
       // page can offer Rematch on earlier rounds.
-      if (data?.group_round && !data.self_serve) saveGroupScorer(orgSlugFromLinks(data.links), `/match/${scorerToken}`);
+      if (data?.group_round && !data.self_serve && !data.group) saveGroupScorer(orgSlugFromLinks(data.links), `/match/${scorerToken}`);
     } catch (e) { setError(e.expired ? 'expired' : e.message); }
     finally { setLoading(false); }
   }, [scorerToken]);
@@ -373,7 +405,10 @@ export default function MatchScorer() {
   // finish it so it counts in the season, then play the next one.
   const selfServe = !!ctx.self_serve;
   // FL-18: every group plan runs its own rounds here; paid ones rematch.
-  const groupRound = selfServe || !!ctx.group_round;
+  // FL-50: a group link (one foursome of a split round) scores only; the
+  // main link starts, finishes and rematches the round.
+  const inGroup = !!ctx.group;
+  const groupRound = (selfServe || !!ctx.group_round) && !inGroup;
   const canRematch = !!ctx.plan?.rematch;
   const links = ctx.links || {};
   const orgSlug = orgSlugFromLinks(links);
@@ -524,6 +559,7 @@ export default function MatchScorer() {
             <span>{holesComplete}/{holes.length} holes complete</span>
             {event.status === 'live' && <span className="badge badge-live" style={{ fontSize: '0.65rem' }}>● LIVE</span>}
             {event.status === 'completed' && <span className="badge badge-completed">FINAL</span>}
+            {inGroup && <span>{ctx.group.label} · {ctx.group.count} {ctx.group.count === 1 ? 'player' : 'players'}</span>}
           </div>
         </div>
         <button
@@ -546,6 +582,17 @@ export default function MatchScorer() {
       )}
       {showStandings && ctx.tally && (
         <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
+      )}
+
+      {/* FL-50: group link note, or the group links on the main link */}
+      {inGroup && (
+        <div className="ms-group-note">
+          The organizer starts and finishes the round. Standings here show your group
+          {links.leaderboard_url ? <>; <a href={links.leaderboard_url}>see the full leaderboard</a></> : ''}.
+        </div>
+      )}
+      {!inGroup && Array.isArray(ctx.groups) && ctx.groups.length > 0 && (
+        <GroupLinks groups={ctx.groups} showToast={showToast} />
       )}
 
       {/* Status banners */}
@@ -913,7 +960,7 @@ export default function MatchScorer() {
       </div>
 
       {/* FL-21: points tally (paid groups, FL-29 switch on); Free sees it locked */}
-      {TALLY_GAMES.some((g) => enabledGames.includes(g)) && (ctx.settle_allowed ? (
+      {!inGroup && TALLY_GAMES.some((g) => enabledGames.includes(g)) && (ctx.settle_allowed ? (
         <div className="pt-card" data-testid="tally-card">
           <h3>Points tally</h3>
           {ctx.tally ? <TallyView tally={ctx.tally} eventName={event.name} /> : (

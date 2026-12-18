@@ -16,6 +16,7 @@ export default function QRPack() {
   const [loading, setLoading] = useState(true);
   const [layout, setLayout] = useState('signs');
   const [includeClubhouse, setIncludeClubhouse] = useState(true);
+  const [groups, setGroups] = useState([]); // FL-50: one sign per group when the round is split
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -24,6 +25,10 @@ export default function QRPack() {
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
+  }, [eventId]);
+
+  useEffect(() => {
+    api.getPlayGroups(eventId).then((d) => setGroups(d.groups || [])).catch(() => setGroups([]));
   }, [eventId]);
 
   if (loading) return <div className="page-shell"><div className="loading">Loading...</div></div>;
@@ -51,7 +56,7 @@ export default function QRPack() {
           </div>
           <h1 style={{ fontSize: '1.5rem', color: 'var(--green-900)' }}>QR signs and cards — {event.name}</h1>
           <p style={{ color: 'var(--slate-500)', fontSize: '0.9rem' }}>
-            {teams.length} team {layout === 'signs' ? 'cart signs' : 'cards'}
+            {groups.length > 0 && layout === 'signs' ? `${groups.length} group signs` : <>{teams.length} team {layout === 'signs' ? 'cart signs' : 'cards'}</>}
             {isShotgun && <span style={{ marginLeft: '0.5rem', color: 'var(--green-700)', fontWeight: 600 }}>· Shotgun Start</span>}
           </p>
         </div>
@@ -94,7 +99,18 @@ export default function QRPack() {
         <div className="card empty-state">No teams to print. <Link to={`/admin/event/${eventId}`}>Add teams first.</Link></div>
       ) : layout === 'cards' ? (
         <div className="qr-pack">
-          {teams.map((team) => {
+          {groups.map((g) => (
+            <div key={g.id} className="qr-sign">
+              <div className="event-name">{event.name}{event.date ? ` · ${event.date}` : ''}</div>
+              <div className="team-name">{g.label}</div>
+              {g.players.length > 0 && <div className="players">{g.players.join(' · ')}</div>}
+              <div className="qr-image">
+                <QRCodeSVG value={`${origin}${g.scorer_url}`} size={300} level="M" includeMargin />
+              </div>
+              <div className="sign-hint">{g.label}: scan to score</div>
+            </div>
+          ))}
+          {groups.length === 0 && teams.map((team) => {
             const scoreUrl = `${origin}/score/${team.access_token}`;
             const shortCode = team.access_token.slice(0, 8);
             const startHole = team.starting_hole || 1;

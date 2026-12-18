@@ -7,6 +7,7 @@ import { isEventTokenExpired } from '../../../../_tokens.js';
 import { newId, json, err, now } from '../../../../_shared.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.scorerToken);
@@ -20,9 +21,9 @@ export async function onRequestPost(context) {
   const holeNum = parseInt(hole_number);
   if (!Number.isFinite(holeNum)) return err('hole_number required');
 
-  const event = await db.prepare(
-    'SELECT * FROM events WHERE scorer_token = ?',
-  ).bind(scorerToken).first();
+  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT * FROM events WHERE ${col} = ?`);
+  const event = scorer?.event || null;
+  if (scorer?.group) return mainLinkOnly();
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;

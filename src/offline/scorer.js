@@ -18,6 +18,13 @@ registerSyncHandler('team_hole', async (payload) => {
   await api.submitScore(accessToken, { hole_number, strokes });
 });
 
+// FL-50: best-ball player scores, queued with no signal so they aren't
+// lost; the server works out the team score from them when they sync.
+registerSyncHandler('players_hole', async (payload) => {
+  const { accessToken, hole_number, strokes } = payload;
+  await api.submitPlayersHole(accessToken, { hole_number, strokes });
+});
+
 registerSyncHandler('match_hole', async (payload) => {
   const { scorerToken, hole_number, scores } = payload;
   await api.submitMatchHole(scorerToken, { hole_number, scores });
@@ -69,6 +76,23 @@ export async function submitMatchHole({ scorerToken, hole_number, scores }) {
       type: 'match_hole',
       dedup_key: `match_hole:${scorerToken}:${hole_number}`,
       payload: { scorerToken, hole_number, scores },
+    });
+    notify();
+    return { queued: true, error: err };
+  }
+}
+
+export async function submitPlayersHole({ accessToken, hole_number, strokes }) {
+  try {
+    const res = await api.submitPlayersHole(accessToken, { hole_number, strokes });
+    syncOnce();
+    return { synced: true, response: res };
+  } catch (err) {
+    if (!isNetworkError(err)) throw err;
+    await enqueue({
+      type: 'players_hole',
+      dedup_key: `players_hole:${accessToken}:${hole_number}`,
+      payload: { accessToken, hole_number, strokes },
     });
     notify();
     return { queued: true, error: err };

@@ -3,6 +3,7 @@
 ## Two kinds of scorecard
 - **Team card** (`/score/<key>`): each team has its own link and enters its own scores. Used for stroke play, skins and similar where teams play their own ball. This is "distributed" scoring.
 - **Group card** (`/match/<key>`): one link and one card for the whole group. Needed for games that compare players hole by hole (match play, nassau, wolf, bingo bango bongo, nine points, Jeff Martin).
+- **Groups inside one round** (FL-50): a group card round (a 40-player league night, say) can be split into groups on the event page. Each group gets its own `/match/<key>` link that shows and scores only its players; the leaderboard, games and season table stay one round. The main link keeps starting, finishing and rematching the round, and lists the group links. Only for games that compare every player with the field (stroke play, Stableford, skins, net skins, nine points); Crew, League and Full access. "Group" here is not a flight (`teams.flight`, a division on the leaderboard).
 
 The game list lives in `functions/_format_registry.js`, the single source of truth for which games exist and which card each needs.
 

@@ -24,6 +24,8 @@ import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_p
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { copyEventLeague } from '../../../../_leagues.js';
+import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
+import { copyPlayGroups } from '../../../../_play_groups.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
 function tallyOf(source, games) {
@@ -42,11 +44,11 @@ export async function onRequestPost(context) {
   const action = body && body.action;
   if (!['start', 'finish', 'rematch', 'set_time'].includes(action)) return err('Unknown action');
 
-  const event = await db.prepare(
-    `SELECT e.*, o.slug AS org_slug, o.group_plan
+  const scorer = await loadScorer(db, context.params.scorerToken, (col) => `SELECT e.*, o.slug AS org_slug, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
-      WHERE e.scorer_token = ?`
-  ).bind(context.params.scorerToken).first();
+      WHERE e.${col} = ?`);
+  const event = scorer?.event || null;
+  if (scorer?.group) return mainLinkOnly();
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
@@ -143,6 +145,7 @@ export async function onRequestPost(context) {
     tally: tallyOf(source, games), // FL-21: same values per point
   });
   await copyEventLeague(db, source, round.eventId); // FL-51: stays in its league
+  await copyPlayGroups(db, source.id, round.eventId); // FL-50: same groups, new links
   await logAudit(db, {
     event_id: round.eventId, entity_type: 'event', entity_id: round.eventId, action: 'create',
     actor: 'match_scorer', before: null, after: { rematch_of: source.id }, reason: 'Group rematch',

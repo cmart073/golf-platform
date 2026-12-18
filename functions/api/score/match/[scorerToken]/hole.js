@@ -4,6 +4,7 @@ import { newId, json, err, now } from '../../../../_shared.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.scorerToken);
@@ -21,9 +22,8 @@ export async function onRequestPost(context) {
   if (isNaN(holeNum)) return err('Invalid hole number');
 
   // Validate event via scorer_token
-  const event = await db.prepare(
-    'SELECT * FROM events WHERE scorer_token = ?'
-  ).bind(scorerToken).first();
+  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT * FROM events WHERE ${col} = ?`);
+  const event = scorer?.event || null;
 
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
@@ -52,9 +52,20 @@ export async function onRequestPost(context) {
     'SELECT id, team_name FROM teams WHERE event_id = ?'
   ).bind(event.id).all();
 
+  // FL-50: a group link writes only its own players.
+  let allowedTeams = teams;
+  if (scorer.group) {
+    const mine = await groupTeamIds(db, scorer.group.id);
+    allowedTeams = teams.filter(t => mine.has(t.id));
+    const known = new Set(teams.map(t => t.id));
+    if (scores.some(s => s && known.has(s.team_id) && !mine.has(s.team_id))) {
+      return err('That player isn\u2019t in your group');
+    }
+  }
+
   // Check every score before writing any: a bad one fails the whole hole
   // instead of being skipped while the reply says "saved".
-  const checked = validateHoleScores(scores, teams);
+  const checked = validateHoleScores(scores, allowedTeams);
   if (!checked.ok) return err(checked.error);
 
   const timestamp = now();

@@ -8,16 +8,17 @@ import { isEventTokenExpired } from '../../../../_tokens.js';
 import { assignCode } from '../../../../_group_code.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
   const db = env.DB;
   if (!sameOrigin(request)) return err('Please use your scorecard on fairwayslive.com', 403);
-  const event = await db.prepare(
-    `SELECT e.id, e.org_id, e.token_policy, e.token_expires_at, e.created_at, e.date, e.status, o.group_plan
+  const scorer = await loadScorer(db, context.params.scorerToken, (col) => `SELECT e.id, e.org_id, e.token_policy, e.token_expires_at, e.created_at, e.date, e.status, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
-      WHERE e.scorer_token = ?`
-  ).bind(context.params.scorerToken).first();
+      WHERE e.${col} = ?`);
+  const event = scorer?.event || null;
+  if (scorer?.group) return mainLinkOnly();
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;

@@ -16,15 +16,15 @@ import { TALLY_GAMES, cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { logAudit } from '../../../../_audit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 const UPGRADE_NOTE = 'The points tally comes with Foursome and up.';
 
+// FL-50: returns { event, group } or null; group links can't change stakes.
 async function loadEvent(db, token) {
-  return db.prepare(
-    `SELECT e.*, o.group_plan
+  return loadScorer(db, token, (col) => `SELECT e.*, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
-      WHERE e.scorer_token = ?`
-  ).bind(token).first();
+      WHERE e.${col} = ?`);
 }
 
 function view(event, cfg) {
@@ -42,7 +42,9 @@ function view(event, cfg) {
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
-  const event = await loadEvent(db, context.params.scorerToken);
+  const scorer = await loadEvent(db, context.params.scorerToken);
+  if (scorer?.group) return mainLinkOnly();
+  const event = scorer?.event || null;
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
@@ -58,7 +60,9 @@ export async function onRequestPut(context) {
   const limit = await hit(db, `stakes:${token}`, 60, 3600);
   if (!limit.allowed) return err('Too many changes at once. Please wait a minute and try again.', 429);
 
-  const event = await loadEvent(db, token);
+  const scorer = await loadEvent(db, token);
+  if (scorer?.group) return mainLinkOnly();
+  const event = scorer?.event || null;
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
