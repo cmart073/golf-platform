@@ -37,6 +37,15 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 - To switch emails off, set `MAIL_ENABLED = "false"` in `wrangler.toml` and push.
 - The admin Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 
+## Approving a booking and the welcome email (FL-55)
+- On a paid booking request in the admin, **Approve and set up** opens a short panel (account name, web address, plan, organizer email, nonprofit 20% off, founding $995 for Course Season booked by March 1, 2027). The invoice amount is shown; Chris still sends the invoice himself.
+- **Approve** (owner only, `POST /api/admin/leads/:id/approve`) makes the organization with the plan, adds the organizer login, marks the request booked and ties it to the new organization (`leads.org_id`), then emails the customer. A request already tied to an organization is refused, so a second press can't make a second account. Upgrade requests from Free groups are not approved here (change the plan on the group page).
+- The welcome is plain text from `welcome@fairwayslive.com` ("Fairways Live"), Reply-To `chris@fairwayslive.com`, to the booking's own address only: sign-in at fairwayslive.com/admin with a one-time code, what happens next, invoice comes from chris@fairwayslive.com. Text is in `functions/_welcome.js`.
+- It goes through the `fairways-mail` Worker, path `/welcome`, binding `CUSTOMER_MAIL` (Cloudflare Email Sending, locked to that one sender address). fairwayslive.com was onboarded for Email Sending on Dec 18, 2026; its DNS records (cf-bounce MX/SPF/DKIM, `_dmarc`) are managed by Cloudflare. The account is on Workers Paid ($5/month, already paid), which can send to any address with 3,000 emails a month included, then $0.35 per 1,000.
+- If the send fails (or off the live site), the panel says why and offers **Send it from your own mail** (a mailto link with the same text). Booked requests show **Send welcome again**.
+- Cloudflare Access: with `CF_ACCESS_TOKEN` (secret; token permission "Access: Organizations, Identity Providers, and Groups: Edit"), `CF_ACCOUNT_ID` and `ACCESS_ORGANIZERS_GROUP_ID` set, the organizer email is added to the Access group "Organizers" automatically. Without them (today) the panel says to add the email to that group by hand.
+- Worker deploys go through the Cloudflare API (Workers versions + deployments), not the Pages build. The Worker also answers `GET /health` with "ok".
+
 ## Security headers and caching
 - Every API answer gets strict headers from `functions/_middleware.js` (no framing, no sniffing, no referrer).
 - Pages get theirs from `public/_headers`. Scorecard and admin pages are marked not to be indexed.

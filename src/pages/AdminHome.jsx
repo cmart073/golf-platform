@@ -6,6 +6,7 @@ import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
 import { holdDaysLeft, sortLeadsForAdmin } from '../lib/upgradeHold';
 import HelpLine from '../components/HelpLine.jsx';
+import ApproveLead, { ResendWelcome } from '../components/ApproveLead.jsx';
 
 // FL-34: which outing's "Live scoring by Fairways Live" link sent this
 // visitor. Anyone can type a ref, so this is a hint, not proof.
@@ -49,6 +50,15 @@ export default function AdminHome() {
   const updateLead = async (id, status) => {
     await api.setLeadStatus(id, status);
     setLeads(prev => prev.map(l => (l.id === id ? { ...l, status } : l)));
+  };
+
+  // FL-55: a paid booking that isn't set up yet can be approved in one press.
+  const canApprove = (l) => !l.org_id && l.source !== 'season_upgrade' && l.status !== 'closed' && l.package !== 'Group: Free';
+  const [justApproved, setJustApproved] = useState([]);
+  const approved = (l) => {
+    setJustApproved(prev => [...prev, l.id]);
+    setLeads(prev => prev.map(x => (x.id === l.id ? { ...x, status: l.status, org_id: l.org_id } : x)));
+    api.getOrgs().then(setOrgs).catch(() => {});
   };
 
   const handleNameChange = (val) => {
@@ -139,6 +149,8 @@ export default function AdminHome() {
                   {l.notes && <div style={{ color: 'var(--slate-500)', marginTop: '0.25rem' }}>{l.notes}</div>}
                   {l.ref_org && <div style={{ color: 'var(--slate-500)', fontSize: '0.8rem' }}>{refLine(l)}</div>}
                   <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>{new Date(l.created_at).toLocaleString()}</div>
+                  {(canApprove(l) || justApproved.includes(l.id)) && <ApproveLead lead={l} onDone={approved} />}
+                  {l.org_id && l.source !== 'season_upgrade' && !justApproved.includes(l.id) && <ResendWelcome lead={l} />}
                 </div>
                 <select value={l.status} onChange={(e) => updateLead(l.id, e.target.value)} style={{ alignSelf: 'flex-start' }}>
                   {['new', 'contacted', 'booked', 'closed'].map(s => <option key={s} value={s}>{s}</option>)}
