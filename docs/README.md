@@ -13,6 +13,7 @@ Docs checked against main 3b31dc2 on Dec 18, 2026.
 | [The data, in words](data-model.md) | Every table and what it holds |
 | [Running it](operations.md) | Deploys, the admin lock (Access), alerts, caching, migrations |
 | [Working on it locally](local-dev.md) | Setup, tests, known rough edges |
+| [Paid customer runbook](runbook.md) | Booking to live, organizer access, invoices, event day, support |
 
 Older working notes: [v2-plan.md](v2-plan.md), [v2-uat.md](v2-uat.md).
 

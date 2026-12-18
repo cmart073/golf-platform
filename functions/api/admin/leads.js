@@ -3,7 +3,13 @@
 //   never became bookings (count + up to 200, newest first). List only.
 //   Real deletes need Chris's yes (DESTRUCTIVE); there is no DELETE route.
 // PATCH /api/admin/leads  { id, status } — mark contacted / booked / closed.
+// PATCH /api/admin/leads  { id, onboarding: { step: true|false } } — FL-42
+//   onboarding checklist (fixed keys, booleans only, see _onboarding.js).
+// Owner only (routeScope: anything under /leads is owner).
 import { json, err } from '../../_shared.js';
+import { parseOnboarding, applyOnboarding } from '../../_onboarding.js';
+
+const missingColumn = (e) => /no such column|has no column/i.test(String(e?.message || e));
 
 const STATUSES = ['new', 'contacted', 'booked', 'closed'];
 
@@ -29,14 +35,37 @@ export async function onRequestGet({ request, env }) {
         ORDER BY leads.created_at DESC LIMIT 200`
     ).all());
   } catch (e) {
-    if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
+    if (!missingColumn(e)) throw e;
     ({ results } = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 200').all());
   }
-  return json(results);
+  // FL-42: onboarding checklist. Rows from before migration 0033 have no
+  // onboarding_json key at all; the admin then hides the checklist.
+  return json((results || []).map((l) => {
+    if (!('onboarding_json' in l)) return l;
+    const { onboarding_json, ...rest } = l;
+    return { ...rest, onboarding: parseOnboarding(onboarding_json) };
+  }));
 }
 
 export async function onRequestPatch({ request, env }) {
-  const { id, status } = await request.json();
+  let body;
+  try { body = await request.json(); } catch { return err('Invalid JSON'); }
+  const { id, status, onboarding } = body || {};
+  if (onboarding !== undefined) {
+    if (!id) return err('id is required');
+    let row;
+    try {
+      row = await env.DB.prepare('SELECT onboarding_json FROM leads WHERE id = ?').bind(id).first();
+    } catch (e) {
+      if (missingColumn(e)) return err('The onboarding checklist is not switched on yet (migration 0033).', 409);
+      throw e;
+    }
+    if (!row) return err('Booking request not found', 404);
+    const { error, next } = applyOnboarding(row.onboarding_json, onboarding);
+    if (error) return err(error);
+    await env.DB.prepare('UPDATE leads SET onboarding_json = ? WHERE id = ?').bind(JSON.stringify(next), id).run();
+    return json({ ok: true, onboarding: next });
+  }
   if (!id || !STATUSES.includes(status)) return err('id and a valid status are required');
   await env.DB.prepare('UPDATE leads SET status = ? WHERE id = ?').bind(status, id).run();
   return json({ ok: true });
