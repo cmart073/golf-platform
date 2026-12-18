@@ -2,6 +2,7 @@ import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../..
 import { getPreset } from '../../../../_game_guide.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
 import { orgPlan, isOwner } from '../../../../_plan_limits.js';
+import { setSkinsCarryover } from '../../../../_game_scoring.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -22,7 +23,12 @@ export async function onRequestPost(context) {
       event_type, enabled_games,
       scoring_mode, token_policy, branding_overrides,
       format_preset, team_size, use_handicaps, start_type, balls_counted,
+      skins_carryover,
     } = body;
+    // FL-26: optional boolean; true or missing keeps ties carrying over.
+    if (skins_carryover !== undefined && typeof skins_carryover !== 'boolean') {
+      return err('skins_carryover must be true or false');
+    }
 
     const name = String(rawName || '').trim().slice(0, 120);
     const slug = cleanSlug(rawSlug);
@@ -123,6 +129,11 @@ export async function onRequestPost(context) {
       await db.prepare('UPDATE events SET balls_counted = ? WHERE id = ?').bind(safeBalls, eventId).run();
     }
 
+    if (skins_carryover === false) {
+      await db.prepare('UPDATE events SET bet_config_json = ? WHERE id = ?')
+        .bind(setSkinsCarryover(null, false), eventId).run();
+    }
+
     const stmts = courseHoles.map((ch) =>
       db.prepare(
         'INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)'
@@ -138,6 +149,7 @@ export async function onRequestPost(context) {
       enabled_games: normalized.games,
       format_preset: safePreset,
       start_type: safeStartType,
+      skins_carryover: skins_carryover !== false,
       balls_counted: Number.isInteger(safeBalls) && safeBalls >= 1 && safeBalls <= 4 && (safeTeamSize || 0) > 1 ? safeBalls : null,
     }, 201);
   } catch (e) {

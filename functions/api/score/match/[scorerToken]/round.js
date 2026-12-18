@@ -18,7 +18,7 @@ import { hit, clientIp, readJson } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
-import { safeJsonArray } from '../../../../_game_scoring.js';
+import { safeJsonArray, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 
@@ -126,6 +126,7 @@ export async function onRequestPost(context) {
   const games = safeJsonArray(source.enabled_games_json, ['match_play']);
   const round = await createGroupRound(db, {
     orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
+    skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
   });
   await logAudit(db, {
     event_id: round.eventId, entity_type: 'event', entity_id: round.eventId, action: 'create',

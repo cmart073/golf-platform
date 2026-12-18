@@ -61,6 +61,7 @@ export default function EventWizard() {
     scoring_mode: 'distributed',
     team_size: 4,
     use_handicaps: false,
+    skins_carryover: true, // FL-26
     balls_counted: null,
     start_type: 'standard',
     first_tee_time: '08:00',
@@ -194,6 +195,7 @@ export default function EventWizard() {
         balls_counted: data.balls_counted && data.team_size > 1 ? data.balls_counted : undefined,
         use_handicaps: data.use_handicaps,
         start_type: data.start_type,
+        skins_carryover: data.skins_carryover !== false,
       });
       let imported = 0;
       if (roster.length > 0) {

@@ -4,6 +4,7 @@ import { holeSponsorMap } from '../../../_sponsors.js';
 import { json, err } from '../../../_shared.js';
 import { publicAnnouncement } from '../../../_announcement.js';
 import { dayOf } from '../../../_dayof.js';
+import { readSkinsCarryover } from '../../../_game_scoring.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -141,6 +142,7 @@ export async function onRequestGet(context) {
       shotgun_start: shotgunStart,
       slug: event.slug,
       show_side_games: event.leaderboard_show_side_games !== 0,
+      skins_carryover: readSkinsCarryover(event),
       announcement: publicAnnouncement(event),
       ...tokenStateSnapshot(event),
     },

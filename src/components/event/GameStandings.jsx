@@ -79,8 +79,8 @@ export default function GameStandings({ gameResults }) {
                             )}
                             {tied && (
                               <div style={{ color: '#92400e' }}>
-                                🤝 Tied → carry
-                                {h.carry_pot > 1 && (
+                                {h.is_carryover === false ? '🤝 Tied, no skin' : '🤝 Tied → carry'}
+                                {h.is_carryover !== false && h.carry_pot > 1 && (
                                   <span style={{ marginLeft: '0.3rem', color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>
                                     (pot: {h.carry_pot})
                                   </span>

@@ -441,3 +441,24 @@ export function guideKeysForEvent(enabledGames = [], presetId = null) {
   }
   return keys;
 }
+
+// FL-26: the skins and net skins rules for an event that turned carryover
+// off. Every other guide (and carryover on) is returned unchanged.
+const NO_CARRY_SCORING = {
+  skins: [
+    'The side with the only lowest score on a hole gets the skin.',
+    'If two or more sides have the same lowest score, nobody gets the skin.',
+    'The skin does not move to the next hole. Each hole is worth 1 skin.',
+  ],
+  net_skins: [
+    'The app removes the handicap strokes from each score.',
+    'The side with the only lowest net score on a hole gets the skin.',
+    'If two or more sides have the same lowest net score, nobody gets the skin. The skin does not move to the next hole.',
+  ],
+};
+
+export function guideFor(key, { skinsCarryover = true } = {}) {
+  const g = GAME_GUIDE[key];
+  if (!g || skinsCarryover !== false || !NO_CARRY_SCORING[key]) return g;
+  return { ...g, scoring: NO_CARRY_SCORING[key] };
+}

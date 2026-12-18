@@ -1,5 +1,6 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { newToken, json, err } from '../../../../_shared.js';
+import { readSkinsCarryover, setSkinsCarryover } from '../../../../_game_scoring.js';
 
 // Builds a SET clause from an object of column→value pairs, returning both
 // the SQL fragment and the bound values in matching order. Caller is
@@ -19,14 +20,19 @@ export async function onRequestPost(context) {
   const {
     event_type, enabled_games, jm_show_mulligans,
     scoring_mode, token_policy, branding_overrides,
-    leaderboard_show_side_games,
+    leaderboard_show_side_games, skins_carryover,
   } = body;
+
+  // FL-26: optional, boolean only. Missing leaves the event's rule alone.
+  if (skins_carryover !== undefined && typeof skins_carryover !== 'boolean') {
+    return err('skins_carryover must be true or false');
+  }
 
   const normalized = normalizeGames(enabled_games);
   if (normalized.error) return err(normalized.error);
   const enabledGamesJson = JSON.stringify(normalized.games);
 
-  const event = await db.prepare('SELECT id, scorer_token FROM events WHERE id = ?').bind(eventId).first();
+  const event = await db.prepare('SELECT id, scorer_token, bet_config_json FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
   // Resolve scoring mode: explicit organizer choice wins; otherwise derive
@@ -108,8 +114,22 @@ export async function onRequestPost(context) {
     { console.error('[db]', lastError); return err('Database error. Please try again.', 500); }
   }
 
+  // bet_config_json exists since migration 0006, so no layer fallback here.
+  let skinsCarryover = readSkinsCarryover(event);
+  if (skins_carryover !== undefined) {
+    try {
+      await db.prepare('UPDATE events SET bet_config_json = ? WHERE id = ?')
+        .bind(setSkinsCarryover(event.bet_config_json, skins_carryover), eventId).run();
+      skinsCarryover = skins_carryover;
+    } catch (e) {
+      console.error('[db]', String(e?.message || e));
+      return err('Database error. Please try again.', 500);
+    }
+  }
+
   return json({
     success: true,
+    skins_carryover: skinsCarryover,
     event_type: persistedEventType,
     enabled_games: JSON.parse(enabledGamesJson),
     scorer_token: scorerToken,

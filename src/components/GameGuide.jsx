@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GAME_GUIDE, guideKeysForEvent } from '../../functions/_game_guide.js';
+import { GAME_GUIDE, guideKeysForEvent, guideFor } from '../../functions/_game_guide.js';
 import '../styles/game-guide.css';
 
 // How-to-play card. Text lives in functions/_game_guide.js and is written
@@ -25,9 +25,9 @@ export function GuideBody({ guide }) {
 }
 
 // Collapsible rules for one guide key.
-export function GuideToggle({ guideKey, label = 'How to play', defaultOpen = false }) {
+export function GuideToggle({ guideKey, label = 'How to play', defaultOpen = false, skinsCarryover = true }) {
   const [open, setOpen] = useState(defaultOpen);
-  const guide = GAME_GUIDE[guideKey];
+  const guide = guideFor(guideKey, { skinsCarryover });
   if (!guide) return null;
   return (
     <div className={`guide-toggle ${open ? 'open' : ''}`}>
@@ -40,13 +40,13 @@ export function GuideToggle({ guideKey, label = 'How to play', defaultOpen = fal
 }
 
 // A list of rules cards, one per key (event page, player rules page).
-export function GuideList({ keys }) {
+export function GuideList({ keys, skinsCarryover = true }) {
   return (
     <div className="guide-list">
       {keys.map((k) => GAME_GUIDE[k] && (
         <details key={k} className="guide-card">
           <summary>{GAME_GUIDE[k].title}</summary>
-          <GuideBody guide={GAME_GUIDE[k]} />
+          <GuideBody guide={guideFor(k, { skinsCarryover })} />
         </details>
       ))}
     </div>
@@ -55,14 +55,15 @@ export function GuideList({ keys }) {
 
 // "How to play" block for one event: the format rules (from its preset)
 // plus every game it uses. Used on score pages, the leaderboard and admin.
-export function EventRules({ enabledGames = [], presetId = null, title = 'How to play', intro }) {
+// skinsCarryover false shows the no-carry skins rules (FL-26).
+export function EventRules({ enabledGames = [], presetId = null, title = 'How to play', intro, skinsCarryover = true }) {
   const keys = guideKeysForEvent(enabledGames, presetId);
   if (keys.length === 0) return null;
   return (
     <section className="event-rules">
       <h2>{title}</h2>
       {intro && <p className="event-rules-intro">{intro}</p>}
-      <GuideList keys={keys} />
+      <GuideList keys={keys} skinsCarryover={skinsCarryover} />
     </section>
   );
 }

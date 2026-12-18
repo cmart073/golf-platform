@@ -76,7 +76,7 @@ export default function FreeStart() {
   // back with ?again=1: the names come from this phone only, nothing from
   // the server, so a Free round's data still ends with that round.
   const [form, setForm] = useState(() => {
-    const blank = { player1: '', player2: '', holes: '18', game: 'match_play', skins: false, course: '', group: '', website: '' };
+    const blank = { player1: '', player2: '', holes: '18', game: 'match_play', skins: false, skins_carryover: true, course: '', group: '', website: '' };
     try {
       if (new URLSearchParams(window.location.search).get('again') !== '1') return blank;
       const names = savedFreeRound()?.players;
@@ -103,6 +103,7 @@ export default function FreeStart() {
     try {
       const body = {
         player1: form.player1, player2: form.player2, holes, game: form.game, skins: form.skins,
+        ...(form.skins && !form.skins_carryover ? { skins_carryover: false } : {}),
         course: form.course, group: form.group, website: form.website,
       };
       if (editPars) body.pars = shownPars;
@@ -149,6 +150,9 @@ export default function FreeStart() {
           <label>Group name (optional)<input value={form.group} onChange={set('group')} maxLength={60} placeholder="Tuesday Two" /></label>
         </div>
         <label className="fs-check"><input type="checkbox" checked={form.skins} onChange={set('skins')} /> Play skins too</label>
+        {form.skins && (
+          <label className="fs-check"><input type="checkbox" checked={form.skins_carryover} onChange={set('skins_carryover')} /> Ties carry over to the next hole</label>
+        )}
         <div className="fs-pars">
           <span>Pars: par {totalPar} card{editPars ? '' : ' (a standard layout)'}.</span>{' '}
           <button type="button" className="fs-textbtn" onClick={() => setEditPars((v) => !v)}>{editPars ? 'Use the standard card' : 'Enter your course\u2019s pars'}</button>

@@ -89,7 +89,7 @@ export default function FormatStep({ data, setData }) {
         <div className="wiz-fmt-desc">{f.guide?.summary || f.description}</div>
         {sideText && <div className="wiz-fmt-badge">{sideText}</div>}
         {swaps && <div className="wiz-fmt-badge">Tap to use this as your main game instead</div>}
-        <GuideToggle guideKey={guideKeyForGame(f.id)} label="Rules" />
+        <GuideToggle guideKey={guideKeyForGame(f.id)} label="Rules" skinsCarryover={data.skins_carryover !== false} />
       </div>
     );
   };
@@ -131,6 +131,22 @@ export default function FormatStep({ data, setData }) {
           <h3 className="wiz-sub">Side games</h3>
           <div className="wiz-format-grid">{side.map(card)}</div>
         </>
+      )}
+
+      {(games.includes('skins') || games.includes('net_skins')) && (
+        <label className="wiz-switch">
+          <input
+            type="checkbox"
+            checked={data.skins_carryover !== false}
+            onChange={(e) => setData((d) => ({ ...d, skins_carryover: e.target.checked }))}
+          />
+          <span>
+            <strong>Skins ties carry over to the next hole</strong>
+            <span className="muted"> {data.skins_carryover !== false
+              ? 'A tied hole adds its skin to the next hole.'
+              : 'Off: a tied hole pays nobody. Each hole is worth 1 skin.'}</span>
+          </span>
+        </label>
       )}
 
       <h3 className="wiz-sub">Who enters scores?</h3>

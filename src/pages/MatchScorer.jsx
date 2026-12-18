@@ -18,7 +18,8 @@ function formatToPar(v) {
   return v > 0 ? `+${v}` : `${v}`;
 }
 
-function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}) {
+// skinsCarryover false: a tied hole pays nobody (FL-26).
+function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}, skinsCarryover = true) {
   const minHcp = Math.min(...teams.map(t => toNum(t.handicap_strokes)));
 
   // Stroke play: net score against par for the holes each team has played,
@@ -50,7 +51,7 @@ function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}) {
       const best = Math.min(...holeScores.map(x => x.net));
       const winners = holeScores.filter(x => x.net === best);
       if (winners.length === 1) { wins[winners[0].team_id] += carry; carry = 1; }
-      else { carry += 1; }
+      else if (skinsCarryover) { carry += 1; }
     }
     skins = teams.map(t => ({ team_id: t.id, team_name: t.team_name, skins: wins[t.id] }))
       .sort((a, b) => b.skins - a.skins);
@@ -93,10 +94,10 @@ function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}) {
 
 // ── Standings sidebar ─────────────────────────────────────────────────────────
 
-function Standings({ teams, holes, enabledGames, bbbByHole }) {
+function Standings({ teams, holes, enabledGames, bbbByHole, skinsCarryover = true }) {
   const holeCount = holes.length;
   const parByHole = Object.fromEntries(holes.map(h => [h.hole_number, h.par]));
-  const { strokePlay, skins, matchPlay } = computeLiveStandings(teams, holeCount, enabledGames, parByHole);
+  const { strokePlay, skins, matchPlay } = computeLiveStandings(teams, holeCount, enabledGames, parByHole, skinsCarryover);
 
   // BBB totals from bbbByHole
   const bbbTotals = {};
@@ -526,6 +527,7 @@ export default function MatchScorer() {
           holes={holes}
           enabledGames={enabledGames}
           bbbByHole={bbbByHole}
+          skinsCarryover={betConfig.skins_carryover !== false}
         />
       )}
 
@@ -931,7 +933,7 @@ export default function MatchScorer() {
       )}
 
       <div className="ms-rules">
-        <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />
+        <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={betConfig.skins_carryover !== false} title="How to play" intro="Tap a game to read its rules." />
       </div>
 
       {toast && <div className="toast">{toast}</div>}

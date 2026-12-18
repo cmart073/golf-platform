@@ -164,7 +164,10 @@ function matchPlay(teams, byTeamHole, holeCount, net = null) {
 //
 // The existing `skins` key on computeGameResults is the summary array for
 // backward compat. A new `skins_detail` key carries the full breakdown.
-function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null) {
+// opts.carryover (default true): a tied hole moves its skin to the next
+// hole. With carryover false a tie pays nobody and the next hole is worth 1.
+function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null, opts = {}) {
+  const carryover = opts.carryover !== false;
   const wins = {};
   teams.forEach(t => { wins[t.id] = 0; });
 
@@ -227,12 +230,12 @@ function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null) {
         play_position: pos + 1,
         winner_team_id: null,
         winner_team_name: null,
-        is_carryover: true,
+        is_carryover: carryover,
         carry_pot: carry,
         tied_teams: tied,
         status: 'tied',
       });
-      carry += 1;
+      if (carryover) carry += 1;
     }
   }
 
@@ -527,6 +530,22 @@ function applyPresses(teams, byTeamHole, holeCount, presses, gameType, net = nul
   });
 }
 
+// FL-26: events.bet_config_json may hold skins_carryover: false.
+// A missing key (every older event) means ties carry over.
+export function readSkinsCarryover(event) {
+  return safeJsonObj(event?.bet_config_json, {}).skins_carryover !== false;
+}
+
+// FL-26: returns the bet_config_json text with skins_carryover set.
+// true (the default) removes the key so old and new events read the same;
+// false stores it. Any other value is the caller's job to refuse first.
+export function setSkinsCarryover(betConfigJson, carryover) {
+  const cfg = safeJsonObj(betConfigJson, {});
+  if (carryover === false) cfg.skins_carryover = false;
+  else delete cfg.skins_carryover;
+  return JSON.stringify(cfg);
+}
+
 // ── Main compute function ─────────────────────────────────────
 // New optional param: holeOrder — ordered array of hole numbers
 // representing play order (for shotgun starts). When not provided,
@@ -548,6 +567,9 @@ export function computeGameResults({
   const relNet = siRank ? makeNet(teams, holeCount, siRank, true) : null;
   const fullNet = makeNet(teams, holeCount, siRank, false);
   const useHcp = Number(event.use_handicaps) === 1;
+  // FL-26: ties carry over unless the event turned it off.
+  const skinsCarryover = readSkinsCarryover(event);
+  const skinsOpts = { carryover: skinsCarryover };
 
   // Build yourHoles lookup: { team_id: { hole_number: player_index } }
   const yourHolesByTeam = {};
@@ -566,7 +588,7 @@ export function computeGameResults({
   }
 
   if (enabled.includes('skins')) {
-    const skinsResult = skins(teams, byTeamHole, holeCount, holeOrder);
+    const skinsResult = skins(teams, byTeamHole, holeCount, holeOrder, null, skinsOpts);
     // Preserve existing summary array shape under 'skins' key for backward compat
     out.skins = applyMultiplier(skinsResult.summary, multipliers.skins);
     // Add detailed per-hole breakdown under new key
@@ -577,7 +599,7 @@ export function computeGameResults({
   }
 
   if (enabled.includes('net_skins')) {
-    const ns = skins(teams, byTeamHole, holeCount, holeOrder, fullNet);
+    const ns = skins(teams, byTeamHole, holeCount, holeOrder, fullNet, skinsOpts);
     out.net_skins = applyMultiplier(ns.summary, multipliers.net_skins);
     out.net_skins_detail = ns.detail;
   }

@@ -8,7 +8,9 @@ export default function GameSettingsCard({
   eventId, event, teams, gameResults, onUpdate, showToast,
   scoringMode, setScoringMode, scoringModeMeta, enabledGames, toggleGame, hasBBB,
   jmShowMulligans, setJmShowMulligans, showSideGamesOnLb, setShowSideGamesOnLb, saveGameSettings,
+  skinsCarryover = true, setSkinsCarryover = () => {},
 }) {
+  const hasSkins = enabledGames.includes('skins') || enabledGames.includes('net_skins');
   const [gamePointTeam, setGamePointTeam] = useState('');
   const [gamePointHole, setGamePointHole] = useState(1);
   const [gamePointType, setGamePointType] = useState('bingo');
@@ -93,6 +95,28 @@ export default function GameSettingsCard({
           ))}
         </div>
       </div>
+
+      {hasSkins && (
+        <div className="form-group">
+          <label>Skins ties</label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={skinsCarryover}
+              onChange={(e) => setSkinsCarryover(e.target.checked)}
+              style={{ marginTop: '0.15rem' }}
+            />
+            <span>
+              Ties carry over to the next hole
+              <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.1rem' }}>
+                {skinsCarryover
+                  ? 'A tied hole adds its skin to the next hole.'
+                  : 'Off: a tied hole pays nobody. Each hole is worth 1 skin.'}
+              </div>
+            </span>
+          </label>
+        </div>
+      )}
 
       {enabledGames.includes('jeff_martin') && (
         <div className="jm-options" style={{ marginBottom: '1rem' }}>

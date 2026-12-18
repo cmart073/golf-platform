@@ -861,7 +861,7 @@ export default function ScoreEntry() {
         />
       )}
 
-      <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="How to play" intro="Tap a game to read its rules." />
+      <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} title="How to play" intro="Tap a game to read its rules." />
 
       {toast && <div className="toast">{toast}</div>}
     </div>

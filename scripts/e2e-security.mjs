@@ -794,6 +794,43 @@ async function main() {
     await call('DELETE', `/api/admin/events/${RE.id}`);
   }
 
+  // FL-26: skins ties carry over or not. Organizer A makes a skins event with
+  // carry over off; a tie then a win pays 1 skin, and turning carry over back
+  // on pays 2. A non-boolean is refused; org B can't change it.
+  {
+    const bad = await call('POST', `/api/admin/orgs/${A.org.id}/events`, { as: ORG_A_USER, body: { name: 'zz-sec skins bad', slug: `zz-sec-skins-bad-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play', 'skins'], skins_carryover: 'no' } });
+    ok(bad.status === 400, `event create with skins_carryover "no" -> ${bad.status}`);
+    const SK = await must('POST', `/api/admin/orgs/${A.org.id}/events`, { as: ORG_A_USER, body: { name: 'zz-sec skins', slug: `zz-sec-skins-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play', 'skins'], skins_carryover: false } });
+    ok(SK.skins_carryover === false, `event create reply skins_carryover ${SK.skins_carryover}`);
+    const sa = await must('POST', `/api/admin/events/${SK.id}/teams`, { as: ORG_A_USER, body: { team_name: 'zz-sec skins A', players: ['P1'] } });
+    const sb = await must('POST', `/api/admin/events/${SK.id}/teams`, { as: ORG_A_USER, body: { team_name: 'zz-sec skins B', players: ['P2'] } });
+    await must('POST', `/api/admin/events/${SK.id}/status`, { as: ORG_A_USER, body: { status: 'live' } });
+    for (const [tok, strokes] of [[sa.access_token, [4, 3]], [sb.access_token, [4, 4]]]) {
+      for (let h = 0; h < strokes.length; h++) await must('POST', `/api/score/${tok}/hole`, { body: { hole_number: h + 1, strokes: strokes[h] } });
+    }
+    const skinsOf = async () => {
+      const g = await call('GET', `/api/admin/events/${SK.id}/game-results`, { as: ORG_A_USER });
+      return { won: (g.data?.results?.skins || []).find((r) => r.team_name === 'zz-sec skins A')?.skins_won, cfg: g.data?.bet_config };
+    };
+    const off = await skinsOf();
+    ok(off.won === 1 && off.cfg?.skins_carryover === false, `carry over off: A has ${off.won} skins ${JSON.stringify(off.cfg)}`);
+    const tctx = await call('GET', `/api/score/${sa.access_token}/context`);
+    ok(tctx.data?.event?.skins_carryover === false, `team context skins_carryover ${tctx.data?.event?.skins_carryover}`);
+    const lb = await call('GET', `/api/public/org/${A.org.slug}/event/${SK.slug}/leaderboard?fresh=${RUN}`);
+    ok(lb.data?.event?.skins_carryover === false && !JSON.stringify(lb.data).includes('skins_detail'), `leaderboard skins_carryover ${lb.data?.event?.skins_carryover}`);
+    const junk = await call('POST', `/api/admin/events/${SK.id}/game-settings`, { as: ORG_A_USER, body: { enabled_games: ['stroke_play', 'skins'], scoring_mode: 'distributed', skins_carryover: 'yes' } });
+    ok(junk.status === 400, `game settings skins_carryover "yes" -> ${junk.status}`);
+    const cross = await call('POST', `/api/admin/events/${SK.id}/game-settings`, { as: ORG_B_USER, body: { enabled_games: ['stroke_play', 'skins'], scoring_mode: 'distributed', skins_carryover: true } });
+    ok([401, 403, 404].includes(cross.status), `org B changed org A's skins rule -> ${cross.status}`);
+    ok((await skinsOf()).won === 1, 'org B call changed the skins result');
+    const on = await call('POST', `/api/admin/events/${SK.id}/game-settings`, { as: ORG_A_USER, body: { enabled_games: ['stroke_play', 'skins'], scoring_mode: 'distributed', skins_carryover: true } });
+    ok(on.status === 200 && on.data?.skins_carryover === true, `game settings carry over on -> ${on.status}`);
+    const back = await skinsOf();
+    ok(back.won === 2 && back.cfg?.skins_carryover === undefined, `carry over on: A has ${back.won} skins ${JSON.stringify(back.cfg)}`);
+    await call('POST', `/api/admin/events/${SK.id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `/api/admin/events/${SK.id}`);
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

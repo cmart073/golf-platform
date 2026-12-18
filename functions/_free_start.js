@@ -12,6 +12,7 @@
 
 import { newId, newToken, now } from './_shared.js';
 import { defaultSeason, normalizeName } from './_season.js';
+import { setSkinsCarryover } from './_game_scoring.js';
 
 // A plain par-72 card (and its front nine for 9 holes) when they don't
 // enter their own pars.
@@ -48,12 +49,16 @@ export function cleanStart(body) {
 
   const game = FREE_GAMES.includes(body.game) ? body.game : 'match_play';
   const games = body.skins ? [game, 'skins'] : [game];
+  // FL-26: ties carry over unless they untick it. Only a plain false turns
+  // it off; anything else keeps today's rule.
+  const skinsCarryover = !(body.skins && body.skins_carryover === false);
 
   return {
     players: [p1, p2],
     holes,
     pars,
     games,
+    skinsCarryover,
     group: cleanText(body.group, 60) || `${p1} & ${p2}`,
     course: cleanText(body.course, 80) || 'Our course',
   };
@@ -78,7 +83,8 @@ export function groupSlug() {
 // Makes a live round in an existing org. `pars` is one par per hole.
 // `entries` is one scorecard entry each: { team_name, players, handicap_strokes }.
 // Group plans (Free, Foursome, Crew, League) use this for every new round.
-export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games }) {
+// skinsCarryover false stores the no-carry rule (FL-26); true stores nothing.
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -100,6 +106,10 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'live', ?, 'weekly_match', ?, ?, 'single', 'never', 1, 'standard')`
     ).bind(eventId, orgId, courseId, slug, name, date, holes, stamp, JSON.stringify(games), scorerToken),
   ];
+  if (skinsCarryover === false) {
+    stmts.push(db.prepare('UPDATE events SET bet_config_json = ? WHERE id = ?')
+      .bind(setSkinsCarryover(null, false), eventId));
+  }
   pars.slice(0, holes).forEach((par, i) => {
     stmts.push(db.prepare(
       'INSERT INTO event_holes (id, event_id, hole_number, par) VALUES (?, ?, ?, ?)'
@@ -116,9 +126,9 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
 }
 
 // The Free two-player start: one entry per name.
-export async function createRound(db, { orgId, courseId, players, holes, pars, games }) {
+export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true }) {
   const entries = players.map((p) => ({ team_name: p, players: [p], handicap_strokes: 0 }));
-  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games });
+  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover });
 }
 
 // Turns a finished round's teams into entries for the next round: same
@@ -158,7 +168,7 @@ export async function createFreeGroup(db, start) {
       .bind(newId('ch_'), courseId, i + 1, par));
   });
   await db.batch(stmts);
-  const round = await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games });
+  const round = await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover });
   return { orgId, orgSlug: slug, ...round };
 }
 

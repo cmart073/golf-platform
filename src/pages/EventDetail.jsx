@@ -36,6 +36,7 @@ export default function EventDetail() {
   const [enabledGames, setEnabledGames] = useState(['stroke_play']);
   const [jmShowMulligans, setJmShowMulligans] = useState(true);
   const [showSideGamesOnLb, setShowSideGamesOnLb] = useState(true);
+  const [skinsCarryover, setSkinsCarryover] = useState(true); // FL-26
 
   const toggleGame = (key, checked) => {
     setEnabledGames((prev) => {
@@ -72,6 +73,7 @@ export default function EventDetail() {
       const [d, g] = await Promise.all([api.getEvent(eventId), api.getGameResults(eventId)]);
       setData(d);
       setGameResults(g.results || {});
+      setSkinsCarryover(g.bet_config?.skins_carryover !== false);
       setEventType(d.event.event_type || 'tournament');
       // 1 (or null/undefined for legacy events pre-migration) → visible; 0 → hidden
       setJmShowMulligans(d.event.jm_show_mulligans === 0 ? false : true);
@@ -109,6 +111,7 @@ export default function EventDetail() {
         enabled_games: enabledGames,
         jm_show_mulligans: jmShowMulligans,
         leaderboard_show_side_games: showSideGamesOnLb,
+        skins_carryover: skinsCarryover,
         scoring_mode: scoringMode,
       });
       showToast('Game settings saved');
@@ -238,10 +241,11 @@ export default function EventDetail() {
         enabledGames={enabledGames} toggleGame={toggleGame} hasBBB={hasBBB}
         jmShowMulligans={jmShowMulligans} setJmShowMulligans={setJmShowMulligans}
         showSideGamesOnLb={showSideGamesOnLb} setShowSideGamesOnLb={setShowSideGamesOnLb}
+        skinsCarryover={skinsCarryover} setSkinsCarryover={setSkinsCarryover}
         saveGameSettings={saveGameSettings} />
 
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
-        <EventRules enabledGames={enabledGames} presetId={event.format_preset} title="📖 Rules for this event" intro="Players see these rules on their score page and on the leaderboard." />
+        <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={skinsCarryover} title="📖 Rules for this event" intro="Players see these rules on their score page and on the leaderboard." />
       </div>
 
       <HoleSetupCard eventId={eventId} event={event} holes={holes} totalPar={totalPar}
