@@ -5,6 +5,7 @@
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { normalizeCode, looksLikeCode, hashCode } from '../../_group_code.js';
+import { freeStatus } from '../../_free_retention.js';
 
 const MISS = "We couldn't find that code. Check the spelling, or open your saved scorecard link.";
 
@@ -34,12 +35,19 @@ export async function onRequestPost(context) {
   }
   if (!org) return err(MISS, 404);
 
-  const round = await db.prepare(
-    `SELECT slug, scorer_token, status FROM events
+  // FL-19: skip rounds already past their 72 hours.
+  const { results: rounds } = await db.prepare(
+    `SELECT id, slug, scorer_token, status FROM events
       WHERE org_id = ? AND scorer_token IS NOT NULL
       ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC
-      LIMIT 1`
-  ).bind(org.id).first();
+      LIMIT 10`
+  ).bind(org.id).all();
+  let round = null;
+  for (const r of rounds || []) {
+    let st = { free: false };
+    try { st = await freeStatus(db, r); } catch { st = { free: false }; }
+    if (!(st.free && st.expired)) { round = r; break; }
+  }
   if (!round) return err('Your group has no rounds right now. Start a new one free on the home page.', 404);
 
   return json({

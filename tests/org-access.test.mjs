@@ -31,7 +31,7 @@ test('route rules', () => {
 // to 'owner' by default is listed here, so a new route is never opened by
 // accident and never closed without notice.
 test('every admin route has a known rule', () => {
-  const ownerOnly = new Set(['/api/admin/leads', '/api/admin/settings/course-data', '/api/admin/members', '/api/admin/members/X']);
+  const ownerOnly = new Set(['/api/admin/leads', '/api/admin/free-retention', '/api/admin/settings/course-data', '/api/admin/members', '/api/admin/members/X']);
   const files = [];
   const walk = (d) => readdirSync(d).forEach((f) => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); });
   walk('functions/api/admin');

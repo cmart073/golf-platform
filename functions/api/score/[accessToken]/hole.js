@@ -3,6 +3,7 @@ import { isEventTokenExpired } from '../../../_tokens.js';
 import { newId, json, err, now } from '../../../_shared.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
+import { freeExpiredReply } from '../../../_free_retention.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.accessToken);
@@ -32,6 +33,8 @@ export async function onRequestPost(context) {
     'SELECT * FROM events WHERE id = ?'
   ).bind(team.event_id).first();
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
 
   // Check EVENT lock
   if (event.locked_at || event.status === 'completed') {

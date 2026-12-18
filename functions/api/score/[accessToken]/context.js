@@ -5,6 +5,7 @@ import { json, err } from '../../../_shared.js';
 import { publicAnnouncement } from '../../../_announcement.js';
 import { dayOf } from '../../../_dayof.js';
 import { readSkinsCarryover } from '../../../_game_scoring.js';
+import { freeExpiredReply } from '../../../_free_retention.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -22,6 +23,8 @@ export async function onRequestGet(context) {
   ).bind(team.event_id).first();
 
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
 
   // Fetch org slug for leaderboard URL construction on client
   const org = await db.prepare(

@@ -1,5 +1,6 @@
 import { json, err, now } from '../../../_shared.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
+import { freeExpiredReply } from '../../../_free_retention.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.accessToken);
@@ -20,6 +21,8 @@ export async function onRequestPost(context) {
     'SELECT id, holes, status FROM events WHERE id = ?'
   ).bind(team.event_id).first();
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
 
   // Verify all holes are entered
   const { results: scores } = await db.prepare(

@@ -6,6 +6,7 @@ import {
 import { seasonHoleStats } from '../../../../_hole_stats.js';
 import { replyWith } from '../../../../_shared.js';
 import { shortenSeasonView } from '../../../../_names.js';
+import { freeStatus, wasRemoved } from '../../../../_free_retention.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
@@ -14,6 +15,9 @@ export async function onRequestGet(context) {
   const org = await db.prepare(
     'SELECT id, slug, name, logo_url, brand_color, season_tracking, group_plan, player_aliases_json FROM organizations WHERE slug = ?'
   ).bind(context.params.orgSlug).first();
+  if (!org && await wasRemoved(db, { orgSlug: context.params.orgSlug })) {
+    return json({ error: 'This Free group was cleared 72 hours after its last score. Start a new one free on fairwayslive.com.', expired: true }, 410, { 'Cache-Control': 'no-store' });
+  }
   if (!org || Number(org.season_tracking) !== 1) return json({ error: 'No season standings here yet' }, 404);
 
   const { results: seasons } = await db.prepare(
@@ -27,7 +31,17 @@ export async function onRequestGet(context) {
   let season = wanted === 'all' ? null : (list.find(s => s.id === wanted) || list[0] || null);
   if (!plan.extras && list.length) season = list[0];
 
-  const bundles = await loadCompletedRounds(db, org.id, parseAliases(org.player_aliases_json));
+  let bundles = await loadCompletedRounds(db, org.id, parseAliases(org.player_aliases_json));
+  // FL-19: a Free group's table shows only rounds still inside 72 hours.
+  if (org.group_plan === 'group_free') {
+    const keep = [];
+    for (const b of bundles) {
+      let st = { free: false };
+      try { st = await freeStatus(db, b.event); } catch { st = { free: false }; }
+      if (!(st.free && st.expired)) keep.push(b);
+    }
+    bundles = keep;
+  }
   // Double-points rounds are a paid extra; on Free every round counts once.
   if (!plan.extras) for (const b of bundles) b.event.season_weight = 1;
   let view = seasonView(bundles, season || {});

@@ -22,6 +22,7 @@ import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_gam
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
+import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
 function tallyOf(source, games) {
@@ -45,7 +46,9 @@ export async function onRequestPost(context) {
        FROM events e JOIN organizations o ON o.id = e.org_id
       WHERE e.scorer_token = ?`
   ).bind(context.params.scorerToken).first();
-  if (!event) return err('Invalid scorer token', 404);
+  if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   const plan = planInfo(event.group_plan);
   if (!plan.group) return err('Your organizer starts and finishes this round.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);

@@ -14,9 +14,11 @@ function reauthAdmin() {
 
 // Errors carry the HTTP status so the offline queue can tell a refusal
 // (like a locked card, 403) from a network problem worth retrying.
-function httpError(message, status) {
+function httpError(message, status, data = null) {
   const e = new Error(message);
   e.status = status;
+  // FL-19: a Free round cleared after 72 hours answers 410 { expired: true }.
+  e.expired = !!(data && data.expired);
   return e;
 }
 
@@ -48,7 +50,7 @@ async function request(path, options = {}) {
     throw httpError(`Unexpected non-JSON response from ${path}: ${text.slice(0, 120)}`, res.status);
   }
 
-  if (!res.ok) throw httpError(data.error || `Request failed: ${res.status}`, res.status);
+  if (!res.ok) throw httpError(data.error || `Request failed: ${res.status}`, res.status, data);
   return data;
 }
 
@@ -67,6 +69,10 @@ export const api = {
 
   // Admin - Booking requests
   getLeads: () => request('/api/admin/leads'),
+
+  // Admin - Free rounds past 72 hours (FL-19)
+  getFreeRetention: () => request('/api/admin/free-retention'),
+  runFreeRetention: () => request('/api/admin/free-retention', { method: 'POST', body: '{}' }),
   getStaleLeads: () => request('/api/admin/leads?stale=1'),
   setLeadStatus: (id, status) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, status }) }),
 

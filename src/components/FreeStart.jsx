@@ -68,6 +68,7 @@ export function FreeRoundReady({ round, onAnother }) {
         Next time, tap Play another round on the finished scorecard to keep the same group going.
         {onAnother && <> Not you two? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>
+      <p className="lp-book-fine fs-retention">This Free round disappears 72 hours after the last score. Upgrade to keep it.</p>
     </div>
   );
 }
@@ -180,6 +181,7 @@ export default function FreeStart() {
         Free for 2 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
         only people with the link can find.
       </p>
+      <p className="lp-book-fine fs-retention">Free rounds disappear 72 hours after the last score. Upgrade to keep them.</p>
     </form>
   );
 }

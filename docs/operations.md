@@ -45,3 +45,15 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 
 ## Rate limits
 `functions/_rate_limit.js` keeps counters in D1. It is used on the booking form, Free start, group-code login, upgrade requests, browser error reports and the group scorecard's round and code routes. Hole score saves on both scorecards have no rate limit yet (proposal FL-25). It lets requests through if the table is missing, so a missed migration never takes a form down.
+
+## Free rounds: 72 hours (FL-19)
+
+- A Free round (group plan `group_free`) is kept 72 hours after its last score, or 72 hours after it was started if nobody scored. A multi-day child round follows its parent. Code: `functions/_free_retention.js`.
+- As soon as a Free round passes 72 hours, every public page and score link for it answers 410 and shows "This Free round was cleared". Its season table skips it.
+- `FREE_RETENTION_ENABLED = "1"` in `wrangler.toml` turns on the real delete (on since Dec 18, 2026). Remove it to go back to test mode (hide and list only).
+- The delete rides on traffic: the public leaderboard and Free start run one pass at most every 10 minutes (up to 10 rounds), after the reply. Pages has no cron, and expired rounds are hidden anyway.
+- Each pass deletes the round and everything under it (teams, scores, games, bets, sponsors, view counts, audit rows), then any Free group with no rounds that is older than 72 hours (its courses, seasons and organizer logins too). Every statement checks `group_plan = 'group_free'` in SQL, so paid and upgraded groups are never touched. Upgrade a group (change its plan in the admin) before its 72 hours run out to keep it.
+- `removed_rounds` keeps the group and round slugs and a hash of the scorer link for 90 days, so an old link can say what happened. No names or scores.
+- Admin home (owner) lists Free rounds waiting to be cleared, with a Clear them now button. `GET/POST /api/admin/free-retention`.
+- Counts of what was cleared go to the Worker log (Cloudflare dashboard, golf-platform, Logs). ntfy stays errors only (FL-31).
+- Backstop: D1 Time Travel can restore the database to any minute in the last 30 days (free).

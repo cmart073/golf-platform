@@ -31,6 +31,7 @@ export function Privacy() {
       <p>We use event data only to run the event, show results and support the organizer. We do not sell personal information and we do not use it for advertising.</p>
       <h2>How long we keep it</h2>
       <p>Event data is kept so organizers can view and export results. An organizer can ask us to delete an event and its players at any time, and we will do so within 30 days.</p>
+      <p>Free rounds are deleted 72 hours after the last score, and an empty Free group with them. A Free round with no scores is deleted 72 hours after it was started. Paid plans keep their rounds.</p>
       <h2>Contact</h2>
       <p>For questions or deletion requests, email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
     </LegalShell>

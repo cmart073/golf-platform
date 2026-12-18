@@ -28,6 +28,8 @@ export default function AdminHome() {
   const [stale, setStale] = useState(null);
   const [showStale, setShowStale] = useState(false);
   const [me, setMe] = useState(null);
+  const [freeClear, setFreeClear] = useState(null); // FL-19
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     api.getOrgs().then(setOrgs).catch(console.error).finally(() => setLoading(false));
@@ -36,6 +38,7 @@ export default function AdminHome() {
       if (m.owner) {
         api.getLeads().then(setLeads).catch(() => setLeads([]));
         api.getStaleLeads().then(setStale).catch(() => setStale(null));
+        api.getFreeRetention().then(setFreeClear).catch(() => setFreeClear(null));
       }
     }).catch(() => setMe({ owner: false }));
   }, []);
@@ -157,6 +160,35 @@ export default function AdminHome() {
               )}
               <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem', marginTop: '0.25rem' }}>List only. Nothing is deleted.</div>
             </div>
+          )}
+        </div>
+      )}
+
+      {isOwner && freeClear && (freeClear.rounds.length > 0 || freeClear.empty_groups.length > 0) && (
+        <div className="card" style={{ marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--slate-600)' }}>
+          <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: 'var(--slate-700)' }}>
+            Free rounds to clear ({freeClear.rounds.length} rounds, {freeClear.empty_groups.length} empty groups)
+          </h3>
+          <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+            {freeClear.rounds.map(r => (
+              <li key={`${r.group}/${r.round}`}>Group {r.group} · round {r.round} · {r.teams} teams · last score {new Date(r.last_activity).toLocaleString()}</li>
+            ))}
+            {freeClear.empty_groups.map(g => <li key={g.group}>Empty group {g.group}</li>)}
+          </ul>
+          <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+            {freeClear.enabled
+              ? 'These are hidden already and are deleted automatically within a few minutes of site traffic.'
+              : 'Hidden from the public. The delete is switched off, so nothing is deleted.'}
+          </div>
+          {freeClear.enabled && (
+            <button className="btn btn-secondary" style={{ marginTop: '0.5rem', padding: '0.2rem 0.6rem', fontSize: '0.8rem' }} disabled={clearing}
+              onClick={async () => {
+                setClearing(true);
+                try { await api.runFreeRetention(); setFreeClear(await api.getFreeRetention()); } catch (e) { alert(e.message); }
+                finally { setClearing(false); }
+              }}>
+              {clearing ? 'Clearing...' : 'Clear them now'}
+            </button>
           )}
         </div>
       )}

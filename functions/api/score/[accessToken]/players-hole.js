@@ -10,6 +10,7 @@ import { isEventTokenExpired } from '../../../_tokens.js';
 import { teamScoreFromPlayers } from '../../../_setup_checks.js';
 import { newId, json, err } from '../../../_shared.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
+import { freeExpiredReply } from '../../../_free_retention.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.accessToken);
@@ -30,6 +31,8 @@ export async function onRequestPost(context) {
 
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(team.event_id).first();
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   if (event.locked_at || event.status === 'completed') return err('Event is locked — scores cannot be changed', 403);
   if (isEventTokenExpired(event)) return err('This scorecard link has expired. Ask your organizer for a new link.', 410);
   if (event.status !== 'live') return err('Event is not live yet', 403);

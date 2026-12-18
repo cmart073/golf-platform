@@ -10,6 +10,7 @@ import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
+import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -304,7 +305,7 @@ export default function MatchScorer() {
       // FL-18: a paid group's phone remembers its scorecard so the season
       // page can offer Rematch on earlier rounds.
       if (data?.group_round && !data.self_serve) saveGroupScorer(orgSlugFromLinks(data.links), `/match/${scorerToken}`);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.expired ? 'expired' : e.message); }
     finally { setLoading(false); }
   }, [scorerToken]);
 
@@ -323,6 +324,7 @@ export default function MatchScorer() {
   }, [selectedHole, ctx]);
 
   if (loading) return <div className="score-page"><div className="loading">Loading...</div></div>;
+  if (error === 'expired') return <FreeExpired />;
   if (error) return (
     <div className="score-page">
       <div className="card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
@@ -925,6 +927,7 @@ export default function MatchScorer() {
 
       {groupRound && (
         <div className="ms-self-serve">
+          {ctx.free_expires_at && <FreeKeptLine expiresAt={ctx.free_expires_at} onUpgrade={orgSlug ? () => setUpgrading(true) : undefined} />}
           {event.status === 'live' && (
             <>
               <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}Finish the round when you're done so it counts in your season table.</p>

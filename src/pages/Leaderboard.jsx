@@ -11,6 +11,7 @@ import HighlightTicker from '../components/HighlightTicker';
 import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
+import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
 
 const formatToPar = fmtToPar;
 
@@ -180,6 +181,7 @@ export default function Leaderboard() {
   }, [orgSlug, eventSlug, viewStatus]);
 
   if (loading) return <div className="page-shell"><div className="loading">Loading leaderboard...</div></div>;
+  if (error && !data && error.expired) return <FreeExpired />;
   if (error && !data) {
     const missing = error.status === 404;
     return (
@@ -251,6 +253,7 @@ export default function Leaderboard() {
 
       {!hidden && !showTotal && <HighlightTicker highlights={data.highlights} variant="strip" completed={isCompleted} />}
       <AnnouncementBanner variant="board" announcement={event.announcement} />
+      {event.free_expires_at && <FreeKeptLine expiresAt={event.free_expires_at} />}
 
       {rounds && (
         <div className="lb-flights" role="tablist" aria-label="Rounds">

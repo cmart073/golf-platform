@@ -8,6 +8,7 @@ import { boardHoleStats } from '../../../../../../_hole_stats.js';
 import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
+import { freeStatus, expiredReply, goneOrNotFound, maybeSweep } from '../../../../../../_free_retention.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
@@ -204,7 +205,7 @@ async function buildLeaderboard(context) {
   const { orgSlug, eventSlug } = context.params;
 
   const org = await db.prepare('SELECT id, name, slug, logo_url, brand_color, group_plan FROM organizations WHERE slug = ?').bind(orgSlug).first();
-  if (!org) return err('Organization not found', 404);
+  if (!org) return goneOrNotFound(db, { orgSlug, eventSlug }, 'Organization not found');
 
   // SELECT * picks up V2 columns (branding_overrides_json, scoring_mode,
   // token_*) when migration 0009 is in place; legacy DBs simply return
@@ -212,7 +213,16 @@ async function buildLeaderboard(context) {
   const event = await db.prepare(
     'SELECT * FROM events WHERE org_id = ? AND slug = ?'
   ).bind(org.id, eventSlug).first();
-  if (!event) return err('Event not found', 404);
+  if (!event) return goneOrNotFound(db, { orgSlug, eventSlug }, 'Event not found');
+
+  // FL-19: Free rounds are cleared 72 hours after the last score. An
+  // expired one is hidden at once; a live one shows when it goes.
+  let free = { free: false };
+  if (org.group_plan === 'group_free') {
+    try { free = await freeStatus(db, event); } catch { free = { free: false }; }
+    if (free.free && free.expired) return expiredReply();
+  }
+  const freeExp = free.free ? free.expires_at : null;
 
   // Resolve effective branding by overlaying event-level overrides on org
   // defaults. Both branches are safe with missing fields.
@@ -234,7 +244,7 @@ async function buildLeaderboard(context) {
   const totalPar = board.totalPar;
   if (board.hidden) {
     return json({
-      event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: false },
+      event: { name: event.name, date: event.date, free_expires_at: freeExp, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: false },
       totals: { total_par: totalPar },
       teams: [],
       hidden: true,
@@ -245,7 +255,7 @@ async function buildLeaderboard(context) {
 
   if (board.empty) {
     return json({
-      event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true },
+      event: { name: event.name, date: event.date, free_expires_at: freeExp, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true },
       totals: { total_par: totalPar },
       org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
@@ -257,7 +267,7 @@ async function buildLeaderboard(context) {
 
   const { teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats } = board;
   return json({
-    event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0, skins_carryover: readSkinsCarryover(event) },
+    event: { name: event.name, date: event.date, free_expires_at: freeExp, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0, skins_carryover: readSkinsCarryover(event) },
     org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
     totals: { total_par: totalPar },
@@ -312,6 +322,9 @@ export async function onRequestGet(context) {
     if (hit) return hit;
   }
   const res = await buildLeaderboard(context);
+  // FL-19: clear expired Free rounds now and then (at most every 10 min,
+  // after the answer, never in its way).
+  maybeSweep(context);
   if (cache && res.status === 200) {
     context.waitUntil(cache.put(cacheKey, res.clone()));
   }

@@ -1,4 +1,5 @@
 import { err, replyWith } from '../../../../../../_shared.js';
+import { freeExpiredReply } from '../../../../../../_free_retention.js';
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
 export async function onRequestGet(context) {
@@ -12,6 +13,8 @@ export async function onRequestGet(context) {
     'SELECT id FROM events WHERE org_id = ? AND slug = ?'
   ).bind(org.id, eventSlug).first();
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
 
   // SELECT * so this keeps working before migration 0022 adds name and
   // hole_number; only the public fields are returned.

@@ -5,6 +5,7 @@
 // per 6-hole block (so over 18 holes: 2 on holes 1-6, 2 on 7-12, 2 on 13-18).
 import { newId, json, err, now } from '../../../_shared.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
+import { freeExpiredReply } from '../../../_free_retention.js';
 
 // Which 6-hole block a hole belongs to (1-based block: 1, 2, or 3)
 function blockOf(hole) {
@@ -37,6 +38,8 @@ export async function onRequestPost(context) {
     'SELECT id, holes, status, locked_at FROM events WHERE id = ?'
   ).bind(team.event_id).first();
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   if (event.locked_at || event.status === 'completed') return err('Event is locked', 403);
   if (event.status !== 'live') return err('Event is not live yet', 403);
 

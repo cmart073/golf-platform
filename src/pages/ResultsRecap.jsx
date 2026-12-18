@@ -14,6 +14,7 @@ import HoleStats from '../components/HoleStats';
 import { referralHref } from '../lib/referral';
 import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
+import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
 
 const GAME_NAMES = {
   match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
@@ -58,6 +59,7 @@ export default function ResultsRecap() {
   }, [data?.event?.name]);
 
   if (loading) return <div className="page-shell"><div className="loading">Loading results...</div></div>;
+  if (error && !data && error.expired) return <FreeExpired />;
   if (error && !data) {
     const missing = error.status === 404;
     return (
@@ -115,6 +117,7 @@ export default function ResultsRecap() {
   return (
     <div className="page-shell rr-page">
       {header}
+      {event.free_expires_at && <FreeKeptLine expiresAt={event.free_expires_at} />}
 
       <div className="rr-actions no-print">
         <button type="button" className="btn btn-secondary" onClick={() => window.print()}>Print / Save as PDF</button>

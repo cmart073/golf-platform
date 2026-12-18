@@ -1,5 +1,6 @@
 import { newId, json, err, now } from '../../../../_shared.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
+import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.scorerToken);
@@ -14,7 +15,9 @@ export async function onRequestPost(context) {
   const event = await db.prepare(
     'SELECT id, holes, status, locked_at FROM events WHERE scorer_token = ?'
   ).bind(scorerToken).first();
-  if (!event) return err('Invalid scorer token', 404);
+  if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   if (event.locked_at || event.status === 'completed') return err('Event is locked', 403);
   if (event.status !== 'live') return err('Event is not live yet', 403);
 

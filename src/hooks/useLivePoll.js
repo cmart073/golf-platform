@@ -97,6 +97,14 @@ export function useLivePoll(fetchFn, options = {}) {
       (err) => {
         setError(err);
         setLoading(false);
+        // FL-19: a cleared Free round never comes back; drop what we showed
+        // and stop asking.
+        if (err && err.expired) {
+          lastDataRef.current = null;
+          setData(null);
+          clearTimer();
+          return;
+        }
         failuresRef.current += 1;
         const base = intervalFor(lastDataRef.current);
         const backoff = Math.min(base * Math.pow(2, failuresRef.current - 1), Math.max(optsRef.current.maxBackoffMs, base));

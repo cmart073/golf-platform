@@ -6,6 +6,7 @@ import { json, err } from '../../../../_shared.js';
 import { hit, clientIp, sameOrigin } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { assignCode } from '../../../../_group_code.js';
+import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -16,7 +17,9 @@ export async function onRequestPost(context) {
        FROM events e JOIN organizations o ON o.id = e.org_id
       WHERE e.scorer_token = ?`
   ).bind(context.params.scorerToken).first();
-  if (!event) return err('Invalid scorer token', 404);
+  if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   if (event.group_plan !== 'group_free') return err('Group codes are for Free groups. Your organizer signs in through Log in.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
 

@@ -4,6 +4,7 @@
 // player_index = null clears the selection.
 import { newId, json, err, now } from '../../../_shared.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
+import { freeExpiredReply } from '../../../_free_retention.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.accessToken);
@@ -26,6 +27,8 @@ export async function onRequestPost(context) {
     'SELECT id, holes, status, locked_at FROM events WHERE id = ?'
   ).bind(team.event_id).first();
   if (!event) return err('Event not found', 404);
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   if (event.locked_at || event.status === 'completed') {
     return err('Event is locked', 403);
   }

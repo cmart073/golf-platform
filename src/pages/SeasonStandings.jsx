@@ -6,6 +6,7 @@ import HoleStats from '../components/HoleStats';
 import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
 import '../styles/season.css';
 import { useNoindex } from '../hooks/useNoindex';
+import { FreeExpired } from '../components/FreeRetention';
 
 // Public season standings for a golf group: points table, each player's
 // rounds, rivalries and partners, and the rounds that counted.
@@ -136,7 +137,7 @@ export default function SeasonStandings() {
     let alive = true;
     api.getPublicSeason(orgSlug, seasonId || undefined)
       .then(d => { if (alive) { setData(d); setError(''); } })
-      .catch(e => { if (alive) setError(e.status === 404 ? 'This group has no season standings yet.' : "The standings didn't load. Check your connection and try again."); });
+      .catch(e => { if (alive) setError(e.expired ? 'expired' : e.status === 404 ? 'This group has no season standings yet.' : "The standings didn't load. Check your connection and try again."); });
     return () => { alive = false; };
   }, [orgSlug, seasonId]);
 
@@ -144,6 +145,7 @@ export default function SeasonStandings() {
     if (data?.org?.name) document.title = `${data.org.name} · ${data.season?.name || 'Season'} · Fairways Live`;
   }, [data]);
 
+  if (error === 'expired') return <FreeExpired />;
   if (error) return <div className="page-shell"><div className="card"><p style={{ margin: 0 }}>{error}</p><p style={{ margin: '0.75rem 0 0' }}><Link to="/">Go to Fairways Live</Link></p></div></div>;
   if (!data) return <div className="page-shell"><div className="loading">Loading standings...</div></div>;
 

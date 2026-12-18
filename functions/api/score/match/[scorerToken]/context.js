@@ -5,6 +5,7 @@ import { buildTally } from '../../../../_settle.js';
 import { json, err } from '../../../../_shared.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { dayOf } from '../../../../_dayof.js';
+import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 
 function safeJsonArray(raw, fallback = []) {
   try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; }
@@ -23,7 +24,11 @@ export async function onRequestGet(context) {
       WHERE e.scorer_token = ?`
   ).bind(scorerToken).first();
 
-  if (!event) return err('Invalid scorer token', 404);
+  if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
+  // FL-19: an expired Free round is gone; a live one carries its end time.
+  let free = { free: false };
+  try { free = await freeStatus(db, event); } catch { free = { free: false }; }
+  if (free.free && free.expired) return expiredReply();
 
   // Get holes (pars)
   const { results: eventHoles } = await db.prepare(
@@ -167,6 +172,8 @@ export async function onRequestGet(context) {
     // leaderboard and season pages are public already; the slugs let the
     // scorer link to them.
     self_serve: event.org_group_plan === 'group_free',
+    // FL-19: Free rounds are cleared 72 hours after the last score.
+    free_expires_at: free.free ? free.expires_at : null,
     // FL-18: every group plan runs its own rounds from this link; paid
     // group plans can also rematch. Only the plan id goes out.
     group_round: !!planInfo(event.org_group_plan).group,

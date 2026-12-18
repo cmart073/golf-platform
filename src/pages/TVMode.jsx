@@ -8,6 +8,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
 import HoleStats from '../components/HoleStats';
+import { FreeKeptLine } from '../components/FreeRetention';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -49,7 +50,7 @@ export default function TVMode() {
     return { lb, sponsors: sponsorsRef.current.list };
   }, [orgSlug, eventSlug]);
 
-  const { data: bundle, loading, isStale, isOffline } = useLivePoll(fetcher, { intervalMs: (b) => eventPollMs(b?.lb?.event?.status) });
+  const { data: bundle, error: pollError, loading, isStale, isOffline } = useLivePoll(fetcher, { intervalMs: (b) => eventPollMs(b?.lb?.event?.status) });
   const data = bundle?.lb;
   const sponsors = bundle?.sponsors || [];
 
@@ -76,6 +77,13 @@ export default function TVMode() {
     );
   }
 
+  if (!data && pollError?.expired) {
+    return (
+      <div className="tv-container">
+        <div className="tv-hidden"><div>This Free round was cleared 72 hours after the last score.</div></div>
+      </div>
+    );
+  }
   if (!data) return null;
   const { event, teams, totals, hidden, org, branding } = data;
   const isLive = event.status === 'live';
@@ -113,6 +121,7 @@ export default function TVMode() {
       </div>
 
       <AnnouncementBanner variant="tv" announcement={event.announcement} />
+      {event.free_expires_at && <FreeKeptLine expiresAt={event.free_expires_at} style={{ color: '#94a3b8', fontSize: '1rem' }} />}
 
       {/* Leaderboard */}
       {hidden ? (

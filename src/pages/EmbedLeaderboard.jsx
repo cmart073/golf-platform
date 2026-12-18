@@ -9,6 +9,7 @@ import { useLivePoll } from '../hooks/useLivePoll';
 import { embedRows, embedPollMs } from '../lib/embed';
 import { referralHref } from '../lib/referral';
 import '../styles/embed.css';
+import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
 
 function Credit({ orgSlug }) {
   return (
@@ -30,6 +31,7 @@ export default function EmbedLeaderboard() {
 
   let body;
   if (loading && !data) body = <p className="emb-note">Loading leaderboard...</p>;
+  else if (error && !data && error.expired) body = <FreeExpired compact />;
   else if (error && !data) body = <p className="emb-note">{error.status === 404 ? 'Leaderboard not found.' : "The leaderboard didn't load. It will try again shortly."}</p>;
   else if (data?.hidden) body = <p className="emb-note">The leaderboard isn't public right now.</p>;
   else if (data) {
@@ -57,6 +59,7 @@ export default function EmbedLeaderboard() {
             </tbody>
           </table>
         )}
+        {data.event.free_expires_at && <FreeKeptLine expiresAt={data.event.free_expires_at} style={{ fontSize: '0.7rem' }} />}
       </>
     );
   }

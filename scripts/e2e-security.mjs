@@ -13,6 +13,7 @@
 
 import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8788';
 const OWNER = 'owner@localhost';
@@ -1025,6 +1026,67 @@ async function main() {
     const bRead = await call('GET', `/api/admin/events/${A.ev.id}/views`, { as: ORG_B_USER });
     ok([401, 403, 404].includes(bRead.status), `organizer B read A's view counts -> ${bRead.status}`);
     await call('POST', `/api/admin/events/${A.ev.id}/status`, { body: { status: 'draft' } });
+  }
+
+  // FL-19. Free rounds keep their data 72 hours. A live Free round carries
+  // its end time; a paid board carries none. The admin list is owner only.
+  // Then the round is backdated in the local database (wrangler d1 execute
+  // --local, same state as `wrangler pages dev`; skip with E2E_LOCAL_D1=0):
+  // every public read and score write answers 410 { expired }, the season
+  // table drops it, and a paid event of the same age still loads.
+  {
+    const ip19 = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200)}` };
+    const fr = await call('POST', '/api/public/start-round', { headers: ip19, body: { player1: 'zz-sec Ann', player2: 'zz-sec Bo', holes: 9, group: `zz-sec fl19 ${RUN}` } });
+    ok(fr.status === 201, `FL-19 free start -> ${fr.status}`);
+    if (fr.status === 201) {
+      const tok = fr.data.scorer_url.split('/').pop();
+      const lbPath = `/api/public${fr.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`;
+      const seasonPath = `/api/public${fr.data.season_url.replace('/o/', '/org/')}`;
+      const hrs = (iso) => (Date.parse(iso) - Date.now()) / 3600000;
+      const c1 = await call('GET', `/api/score/match/${tok}/context`);
+      ok(c1.status === 200 && hrs(c1.data.free_expires_at) > 71.5 && hrs(c1.data.free_expires_at) <= 72.01, `FL-19 scorer end time ${c1.data?.free_expires_at}`);
+      const l1 = await call('GET', lbPath);
+      ok(l1.status === 200 && hrs(l1.data.event?.free_expires_at) > 71.5, `FL-19 board end time ${l1.data?.event?.free_expires_at}`);
+      const teamId = c1.data.teams?.[0]?.id;
+      const save = await call('POST', `/api/score/match/${tok}/hole`, { body: { hole_number: 1, scores: [{ team_id: teamId, strokes: 4 }] } });
+      ok(save.status === 200, `FL-19 free score save -> ${save.status}`);
+      const paidLb = await call('GET', `/api/public/org/${A.org.slug}/event/${A.ev.slug}/leaderboard`);
+      ok(paidLb.status === 200 && paidLb.data.event?.free_expires_at == null, `FL-19 paid board has no end time ${paidLb.status}`);
+      const adm = await call('GET', '/api/admin/free-retention');
+      ok(adm.status === 200 && adm.data.ttl_hours === 72 && Array.isArray(adm.data.rounds), `FL-19 admin list -> ${adm.status}`);
+      ok(!JSON.stringify(adm.data).includes('zz-sec Ann'), 'FL-19 admin list carries player names');
+      for (const who of [ORG_A_USER, ORG_B_USER, STRANGER]) {
+        const r = await call('GET', '/api/admin/free-retention', { as: who });
+        const w = await call('POST', '/api/admin/free-retention', { as: who, body: {} });
+        ok([401, 403, 404].includes(r.status) && [401, 403, 404].includes(w.status), `FL-19 admin list as ${who} -> ${r.status}/${w.status}`);
+      }
+
+      const local = process.env.E2E_LOCAL_D1 !== '0';
+      const old = '2026-01-01T00:00:00.000Z';
+      const sql = `UPDATE events SET created_at = '${old}' WHERE scorer_token = '${tok}' OR id = '${A.ev.id}';`
+        + ` UPDATE hole_scores SET updated_at = '${old}' WHERE team_id IN (SELECT id FROM teams WHERE event_id IN (SELECT id FROM events WHERE scorer_token = '${tok}' OR id = '${A.ev.id}'));`;
+      const ran = local ? spawnSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--command', sql], { encoding: 'utf8' }) : null;
+      if (!ran || ran.status !== 0) {
+        console.log(`FL-19: backdating skipped (${ran ? (ran.stderr || '').slice(0, 200) : 'E2E_LOCAL_D1=0'})`);
+      } else {
+        const gone = (r) => r.status === 410 && r.data?.expired === true;
+        // New query string: the board is edge-cached for 5 seconds.
+        const l2 = await call('GET', `${lbPath}?fresh=${Date.now()}`);
+        ok(gone(l2), `FL-19 expired board -> ${l2.status}`);
+        const c2 = await call('GET', `/api/score/match/${tok}/context`);
+        ok(gone(c2), `FL-19 expired scorer -> ${c2.status}`);
+        const w2 = await call('POST', `/api/score/match/${tok}/hole`, { body: { hole_number: 2, scores: [{ team_id: teamId, strokes: 5 }] } });
+        ok(gone(w2), `FL-19 expired score write -> ${w2.status}`);
+        const r2 = await call('POST', `/api/score/match/${tok}/round`, { body: { action: 'finish' } });
+        ok(gone(r2), `FL-19 expired finish -> ${r2.status}`);
+        const s2 = await call('GET', `${lbPath.replace('/leaderboard', '/sponsors')}`);
+        ok(gone(s2) || s2.status === 404, `FL-19 expired sponsors -> ${s2.status}`);
+        const ss = await call('GET', seasonPath);
+        ok(gone(ss) || (ss.status === 200 && !(ss.data.rounds || []).some((x) => x.slug === fr.data.leaderboard_url.split('/').pop())), `FL-19 season hides it -> ${ss.status}`);
+        const p2 = await call('GET', `/api/public/org/${A.org.slug}/event/${A.ev.slug}/leaderboard`);
+        ok(p2.status === 200, `FL-19 paid event of the same age -> ${p2.status}`);
+      }
+    }
   }
 
   // Clean up only what this run made.

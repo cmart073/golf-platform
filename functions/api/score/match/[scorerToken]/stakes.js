@@ -15,6 +15,7 @@ import { settleAllowed } from '../../../../_settle_policy.js';
 import { TALLY_GAMES, cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { logAudit } from '../../../../_audit.js';
+import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 
 const UPGRADE_NOTE = 'The points tally comes with Foursome and up.';
 
@@ -42,7 +43,9 @@ function view(event, cfg) {
 export async function onRequestGet(context) {
   const db = context.env.DB;
   const event = await loadEvent(db, context.params.scorerToken);
-  if (!event) return err('Invalid scorer token', 404);
+  if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   return json(view(event, safeJsonObj(event.bet_config_json, {})), 200, { 'Cache-Control': 'no-store' });
 }
 
@@ -56,7 +59,9 @@ export async function onRequestPut(context) {
   if (!limit.allowed) return err('Too many changes at once. Please wait a minute and try again.', 429);
 
   const event = await loadEvent(db, token);
-  if (!event) return err('Invalid scorer token', 404);
+  if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
+  const freeGone = await freeExpiredReply(db, event);
+  if (freeGone) return freeGone;
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
 
   const cfg = safeJsonObj(event.bet_config_json, {});
