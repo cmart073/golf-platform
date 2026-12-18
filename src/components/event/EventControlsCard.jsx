@@ -1,9 +1,11 @@
 import React from 'react';
 import { api } from '../../api';
 import { TeeTimeEditor } from '../DayOfCard';
+import PlanLimitNote from '../PlanLimitNote.jsx';
 
 /* ── Event controls: status, leaderboard toggle, go-live checklist, links (FL-11 move) ── */
 export default function EventControlsCard({ eventId, event, readiness, readyErrors, lbVisible, publicBase, origin, onUpdate, showToast }) {
+  const [limitError, setLimitError] = React.useState(null); // FL-56
   const handleStatusChange = async (status, problems = 0) => {
     const confirm_msg = status === 'live' && problems > 0
       ? `The checklist shows ${problems} problem${problems > 1 ? 's' : ''}. Open scoring anyway?`
@@ -13,11 +15,15 @@ export default function EventControlsCard({ eventId, event, readiness, readyErro
       ? 'Set event to LIVE? Teams will be able to enter scores.'
       : null;
     if (confirm_msg && !window.confirm(confirm_msg)) return;
+    setLimitError(null);
     try {
       await api.updateStatus(eventId, status);
       showToast(`Event → ${status.toUpperCase()}`);
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) {
+      if (e.planLimit) setLimitError(e);
+      else showToast('Error: ' + e.message);
+    }
   };
 
   const handleLeaderboardToggle = async (visible) => {
@@ -39,6 +45,7 @@ export default function EventControlsCard({ eventId, event, readiness, readyErro
   return (
     <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
       <h2>⚡ Event Controls</h2>
+      <PlanLimitNote error={limitError} className="plan-limit-note" style={{ background: 'var(--red-50, #fef2f2)', color: 'var(--red-700, #b91c1c)', border: '1px solid var(--red-200, #fecaca)', borderRadius: 8, padding: '0.6rem 0.8rem', marginBottom: '1rem', fontSize: '0.9rem' }} />
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         {event.status === 'draft' && (
           <button className="btn btn-primary" onClick={() => handleStatusChange('live', readyErrors.length)}>▶ Open scoring (go live)</button>

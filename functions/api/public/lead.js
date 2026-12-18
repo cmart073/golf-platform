@@ -8,6 +8,7 @@ import { termsLine } from '../../_terms.js';
 import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { resolveReferral } from '../../_referral.js';
+import { foundingOpen, cleanEin, NONPROFIT_PACKAGES } from '../../_pricing.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -15,6 +16,30 @@ function clean(v, max) {
   if (v == null) return null;
   const s = String(v).trim();
   return s ? s.slice(0, max) : null;
+}
+
+// FL-54: { founding, nonprofit, ein } for a booking, or { error }.
+export function leadExtras(pkg, body, now = new Date()) {
+  const founding = pkg === 'Course Season' && foundingOpen(now) ? 1 : 0;
+  const nonprofit = body.nonprofit === true && NONPROFIT_PACKAGES.includes(pkg) ? 1 : 0;
+  let ein = null;
+  if (nonprofit && body.ein != null && String(body.ein).trim() !== '') {
+    ein = cleanEin(body.ein);
+    if (!ein) return { error: "EIN looks like 12-3456789. Leave it empty if you'd rather send your letter." };
+  }
+  const course = typeof body.course === 'string' ? body.course.trim() : '';
+  if (pkg === 'Outing + On-site' && !course) {
+    return { error: 'Add the course name and town so I can confirm the on-site day.' };
+  }
+  return { founding, nonprofit, ein };
+}
+
+// Notes line used when the FL-54 columns aren't there yet.
+function extrasNote(extra) {
+  const parts = [];
+  if (extra.founding) parts.push('[Founding rate 2027]');
+  if (extra.nonprofit) parts.push(extra.ein ? `[Nonprofit, EIN ${extra.ein}]` : '[Nonprofit, letter to follow]');
+  return parts.join(' ');
 }
 
 export async function onRequestPost(context) {
@@ -40,6 +65,11 @@ export async function onRequestPost(context) {
   }
   if (!lead.name) return err('Please add your name');
   if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');
+
+  // FL-54: founding, nonprofit and EIN. The server decides the founding rate
+  // from its own clock (Central time); a request can't claim it.
+  const extra = leadExtras(lead.package, body);
+  if (extra.error) return err(extra.error);
 
   // Per-address limit: 5 requests from one network every 10 minutes.
   const ipLimit = await hit(env.DB, `lead:${clientIp(request)}`, 5, 600);
@@ -71,19 +101,32 @@ export async function onRequestPost(context) {
     id, lead.name, lead.email, lead.phone, lead.organization, lead.event_name, lead.event_date,
     lead.course, lead.teams, lead.format, lead.package, lead.notes,
   ];
+  const missingColumn = (e) => /no such column|has no column|no column named/i.test(String(e?.message || e));
   try {
     await env.DB.prepare(
-      `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at, ref_org, ref_via)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`
-    ).bind(...base, source, created, ref_org, ref_via).run();
-  } catch (e) {
-    // Before migration 0029 runs on a database the two columns don't exist:
-    // save the booking the old way so a request is never lost.
-    if (!/no such column|has no column|no column named/i.test(String(e?.message || e))) throw e;
-    await env.DB.prepare(
-      `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
-    ).bind(...base, source, created).run();
+      `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at, ref_org, ref_via, founding, nonprofit, ein)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(...base, source, created, ref_org, ref_via, extra.founding, extra.nonprofit, extra.ein).run();
+  } catch (e0) {
+    if (!missingColumn(e0)) throw e0;
+    // Before the FL-54 migration runs: keep founding and nonprofit in the
+    // notes so a booking never breaks.
+    const note = extrasNote(extra);
+    if (note) base[11] = (lead.notes ? `${lead.notes}\n${note}` : note).slice(0, MAX.notes + 80);
+    try {
+      await env.DB.prepare(
+        `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at, ref_org, ref_via)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`
+      ).bind(...base, source, created, ref_org, ref_via).run();
+    } catch (e) {
+      // Before migration 0029 runs on a database the two columns don't exist:
+      // save the booking the old way so a request is never lost.
+      if (!missingColumn(e)) throw e;
+      await env.DB.prepare(
+        `INSERT INTO leads (id, name, email, phone, organization, event_name, event_date, course, teams, format, package, notes, status, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+      ).bind(...base, source, created).run();
+    }
   }
 
   emailChris(context, {
@@ -92,6 +135,8 @@ export async function onRequestPost(context) {
       ['', leadSummary(lead)],
       ['Email', lead.email],
       ['Phone', lead.phone],
+      ['Founding rate', extra.founding ? 'yes ($995, 2027 season)' : null],
+      ['Nonprofit', extra.nonprofit ? (extra.ein ? `yes, EIN ${extra.ein}` : 'yes, letter to follow') : null],
       ['Format', lead.format],
       ['Note', lead.notes],
       ['', termsLine()],

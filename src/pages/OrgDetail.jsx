@@ -4,6 +4,7 @@ import { api } from '../api';
 import SeasonSettings from '../components/SeasonSettings';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { rematchDefaults } from '../lib/rematch.js';
+import { shortDate, longDate } from '../../functions/_pricing.js';
 import '../styles/org-dashboard.css';
 
 function CreateCourseModal({ orgId, onClose, onCreated }) {
@@ -180,6 +181,8 @@ const FEATURE_ROWS = [
 ];
 
 function planPrice(p) {
+  if (p.event_limit) return `$${p.price}, one event`;
+  if (p.season_end) return `$${p.price.toLocaleString('en-US')}, April 1 to October 31`;
   if (!p.group) return 'Outings, courses and paid setups';
   return p.price ? `$${p.price} a season` : 'Free';
 }
@@ -295,6 +298,16 @@ function PlanCard({ data, onChanged }) {
     finally { setBusy(false); }
   };
 
+  // FL-56: the Course Season end date and founding flag (owner only).
+  const [endsOn, setEndsOn] = useState(data.plan_ends_on || '');
+  const saveTerms = async (patch) => {
+    setBusy(true);
+    setError('');
+    try { await api.patchSeason(data.org.id, patch); onChanged(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
   const has = (key) => (key === 'players' ? true : !!plan.features?.[key]);
   const value = (key) => {
     if (key === 'players') return plan.players == null ? 'No limit' : `Up to ${plan.players}`;
@@ -330,6 +343,32 @@ function PlanCard({ data, onChanged }) {
       {plan.players != null && (
         <p className="od-muted">
           Your largest event has {usage.largest_event_players} of {plan.players} players.
+        </p>
+      )}
+      {plan.event_limit && (
+        <p className="od-muted">
+          {Math.min(data.top_events || 0, plan.event_limit)} of {plan.event_limit} event{plan.event_limit === 1 ? '' : 's'}. One more draft is allowed for a test run.
+        </p>
+      )}
+      {plan.season_end && owner && (
+        <div className="od-plan-terms">
+          <label>
+            <span>Season ends</span>
+            <input type="date" value={endsOn} disabled={busy} onChange={(e) => setEndsOn(e.target.value)}
+              onBlur={() => { if ((endsOn || null) !== (data.plan_ends_on || null)) saveTerms({ plan_ends_on: endsOn || null }); }} />
+          </label>
+          <label className="od-plan-check">
+            <input type="checkbox" checked={!!data.plan_founding} disabled={busy}
+              onChange={(e) => saveTerms({ plan_founding: e.target.checked })} />
+            <span>Founding rate (2027)</span>
+          </label>
+        </div>
+      )}
+      {plan.season_end && !owner && data.plan_ends_on && (
+        <p className="od-muted">
+          {data.season_state === 'ended'
+            ? `Your season ended on ${longDate(data.plan_ends_on)}. Your events and results stay viewable; renew to set up new events.`
+            : `Your season runs through ${longDate(data.plan_ends_on)}.`}
         </p>
       )}
       {!owner && (
@@ -570,6 +609,15 @@ export default function OrgDetail() {
         <Link to={`/admin/wizard?org=${orgId}`} className="btn btn-primary od-new">+ New event</Link>
       </header>
 
+      {plan.season_end && data.season_state === 'ending' && data.plan_ends_on && (
+        <div className="od-banner" role="status">Season ends {shortDate(data.plan_ends_on)}.</div>
+      )}
+      {plan.season_end && data.season_state === 'ended' && data.plan_ends_on && (
+        <div className={`od-banner${owner ? '' : ' warn'}`} role="status">
+          Season ended {shortDate(data.plan_ends_on)}: results stay viewable; renew to add events.
+        </div>
+      )}
+
       {data.over_limit && (
         <div className={`od-banner${owner ? '' : ' warn'}`} role="status">
           An event has more players than the {plan.name} plan covers ({limit}).
@@ -618,7 +666,7 @@ export default function OrgDetail() {
         {tab === 'season' && <SeasonSettings orgId={orgId} />}
         {tab === 'settings' && <BrandingCard key={`${org.name}|${org.logo_url}|${org.brand_color}`} org={org} plan={plan} owner={owner} onSaved={load} />}
         {tab === 'courses' && <CoursesCard orgId={orgId} courses={courses} onAdd={() => setShowCourseModal(true)} />}
-        {tab === 'plan' && <PlanCard data={data} onChanged={load} />}
+        {tab === 'plan' && <PlanCard key={`${data.plan.id}|${data.plan_ends_on || ''}`} data={data} onChanged={load} />}
       </div>
 
       {showCourseModal && (

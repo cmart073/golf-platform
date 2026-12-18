@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { planInfo } from '../../functions/_plan_limits.js';
+import { seasonState, shortDate, longDate, endsWithin } from '../../functions/_pricing.js';
 import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
 import { holdDaysLeft, sortLeadsForAdmin } from '../lib/upgradeHold';
@@ -10,6 +11,23 @@ import HelpLine from '../components/HelpLine.jsx';
 // FL-34: which outing's "Live scoring by Fairways Live" link sent this
 // visitor. Anyone can type a ref, so this is a hint, not proof.
 const VIA_LABEL = { lb: 'leaderboard', tv: 'TV', recap: 'results page', embed: 'website embed' };
+// FL-56: where a Course Season stands, for the org row. Nothing for other plans.
+function seasonLine(org) {
+  if (org.group_plan !== 'course_season' || !org.plan_ends_on) return null;
+  const state = seasonState(org.plan_ends_on);
+  if (state === 'ending') return `Season ends ${shortDate(org.plan_ends_on)}`;
+  if (state === 'ended') return `Season ended ${shortDate(org.plan_ends_on)}: results stay viewable; renew to add events`;
+  return null;
+}
+
+// FL-54: founding and nonprofit notes on a booking request.
+function leadChips(l) {
+  const chips = [];
+  if (Number(l.founding) === 1) chips.push('Founding $995 (2027)');
+  if (Number(l.nonprofit) === 1) chips.push(l.ein ? `Nonprofit, EIN ${l.ein}` : 'Nonprofit, letter to follow');
+  return chips;
+}
+
 function refLine(l) {
   const who = l.ref_org_name || l.ref_org;
   const where = VIA_LABEL[l.ref_via];
@@ -63,7 +81,7 @@ export default function AdminHome() {
     try {
       const org = await api.createOrg({ name: orgName, slug: orgSlug });
       // Save what they paid for. A friend group gets its season switched on.
-      const isGroup = orgPlan !== 'full';
+      const isGroup = planInfo(orgPlan).group;
       await api.patchSeason(org.id, { group_plan: orgPlan, ...(isGroup ? { season_tracking: true } : {}) });
       setOrgs(prev => [org, ...prev]);
       setOrgName('');
@@ -110,11 +128,14 @@ export default function AdminHome() {
           <div className="form-group">
             <label>What they paid for</label>
             <select value={orgPlan} onChange={(e) => setOrgPlan(e.target.value)}>
-              <option value="full">Outing, course season or other paid setup (full access)</option>
+              <option value="full">Full access: other paid setups, no limits</option>
               <option value="group_free">Golf group: Free, 2 players</option>
               <option value="foursome">Golf group: Foursome, up to 4 players, $29 a season</option>
               <option value="crew">Golf group: Crew, up to 16 players, $79 a season</option>
               <option value="league">Golf group: League, 17+ players, $149 a season</option>
+              <option value="outing">Outing, one event, $249</option>
+              <option value="outing_onsite">Outing + On-site, one event, $399</option>
+              <option value="course_season">Course Season, April 1 to October 31, $1,500</option>
             </select>
           </div>
           <button className="btn btn-primary" onClick={handleCreate} disabled={saving}>
@@ -133,6 +154,11 @@ export default function AdminHome() {
               <div key={l.id} style={{ borderTop: '1px solid var(--slate-200)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                 <div style={{ fontSize: '0.9rem', color: 'var(--slate-700)' }}>
                   <strong>{l.name || 'No name given'}</strong>{l.organization ? ` · ${l.organization}` : ''}
+                  {leadChips(l).length > 0 && (
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', margin: '0.2rem 0' }}>
+                      {leadChips(l).map((c) => <span key={c} className="plan-chip">{c}</span>)}
+                    </div>
+                  )}
                   {holdDaysLeft(l) != null && <div style={{ color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>Upgrade request: rounds kept {holdDaysLeft(l)} more {holdDaysLeft(l) === 1 ? 'day' : 'days'}</div>}
                   <div>{[l.package || 'No plan picked', l.event_name, l.event_date, l.course, l.teams ? `${l.teams} teams` : null].filter(Boolean).join(' · ')}</div>
                   <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>
@@ -229,10 +255,22 @@ export default function AdminHome() {
                 <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)', marginTop: '0.35rem', display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
                   <span className="plan-chip">{planInfo(org.group_plan).name}</span>
                   <span>/{org.slug}</span>
+                  {seasonLine(org) && <span>{seasonLine(org)}</span>}
                 </div>
               </div>
             </Link>
           ))}
+        </div>
+      )}
+
+      {isOwner && orgs.some((o) => o.group_plan === 'course_season' && endsWithin(o.plan_ends_on, 30)) && (
+        <div className="card" style={{ marginTop: '1rem' }}>
+          <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: 'var(--slate-700)' }}>Seasons ending in 30 days</h3>
+          <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.9rem', color: 'var(--slate-700)' }}>
+            {orgs.filter((o) => o.group_plan === 'course_season' && endsWithin(o.plan_ends_on, 30)).map((o) => (
+              <li key={o.id}><Link to={`/admin/org/${o.id}`}>{o.name}</Link>: ends {longDate(o.plan_ends_on)}{Number(o.plan_founding) === 1 ? ' (founding rate)' : ''}</li>
+            ))}
+          </ul>
         </div>
       )}
 

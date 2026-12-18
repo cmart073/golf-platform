@@ -1,5 +1,6 @@
 import { logAudit } from '../../../../_audit.js';
 import { json, err, now } from '../../../../_shared.js';
+import { checkEventLimit } from '../../../../_plan_limits.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -10,8 +11,15 @@ export async function onRequestPost(context) {
   const valid = ['draft', 'live', 'completed'];
   if (!valid.includes(status)) return err(`status must be one of: ${valid.join(', ')}`);
 
-  const event = await db.prepare('SELECT id, status, locked_at, token_policy FROM events WHERE id = ?').bind(eventId).first();
+  const event = await db.prepare('SELECT id, org_id, parent_event_id, status, locked_at, token_policy FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
+
+  // FL-56: going live counts against an Outing's one event (a multi-day
+  // round counts as its round 1) and stops once a Course Season has ended.
+  if (status === 'live' && event.status !== 'live') {
+    const limited = await checkEventLimit(context, event.org_id, 'live', event.parent_event_id || event.id);
+    if (limited) return limited;
+  }
 
   const locked_at = status === 'completed' ? now() : null;
 

@@ -3,13 +3,22 @@
 There are two kinds of customer: **outings and courses** (Chris sets them up, invoiced) and **friend groups** (self-serve group plans).
 
 ## Outing and course plans (sold on the home page, paid by invoice)
-| Plan | Price | What it is |
-| --- | --- | --- |
-| Outing | $249 | One event |
-| Outing + On-site | $399 | One event, Chris there in person |
-| Course Season | $1,500 | A course's events April to October. Founding rate $995 through March 1, 2027 |
+Plan ids in `functions/_season.js` (`GROUP_PLANS`); dates and founding rules in `functions/_pricing.js` (FL-56). Every one of these has all of Full access's features.
 
-In the code all of these are the **Full access** plan: no player limit and every feature on. An organization with no group plan set (including the old default value `free`) is Full access.
+| Plan id | Plan | Price | What it is |
+| --- | --- | --- | --- |
+| `outing` | Outing | $249 | One event: one course, one date. A multi-day event counts as one |
+| `outing_onsite` | Outing + On-site | $399 | Same, with Chris there in person (on-site for local events; farther away by arrangement) |
+| `course_season` | Course Season | $1,500 | A course's events April 1 to October 31; renews at $1,500 |
+| `full` | Full access | invoice | Anything else Chris set up; no limits |
+
+Rules the app holds an organizer to (the owner is never blocked):
+- **Outing, Outing + On-site:** one top-level event plus one test draft. Round 2 and later of a multi-day event don't count. A third event, a clone or a rematch gets a 403 with `book_plan` and a "Book another outing" link to the booking form. The test draft can't go live while the event is live or completed.
+- **Course Season:** `organizations.plan_ends_on` (YYYY-MM-DD). When the owner picks Course Season with no date, it is set to October 31 of this Central-time year (next year's after Oct 31). The day after the end date no new events are made and nothing goes live (403 with `renew: true`); every event and result stays viewable and exportable. The org page shows "Season ends Oct 31" from 61 days before, and "Season ended" after. AdminHome lists seasons ending in the next 30 days (owner only).
+- **Founding rate:** $995 for the 2027 season when booked by March 1, 2027 (Central time). The home page hides the founding line after that day. `organizations.plan_founding` marks a founding course (owner only). A booking request's `leads.founding` is set by the server's clock, never by the form.
+- **Nonprofits and park districts:** 20% off outings and the standard Course Season (Outing $199.20, Outing + On-site $319.20, Course Season $1,200). It doesn't stack with the founding rate. The booking form saves `leads.nonprofit` and an optional EIN (`leads.ein`, NN-NNNNNNN); otherwise they send their determination letter.
+- Existing organizations keep their plan. Nothing changes until the owner picks a new plan.
+- Refunds, nonprofit proof, travel and moving a date are in the runbook and invoice template (FL-42), not in code.
 
 ## Group plans (friend groups)
 Defined in `functions/_season.js` (`GROUP_PLANS`); feature switches in `functions/_plan_limits.js` (`PLAN_FEATURES`).
@@ -20,7 +29,7 @@ Defined in `functions/_season.js` (`GROUP_PLANS`); feature switches in `function
 | Foursome | $29 | 4 | no | no | yes | no | no | yes |
 | Crew | $79 | 16 | yes | no | yes | yes | no | yes |
 | League | $149 | no limit | yes | no | yes | yes | yes | yes |
-| Full access | invoice | no limit | yes | yes | yes | yes | yes | yes |
+| Full access, Outing, Outing + On-site, Course Season | invoice | no limit | yes | yes | yes | yes | yes | yes |
 
 How the limits work:
 - An organizer who goes past a plan gets a clear "403" message naming the plan and what unlocks it. The owner is never blocked.

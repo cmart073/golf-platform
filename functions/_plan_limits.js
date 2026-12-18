@@ -8,6 +8,7 @@
 // the homepage promises for each plan.
 
 import { planFor, entryPlayers } from './_season.js';
+import { ctToday, longDate } from './_pricing.js';
 
 export const PLAN_FEATURES = {
   full:       { branding: true,  sponsors: true,  double_points: true,  best_rounds: true,  custom_points: true,  rematch: true },
@@ -15,6 +16,10 @@ export const PLAN_FEATURES = {
   foursome:   { branding: false, sponsors: false, double_points: true,  best_rounds: false, custom_points: false, rematch: true },
   crew:       { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: false, rematch: true },
   league:     { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: true,  rematch: true },
+  // FL-56: the outing and course plans have everything Full access has.
+  outing:        { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true },
+  outing_onsite: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true },
+  course_season: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true },
 };
 
 // Which plan first unlocks each feature, for the upgrade note.
@@ -141,4 +146,73 @@ export async function seasonPlanCheck(context, plan, next, before) {
   const bestChanged = next.best_rounds > 0 && Number(was.best_rounds || 0) !== next.best_rounds;
   if (bestChanged && !plan.features.best_rounds) return deny(featureNote(plan.name, 'best_rounds'));
   return null;
+}
+
+// FL-56: event limits for the outing and course plans. `action` is 'create'
+// (a new top-level event, a clone or a rematch) or 'live' (going live).
+// Only top-level events count: round 2 and later of a multi-day event
+// (parent_event_id set) are part of round 1's event.
+//   Outing / Outing + On-site: one event, plus one test draft. A second
+//     top-level event can't go live while another is live or completed.
+//   Course Season: once plan_ends_on has passed (Central time), no new events
+//     and nothing goes live. Everything already there stays viewable.
+// The owner is never blocked. Returns a 403 Response or null.
+export const OUTING_LIMIT_NOTE = 'Your Outing covers one event. Book another outing to run a second one.';
+
+export function seasonEndedNote(endsOn) {
+  return `Your Course Season ended on ${longDate(endsOn)}. Every event and result is still here. Renew to set up new events.`;
+}
+
+async function orgLimitRow(db, orgId) {
+  try {
+    return await db.prepare('SELECT group_plan, plan_ends_on FROM organizations WHERE id = ?').bind(orgId).first();
+  } catch (e) {
+    // Before the FL-56 migration runs there is no end date: no season limit.
+    if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
+    const row = await db.prepare('SELECT group_plan FROM organizations WHERE id = ?').bind(orgId).first();
+    return row ? { ...row, plan_ends_on: null } : row;
+  }
+}
+
+export async function checkEventLimit(context, orgId, action, eventId = null, now = new Date()) {
+  if (isOwner(context)) return null;
+  const db = context.env.DB;
+  const row = await orgLimitRow(db, orgId);
+  if (!row) return null;
+  const plan = planFor(row.group_plan);
+
+  if (plan.season_end && row.plan_ends_on && ctToday(now) > row.plan_ends_on) {
+    return new Response(JSON.stringify({ error: seasonEndedNote(row.plan_ends_on), plan_limit: true, renew: true }), {
+      status: 403, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (plan.event_limit) {
+    const refuse = () => new Response(JSON.stringify({ error: OUTING_LIMIT_NOTE, plan_limit: true, book_plan: plan.id }), {
+      status: 403, headers: { 'Content-Type': 'application/json' },
+    });
+    if (action === 'create') {
+      const n = await db.prepare('SELECT COUNT(*) AS n FROM events WHERE org_id = ? AND parent_event_id IS NULL').bind(orgId).first();
+      // The event itself plus one test draft.
+      if (Number(n?.n || 0) >= plan.event_limit + 1) return refuse();
+    } else if (action === 'live') {
+      const other = await db.prepare(
+        "SELECT COUNT(*) AS n FROM events WHERE org_id = ? AND parent_event_id IS NULL AND status IN ('live', 'completed') AND id != ?"
+      ).bind(orgId, eventId || '').first();
+      if (Number(other?.n || 0) >= plan.event_limit) return refuse();
+    }
+  }
+  return null;
+}
+
+// FL-56: the Course Season end date and founding flag. Before the migration
+// runs the columns don't exist: no end date, not founding.
+export async function loadPlanTerms(db, orgId) {
+  try {
+    const row = await db.prepare('SELECT plan_ends_on, plan_founding FROM organizations WHERE id = ?').bind(orgId).first();
+    return { plan_ends_on: row?.plan_ends_on || null, plan_founding: Number(row?.plan_founding || 0) === 1, ready: true };
+  } catch (e) {
+    if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
+    return { plan_ends_on: null, plan_founding: false, ready: false };
+  }
 }

@@ -13,6 +13,8 @@ const MODE_LABELS = {
 };
 
 function planLine(p) {
+  if (p.event_limit) return `${p.name}: one event, $${p.price}`;
+  if (p.season_end) return `${p.name}: April 1 to October 31, $${p.price.toLocaleString('en-US')}`;
   if (!p.group) return `${p.name}: outings, courses and paid setups, no limits`;
   const who = p.players == null ? '17+ players' : `up to ${p.players} players`;
   const price = p.price ? `$${p.price} a season` : 'free';
