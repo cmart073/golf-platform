@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // End-to-end security check against a local `wrangler pages dev` server
-// (ADMIN_AUTH_DISABLED=1 in .dev.vars, so x-dev-email acts as that person).
+// (ADMIN_AUTH_DISABLED=1 in .dev.vars, so x-dev-email acts as that person;
+// E2E_BYPASS=1 there too, so ?nocache=1 skips the 5 s board cache, FL-37).
 //
 //   npm run build && npx wrangler pages dev dist --port 8788
 //   node scripts/e2e-security.mjs [http://127.0.0.1:8788]
@@ -190,7 +191,7 @@ async function main() {
     ok(hctx.status === 200 && hs['7']?.name === 'Acme', `context hole sponsor -> ${JSON.stringify(hs).slice(0, 160)}`);
     ok(!JSON.stringify(hs).includes('zz-sec B only') && !hs['8'] && Object.keys(hs).length === 1, 'context shows another hole or event sponsor');
   }
-  const pubSp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors`);
+  const pubSp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors?nocache=1`);
   ok(pubSp.status === 200 && (pubSp.data || []).some((x) => x.hole_number === 7 && x.name === 'Acme'), 'public sponsors missing hole/name');
   const badSlug = await call('PATCH', `/api/admin/events/${A.ev.id}`, { body: { slug: '../../Admin Page<script>' } });
   ok(badSlug.status === 200 && /^[a-z0-9-]+$/.test(badSlug.data?.event?.slug || badSlug.data?.slug || 'admin-page-script'), `event slug not cleaned ${JSON.stringify(badSlug.data).slice(0, 120)}`);
@@ -292,11 +293,11 @@ async function main() {
   // 4. Public endpoints never leak scoring links.
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
   await must('POST', `/api/admin/events/${A.ev.id}/status`, { body: { status: 'live' } });
-  const lb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard`);
+  const lb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1`);
   ok(lb.status === 200, `public leaderboard -> ${lb.status}`);
   const lbText = JSON.stringify(lb.data);
   ok(!/access_token|scorer_token/.test(lbText) && !lbText.includes(A.team.access_token || '@@'), 'leaderboard leaks a scoring token');
-  const sp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors`);
+  const sp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors?nocache=1`);
   ok(sp.status === 200 && !/access_token/.test(JSON.stringify(sp.data)), 'public sponsors leak');
   // FL-5: the public results page is the app shell (data comes from the
   // public leaderboard above), and never carries a scoring token.
@@ -319,11 +320,11 @@ async function main() {
     const csp = r.headers.get('content-security-policy') || '';
     ok(r.headers.get('x-frame-options') === 'SAMEORIGIN' && /frame-ancestors 'self'/.test(csp) && !/frame-ancestors \*/.test(csp), `${pg} framing headers ${r.headers.get('x-frame-options')} ${csp.slice(-60)}`);
   }
-  const embApi = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?emb=${Date.now()}`);
+  const embApi = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&emb=${Date.now()}`);
   ok(embApi.headers.get('x-frame-options') === 'DENY', 'leaderboard API lost X-Frame-Options DENY');
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
-  // The leaderboard is edge-cached for 5 s by URL, so ask with a fresh query.
-  const lbHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?fresh=${Date.now()}`);
+  // The leaderboard is edge-cached for 5 s by path; nocache=1 reads fresh locally (FL-37).
+  const lbHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&fresh=${Date.now()}`);
   ok(lbHidden.data?.hidden === true && !(lbHidden.data?.teams || []).length, 'hidden board still sends teams (results page would show them)');
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
 
@@ -331,7 +332,7 @@ async function main() {
   // (JSON, not just the screen); whitelisted values; org scoped; noindex
   // headers on season, results and Free pages but not on outing boards.
   const ndPath = `/api/admin/events/${A.ev.id}/name-display`;
-  const lbUrl = () => `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nd=${Date.now()}${Math.random()}`;
+  const lbUrl = () => `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&nd=${Date.now()}${Math.random()}`;
   const ndFull = await call('GET', lbUrl());
   ok((ndFull.data?.teams || []).some((t) => t.team_name === 'zz-sec team a'), `FL-30 default full names ${JSON.stringify(ndFull.data?.teams?.map((t) => t.team_name))}`);
   const ndBad = await call('PUT', ndPath, { body: { name_display: 'tiny' } });
@@ -370,7 +371,7 @@ async function main() {
   const annLong = await call('PUT', annPath, { body: { text: 'b'.repeat(400) } });
   ok(annLong.status === 200 && annLong.data?.announcement?.text?.length === 200, 'announcement not capped at 200');
   await must('PUT', annPath, { body: { text: 'Lunch at the turn' } });
-  const annLb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?ann=${Date.now()}`);
+  const annLb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&ann=${Date.now()}`);
   ok(annLb.data?.event?.announcement?.text === 'Lunch at the turn', `leaderboard announcement -> ${JSON.stringify(annLb.data?.event?.announcement)}`);
   ok(Object.keys(annLb.data?.event?.announcement || {}).sort().join() === 'text,updated_at', 'announcement carries more than text and time');
   if (A.team.access_token) {
@@ -378,12 +379,12 @@ async function main() {
     ok(annCtx.data?.event?.announcement?.text === 'Lunch at the turn', 'scorecard context misses the announcement');
   }
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
-  const annHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?annh=${Date.now()}`);
+  const annHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&annh=${Date.now()}`);
   ok(annHidden.data?.hidden === true && annHidden.data?.event?.announcement?.text === 'Lunch at the turn', 'hidden board drops the announcement');
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
   const annClear = await call('PUT', annPath, { body: { text: '' } });
   ok(annClear.status === 200 && annClear.data?.announcement === null, `clear announcement -> ${annClear.status}`);
-  const annGone = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?annc=${Date.now()}`);
+  const annGone = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&annc=${Date.now()}`);
   ok(annGone.data?.event?.announcement === null, 'cleared announcement still shows');
 
   // FL-29: points tally switch. Org B can't flip org A's; body must be a
@@ -397,7 +398,7 @@ async function main() {
   ok(setOn.status === 200 && setOn.data?.settle_allowed === true && setOn.data?.bet_config?.settle_enabled === true, `settle on -> ${setOn.status} ${JSON.stringify(setOn.data)}`);
   const betsGet = await call('GET', betsPath);
   ok(betsGet.data?.settle_allowed === true, `bets GET settle_allowed ${JSON.stringify(betsGet.data?.settle_allowed)}`);
-  const setLb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?settle=${Date.now()}`);
+  const setLb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&settle=${Date.now()}`);
   ok(!JSON.stringify(setLb.data || {}).includes('settle_enabled') && !JSON.stringify(setLb.data || {}).includes('settle_allowed'), 'public leaderboard carries the tally switch');
   const setOff = await call('POST', betsPath, { body: { action: 'set_settle', enabled: false } });
   ok(setOff.status === 200 && setOff.data?.settle_allowed === false, `settle off -> ${setOff.status}`);
@@ -421,19 +422,19 @@ async function main() {
     // with that hole's sponsor on a plan with sponsors (Full).
     const bird = await call('POST', `/api/score/${token}/hole`, { body: { hole_number: 7, strokes: 3 } });
     ok(bird.status === 200, `birdie save -> ${bird.status}`);
-    const lbH = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl=${Date.now()}`);
+    const lbH = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&hl=${Date.now()}`);
     const hl0 = (lbH.data?.highlights || [])[0];
     ok(hl0?.kind === 'birdie' && hl0?.hole === 7 && hl0?.team_name === (A.team.team_name || "zz-sec team a"), `highlight birdie -> ${JSON.stringify(lbH.data?.highlights).slice(0, 200)}`);
     ok(hl0?.sponsor?.name === 'Acme', `highlight hole sponsor on Full -> ${JSON.stringify(hl0?.sponsor)}`);
     ok(!(lbH.data?.highlights || []).some((x) => x.hole === 1), 'par shown as a highlight');
     ok(!/team_id|access_token|"id"/.test(JSON.stringify(lbH.data?.highlights || [])), 'highlights carry ids or tokens');
     await setPlan('foursome');
-    const lbNoSp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl2=${Date.now()}`);
+    const lbNoSp = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&hl2=${Date.now()}`);
     const hlNoSp = (lbNoSp.data?.highlights || [])[0];
     ok(hlNoSp?.hole === 7 && hlNoSp.sponsor === null, `highlight sponsor on a plan without sponsors -> ${JSON.stringify(hlNoSp)}`);
     await setPlan('full');
     await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
-    const lbHid = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl3=${Date.now()}`);
+    const lbHid = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&hl3=${Date.now()}`);
     ok(lbHid.data?.hidden === true && !lbHid.data?.highlights, 'hidden board sends highlights');
     ok(!('hole_stats' in (lbHid.data || {})), 'hidden board sends hole stats');
     await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
@@ -498,8 +499,21 @@ async function main() {
   ok(h.get('x-content-type-options') === 'nosniff' && h.get('x-frame-options') === 'DENY', 'API security headers missing');
   // FL-10: replies built by the shared helper keep each route's cache rule.
   ok(h.get('cache-control') === 'public, max-age=5', `leaderboard Cache-Control ${h.get('cache-control')}`);
-  const sph = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors`);
+  const sph = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/sponsors?nocache=1`);
   ok(sph.status === 200 && sph.headers.get('cache-control') === 'public, max-age=30', `sponsors Cache-Control ${sph.status} ${sph.headers.get('cache-control')}`);
+  // FL-37: every board reply says whether it came from the edge cache, and
+  // a junk query string doesn't make a fresh database read.
+  const lbPath = `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard`;
+  const c1 = await call('GET', `${lbPath}?junk=${RUN}a`);
+  const c2 = await call('GET', `${lbPath}?other=${RUN}b`);
+  const m1 = c1.headers.get('x-board-cache');
+  const m2 = c2.headers.get('x-board-cache');
+  ok(['hit', 'miss', 'off'].includes(m1) && ['hit', 'miss', 'off'].includes(m2), `X-Board-Cache missing: ${m1} / ${m2}`);
+  if (m1 !== 'off') ok(m2 === 'hit', `junk query made a fresh read (second X-Board-Cache ${m2})`);
+  const byp = await call('GET', `${lbPath}?nocache=1`);
+  ok(['bypass', 'off'].includes(byp.headers.get('x-board-cache')), `nocache=1 not bypassing locally (set E2E_BYPASS=1 in .dev.vars): ${byp.headers.get('x-board-cache')}`);
+  const dead = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-no-such-${RUN}/leaderboard`);
+  ok(dead.status === 404 && dead.headers.get('cache-control') === 'public, max-age=5', `dead board link -> ${dead.status} ${dead.headers.get('cache-control')}`);
   const badTok = await call('GET', '/api/score/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz/context');
   ok(badTok.status === 404 && typeof badTok.data?.error === 'string' && (badTok.headers.get('content-type') || '').includes('application/json'), `bad scoring link -> ${badTok.status} ${JSON.stringify(badTok.data).slice(0, 80)}`);
 
@@ -718,7 +732,7 @@ async function main() {
     // FL-33: hole 2 plays harder (5, 5, 6 on a par 4) than hole 1 (all 4s).
     const gHole2 = await call('POST', `/api/score/match/${gTok}/hole`, { body: { hole_number: 2, scores: gTeams.map((t, i) => ({ team_id: t.id, strokes: i === 2 ? 6 : 5 })) } });
     ok(gHole2.status === 200, `paid group hole 2 -> ${gHole2.status}`);
-    const gLb = await call('GET', `/api/public/org/${G.slug}/event/${gEv.slug}/leaderboard?hs=${Date.now()}`);
+    const gLb = await call('GET', `/api/public/org/${G.slug}/event/${gEv.slug}/leaderboard?nocache=1&hs=${Date.now()}`);
     const hs = gLb.data?.hole_stats;
     ok(hs && hs.holes?.length === 2 && hs.holes[1].avg === 5.3 && hs.holes[1].vs_par === 1.3 && hs.holes[1].doubles === 1
       && hs.hardest?.hole === 2 && hs.easiest?.hole === 1, `leaderboard hole stats -> ${JSON.stringify(hs).slice(0, 240)}`);
@@ -744,7 +758,7 @@ async function main() {
         && /doesn't hold, collect or pay out money/.test(tl.disclaimer || ''), `scorer tally ${JSON.stringify(tl).slice(0, 240)}`);
       const atl = (await call('GET', `/api/admin/events/${gEv.id}/game-results`)).data?.tally;
       ok(atl && JSON.stringify(atl.balances) === JSON.stringify(tl.balances), `admin tally matches scorer ${JSON.stringify(atl).slice(0, 160)}`);
-      const pub = JSON.stringify((await call('GET', `/api/public/org/${G.slug}/event/${gEv.slug}/leaderboard?st=${Date.now()}`)).data || {});
+      const pub = JSON.stringify((await call('GET', `/api/public/org/${G.slug}/event/${gEv.slug}/leaderboard?nocache=1&st=${Date.now()}`)).data || {});
       ok(!/"tally"|"values"|"payments"|"unit"/.test(pub), 'public leaderboard carries the points tally');
       const adm = await call('POST', `/api/admin/events/${gEv.id}/bets`, { body: { action: 'set_values', values: { skins: 'lots' } } });
       ok(adm.status === 400, `admin set_values junk -> ${adm.status}`);
@@ -996,7 +1010,7 @@ async function main() {
     ok(off.won === 1 && off.cfg?.skins_carryover === false, `carry over off: A has ${off.won} skins ${JSON.stringify(off.cfg)}`);
     const tctx = await call('GET', `/api/score/${sa.access_token}/context`);
     ok(tctx.data?.event?.skins_carryover === false, `team context skins_carryover ${tctx.data?.event?.skins_carryover}`);
-    const lb = await call('GET', `/api/public/org/${A.org.slug}/event/${SK.slug}/leaderboard?fresh=${RUN}`);
+    const lb = await call('GET', `/api/public/org/${A.org.slug}/event/${SK.slug}/leaderboard?nocache=1&fresh=${RUN}`);
     ok(lb.data?.event?.skins_carryover === false && !JSON.stringify(lb.data).includes('skins_detail'), `leaderboard skins_carryover ${lb.data?.event?.skins_carryover}`);
     const junk = await call('POST', `/api/admin/events/${SK.id}/game-settings`, { as: ORG_A_USER, body: { enabled_games: ['stroke_play', 'skins'], scoring_mode: 'distributed', skins_carryover: 'yes' } });
     ok(junk.status === 400, `game settings skins_carryover "yes" -> ${junk.status}`);
@@ -1113,8 +1127,8 @@ async function main() {
         console.log(`FL-19: backdating skipped (${ran ? (ran.stderr || '').slice(0, 200) : 'E2E_LOCAL_D1=0'})`);
       } else {
         const gone = (r) => r.status === 410 && r.data?.expired === true;
-        // New query string: the board is edge-cached for 5 seconds.
-        const l2 = await call('GET', `${lbPath}?fresh=${Date.now()}`);
+        // The board is edge-cached for 5 s by path; nocache=1 reads fresh locally.
+        const l2 = await call('GET', `${lbPath}?nocache=1&fresh=${Date.now()}`);
         ok(gone(l2), `FL-19 expired board -> ${l2.status}`);
         const c2 = await call('GET', `/api/score/match/${tok}/context`);
         ok(gone(c2), `FL-19 expired scorer -> ${c2.status}`);
@@ -1149,7 +1163,7 @@ async function main() {
       const days = (iso) => (Date.parse(iso) - Date.now()) / 86400000;
       const c1 = await call('GET', `/api/score/match/${tok}/context`);
       ok(c1.status === 200 && c1.data.free_expires_at == null && days(c1.data.free_held_until) > 13.9 && days(c1.data.free_held_until) <= 14.01, `FL-36 scorer held ${c1.data?.free_held_until} / ${c1.data?.free_expires_at}`);
-      const l1 = await call('GET', `${lbPath}?fresh=${Date.now()}`);
+      const l1 = await call('GET', `${lbPath}?nocache=1&fresh=${Date.now()}`);
       ok(l1.status === 200 && l1.data.event?.free_held_until && l1.data.event?.free_expires_at == null, `FL-36 board held ${l1.data?.event?.free_held_until}`);
       const ss = await call('GET', `/api/public/org/${slug36}/season`);
       ok(ss.status === 200 && !!ss.data.free_held_until, `FL-36 season held -> ${ss.status}`);
@@ -1164,7 +1178,7 @@ async function main() {
       } else {
         const c2 = await call('GET', `/api/score/match/${tok}/context`);
         ok(c2.status === 200 && !!c2.data.free_held_until, `FL-36 held round past 72 hours still loads -> ${c2.status}`);
-        const l2 = await call('GET', `${lbPath}?fresh=${Date.now()}`);
+        const l2 = await call('GET', `${lbPath}?nocache=1&fresh=${Date.now()}`);
         ok(l2.status === 200, `FL-36 held board past 72 hours -> ${l2.status}`);
         const adm2 = await call('GET', '/api/admin/free-retention');
         ok(!(adm2.data.rounds || []).some((r) => r.group === slug36), 'FL-36 held round is not on the clear list');
