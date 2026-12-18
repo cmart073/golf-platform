@@ -33,7 +33,7 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 ## Request emails (FL-31)
 - Booking and upgrade requests are always saved in the admin page (Booking requests card).
 - When switched on, Chris also gets an email for each one (`functions/_mail.js`). Subjects carry no names ("New booking request", "Upgrade request: Crew"); details are in the body. Only Chris is emailed; the person asking never is.
-- Switched on Dec 18, 2026: `wrangler.toml` has the `send_email` binding `MAIL_TO_CHRIS` locked to Chris's verified Email Routing destination (the inbox chris@fairwayslive.com forwards to), `MAIL_TO_ADDRESS` set to the same address, and `MAIL_ENABLED = "true"`. Sending to a verified destination is free. To turn emails off, set `MAIL_ENABLED = "false"` and push; requests still land in the admin page.
+- It needs three things, and stays off until all three are set: a `send_email` binding named `MAIL_TO_CHRIS` with `destination_address` set to Chris's verified Email Routing destination, `MAIL_TO_ADDRESS` set to that same address, and `MAIL_ENABLED = "true"`. Sending to a verified destination is free. If Pages refuses the binding, the fallback is Cloudflare's Email REST API with an API token Chris makes.
 - The admin Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 
 ## Security headers and caching
