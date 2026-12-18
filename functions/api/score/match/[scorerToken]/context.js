@@ -1,5 +1,7 @@
 import { tokenStateSnapshot } from '../../../../_tokens.js';
-import { settleAllowed } from '../../../../_settle_policy.js';
+import { settleAllowed, TALLY_TITLE, TALLY_DISCLAIMER } from '../../../../_settle_policy.js';
+import { loadGameResults } from '../../../../_event_results.js';
+import { buildTally } from '../../../../_settle.js';
 import { json, err } from '../../../../_shared.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { dayOf } from '../../../../_dayof.js';
@@ -134,6 +136,20 @@ export async function onRequestGet(context) {
     } catch { /* leave empty */ }
   }
 
+  // FL-21: points tally, only when the FL-29 switch allows it and the group
+  // set a value for at least one game. Scorer link only; never public.
+  const settleOn = settleAllowed(betConfig, event.org_group_plan);
+  let tally = null;
+  if (settleOn && betConfig && betConfig.values && Object.values(betConfig.values).some((v) => Number(v) > 0)) {
+    try {
+      const loaded = await loadGameResults(db, event);
+      const t = buildTally(loaded.results, betConfig, loaded.teams);
+      if (t) tally = { ...t, title: TALLY_TITLE, disclaimer: TALLY_DISCLAIMER };
+    } catch (e) {
+      console.error('[tally]', String(e?.message || e));
+    }
+  }
+
   return json({
     event: {
       id: event.id,
@@ -173,7 +189,8 @@ export async function onRequestGet(context) {
     wolf_picks: wolfPicks,
     presses,
     bet_config: betConfig,
-    settle_allowed: settleAllowed(betConfig, event.org_group_plan),
+    settle_allowed: settleOn,
+    tally,
     jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
     day_of: dayOf(event, { course: courseName, people: teams.map((t) => t.team_name) }),
   });

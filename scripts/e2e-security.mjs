@@ -546,6 +546,11 @@ async function main() {
     ok(glLim.slice(0, 5).every((x) => x === 404) && glLim[5] === 429, `group login rate limit ${glLim}`);
     const evRow = (await must('GET', `/api/admin/orgs`, {})).find((o) => o.name === `zz-sec free ${RUN}`);
     ok(evRow && evRow.group_plan === 'group_free' && Number(evRow.season_tracking) === 1, `free org row ${JSON.stringify(evRow).slice(0, 160)}`);
+    // FL-21: the points tally is locked for Free, with the upgrade note.
+    const fStakes = await call('PUT', `/api/score/match/${fTok}/stakes`, { body: { values: { skins: 1 } } });
+    ok(fStakes.status === 403 && fStakes.data?.upgrade === true, `Free stakes -> ${fStakes.status} ${JSON.stringify(fStakes.data)}`);
+    const fStakesGet = await call('GET', `/api/score/match/${fTok}/stakes`);
+    ok(fStakesGet.status === 200 && fStakesGet.data?.settle_allowed === false && fStakesGet.data?.upgrade === true, `Free stakes GET ${JSON.stringify(fStakesGet.data)}`);
     const early = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'finish' } });
     ok(early.status === 409, `finish with no scores -> ${early.status}`);
     // FL-18: Rematch is paid; Free is pointed at the upgrade, even early.
@@ -652,6 +657,38 @@ async function main() {
     ok(hs && hs.holes?.length === 2 && hs.holes[1].avg === 5.3 && hs.holes[1].vs_par === 1.3 && hs.holes[1].doubles === 1
       && hs.hardest?.hole === 2 && hs.easiest?.hole === 1, `leaderboard hole stats -> ${JSON.stringify(hs).slice(0, 240)}`);
     ok(!/team_id|team_name|access_token/.test(JSON.stringify(hs || {})), 'hole stats carry team ids or names');
+    // FL-21: points tally on a paid group (Foursome, switch on by default).
+    {
+      const sp = `/api/score/match/${gTok}/stakes`;
+      const sg = await call('GET', sp);
+      ok(sg.status === 200 && sg.data?.settle_allowed === true && sg.data.games.join() === 'skins', `stakes GET ${JSON.stringify(sg.data)}`);
+      const sKey = await call('PUT', sp, { body: { values: { nassau: 1 } } });
+      ok(sKey.status === 400, `stakes for a game not played -> ${sKey.status}`);
+      const sBig = await call('PUT', sp, { body: { values: { skins: 5000 } } });
+      ok(sBig.status === 400, `stakes 5000 -> ${sBig.status}`);
+      const sUnit = await call('PUT', sp, { body: { values: { skins: 1 }, unit: '<b>' } });
+      ok(sUnit.status === 400, `stakes junk unit -> ${sUnit.status}`);
+      const sXs = await call('PUT', sp, { headers: { Origin: 'https://evil.example' }, body: { values: { skins: 1 } } });
+      ok(sXs.status === 403, `cross-site stakes -> ${sXs.status}`);
+      const sOk = await call('PUT', sp, { body: { values: { skins: 1 }, unit: '$' } });
+      ok(sOk.status === 200 && sOk.data?.values?.skins === 1 && sOk.data.unit === '$', `stakes save -> ${sOk.status} ${JSON.stringify(sOk.data)}`);
+      const tctx = (await call('GET', `/api/score/match/${gTok}/context`)).data;
+      const tl = tctx?.tally;
+      ok(tl && tl.unit === '$' && tl.balances.length === 3 && tl.balances.reduce((a, b) => a + b.amount, 0) === 0 && tl.payments.length <= 2
+        && /doesn't hold, collect or pay out money/.test(tl.disclaimer || ''), `scorer tally ${JSON.stringify(tl).slice(0, 240)}`);
+      const atl = (await call('GET', `/api/admin/events/${gEv.id}/game-results`)).data?.tally;
+      ok(atl && JSON.stringify(atl.balances) === JSON.stringify(tl.balances), `admin tally matches scorer ${JSON.stringify(atl).slice(0, 160)}`);
+      const pub = JSON.stringify((await call('GET', `/api/public/org/${G.slug}/event/${gEv.slug}/leaderboard?st=${Date.now()}`)).data || {});
+      ok(!/"tally"|"values"|"payments"|"unit"/.test(pub), 'public leaderboard carries the points tally');
+      const adm = await call('POST', `/api/admin/events/${gEv.id}/bets`, { body: { action: 'set_values', values: { skins: 'lots' } } });
+      ok(adm.status === 400, `admin set_values junk -> ${adm.status}`);
+      // Organizer switches the tally off: scorer can't set values, context has none.
+      await must('POST', `/api/admin/events/${gEv.id}/bets`, { body: { action: 'set_settle', enabled: false } });
+      const sOff = await call('PUT', sp, { body: { values: { skins: 2 } } });
+      ok(sOff.status === 403 && !sOff.data?.upgrade, `stakes with tally off -> ${sOff.status}`);
+      ok(!(await call('GET', `/api/score/match/${gTok}/context`)).data?.tally, 'context has a tally while switched off');
+      await must('POST', `/api/admin/events/${gEv.id}/bets`, { body: { action: 'set_settle', enabled: true } });
+    }
     const gFin = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'finish' } });
     ok(gFin.status === 200 && gFin.data.status === 'completed', `paid group finish -> ${gFin.status}`);
     const gRe = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'rematch' } });
@@ -666,6 +703,7 @@ async function main() {
         && nctx.data.teams.find((t) => t.team_name === 'zz-sec Cy')?.handicap_strokes === 2
         && nctx.data.teams.every((t) => Object.keys(t.scores || {}).length === 0), `paid rematch context ${JSON.stringify(nctx.data).slice(0, 240)}`);
       ok(!JSON.stringify(nctx.data).includes('access_token') && !JSON.stringify(gRe.data).includes(gTok), 'paid rematch leaks tokens');
+      ok(nctx.data?.bet_config?.values?.skins === 1 && nctx.data.bet_config.unit === '$', `rematch keeps tally values ${JSON.stringify(nctx.data?.bet_config)}`);
       // From the new round's link, rematch the earlier finished round by slug.
       const bySlug = await call('POST', `/api/score/match/${nTok}/round`, { headers: rmIp, body: { action: 'rematch', source_slug: gEv.slug } });
       ok(bySlug.status === 201 && bySlug.data.scorer_url, `rematch an earlier round by slug -> ${bySlug.status}`);

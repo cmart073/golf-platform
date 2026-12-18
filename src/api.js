@@ -183,6 +183,9 @@ export const api = {
   submitMatchWolf: (scorerToken, body) => request(`/api/score/match/${scorerToken}/wolf`, { method: 'POST', body: JSON.stringify(body) }),
   submitMatchPress: (scorerToken, body) => request(`/api/score/match/${scorerToken}/press`, { method: 'POST', body: JSON.stringify(body) }),
   submitMatchYourHole: (scorerToken, body) => request(`/api/score/match/${scorerToken}/your-hole`, { method: 'POST', body: JSON.stringify(body) }),
+  // FL-21: points tally values (paid groups)
+  getMatchStakes: (scorerToken) => request(`/api/score/match/${scorerToken}/stakes`),
+  saveMatchStakes: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stakes`, { method: 'PUT', body: JSON.stringify(body) }),
   submitMatchMulligan: (scorerToken, body) => request(`/api/score/match/${scorerToken}/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Admin - Bets (presses, multipliers, values)

@@ -199,3 +199,19 @@
 .ss-hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .ss-link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
 button.ss-chip-locked { font: inherit; cursor: pointer; }
+
+/* FL-21 points tally (scorer link and admin) */
+.pt-card { margin: 1rem 0; padding: 0.9rem 1rem; border: 1px solid var(--slate-200); border-radius: var(--radius-md); background: white; }
+.pt-card h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.pt-balances, .pt-payments, .pt-rules { margin: 0.4rem 0; padding-left: 1.1rem; }
+.pt-balances { list-style: none; padding: 0; }
+.pt-balances li { display: flex; justify-content: space-between; padding: 0.2rem 0; border-bottom: 1px solid var(--slate-100); }
+.pt-up strong { color: var(--green-700, #15803d); }
+.pt-down strong { color: var(--red-500, #ef4444); }
+.pt-rules { font-size: 0.8rem; color: var(--slate-500); }
+.pt-note, .pt-disclaimer { font-size: 0.85rem; color: var(--slate-500); margin: 0.4rem 0; }
+.pt-stakes { display: flex; flex-direction: column; gap: 0.5rem; }
+.pt-stakes label { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
+.pt-stakes input { width: 6.5rem; }
+.pt-msg { font-size: 0.85rem; color: var(--slate-600); }
+.pt-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }

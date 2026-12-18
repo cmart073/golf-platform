@@ -18,9 +18,18 @@ import { hit, clientIp, readJson } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
-import { safeJsonArray, readSkinsCarryover } from '../../../../_game_scoring.js';
+import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
+import { cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
+
+// FL-21: the source round's tally values, checked again before they're copied.
+function tallyOf(source, games) {
+  const cfg = safeJsonObj(source.bet_config_json, {});
+  const v = cleanValues(cfg.values || {}, games);
+  const u = cleanUnit(cfg.unit);
+  return v.ok && Object.keys(v.values).length ? { values: v.values, unit: u.ok ? u.unit : null } : null;
+}
 
 const upgradeNeeded = (message) => json({ error: message, plan_limit: true, upgrade: true }, 403);
 
@@ -127,6 +136,7 @@ export async function onRequestPost(context) {
   const round = await createGroupRound(db, {
     orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
     skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
+    tally: tallyOf(source, games), // FL-21: same values per point
   });
   await logAudit(db, {
     event_id: round.eventId, entity_type: 'event', entity_id: round.eventId, action: 'create',

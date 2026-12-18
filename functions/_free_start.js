@@ -84,7 +84,8 @@ export function groupSlug() {
 // `entries` is one scorecard entry each: { team_name, players, handicap_strokes }.
 // Group plans (Free, Foursome, Crew, League) use this for every new round.
 // skinsCarryover false stores the no-carry rule (FL-26); true stores nothing.
-export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true }) {
+// tally (FL-21): { values, unit } copied from a rematch's source round.
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -106,9 +107,14 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'live', ?, 'weekly_match', ?, ?, 'single', 'never', 1, 'standard')`
     ).bind(eventId, orgId, courseId, slug, name, date, holes, stamp, JSON.stringify(games), scorerToken),
   ];
-  if (skinsCarryover === false) {
+  const cfg = JSON.parse(setSkinsCarryover(null, skinsCarryover === false ? false : true));
+  if (tally && tally.values && typeof tally.values === 'object' && Object.keys(tally.values).length) {
+    cfg.values = tally.values;
+    if (tally.unit) cfg.unit = tally.unit;
+  }
+  if (Object.keys(cfg).length) {
     stmts.push(db.prepare('UPDATE events SET bet_config_json = ? WHERE id = ?')
-      .bind(setSkinsCarryover(null, false), eventId));
+      .bind(JSON.stringify(cfg), eventId));
   }
   pars.slice(0, holes).forEach((par, i) => {
     stmts.push(db.prepare(

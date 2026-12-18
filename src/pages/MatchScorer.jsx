@@ -8,6 +8,8 @@ import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
 import '../styles/season.css';
 import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
 import UpgradeRequest from '../components/UpgradeRequest';
+import { TallyView, StakesPanel } from '../components/PointsTally';
+import { TALLY_GAMES } from '../../functions/_settle.js';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -290,6 +292,7 @@ export default function MatchScorer() {
   const [groupCode, setGroupCode] = useState(null); // FL-14
   const [upgrading, setUpgrading] = useState(false); // FL-18 locked Rematch
   const [hideDayOf, setHideDayOf] = useState(false); // FL-22
+  const [showStakes, setShowStakes] = useState(false); // FL-21
   const navigate = useNavigate();
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
@@ -529,6 +532,9 @@ export default function MatchScorer() {
           bbbByHole={bbbByHole}
           skinsCarryover={betConfig.skins_carryover !== false}
         />
+      )}
+      {showStandings && ctx.tally && (
+        <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
       )}
 
       {/* Status banners */}
@@ -891,6 +897,31 @@ export default function MatchScorer() {
           </table>
         </div>
       </div>
+
+      {/* FL-21: points tally (paid groups, FL-29 switch on); Free sees it locked */}
+      {TALLY_GAMES.some((g) => enabledGames.includes(g)) && (ctx.settle_allowed ? (
+        <div className="pt-card" data-testid="tally-card">
+          <h3>Points tally</h3>
+          {ctx.tally ? <TallyView tally={ctx.tally} eventName={event.name} /> : (
+            <p className="pt-note">Set a value per point and this shows who's up and who's down, with the fewest hand-offs to square up.</p>
+          )}
+          <div className="pt-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowStakes((v) => !v)}>
+              {showStakes ? 'Close' : ctx.tally ? 'Change values' : 'Set values'}
+            </button>
+          </div>
+          {showStakes && (
+            <StakesPanel
+              scorerToken={scorerToken} enabledGames={enabledGames} betConfig={betConfig}
+              onSaved={() => { setShowStakes(false); load(); }}
+            />
+          )}
+        </div>
+      ) : selfServe && orgSlug ? (
+        <div className="pt-card">
+          <button type="button" className="btn btn-secondary btn-sm ms-locked" onClick={() => setUpgrading(true)}>🔒 Points tally comes with Foursome</button>
+        </div>
+      ) : null)}
 
       {groupRound && (
         <div className="ms-self-serve">

@@ -31,6 +31,7 @@ export default function EventDetail() {
 
   const [toast, setToast] = useState('');
   const [gameResults, setGameResults] = useState({});
+  const [tally, setTally] = useState(null); // FL-21 read-only points tally
   const [eventType, setEventType] = useState('tournament');
   const [scoringMode, setScoringMode] = useState('distributed');
   const [scoringModeMeta, setScoringModeMeta] = useState({ inferred: 'distributed', canUseDistributed: true });
@@ -74,6 +75,7 @@ export default function EventDetail() {
       const [d, g] = await Promise.all([api.getEvent(eventId), api.getGameResults(eventId)]);
       setData(d);
       setGameResults(g.results || {});
+      setTally(g.tally || null);
       setSkinsCarryover(g.bet_config?.skins_carryover !== false);
       setEventType(d.event.event_type || 'tournament');
       // 1 (or null/undefined for legacy events pre-migration) → visible; 0 → hidden
@@ -236,7 +238,7 @@ export default function EventDetail() {
 
       <RoundsCard key={eventId} eventId={eventId} onToast={showToast} />
 
-      <GameSettingsCard eventId={eventId} event={event} teams={teams} gameResults={gameResults}
+      <GameSettingsCard eventId={eventId} event={event} teams={teams} gameResults={gameResults} tally={tally}
         onUpdate={load} showToast={showToast}
         scoringMode={scoringMode} setScoringMode={setScoringMode} scoringModeMeta={scoringModeMeta}
         enabledGames={enabledGames} toggleGame={toggleGame} hasBBB={hasBBB}

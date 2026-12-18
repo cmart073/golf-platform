@@ -1,6 +1,8 @@
 import { newId, json, err, now } from '../../../../_shared.js';
 import { settleAllowed } from '../../../../_settle_policy.js';
 import { logAudit } from '../../../../_audit.js';
+import { cleanValues, cleanUnit } from '../../../../_settle.js';
+import { safeJsonArray } from '../../../../_game_scoring.js';
 
 async function groupPlanOf(db, eventId) {
   const row = await db.prepare(
@@ -81,12 +83,19 @@ export async function onRequestPost(context) {
 
   // ── BET CONFIG: Update per-unit values (e.g. $2 nassau, $1 skins) ──
   if (action === 'set_values') {
-    const { values } = body; // { nassau: 2, skins: 1, wolf: 5, ... }
-    if (!values || typeof values !== 'object') return err('values object required');
+    // FL-21: same checks as the scorer's tally values (games in this round,
+    // 0 to 1000, at most 2 decimals; unit up to 3 letters or $ € £).
+    const ev = await db.prepare('SELECT enabled_games_json FROM events WHERE id = ?').bind(eventId).first();
+    const v = cleanValues(body.values, safeJsonArray(ev?.enabled_games_json, []));
+    if (!v.ok) return err(v.error);
+    const u = cleanUnit(body.unit);
+    if (!u.ok) return err(u.error);
 
     let config = {};
     try { config = JSON.parse(event.bet_config_json || '{}'); } catch {}
-    config.values = values;
+    if (!config || typeof config !== 'object' || Array.isArray(config)) config = {};
+    if (Object.keys(v.values).length) config.values = v.values; else delete config.values;
+    if (u.unit) config.unit = u.unit; else delete config.unit;
 
     await db.prepare('UPDATE events SET bet_config_json = ? WHERE id = ?')
       .bind(JSON.stringify(config), eventId).run();

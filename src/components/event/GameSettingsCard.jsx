@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
 import GameStandings from './GameStandings.jsx';
+import { TallyView } from '../PointsTally.jsx';
+import '../../styles/season.css';
 
 /* ── Game settings card (FL-11 move). Settings state stays in EventDetail, since the
    go-live checklist, rules, Jeff Martin panel and scorecards read it too. ── */
 export default function GameSettingsCard({
-  eventId, event, teams, gameResults, onUpdate, showToast,
+  eventId, event, teams, gameResults, tally = null, onUpdate, showToast,
   scoringMode, setScoringMode, scoringModeMeta, enabledGames, toggleGame, hasBBB,
   jmShowMulligans, setJmShowMulligans, showSideGamesOnLb, setShowSideGamesOnLb, saveGameSettings,
   skinsCarryover = true, setSkinsCarryover = () => {},
@@ -230,6 +232,12 @@ export default function GameSettingsCard({
       )}
 
       <GameStandings gameResults={gameResults} />
+      {tally && (
+        <div className="pt-card">
+          <h3>{tally.title} (set by the group's scorer)</h3>
+          <TallyView tally={tally} eventName={event?.name || ''} />
+        </div>
+      )}
     </div>
   );
 }
