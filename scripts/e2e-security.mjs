@@ -355,6 +355,22 @@ async function main() {
   const annGone = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?annc=${Date.now()}`);
   ok(annGone.data?.event?.announcement === null, 'cleared announcement still shows');
 
+  // FL-29: points tally switch. Org B can't flip org A's; body must be a
+  // boolean; the switch never reaches the public leaderboard.
+  const betsPath = `/api/admin/events/${A.ev.id}/bets`;
+  const setCross = await call('POST', betsPath, { as: ORG_B_USER, body: { action: 'set_settle', enabled: true } });
+  ok([401, 403, 404].includes(setCross.status), `org B settle switch on org A -> ${setCross.status}`);
+  const setBad = await call('POST', betsPath, { body: { action: 'set_settle', enabled: 'yes' } });
+  ok(setBad.status === 400, `non-boolean settle switch -> ${setBad.status}`);
+  const setOn = await call('POST', betsPath, { body: { action: 'set_settle', enabled: true } });
+  ok(setOn.status === 200 && setOn.data?.settle_allowed === true && setOn.data?.bet_config?.settle_enabled === true, `settle on -> ${setOn.status} ${JSON.stringify(setOn.data)}`);
+  const betsGet = await call('GET', betsPath);
+  ok(betsGet.data?.settle_allowed === true, `bets GET settle_allowed ${JSON.stringify(betsGet.data?.settle_allowed)}`);
+  const setLb = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?settle=${Date.now()}`);
+  ok(!JSON.stringify(setLb.data || {}).includes('settle_enabled') && !JSON.stringify(setLb.data || {}).includes('settle_allowed'), 'public leaderboard carries the tally switch');
+  const setOff = await call('POST', betsPath, { body: { action: 'set_settle', enabled: false } });
+  ok(setOff.status === 200 && setOff.data?.settle_allowed === false, `settle off -> ${setOff.status}`);
+
   // 5. Scoring link: right token works, wrong/garbage token refused, SQL
   // metacharacters handled.
   const token = A.team.access_token;

@@ -20,7 +20,7 @@ The game list lives in `functions/_format_registry.js`, the single source of tru
 | Jeff Martin | A Stableford scramble with "your hole" and mulligans |
 | Stableford | Points on each hole against par; most points wins |
 
-Side bets (presses, multipliers) are kept per event (`bet_config_json`, `event_bets`). No money is handled.
+Side-game points (presses, multipliers) are kept per event (`bet_config_json`, `event_bets`). No money is handled. `bet_config_json.settle_enabled` is the per-event switch for the points tally (FL-29): missing means on for Foursome, Crew and League groups and off for outings and Free (`functions/_settle_policy.js`).
 
 ## Entering scores
 - Strokes per hole must be 1 to 20.

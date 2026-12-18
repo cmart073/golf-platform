@@ -4,7 +4,7 @@ import { GuideToggle } from '../../components/GameGuide';
 
 const GROUPS = [
   ['outing', 'Outings and tournaments', 'Big fields, team links, live leaderboard.'],
-  ['friends', 'Rounds with friends', 'One phone scores the group. Side games and money games.'],
+  ['friends', 'Rounds with friends', 'One phone scores the group. Side games: skins, wolf, nassau and more.'],
   ['custom', 'Something else', ''],
 ];
 

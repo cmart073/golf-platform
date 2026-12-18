@@ -1,4 +1,5 @@
 import { tokenStateSnapshot } from '../../../../_tokens.js';
+import { settleAllowed } from '../../../../_settle_policy.js';
 import { json, err } from '../../../../_shared.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { dayOf } from '../../../../_dayof.js';
@@ -172,6 +173,7 @@ export async function onRequestGet(context) {
     wolf_picks: wolfPicks,
     presses,
     bet_config: betConfig,
+    settle_allowed: settleAllowed(betConfig, event.org_group_plan),
     jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
     day_of: dayOf(event, { course: courseName, people: teams.map((t) => t.team_name) }),
   });

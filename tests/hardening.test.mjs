@@ -151,3 +151,43 @@ console.log('All hardening tests passed');
     }
   });
 }
+
+// FL-29: no money-game wording in what players and organizers read. Scans
+// quoted strings and JSX text in src/ (code names like bet_config_json are
+// not text, so they pass). The Terms page keeps its "does not hold wagers"
+// disclaimer until FL-27 replaces it.
+{
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join, dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const files = [];
+  (function walk(d) {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(jsx?|tsx?)$/.test(n)) files.push(p);
+    }
+  })(srcRoot);
+  const BAD = /money games?|side ?bets?|\bwager|gambl|\bbetting\b/i;
+  const ALLOW = new Set(['pages/Legal.jsx']);
+  t('no money-game wording in site text', () => {
+    const hits = [];
+    for (const f of files) {
+      const rel = f.slice(srcRoot.length + 1).split('\\').join('/');
+      if (ALLOW.has(rel)) continue;
+      const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+      const texts = [];
+      for (const m of code.matchAll(/'([^'\\\n]|\\.)*'|"([^"\\\n]|\\.)*"|`([^`\\]|\\.)*`/g)) texts.push(m[0]);
+      for (const m of code.matchAll(/>([^<>{}]+)</g)) texts.push(m[1]);
+      for (const s of texts) if (BAD.test(s)) hits.push(`${rel}: ${s.trim().slice(0, 80)}`);
+    }
+    assert.deepEqual(hits, []);
+  });
+  t('the copy guard catches the old wording', () => {
+    assert.ok(BAD.test('Side games and money games.'));
+    assert.ok(BAD.test('Nassau, side bets, closest'));
+    assert.ok(!BAD.test('bet_config_json'));
+    assert.ok(!BAD.test('Side games: skins, wolf, nassau and more.'));
+  });
+}

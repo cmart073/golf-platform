@@ -453,7 +453,7 @@ export default function Landing() {
                 </svg>
               </div>
               <h3>Custom games</h3>
-              <p>Skins, Wolf, match play, Nassau, side bets, closest-to-the-pin — run them alongside the main event without a spreadsheet in sight.</p>
+              <p>Skins, Wolf, match play, Nassau, side games, closest-to-the-pin — run them alongside the main event without a spreadsheet in sight.</p>
             </div>
 
             <div className="lp-feature">

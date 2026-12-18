@@ -15,7 +15,7 @@ One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The t
 - **course_data_cache:** cached results from the course data lookup.
 
 ## Events and teams
-- **events:** one round or tournament: games on, scoring mode, status, start type, handicaps, side-bet settings, season weight, branding, link expiry rules, and the group scorer link key. Multi-day events link rounds with `parent_event_id`.
+- **events:** one round or tournament: games on, scoring mode, status, start type, handicaps, side-game point settings (incl. the points tally switch), season weight, branding, link expiry rules, and the group scorer link key. Multi-day events link rounds with `parent_event_id`.
 - **event_holes:** the hole list for this event (copied from the course, can be changed per event).
 - **teams:** a team (1 or more players) with its scorecard link key, flight, tee time, handicap strokes, lock time.
 - **sponsors:** sponsor logos and links for an event; `hole_number` and `name` for hole sponsors.
@@ -26,7 +26,7 @@ One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The t
 - **game_points:** hand-awarded points (bingo bango bongo and similar).
 - **wolf_picks:** who the wolf picked each hole.
 - **hole_your_holes, team_mulligans:** Jeff Martin game: "your hole" picks and mulligans used.
-- **event_bets:** presses and other side-bet records.
+- **event_bets:** presses and other side-game point records.
 
 ## Seasons and safety
 - **seasons:** a group's season: dates, points rule and options.

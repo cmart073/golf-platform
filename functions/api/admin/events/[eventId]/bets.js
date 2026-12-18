@@ -1,4 +1,13 @@
 import { newId, json, err, now } from '../../../../_shared.js';
+import { settleAllowed } from '../../../../_settle_policy.js';
+import { logAudit } from '../../../../_audit.js';
+
+async function groupPlanOf(db, eventId) {
+  const row = await db.prepare(
+    'SELECT o.group_plan FROM events e JOIN organizations o ON o.id = e.org_id WHERE e.id = ?'
+  ).bind(eventId).first();
+  return row?.group_plan;
+}
 
 // GET — list all presses and bet config for this event
 export async function onRequestGet(context) {
@@ -19,14 +28,17 @@ export async function onRequestGet(context) {
   let betConfig = {};
   try { betConfig = JSON.parse(event.bet_config_json || '{}'); } catch {}
 
-  return json({ presses, bet_config: betConfig });
+  const settle_allowed = settleAllowed(betConfig, await groupPlanOf(db, eventId));
+  return json({ presses, bet_config: betConfig, settle_allowed });
 }
 
 // POST — add press, set multiplier, or update bet config
 export async function onRequestPost(context) {
   const db = context.env.DB;
   const eventId = context.params.eventId;
-  const body = await context.request.json();
+  let body;
+  try { body = await context.request.json(); } catch { return err('Invalid JSON'); }
+  if (!body || typeof body !== 'object') return err('Invalid JSON');
   const { action } = body;
 
   const event = await db.prepare('SELECT id, bet_config_json FROM events WHERE id = ?').bind(eventId).first();
@@ -82,6 +94,27 @@ export async function onRequestPost(context) {
     return json({ success: true, action: 'set_values', bet_config: config });
   }
 
+  // ── FL-29: show or hide the points tally (settle-up) for this event ──
+  if (action === 'set_settle') {
+    const { enabled } = body;
+    if (typeof enabled !== 'boolean') return err('enabled must be true or false');
+
+    let config = {};
+    try { config = JSON.parse(event.bet_config_json || '{}'); } catch {}
+    if (!config || typeof config !== 'object' || Array.isArray(config)) config = {};
+    const before = settleAllowed(config, await groupPlanOf(db, eventId));
+    config.settle_enabled = enabled;
+
+    await db.prepare('UPDATE events SET bet_config_json = ? WHERE id = ?')
+      .bind(JSON.stringify(config), eventId).run();
+    await logAudit(db, {
+      event_id: eventId, entity_type: 'event', entity_id: eventId,
+      action: 'settle_switch', actor: 'admin', before, after: enabled,
+    });
+
+    return json({ success: true, action: 'set_settle', settle_allowed: enabled, bet_config: config });
+  }
+
   // ── DELETE PRESS ──
   if (action === 'delete_press') {
     const { press_id } = body;
@@ -90,5 +123,5 @@ export async function onRequestPost(context) {
     return json({ success: true, action: 'delete_press' });
   }
 
-  return err('Unknown action. Use: press, set_multiplier, set_values, delete_press');
+  return err('Unknown action. Use: press, set_multiplier, set_values, set_settle, delete_press');
 }

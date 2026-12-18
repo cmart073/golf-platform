@@ -186,6 +186,7 @@ export const api = {
   // Admin - Bets (presses, multipliers, values)
   getBets: (eventId) => request(`/api/admin/events/${eventId}/bets`),
   manageBet: (eventId, body) => request(`/api/admin/events/${eventId}/bets`, { method: 'POST', body: JSON.stringify(body) }),
+  setSettleEnabled: (eventId, enabled) => request(`/api/admin/events/${eventId}/bets`, { method: 'POST', body: JSON.stringify({ action: 'set_settle', enabled: !!enabled }) }),
 
   // Public - Leaderboard
   getLeaderboard: (orgSlug, eventSlug) => request(`/api/public/org/${orgSlug}/event/${eventSlug}/leaderboard`),

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
 import GameStandings from './GameStandings.jsx';
 
@@ -15,6 +15,23 @@ export default function GameSettingsCard({
   const [gamePointHole, setGamePointHole] = useState(1);
   const [gamePointType, setGamePointType] = useState('bingo');
   const [gamePointValue, setGamePointValue] = useState(1);
+  // FL-29: points tally (settle-up) switch, saved on its own in bet_config_json.
+  const [settleOn, setSettleOn] = useState(null);
+  const [settleBusy, setSettleBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.getBets(eventId).then((r) => { if (live) setSettleOn(!!r?.settle_allowed); }).catch(() => {});
+    return () => { live = false; };
+  }, [eventId]);
+  const toggleSettle = async (next) => {
+    setSettleBusy(true);
+    try {
+      const r = await api.setSettleEnabled(eventId, next);
+      setSettleOn(!!r?.settle_allowed);
+      showToast(next ? 'Points tally shown to the scorer' : 'Points tally hidden');
+    } catch (e) { showToast('Error: ' + e.message); }
+    setSettleBusy(false);
+  };
 
   const saveGamePoint = async () => {
     if (!gamePointTeam) { showToast('Choose a team'); return; }
@@ -153,6 +170,26 @@ export default function GameSettingsCard({
               {showSideGamesOnLb
                 ? 'Skins, stroke play standings, and other game results are visible to players on the leaderboard.'
                 : 'The leaderboard shows team rankings only — side game results are hidden from the public view.'}
+            </div>
+          </span>
+        </label>
+      </div>
+
+      <div className="form-group" style={{ marginTop: '0.75rem' }}>
+        <label>Points tally</label>
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', fontSize: '0.9rem', cursor: settleOn == null || settleBusy ? 'default' : 'pointer' }}>
+          <input
+            type="checkbox"
+            data-testid="settle-switch"
+            checked={!!settleOn}
+            disabled={settleOn == null || settleBusy}
+            onChange={(e) => toggleSettle(e.target.checked)}
+            style={{ marginTop: '0.15rem' }}
+          />
+          <span>
+            Show the points tally (settle-up) to the scorer
+            <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.1rem' }}>
+              Off for charity and outing events. Groups use it to keep score on side games. Saves right away.
             </div>
           </span>
         </label>
