@@ -1,0 +1,43 @@
+# fairways-ops (FL-38): site monitor and scheduled jobs. Separate Worker,
+# not part of the Pages build. No public address: workers_dev = false and
+# no routes; it only runs on the crons below. Deploy from this folder with
+# `npx wrangler deploy`, or bundle with
+# `npx wrangler deploy --dry-run --outdir ../../dist-ops` and upload
+# dist-ops/worker.js through the Cloudflare API (it imports
+# ../../functions/_free_retention.js, so upload the bundle, not the source).
+# See docs/operations.md "Monitoring (FL-38)".
+name = "fairways-ops"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+workers_dev = false
+
+# Same database as the site (../../wrangler.toml).
+[[d1_databases]]
+binding = "DB"
+database_name = "golf-db"
+database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
+
+# Daily health check only (GET /health); this Worker never sends mail.
+[[services]]
+binding = "MAIL_WORKER"
+service = "fairways-mail"
+
+# ALERT_NTFY_TOPIC is the same private topic as the site (errors and
+# outages only, never personal details). FREE_RETENTION_ENABLED matches the
+# site: "1" = the hourly sweep really deletes expired Free rounds.
+# MONITOR_BOARD is one public paid leaderboard that should always answer;
+# change it here if that event goes away.
+[vars]
+ALERT_NTFY_TOPIC = "fairwayslive-alerts-2zuoh415dgobhlgrzyen"
+FREE_RETENTION_ENABLED = "1"
+SITE = "https://fairwayslive.com"
+MONITOR_BOARD = "/api/public/org/weaverridge/event/red-white-blue/leaderboard"
+
+# Cron times are UTC. CT is UTC-6 in winter (UTC-5 in summer).
+[triggers]
+crons = [
+  "*/5 * * * *",  # uptime checks, every 5 minutes
+  "7 * * * *",    # Free 72-hour sweep, hourly at :07
+  "17 11 * * *",  # mail Worker health, daily 5:17 AM CT (6:17 AM in summer)
+  # "29 9 * * 1", # FL-40 weekly backup (Mondays 3:29 AM CT), not yet
+]

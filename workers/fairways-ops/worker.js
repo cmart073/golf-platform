@@ -1,0 +1,169 @@
+// fairways-ops (FL-38): site monitor and scheduled jobs for Fairways Live.
+// A separate Worker with cron triggers only: no workers.dev address, no
+// routes, and its fetch handler answers 404 to everything.
+//
+// Every 5 min  : home page, one public leaderboard API, and /admin (must
+//                redirect to Cloudflare Access; never followed).
+// Every hour   : the FL-19 Free 72-hour sweep (same code as the site).
+// Every day    : fairways-mail answers GET /health.
+//
+// State goes to D1 table monitor_state (migration 0032) so the ops watch
+// routine can read it. Two failures in a row push one ntfy alert, then one
+// "back up" push (checks.js). ntfy is for errors and outages only (FL-31):
+// no personal details, no tokens, no response bodies.
+
+import { runSweep, logCounts } from '../../functions/_free_retention.js';
+import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
+
+const TIMEOUT_MS = 10000;
+const UA = 'fairways-ops-monitor';
+const SWEEP_LIMIT = 50;
+
+// Fallback when monitor_state isn't there yet (migration not run): state
+// lives in this isolate's memory, so alerts still work, just less reliably.
+const memory = new Map();
+let warnedNoTable = false;
+
+export function _resetMemory() { memory.clear(); warnedNoTable = false; }
+
+export async function loadState(env, checkId) {
+  try {
+    const row = await env.DB.prepare('SELECT * FROM monitor_state WHERE check_id = ?').bind(checkId).first();
+    return row || null;
+  } catch (e) {
+    if (!warnedNoTable) { console.warn('[fairways-ops] monitor_state unavailable, keeping state in memory:', short(e?.message || e)); warnedNoTable = true; }
+    return memory.get(checkId) || null;
+  }
+}
+
+export async function saveState(env, s) {
+  memory.set(s.check_id, s);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO monitor_state (check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(check_id) DO UPDATE SET status = excluded.status, fails = excluded.fails,
+         last_ok_at = excluded.last_ok_at, last_fail_at = excluded.last_fail_at,
+         last_detail = excluded.last_detail, updated_at = excluded.updated_at`
+    ).bind(s.check_id, s.status, s.fails, s.last_ok_at ?? null, s.last_fail_at ?? null, s.last_detail ?? null, s.updated_at).run();
+  } catch { /* memory copy above */ }
+}
+
+export async function pushAlert(env, alert, fetcher = fetch) {
+  const topic = env.ALERT_NTFY_TOPIC;
+  console.log(`[fairways-ops] ${alert.title}: ${alert.body}`);
+  if (!topic) return { skipped: 'no topic' };
+  try {
+    const r = await fetcher(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+      method: 'POST',
+      headers: {
+        Title: alert.title,
+        Priority: alert.priority || 'high',
+        Tags: alert.title.endsWith('back up') ? 'white_check_mark,golf' : 'warning,golf',
+      },
+      body: alert.body,
+    });
+    return { ntfy: r.status };
+  } catch (e) {
+    console.error('[fairways-ops] ntfy failed:', short(e?.message || e));
+    return { ntfy_error: short(e?.message || e) };
+  }
+}
+
+async function get(fetcher, url, init = {}) {
+  try {
+    const res = await fetcher(url, {
+      ...init,
+      headers: { 'User-Agent': UA },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return { res, text: init.redirect === 'manual' ? '' : await res.text() };
+  } catch (e) {
+    const timeout = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+    return { res: null, error: timeout ? 'timeout' : `network error: ${short(e?.message || e)}` };
+  }
+}
+
+const orFail = (r, check) => (r.res ? check() : { ok: false, detail: r.error || 'no answer' });
+
+async function record(env, checkId, result, nowIso, fetcher) {
+  const prev = await loadState(env, checkId);
+  const { state, alert } = nextState(checkId, prev, result, nowIso);
+  await saveState(env, state);
+  if (alert) await pushAlert(env, alert, fetcher);
+  return { state, alert };
+}
+
+export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toISOString() } = {}) {
+  const site = String(env.SITE || 'https://fairwayslive.com').replace(/\/$/, '');
+  const board = String(env.MONITOR_BOARD || '');
+  const [home, lb, admin] = await Promise.all([
+    get(fetcher, site + '/'),
+    board ? get(fetcher, site + board) : Promise.resolve({ res: null, error: 'MONITOR_BOARD not set' }),
+    get(fetcher, site + '/admin', { redirect: 'manual' }),
+  ]);
+  const results = {
+    home: orFail(home, () => checkHome(home.res, home.text)),
+    board: orFail(lb, () => checkBoard(lb.res, lb.text)),
+    admin: orFail(admin, () => checkAdmin(admin.res)),
+  };
+  const out = {};
+  for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso, fetcher);
+  return out;
+}
+
+export async function runSweepJob(env, { fetcher = fetch, nowIso = new Date().toISOString(), sweep = runSweep } = {}) {
+  let result;
+  try {
+    const counts = await sweep(env, { limit: SWEEP_LIMIT });
+    logCounts(counts);
+    result = counts.enabled
+      ? { ok: true, detail: `cleared ${counts.rounds_removed} rounds, ${counts.groups_removed} groups` }
+      : { ok: true, detail: `test mode: ${counts.expired} expired, nothing deleted` };
+  } catch (e) {
+    result = { ok: false, detail: `sweep error: ${short(e?.message || e)}` };
+  }
+  return record(env, 'sweep', result, nowIso, fetcher);
+}
+
+// Once a day, so one failure is enough to push.
+export async function runMailJob(env, { fetcher = fetch, nowIso = new Date().toISOString() } = {}) {
+  let result;
+  if (!env.MAIL_WORKER?.fetch) {
+    result = { ok: false, detail: 'MAIL_WORKER binding missing', immediate: true };
+  } else {
+    try {
+      const r = await env.MAIL_WORKER.fetch('https://fairways-mail/health', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const t = (await r.text()).trim();
+      result = r.status === 200 && t === 'ok' ? { ok: true, detail: 'HTTP 200' } : { ok: false, detail: `HTTP ${r.status}`, immediate: true };
+    } catch (e) {
+      result = { ok: false, detail: `no answer: ${short(e?.message || e)}`, immediate: true };
+    }
+  }
+  return record(env, 'mail', result, nowIso, fetcher);
+}
+
+export async function runJobs(cron, env, deps = {}) {
+  const out = {};
+  for (const job of jobsFor(cron)) {
+    try {
+      if (job === 'checks') out.checks = await runChecks(env, deps);
+      if (job === 'sweep') out.sweep = await runSweepJob(env, deps);
+      if (job === 'mail') out.mail = await runMailJob(env, deps);
+    } catch (e) {
+      console.error(`[fairways-ops] ${job} failed:`, short(e?.message || e));
+    }
+  }
+  return out;
+}
+
+export default {
+  async fetch() {
+    return new Response('not found', { status: 404 });
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runJobs(event.cron, env));
+  },
+};
+
+export { LABELS };
