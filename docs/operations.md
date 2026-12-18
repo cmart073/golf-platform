@@ -11,6 +11,8 @@ Pushing to `main` on GitHub (cmart073/golf-platform) builds and deploys producti
 npm test
 npm run test:e2e
 ```
+Before a release that changes screens, also run the browser smoke test (`npm run test:smoke`, local only; see local-dev.md).
+
 Schema changes go to production **before** the code that needs them. Look first, then run:
 ```
 node scripts/migrate.mjs --remote --dry-run
