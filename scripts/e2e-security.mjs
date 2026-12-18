@@ -498,7 +498,7 @@ async function main() {
     const ap = await call('POST', `/api/admin/leads/${id}/approve`, { body });
     ok(ap.status === 201 && ap.data?.org?.slug === body.slug, `FL-55 approve -> ${ap.status} ${JSON.stringify(ap.data).slice(0, 160)}`);
     ok(ap.data?.welcome?.skipped === 'not the live site' && /^mailto:/.test(ap.data?.mailto || ''), `FL-55 welcome off live site -> ${JSON.stringify(ap.data?.welcome)}`);
-    ok(ap.data?.access?.skipped === 'no access token', `FL-55 access step without token -> ${JSON.stringify(ap.data?.access)}`);
+    ok(ap.data?.access?.automatic === true, `FL-55b access step automatic without token -> ${JSON.stringify(ap.data?.access)}`);
     const again = await call('POST', `/api/admin/leads/${id}/approve`, { body: { ...body, slug: `zz-sec-fl55b-${RUN}` } });
     ok(again.status === 409, `FL-55 second approve -> ${again.status}`);
     const lead = (await must('GET', '/api/admin/leads', {})).find((l) => l.id === id);

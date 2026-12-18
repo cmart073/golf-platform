@@ -15,7 +15,9 @@
 // Access: when CF_ACCESS_TOKEN (secret), CF_ACCOUNT_ID and
 // ACCESS_ORGANIZERS_GROUP_ID are all set, the organizer email is added to
 // the Access group "Organizers" so the one-time-code sign-in works at once.
-// Without them the step is skipped and the admin shows the manual step.
+// Without them (the normal case) nothing is needed: the Access policy
+// "Organizers" asks /api/access/evaluate, which lets in anyone in org_members
+// (FL-55b, functions/_access_eval.js), so the org member Approve adds is enough.
 
 import { GROUP_PLANS } from './_season.js';
 
@@ -137,7 +139,7 @@ export async function addToOrganizersGroup(env, email, fetchImpl = fetch) {
   const token = env?.CF_ACCESS_TOKEN;
   const account = env?.CF_ACCOUNT_ID;
   const group = env?.ACCESS_ORGANIZERS_GROUP_ID;
-  if (!token || !account || !group) return { skipped: 'no access token' };
+  if (!token || !account || !group) return { automatic: true };
   if (!/^[a-f0-9]{32}$/i.test(account) || !/^[A-Za-z0-9-]{8,64}$/.test(group)) return { error: 'Access settings look wrong' };
   const url = `https://api.cloudflare.com/client/v4/accounts/${account}/access/groups/${group}`;
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };

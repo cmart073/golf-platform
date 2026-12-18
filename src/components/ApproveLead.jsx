@@ -22,7 +22,7 @@ function WelcomeResult({ welcome, mailto, email }) {
 }
 
 function AccessResult({ access, email }) {
-  if (!access || access.added || access.already) return access ? <div>{email} can sign in now.</div> : null;
+  if (!access || access.added || access.already || access.automatic) return access ? <div>{email} can sign in now with the one-time code.</div> : null;
   return (
     <div style={{ color: 'var(--amber-700, #b45309)' }}>
       Add {email} to the Access group "Organizers" in Cloudflare so the sign-in code works.

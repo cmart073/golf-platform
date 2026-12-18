@@ -100,7 +100,7 @@ await t('approve makes the org, organizer login and books the lead in one go', a
   assert.deepEqual({ ...lead }, { status: 'booked', org_id: r.org.id });
   assert.equal(r.invoice, 249);
   assert.equal(r.welcome.sent, true);
-  assert.equal(r.access.skipped, 'no access token');
+  assert.equal(r.access.automatic, true);
 });
 
 await t('the welcome goes only to the booking\'s own address, from the mail Worker\'s welcome path', async () => {
@@ -216,8 +216,8 @@ await t('plan and invoice table follows the pricing section', () => {
   assert.ok(!APPROVE_PLANS.includes('group_free'));
 });
 
-await t('Access step: skipped without a token; adds one email and keeps the rest', async () => {
-  assert.equal((await addToOrganizersGroup({}, 'a@b.co')).skipped, 'no access token');
+await t('Access step: automatic without a token; adds one email and keeps the rest', async () => {
+  assert.deepEqual(await addToOrganizersGroup({}, 'a@b.co'), { automatic: true });
   const calls = [];
   const env = { CF_ACCESS_TOKEN: 'tok', CF_ACCOUNT_ID: 'a'.repeat(32), ACCESS_ORGANIZERS_GROUP_ID: 'grp-1234-5678' };
   const group = { name: 'Organizers', include: [{ email: { email: 'old@example.test' } }, { email_domain: { domain: 'x.test' } }], exclude: [], require: [] };
