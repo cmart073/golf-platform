@@ -1089,6 +1089,46 @@ async function main() {
     }
   }
 
+  // FL-36. An open upgrade request holds the 72-hour delete. A new Free
+  // round asks to upgrade: its scorer and board carry free_held_until and no
+  // end time, the admin list shows the group as held (no names), and once
+  // backdated past 72 hours the round still loads (not 410).
+  {
+    const ip36 = { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` };
+    const fr = await call('POST', '/api/public/start-round', { headers: ip36, body: { player1: 'zz-sec Cy', player2: 'zz-sec Di', holes: 9, group: `zz-sec fl36 ${RUN}` } });
+    ok(fr.status === 201, `FL-36 free start -> ${fr.status}`);
+    if (fr.status === 201) {
+      const tok = fr.data.scorer_url.split('/').pop();
+      const slug36 = fr.data.season_url.split('/')[2];
+      const lbPath = `/api/public${fr.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`;
+      const up = await call('POST', `/api/public/org/${slug36}/upgrade-request`, { headers: ip36, body: { plan: 'foursome', name: 'zz-sec Cy', email: 'zz-sec-cy@example.com', scorer_token: tok } });
+      ok(up.status === 201, `FL-36 upgrade request -> ${up.status}`);
+      const days = (iso) => (Date.parse(iso) - Date.now()) / 86400000;
+      const c1 = await call('GET', `/api/score/match/${tok}/context`);
+      ok(c1.status === 200 && c1.data.free_expires_at == null && days(c1.data.free_held_until) > 13.9 && days(c1.data.free_held_until) <= 14.01, `FL-36 scorer held ${c1.data?.free_held_until} / ${c1.data?.free_expires_at}`);
+      const l1 = await call('GET', `${lbPath}?fresh=${Date.now()}`);
+      ok(l1.status === 200 && l1.data.event?.free_held_until && l1.data.event?.free_expires_at == null, `FL-36 board held ${l1.data?.event?.free_held_until}`);
+      const ss = await call('GET', `/api/public/org/${slug36}/season`);
+      ok(ss.status === 200 && !!ss.data.free_held_until, `FL-36 season held -> ${ss.status}`);
+      const adm = await call('GET', '/api/admin/free-retention');
+      ok(adm.status === 200 && (adm.data.held || []).some((h) => h.group === slug36), 'FL-36 admin lists the group as held');
+      ok(!JSON.stringify(adm.data.held || []).includes('zz-sec Cy'), 'FL-36 admin held list carries player names');
+      const old = '2026-01-01T00:00:00.000Z';
+      const sql = `UPDATE events SET created_at = '${old}' WHERE scorer_token = '${tok}';`;
+      const ran = process.env.E2E_LOCAL_D1 !== '0' ? spawnSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--command', sql], { encoding: 'utf8' }) : null;
+      if (!ran || ran.status !== 0) {
+        console.log(`FL-36: backdating skipped (${ran ? (ran.stderr || '').slice(0, 200) : 'E2E_LOCAL_D1=0'})`);
+      } else {
+        const c2 = await call('GET', `/api/score/match/${tok}/context`);
+        ok(c2.status === 200 && !!c2.data.free_held_until, `FL-36 held round past 72 hours still loads -> ${c2.status}`);
+        const l2 = await call('GET', `${lbPath}?fresh=${Date.now()}`);
+        ok(l2.status === 200, `FL-36 held board past 72 hours -> ${l2.status}`);
+        const adm2 = await call('GET', '/api/admin/free-retention');
+        ok(!(adm2.data.rounds || []).some((r) => r.group === slug36), 'FL-36 held round is not on the clear list');
+      }
+    }
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

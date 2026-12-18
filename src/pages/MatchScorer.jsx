@@ -10,7 +10,7 @@ import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
-import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
+import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -389,7 +389,8 @@ export default function MatchScorer() {
     } catch (e) { showToast('Error: ' + e.message); }
   };
   const handleRound = async (action) => {
-    if (action === 'finish' && !window.confirm('Finish the round? Scores lock and the round goes into your season table.')) return;
+    // FL-35: a Free round has no lasting season table (kept 72 hours).
+    if (action === 'finish' && !window.confirm(selfServe ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
     setRoundBusy(true);
     try {
       const r = await api.matchRound(scorerToken, action);
@@ -928,10 +929,11 @@ export default function MatchScorer() {
 
       {groupRound && (
         <div className="ms-self-serve">
-          {ctx.free_expires_at && <FreeKeptLine expiresAt={ctx.free_expires_at} onUpgrade={orgSlug ? () => setUpgrading(true) : undefined} />}
+          {ctx.free_held_until && <FreeHeldLine until={ctx.free_held_until} />}
+          {!ctx.free_held_until && ctx.free_expires_at && <FreeKeptLine expiresAt={ctx.free_expires_at} onUpgrade={orgSlug ? () => setUpgrading(true) : undefined} />}
           {event.status === 'live' && (
             <>
-              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}Finish the round when you're done so it counts in your season table.</p>
+              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}{selfServe ? "Finish the round when you're done to lock the scores." : "Finish the round when you're done so it counts in your season table."}</p>
               <button className="btn btn-primary" disabled={roundBusy || holesComplete === 0} onClick={() => handleRound('finish')}>Finish round</button>
             </>
           )}

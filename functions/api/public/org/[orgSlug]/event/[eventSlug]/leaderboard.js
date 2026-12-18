@@ -223,6 +223,7 @@ async function buildLeaderboard(context) {
     if (free.free && free.expired) return expiredReply();
   }
   const freeExp = free.free ? free.expires_at : null;
+  const freeHeld = free.free && free.held ? free.held_until : null; // FL-36
 
   // Resolve effective branding by overlaying event-level overrides on org
   // defaults. Both branches are safe with missing fields.
@@ -244,7 +245,7 @@ async function buildLeaderboard(context) {
   const totalPar = board.totalPar;
   if (board.hidden) {
     return json({
-      event: { name: event.name, date: event.date, free_expires_at: freeExp, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: false },
+      event: { name: event.name, date: event.date, free_expires_at: freeExp, free_held_until: freeHeld, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: false },
       totals: { total_par: totalPar },
       teams: [],
       hidden: true,
@@ -255,7 +256,7 @@ async function buildLeaderboard(context) {
 
   if (board.empty) {
     return json({
-      event: { name: event.name, date: event.date, free_expires_at: freeExp, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true },
+      event: { name: event.name, date: event.date, free_expires_at: freeExp, free_held_until: freeHeld, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true },
       totals: { total_par: totalPar },
       org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
@@ -267,7 +268,7 @@ async function buildLeaderboard(context) {
 
   const { teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats } = board;
   return json({
-    event: { name: event.name, date: event.date, free_expires_at: freeExp, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0, skins_carryover: readSkinsCarryover(event) },
+    event: { name: event.name, date: event.date, free_expires_at: freeExp, free_held_until: freeHeld, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0, skins_carryover: readSkinsCarryover(event) },
     org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
     branding,
     totals: { total_par: totalPar },

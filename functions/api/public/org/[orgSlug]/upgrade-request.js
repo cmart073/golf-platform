@@ -2,7 +2,8 @@
 // A Free group asks to move to a paid group plan from its season page.
 // Saved as a lead (source season_upgrade) tied to that group. When request
 // emails are on, Chris gets one (FL-31); nothing goes to ntfy. No payment,
-// no plan change, no email to the person asking.
+// no plan change, no email to the person asking. FL-36: while the request
+// is open the group's Free rounds are kept (up to 14 days).
 import { newId, json, err, now } from '../../../../_shared.js';
 import { termsLine } from '../../../../_terms.js';
 import { emailChris } from '../../../../_mail.js';
@@ -41,10 +42,23 @@ export async function onRequestPost(context) {
     name, email, organization: org.name, package: plan.label,
     notes: upgradeNotes({ slug: org.slug, note, verified }),
   };
-  await env.DB.prepare(
-    `INSERT INTO leads (id, name, email, organization, package, notes, status, source, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'new', 'season_upgrade', ?)`
-  ).bind(newId('lead_'), lead.name, lead.email, lead.organization, lead.package, lead.notes, now()).run();
+  // FL-36: the lead carries the group's id, so the 72-hour Free delete
+  // holds the group while the request is open (up to 14 days). Before
+  // migration 0031 there is no org_id column: save it the old way.
+  const leadId = newId('lead_');
+  const at = now();
+  try {
+    await env.DB.prepare(
+      `INSERT INTO leads (id, name, email, organization, package, notes, status, source, created_at, org_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'new', 'season_upgrade', ?, ?)`
+    ).bind(leadId, lead.name, lead.email, lead.organization, lead.package, lead.notes, at, org.id).run();
+  } catch (e) {
+    if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
+    await env.DB.prepare(
+      `INSERT INTO leads (id, name, email, organization, package, notes, status, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'new', 'season_upgrade', ?)`
+    ).bind(leadId, lead.name, lead.email, lead.organization, lead.package, lead.notes, at).run();
+  }
 
   const planName = plan.label.replace(/^Group: /, '');
   emailChris(context, {

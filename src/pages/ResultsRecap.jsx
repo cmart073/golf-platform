@@ -14,7 +14,7 @@ import HoleStats from '../components/HoleStats';
 import { referralHref } from '../lib/referral';
 import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
-import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
+import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 
 const GAME_NAMES = {
@@ -118,6 +118,7 @@ export default function ResultsRecap() {
   return (
     <div className="page-shell rr-page">
       {header}
+      {event.free_held_until && <FreeHeldLine until={event.free_held_until} />}
       {event.free_expires_at && <FreeKeptLine expiresAt={event.free_expires_at} />}
 
       <div className="rr-actions no-print">

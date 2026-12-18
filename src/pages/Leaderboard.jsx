@@ -11,7 +11,7 @@ import HighlightTicker from '../components/HighlightTicker';
 import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
-import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
+import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 
 const formatToPar = fmtToPar;
 
@@ -253,6 +253,7 @@ export default function Leaderboard() {
 
       {!hidden && !showTotal && <HighlightTicker highlights={data.highlights} variant="strip" completed={isCompleted} />}
       <AnnouncementBanner variant="board" announcement={event.announcement} />
+      {event.free_held_until && <FreeHeldLine until={event.free_held_until} />}
       {event.free_expires_at && <FreeKeptLine expiresAt={event.free_expires_at} />}
 
       {rounds && (

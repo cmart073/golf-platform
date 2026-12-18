@@ -4,6 +4,7 @@ import { api } from '../api';
 import { planInfo } from '../../functions/_plan_limits.js';
 import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
+import { holdDaysLeft, sortLeadsForAdmin } from '../lib/upgradeHold';
 
 // FL-34: which outing's "Live scoring by Fairways Live" link sent this
 // visitor. Anyone can type a ref, so this is a hint, not proof.
@@ -127,10 +128,11 @@ export default function AdminHome() {
             Booking requests ({leads.filter(l => l.status === 'new').length} new)
           </h3>
           <div style={{ display: 'grid', gap: '0.75rem' }}>
-            {leads.map((l) => (
+            {sortLeadsForAdmin(leads).map((l) => (
               <div key={l.id} style={{ borderTop: '1px solid var(--slate-200)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                 <div style={{ fontSize: '0.9rem', color: 'var(--slate-700)' }}>
                   <strong>{l.name || 'No name given'}</strong>{l.organization ? ` · ${l.organization}` : ''}
+                  {holdDaysLeft(l) != null && <div style={{ color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>Upgrade request: rounds kept {holdDaysLeft(l)} more {holdDaysLeft(l) === 1 ? 'day' : 'days'}</div>}
                   <div>{[l.package || 'No plan picked', l.event_name, l.event_date, l.course, l.teams ? `${l.teams} teams` : null].filter(Boolean).join(' · ')}</div>
                   <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>
                   {l.notes && <div style={{ color: 'var(--slate-500)', marginTop: '0.25rem' }}>{l.notes}</div>}
@@ -161,6 +163,22 @@ export default function AdminHome() {
               <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem', marginTop: '0.25rem' }}>List only. Nothing is deleted.</div>
             </div>
           )}
+        </div>
+      )}
+
+      {isOwner && freeClear && (freeClear.held || []).length > 0 && (
+        <div className="card" style={{ marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--slate-600)' }}>
+          <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: 'var(--slate-700)' }}>
+            Free groups kept for an upgrade request ({freeClear.held.length})
+          </h3>
+          <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+            {freeClear.held.map(h => (
+              <li key={h.group}>Group {h.group} · {h.rounds} {h.rounds === 1 ? 'round' : 'rounds'} · kept until {new Date(h.held_until).toLocaleString()}</li>
+            ))}
+          </ul>
+          <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+            Set the group's plan to keep it for good. Marking the request booked or closed starts the 72-hour clock again.
+          </div>
         </div>
       )}
 

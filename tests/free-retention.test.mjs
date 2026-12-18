@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   parseTime, lastActivity, freeStatus, freeExpiredReply, findExpired, findEmptyFreeOrgs,
   deleteFreeEvent, deleteEmptyFreeOrg, runSweep, wasRemoved, maybeSweep, FREE_TTL_MS,
+  heldOrgIds, heldGroups,
 } from '../functions/_free_retention.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -251,6 +252,136 @@ await t('maybeSweep runs at most once per window and never throws', async () => 
   maybeSweep({ env: { DB: db } }, 2e15); // switched off: nothing
   assert.equal(count(db, 'SELECT COUNT(*) AS n FROM events'), 1);
   maybeSweep({ env: { DB: { prepare() { throw new Error('down'); } }, FREE_RETENTION_ENABLED: '1' } }, 3e15);
+});
+
+// FL-36: an open upgrade request holds the 72-hour delete (up to 14 days).
+const D = 24 * H;
+function seedLead(db, id, orgId, { createdMs, status = 'new', source = 'season_upgrade' } = {}) {
+  db.raw.prepare(`INSERT INTO leads (id, name, email, status, source, created_at, org_id, notes)
+                  VALUES (?, 'Mike', 'mike@example.test', ?, ?, ?, ?, 'x')`)
+    .run(id, status, source, iso(createdMs), orgId);
+}
+
+await t('FL-36: an open upgrade request keeps an old Free round (not found, not deleted, held)', async () => {
+  const db = d1();
+  seedOrg(db, 'f1', 'group_free');
+  seedEvent(db, 'e1', 'f1', { createdMs: NOW - 200 * H, scoreMs: NOW - 150 * H });
+  seedLead(db, 'l1', 'f1', { createdMs: NOW - 2 * D });
+  assert.deepEqual(await findExpired(db, NOW), []);
+  const st = await freeStatus(db, { id: 'e1' }, NOW);
+  assert.equal(st.free, true);
+  assert.equal(st.held, true);
+  assert.equal(st.expired, false);
+  assert.equal(st.expires_at, null);
+  assert.equal(st.held_until, iso(NOW - 2 * D + 14 * D));
+  assert.equal(await freeExpiredReply(db, { id: 'e1' }, NOW), null);
+  assert.equal(await deleteFreeEvent(db, 'e1', NOW), false);
+  const out = await runSweep({ DB: db, FREE_RETENTION_ENABLED: '1' }, { nowMs: NOW });
+  assert.equal(out.rounds_removed, 0);
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM events'), 1);
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM hole_scores'), 1);
+  const ids = await heldOrgIds(db, NOW);
+  assert.deepEqual([...ids], ['f1']);
+  const list = await heldGroups(db, NOW);
+  assert.deepEqual(list.map(g => [g.slug, g.rounds]), [['slug-f1', 1]]);
+  assert.ok(!JSON.stringify(list).includes('Pat'), 'no player names');
+});
+
+await t('FL-36: a closed or booked request, or one 15 days old, holds nothing', async () => {
+  for (const [status, ageD] of [['closed', 2], ['booked', 2], ['new', 15]]) {
+    const db = d1();
+    seedOrg(db, 'f1', 'group_free');
+    seedEvent(db, 'e1', 'f1', { createdMs: NOW - 200 * H, scoreMs: NOW - 150 * H });
+    seedLead(db, 'l1', 'f1', { createdMs: NOW - ageD * D, status });
+    assert.equal((await findExpired(db, NOW)).length, 1, `${status} ${ageD}d`);
+    assert.equal((await freeStatus(db, { id: 'e1' }, NOW)).expired, true);
+    assert.equal(await deleteFreeEvent(db, 'e1', NOW), true);
+  }
+});
+
+await t('FL-36: a booking request from another source or another group holds nothing', async () => {
+  const db = d1();
+  seedOrg(db, 'f1', 'group_free');
+  seedOrg(db, 'f2', 'group_free');
+  seedEvent(db, 'e1', 'f1', { createdMs: NOW - 200 * H });
+  seedLead(db, 'l1', 'f1', { createdMs: NOW - D, source: 'landing' });
+  seedLead(db, 'l2', 'f2', { createdMs: NOW - D });
+  assert.deepEqual((await findExpired(db, NOW)).map(e => e.id), ['e1']);
+});
+
+await t('FL-36: a second request 10 days later does not push past 14 days from the first', async () => {
+  const db = d1();
+  seedOrg(db, 'f1', 'group_free');
+  seedEvent(db, 'e1', 'f1', { createdMs: NOW - 400 * H });
+  seedLead(db, 'l1', 'f1', { createdMs: NOW - 16 * D });
+  seedLead(db, 'l2', 'f1', { createdMs: NOW - 6 * D });
+  assert.equal((await freeStatus(db, { id: 'e1' }, NOW)).held, undefined);
+  assert.equal((await findExpired(db, NOW)).length, 1);
+  // Once the first falls out of the 30-day window, a new request holds again.
+  const later = NOW + 15 * D;
+  seedLead(db, 'l3', 'f1', { createdMs: later - D });
+  db.raw.prepare("UPDATE leads SET status = 'closed' WHERE id IN ('l1', 'l2')").run();
+  assert.equal((await freeStatus(db, { id: 'e1' }, later)).held, true);
+});
+
+await t('FL-36: a request that arrives between the find and the delete keeps the whole round', async () => {
+  const db = d1();
+  seedOrg(db, 'f1', 'group_free');
+  seedEvent(db, 'e1', 'f1', { createdMs: NOW - 90 * H, scoreMs: NOW - 80 * H });
+  const { deleteStatements } = await import('../functions/_free_retention.js');
+  const stmts = await deleteStatements(db, 'e1', iso(NOW));
+  assert.equal((await findExpired(db, NOW)).length, 1);
+  seedLead(db, 'l1', 'f1', { createdMs: NOW - H });
+  await db.batch(stmts);
+  for (const table of ['events', 'teams', 'hole_scores', 'game_points', 'event_holes', 'sponsors', 'audit_log']) {
+    assert.equal(count(db, `SELECT COUNT(*) AS n FROM ${table}`), 1, table);
+  }
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM removed_rounds'), 0, 'no tombstone');
+});
+
+await t('FL-36: a held empty Free group is not removed', async () => {
+  const db = d1();
+  seedOrg(db, 'f1', 'group_free');
+  seedLead(db, 'l1', 'f1', { createdMs: NOW - D });
+  assert.deepEqual(await findEmptyFreeOrgs(db, NOW), []);
+  assert.equal(await deleteEmptyFreeOrg(db, 'f1', NOW), false);
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM organizations'), 1);
+});
+
+await t('FL-36: an upgraded group is still never deleted, request or not', async () => {
+  const db = d1();
+  seedOrg(db, 'f1', 'foursome');
+  seedEvent(db, 'e1', 'f1', { createdMs: NOW - 900 * H });
+  seedLead(db, 'l1', 'f1', { createdMs: NOW - 20 * D, status: 'booked' });
+  assert.equal((await freeStatus(db, { id: 'e1' }, NOW)).free, false);
+  assert.deepEqual(await findExpired(db, NOW), []);
+});
+
+await t('FL-36: before migration 0031 (no leads.org_id) the sweep works as FL-19', async () => {
+  const db = d1();
+  db.raw.exec('DROP INDEX idx_leads_org_source; ALTER TABLE leads DROP COLUMN org_id');
+  seedOrg(db, 'f1', 'group_free');
+  seedEvent(db, 'e1', 'f1', { createdMs: NOW - 90 * H, scoreMs: NOW - 80 * H });
+  assert.equal((await freeStatus(db, { id: 'e1' }, NOW)).expired, true);
+  assert.deepEqual(await heldGroups(db, NOW), []);
+  const out = await runSweep({ DB: db, FREE_RETENTION_ENABLED: '1' }, { nowMs: NOW });
+  assert.deepEqual(out, { enabled: true, expired: 1, rounds_removed: 1, groups_removed: 1 });
+});
+
+await t('FL-36: migration 0031 ties earlier upgrade requests to their group by the notes line', () => {
+  const db = new DatabaseSync(':memory:');
+  const dir = join(root, 'migrations');
+  const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
+  for (const f of files.filter(f => f < '0031')) db.exec(readFileSync(join(dir, f), 'utf8'));
+  db.prepare("INSERT INTO organizations (id, slug, name, created_at, group_plan) VALUES ('o1', 'tue', 'Tue', '2026-01-01', 'group_free')").run();
+  db.prepare("INSERT INTO organizations (id, slug, name, created_at, group_plan) VALUES ('o2', 'tue-2', 'Tue 2', '2026-01-01', 'group_free')").run();
+  const lead = db.prepare("INSERT INTO leads (id, name, email, notes, source, created_at) VALUES (?, 'x', 'x@example.test', ?, ?, '2026-12-18T00:00:00Z')");
+  lead.run('a', 'Upgrade request for existing group /o/tue/season\nNot sent', 'season_upgrade');
+  lead.run('b', 'Upgrade request for existing group /o/tue-2/season', 'season_upgrade');
+  lead.run('c', 'Upgrade request for existing group /o/tue/season', 'landing');
+  db.exec(readFileSync(join(dir, files.find(f => f.startsWith('0031'))), 'utf8'));
+  const got = Object.fromEntries(db.prepare('SELECT id, org_id FROM leads ORDER BY id').all().map(r => [r.id, r.org_id]));
+  assert.deepEqual(got, { a: 'o1', b: 'o2', c: null });
 });
 
 // Guard: every score route and every public read of a round checks expiry.

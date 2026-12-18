@@ -6,7 +6,8 @@ import AgreeLine from './AgreeLine.jsx';
 
 // FL-15: "Upgrade the group" on a Free group's season page. Sends a request
 // tied to this group; Chris sets the plan up and invoices it. Nothing is
-// charged here and the group's rounds and season stay as they are.
+// charged here. FL-36: while the request is open, the group's Free rounds
+// are kept (up to 14 days) instead of clearing 72 hours after the last score.
 
 // This device's own scorecard key, only when it belongs to this group.
 export function ownScorerToken(orgSlug, saved = savedFreeRound()) {
@@ -47,7 +48,7 @@ export default function UpgradeRequest({ orgSlug, groupName, onClose }) {
       </div>
       {sent ? (
         <p className="ss-upgrade-done">
-          Thanks. Chris will reach out to set up {picked.name} for {groupName}. Your rounds and season stay as they are.
+          Thanks. Chris will reach out to set up {picked.name} for {groupName}. Your rounds are kept for up to 14 days while that happens.
         </p>
       ) : (
         <form onSubmit={submit} className="ss-upgrade-form">

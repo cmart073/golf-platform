@@ -6,7 +6,7 @@ import {
 import { seasonHoleStats } from '../../../../_hole_stats.js';
 import { replyWith } from '../../../../_shared.js';
 import { shortenSeasonView } from '../../../../_names.js';
-import { freeStatus, wasRemoved } from '../../../../_free_retention.js';
+import { freeStatus, wasRemoved, holdUntil } from '../../../../_free_retention.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
@@ -52,6 +52,12 @@ export async function onRequestGet(context) {
     || bundles.some(b => counted.has(b.event.id) && b.event.name_display === 'short');
   if (short) view = shortenSeasonView(view);
 
+  // FL-36: a Free group with an open upgrade request is held; say until when.
+  let freeHeldUntil = null;
+  if (org.group_plan === 'group_free') {
+    try { freeHeldUntil = await holdUntil(db, org.id); } catch { freeHeldUntil = null; }
+  }
+
   const standings = plan.extras ? view.standings
     : view.standings.map(p => ({ ...p, rivals: [], partners: [], locked: true }));
   const playerCount = view.standings.length;
@@ -69,6 +75,7 @@ export async function onRequestGet(context) {
   return json({
     org: { slug: org.slug, name: org.name, logo_url: org.logo_url, brand_color: org.brand_color },
     plan: { id: plan.id, name: plan.name, players: plan.players, extras: plan.extras },
+    free_held_until: freeHeldUntil,
     player_count: playerCount,
     over_limit: plan.players != null && playerCount > plan.players,
     seasons: list.map((s, i) => ({ id: s.id, name: s.name, starts_on: s.starts_on, ends_on: s.ends_on, locked: !plan.extras && i > 0 })),

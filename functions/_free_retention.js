@@ -18,6 +18,15 @@
 // and round slugs, a hash of the scorer link, the time), so an old link can
 // say "this Free round was cleared" instead of "not found". Tombstones go
 // after 90 days. Counts go to the Worker log only (ntfy is for errors).
+//
+// FL-36: a Free group that asked to upgrade is "held". While it has an open
+// upgrade request (lead source season_upgrade, status new or contacted), its
+// rounds don't expire and the sweep skips it, for up to HOLD_DAYS from its
+// FIRST open request in the last HOLD_WINDOW_DAYS (so sending a new request
+// every two weeks can't keep data forever). When Chris books or closes the
+// lead, or the days run out, the normal 72-hour clock applies again, from
+// the last score. Leads only carry org_id after migration 0031; before it
+// nothing is held, same as FL-19.
 
 import { json, err, now } from './_shared.js';
 import { hit } from './_rate_limit.js';
@@ -28,10 +37,95 @@ export const SWEEP_EVERY_SEC = 600;
 export const SWEEP_LIMIT = 10;
 export const TOMBSTONE_DAYS = 90;
 export const FREE_PLAN = 'group_free';
+export const HOLD_DAYS = 14;
+export const HOLD_WINDOW_DAYS = 30;
+const DAY_MS = 86400 * 1000;
 
 export const EXPIRED_MESSAGE = 'This Free round was cleared 72 hours after the last score. Start a new one free on fairwayslive.com.';
 
 const FREE_ORGS = `SELECT id FROM organizations WHERE group_plan = '${FREE_PLAN}'`;
+
+// FL-36: groups held by an open upgrade request. a = the window cutoff
+// (now - 30 days), b = the hold cutoff (now - 14 days), both ISO. A group
+// is held when its first open request in the window is newer than b.
+export function heldOrgsSql(a, b) {
+  return `SELECT org_id FROM leads
+           WHERE source = 'season_upgrade' AND status IN ('new', 'contacted')
+             AND org_id IS NOT NULL AND created_at > ${a}
+           GROUP BY org_id HAVING MIN(created_at) > ${b}`;
+}
+
+export function holdCutoffs(nowMs = Date.now()) {
+  return [
+    new Date(nowMs - HOLD_WINDOW_DAYS * DAY_MS).toISOString(),
+    new Date(nowMs - HOLD_DAYS * DAY_MS).toISOString(),
+  ];
+}
+
+// True once migration 0031 (leads.org_id) is in. Only a yes is cached: a no
+// may turn into a yes after the migration runs.
+const holdReady = new WeakSet();
+export async function holdSupported(db) {
+  if (db && typeof db === 'object' && holdReady.has(db)) return true;
+  try {
+    await db.prepare('SELECT org_id FROM leads LIMIT 1').all();
+    if (db && typeof db === 'object') holdReady.add(db);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ISO time the hold on this group ends, or null when it isn't held.
+export async function holdUntil(db, orgId, nowMs = Date.now()) {
+  if (!orgId) return null;
+  try {
+    const [a] = holdCutoffs(nowMs);
+    const r = await db.prepare(
+      `SELECT MIN(created_at) AS t FROM leads
+        WHERE org_id = ? AND source = 'season_upgrade' AND status IN ('new', 'contacted') AND created_at > ?`
+    ).bind(orgId, a).first();
+    const first = parseTime(r?.t);
+    if (first == null) return null;
+    const until = first + HOLD_DAYS * DAY_MS;
+    return until > nowMs ? new Date(until).toISOString() : null;
+  } catch {
+    return null; // before 0031
+  }
+}
+
+// Ids of every held group (Set). Empty before 0031.
+export async function heldOrgIds(db, nowMs = Date.now()) {
+  try {
+    const [a, b] = holdCutoffs(nowMs);
+    const { results } = await db.prepare(heldOrgsSql('?1', '?2')).bind(a, b).all();
+    return new Set((results || []).map(r => r.org_id));
+  } catch {
+    return new Set();
+  }
+}
+
+// Held groups for the admin list: slug, hold end, round count. No names.
+export async function heldGroups(db, nowMs = Date.now(), limit = 50) {
+  try {
+    const [a, b] = holdCutoffs(nowMs);
+    const { results } = await db.prepare(
+      `SELECT o.id, o.slug, MIN(l.created_at) AS first_request,
+              (SELECT COUNT(*) FROM events e WHERE e.org_id = o.id AND e.parent_event_id IS NULL) AS rounds
+         FROM leads l JOIN organizations o ON o.id = l.org_id
+        WHERE o.group_plan = '${FREE_PLAN}' AND l.source = 'season_upgrade'
+          AND l.status IN ('new', 'contacted') AND l.created_at > ?1
+        GROUP BY o.id HAVING MIN(l.created_at) > ?2
+        ORDER BY first_request LIMIT ${Number(limit) || 50}`
+    ).bind(a, b).all();
+    return (results || []).map(r => ({
+      id: r.id, slug: r.slug, rounds: Number(r.rounds || 0),
+      held_until: new Date(parseTime(r.first_request) + HOLD_DAYS * DAY_MS).toISOString(),
+    }));
+  } catch {
+    return [];
+  }
+}
 
 export function retentionEnabled(env = {}) {
   return String(env.FREE_RETENTION_ENABLED || '') === '1';
@@ -80,14 +174,17 @@ export function isExpiredAt(lastMs, nowMs = Date.now()) {
 }
 
 // { free, expires_at, expired } for one event (only its id is needed).
-// Paid events: { free: false }.
+// Paid events: { free: false }. A held Free group (FL-36):
+// { free: true, held: true, held_until, expires_at: null, expired: false }.
 export async function freeStatus(db, event, nowMs = Date.now()) {
   if (!event?.id) return { free: false };
   const ev = await db.prepare(
-    `SELECT e.id, e.parent_event_id, e.created_at, o.group_plan
+    `SELECT e.id, e.org_id, e.parent_event_id, e.created_at, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id WHERE e.id = ?`
   ).bind(event.id).first();
   if (!ev || ev.group_plan !== FREE_PLAN) return { free: false };
+  const held = await holdUntil(db, ev.org_id, nowMs);
+  if (held) return { free: true, held: true, held_until: held, expires_at: null, expired: false };
   const last = await lastActivity(db, ev);
   const exp = expiresAtMs(last);
   return {
@@ -151,12 +248,14 @@ export async function goneOrNotFound(db, keys, message, status = 404) {
 // lastActivity decides.
 export async function findExpired(db, nowMs = Date.now(), limit = 50) {
   const cutoff = new Date(nowMs - FREE_TTL_MS).toISOString();
+  const hold = await holdSupported(db);
   const { results } = await db.prepare(
     `SELECT e.id, e.slug, e.org_id, e.created_at, e.parent_event_id, e.status, o.slug AS org_slug, o.group_plan AS org_group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
-      WHERE o.group_plan = '${FREE_PLAN}' AND e.parent_event_id IS NULL AND e.created_at < ?
+      WHERE o.group_plan = '${FREE_PLAN}' AND e.parent_event_id IS NULL AND e.created_at < ?1
+        ${hold ? `AND e.org_id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}
       ORDER BY e.created_at LIMIT 400`
-  ).bind(cutoff).all();
+  ).bind(cutoff, ...(hold ? holdCutoffs(nowMs) : [])).all();
   const out = [];
   for (const e of results || []) {
     const last = await lastActivity(db, e);
@@ -177,12 +276,14 @@ export async function findExpired(db, nowMs = Date.now(), limit = 50) {
 // Free groups with no rounds, made more than 72h ago.
 export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
   const cutoff = new Date(nowMs - FREE_TTL_MS).toISOString();
+  const hold = await holdSupported(db);
   const { results } = await db.prepare(
     `SELECT o.id, o.slug, o.created_at FROM organizations o
-      WHERE o.group_plan = '${FREE_PLAN}' AND o.created_at < ?
+      WHERE o.group_plan = '${FREE_PLAN}' AND o.created_at < ?1
         AND NOT EXISTS (SELECT 1 FROM events e WHERE e.org_id = o.id)
+        ${hold ? `AND o.id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}
       ORDER BY o.created_at LIMIT 400`
-  ).bind(cutoff).all();
+  ).bind(cutoff, ...(hold ? holdCutoffs(nowMs) : [])).all();
   return (results || [])
     .filter(o => { const t = parseTime(o.created_at); return t != null && nowMs - t >= FREE_TTL_MS; })
     .slice(0, limit)
@@ -190,20 +291,30 @@ export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
 }
 
 // Statements that erase one Free round family. Every statement is limited
-// to events of Free groups, so nothing else can match.
+// to events of Free groups, so nothing else can match. FL-36: every
+// statement also skips a held group, so an upgrade request that arrives
+// between the find and the delete keeps the whole round (scores included).
 export async function deleteStatements(db, rootEventId, nowIso = now()) {
-  const fam = `SELECT id FROM events WHERE (id = ?1 OR parent_event_id = ?1) AND org_id IN (${FREE_ORGS})`;
+  const hold = await holdSupported(db);
+  const nowMs = parseTime(nowIso) ?? Date.now();
+  const notHeld = hold ? ` AND org_id NOT IN (${heldOrgsSql('?2', '?3')})` : '';
+  const holdArgs = hold ? holdCutoffs(nowMs) : [];
+  const fam = `SELECT id FROM events WHERE (id = ?1 OR parent_event_id = ?1) AND org_id IN (${FREE_ORGS})${notHeld}`;
   const famTeams = `SELECT id FROM teams WHERE event_id IN (${fam})`;
-  const s = (sql, ...extra) => db.prepare(sql).bind(rootEventId, ...extra);
+  const s = (sql) => db.prepare(sql).bind(rootEventId, ...holdArgs);
   const scorer = await db.prepare(
     `SELECT e.slug, e.scorer_token, o.slug AS org_slug FROM events e JOIN organizations o ON o.id = e.org_id
-      WHERE (e.id = ?1 OR e.parent_event_id = ?1) AND o.group_plan = '${FREE_PLAN}'`
-  ).bind(rootEventId).all();
+      WHERE (e.id = ?1 OR e.parent_event_id = ?1) AND o.group_plan = '${FREE_PLAN}'${hold ? ` AND e.org_id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}`
+  ).bind(rootEventId, ...holdArgs).all();
   const tomb = [];
   for (const r of scorer.results || []) {
+    // Written only if the round is still deletable when the batch runs.
     tomb.push(db.prepare(
-      'INSERT OR IGNORE INTO removed_rounds (org_slug, event_slug, scorer_hash, removed_at) VALUES (?, ?, ?, ?)'
-    ).bind(r.org_slug, r.slug, r.scorer_token ? await sha(r.scorer_token) : null, nowIso));
+      `INSERT OR IGNORE INTO removed_rounds (org_slug, event_slug, scorer_hash, removed_at)
+       SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (
+         SELECT 1 FROM events WHERE (id = ?5 OR parent_event_id = ?5) AND org_id IN (${FREE_ORGS})
+         ${hold ? `AND org_id NOT IN (${heldOrgsSql('?6', '?7')})` : ''})`
+    ).bind(r.org_slug, r.slug, r.scorer_token ? await sha(r.scorer_token) : null, nowIso, rootEventId, ...holdArgs));
   }
   return [
     ...tomb,
@@ -220,8 +331,8 @@ export async function deleteStatements(db, rootEventId, nowIso = now()) {
     s(`DELETE FROM event_view_counts WHERE event_id IN (${fam})`),
     s(`DELETE FROM teams WHERE event_id IN (${fam})`),
     // Children first, then the root (no foreign key on parent_event_id).
-    s(`DELETE FROM events WHERE parent_event_id = ?1 AND org_id IN (${FREE_ORGS})`),
-    s(`DELETE FROM events WHERE id = ?1 AND org_id IN (${FREE_ORGS})`),
+    s(`DELETE FROM events WHERE parent_event_id = ?1 AND org_id IN (${FREE_ORGS})${notHeld}`),
+    s(`DELETE FROM events WHERE id = ?1 AND org_id IN (${FREE_ORGS})${notHeld}`),
   ];
 }
 
@@ -231,6 +342,7 @@ export async function deleteFreeEvent(db, rootEventId, nowMs = Date.now()) {
     `SELECT e.*, o.group_plan AS org_group_plan FROM events e JOIN organizations o ON o.id = e.org_id WHERE e.id = ?`
   ).bind(rootEventId).first();
   if (!ev || ev.org_group_plan !== FREE_PLAN || ev.parent_event_id) return false;
+  if (await holdUntil(db, ev.org_id, nowMs)) return false; // FL-36
   if (!isExpiredAt(await lastActivity(db, ev), nowMs)) return false;
   await db.batch(await deleteStatements(db, rootEventId, new Date(nowMs).toISOString()));
   return true;
@@ -238,16 +350,19 @@ export async function deleteFreeEvent(db, rootEventId, nowMs = Date.now()) {
 
 // Removes a Free group that has no rounds. courses and events have no
 // cascade to organizations, so courses go first.
-export async function deleteEmptyFreeOrg(db, orgId) {
+export async function deleteEmptyFreeOrg(db, orgId, nowMs = Date.now()) {
+  const hold = await holdSupported(db);
+  const notHeld = hold ? ` AND ?1 NOT IN (${heldOrgsSql('?2', '?3')})` : '';
+  const holdArgs = hold ? holdCutoffs(nowMs) : [];
   const guard = `?1 IN (SELECT id FROM organizations WHERE id = ?1 AND group_plan = '${FREE_PLAN}')
-                 AND NOT EXISTS (SELECT 1 FROM events WHERE org_id = ?1)`;
-  const s = (sql) => db.prepare(sql).bind(orgId);
+                 AND NOT EXISTS (SELECT 1 FROM events WHERE org_id = ?1)${notHeld}`;
+  const s = (sql) => db.prepare(sql).bind(orgId, ...holdArgs);
   const res = await db.batch([
     s(`DELETE FROM course_holes WHERE course_id IN (SELECT id FROM courses WHERE org_id = ?1) AND ${guard}`),
     s(`DELETE FROM courses WHERE org_id = ?1 AND ${guard}`),
     s(`DELETE FROM seasons WHERE org_id = ?1 AND ${guard}`),
     s(`DELETE FROM org_members WHERE org_id = ?1 AND ${guard}`),
-    s(`DELETE FROM organizations WHERE id = ?1 AND group_plan = '${FREE_PLAN}' AND NOT EXISTS (SELECT 1 FROM events WHERE org_id = ?1)`),
+    s(`DELETE FROM organizations WHERE id = ?1 AND group_plan = '${FREE_PLAN}' AND NOT EXISTS (SELECT 1 FROM events WHERE org_id = ?1)${notHeld}`),
   ]);
   return Number(res?.[res.length - 1]?.meta?.changes || 0) > 0;
 }
@@ -265,7 +380,7 @@ export async function runSweep(env, { nowMs = Date.now(), limit = SWEEP_LIMIT } 
   }
   const empty = await findEmptyFreeOrgs(db, nowMs, limit);
   for (const o of empty) {
-    try { if (await deleteEmptyFreeOrg(db, o.id)) out.groups_removed++; }
+    try { if (await deleteEmptyFreeOrg(db, o.id, nowMs)) out.groups_removed++; }
     catch (x) { console.error('[free-retention] group', x?.message || x); }
   }
   try {

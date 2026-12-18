@@ -174,6 +174,8 @@ export async function onRequestGet(context) {
     self_serve: event.org_group_plan === 'group_free',
     // FL-19: Free rounds are cleared 72 hours after the last score.
     free_expires_at: free.free ? free.expires_at : null,
+    // FL-36: an open upgrade request holds the delete; this is when it ends.
+    free_held_until: free.free && free.held ? free.held_until : null,
     // FL-18: every group plan runs its own rounds from this link; paid
     // group plans can also rematch. Only the plan id goes out.
     group_round: !!planInfo(event.org_group_plan).group,

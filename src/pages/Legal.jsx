@@ -65,7 +65,7 @@ export function Privacy() {
 
       <h2>7. How long we keep it</h2>
       <ul>
-        <li><strong>Free rounds:</strong> Free rounds are deleted 72 hours after the last score, and an empty Free group with them. A Free round with no scores is deleted 72 hours after it was started. Upgrading to a paid plan keeps the group's rounds. After a delete we keep only a note that the round existed, with no names or scores, for 90 days so an old link can say it was cleared.</li>
+        <li><strong>Free rounds:</strong> Free rounds are deleted 72 hours after the last score, and an empty Free group with them, unless the group has asked to upgrade (then they are kept up to 14 more days while we set it up). A Free round with no scores is deleted 72 hours after it was started. Upgrading to a paid plan keeps the group's rounds. After a delete we keep only a note that the round existed, with no names or scores, for 90 days so an old link can say it was cleared.</li>
         <li><strong>Organizer events, teams and scores:</strong> while the organization uses Fairways Live, so organizers can view and export results, or until the organizer asks us to delete them.</li>
         <li><strong>Booking and upgrade requests:</strong> up to 24 months after our last contact, unless you become a customer.</li>
         <li><strong>Abuse-prevention fingerprints and error reports:</strong> a short time, usually less than a day for fingerprints.</li>

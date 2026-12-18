@@ -8,7 +8,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
 import HoleStats from '../components/HoleStats';
-import { FreeKeptLine } from '../components/FreeRetention';
+import { FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -121,6 +121,7 @@ export default function TVMode() {
       </div>
 
       <AnnouncementBanner variant="tv" announcement={event.announcement} />
+      {event.free_held_until && <FreeHeldLine until={event.free_held_until} style={{ color: '#94a3b8', fontSize: '1rem' }} />}
       {event.free_expires_at && <FreeKeptLine expiresAt={event.free_expires_at} style={{ color: '#94a3b8', fontSize: '1rem' }} />}
 
       {/* Leaderboard */}

@@ -9,7 +9,7 @@ import { useLivePoll } from '../hooks/useLivePoll';
 import { embedRows, embedPollMs } from '../lib/embed';
 import { referralHref } from '../lib/referral';
 import '../styles/embed.css';
-import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
+import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 
 function Credit({ orgSlug }) {
   return (
@@ -59,6 +59,7 @@ export default function EmbedLeaderboard() {
             </tbody>
           </table>
         )}
+        {data.event.free_held_until && <FreeHeldLine until={data.event.free_held_until} style={{ fontSize: '0.7rem' }} />}
         {data.event.free_expires_at && <FreeKeptLine expiresAt={data.event.free_expires_at} style={{ fontSize: '0.7rem' }} />}
       </>
     );

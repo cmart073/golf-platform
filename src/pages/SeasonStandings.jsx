@@ -6,7 +6,7 @@ import HoleStats from '../components/HoleStats';
 import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
 import '../styles/season.css';
 import { useNoindex } from '../hooks/useNoindex';
-import { FreeExpired } from '../components/FreeRetention';
+import { FreeExpired, FreeHeldLine } from '../components/FreeRetention';
 
 // Public season standings for a golf group: points table, each player's
 // rounds, rivalries and partners, and the rounds that counted.
@@ -193,6 +193,15 @@ export default function SeasonStandings() {
           )}
         </div>
       </div>
+
+      {canUpgrade && (data.free_held_until ? (
+        <FreeHeldLine until={data.free_held_until} />
+      ) : (
+        <p className="free-kept ss-free-kept" style={{ fontSize: '0.85rem', margin: '0.5rem 0', textAlign: 'center' }}>
+          Free rounds are kept 72 hours after the last score. Upgrade to keep your season.{' '}
+          <button type="button" className="ss-link" onClick={openUpgrade}>Upgrade</button>
+        </p>
+      ))}
 
       {upgrading && <UpgradeRequest orgSlug={orgSlug} groupName={org.name} onClose={() => setUpgrading(false)} />}
 

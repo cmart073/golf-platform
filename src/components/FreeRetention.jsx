@@ -27,6 +27,18 @@ export function FreeKeptLine({ expiresAt, onUpgrade, style }) {
   );
 }
 
+// FL-36: a Free group with an open upgrade request keeps its rounds while
+// Chris sets the plan up (up to 14 days from the first request).
+export function FreeHeldLine({ until, style }) {
+  const when = formatKeptUntil(until);
+  if (!when) return null;
+  return (
+    <p className="free-kept free-held" style={{ fontSize: '0.8rem', opacity: 0.75, margin: '0.5rem 0', textAlign: 'center', ...style }}>
+      Upgrade requested. Your rounds are kept while Chris sets it up (until {when}).
+    </p>
+  );
+}
+
 // Full screen for a link whose Free round has been cleared.
 export function FreeExpired({ compact = false }) {
   if (compact) {

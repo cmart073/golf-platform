@@ -55,4 +55,27 @@ await t('plan lists match the paid group plans', () => {
   }
 });
 
+await t('FL-36: the request is saved with the group id, and still saves before migration 0031', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../functions/api/public/org/[orgSlug]/upgrade-request.js', import.meta.url), 'utf8');
+  assert.match(src, /created_at, org_id\)/);
+  assert.match(src, /'season_upgrade', \?, \?\)`\s*\)\.bind\([^)]*org\.id\)/);
+  assert.match(src, /no such column/);
+  const ui = readFileSync(new URL('../src/components/UpgradeRequest.jsx', import.meta.url), 'utf8');
+  assert.ok(!ui.includes('stay as they are'), 'done text tells the truth');
+  assert.match(ui, /kept for up to 14 days/);
+});
+
+await t('FL-36: admin shows open upgrade requests first, with days left', async () => {
+  const { holdDaysLeft, sortLeadsForAdmin } = await import('../src/lib/upgradeHold.js');
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  const day = 86400000;
+  const L = (id, source, status, ageDays) => ({ id, source, status, created_at: new Date(now - ageDays * day).toISOString() });
+  const leads = [L('a', 'landing', 'new', 0), L('b', 'season_upgrade', 'new', 2), L('c', 'season_upgrade', 'closed', 1), L('d', 'season_upgrade', 'contacted', 10), L('e', 'season_upgrade', 'new', 15)];
+  assert.equal(holdDaysLeft(leads[1], now), 12);
+  assert.equal(holdDaysLeft(leads[2], now), null);
+  assert.equal(holdDaysLeft(leads[4], now), null);
+  assert.deepEqual(sortLeadsForAdmin(leads, now).map(l => l.id), ['d', 'b', 'a', 'c', 'e']);
+});
+
 console.log('All upgrade request tests passed');
