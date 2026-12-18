@@ -36,7 +36,7 @@ function refLine(l) {
 }
 
 // FL-42: the 8 onboarding steps on a booking request. Hidden until
-// migration 0033 adds leads.onboarding_json (the list then has no
+// migration 0034 adds leads.onboarding_json (the list then has no
 // onboarding field), with a short note instead.
 function OnboardingChecklist({ lead, onToggle }) {
   const [open, setOpen] = useState(false);

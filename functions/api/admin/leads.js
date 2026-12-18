@@ -38,7 +38,7 @@ export async function onRequestGet({ request, env }) {
     if (!missingColumn(e)) throw e;
     ({ results } = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 200').all());
   }
-  // FL-42: onboarding checklist. Rows from before migration 0033 have no
+  // FL-42: onboarding checklist. Rows from before migration 0034 have no
   // onboarding_json key at all; the admin then hides the checklist.
   return json((results || []).map((l) => {
     if (!('onboarding_json' in l)) return l;
@@ -57,7 +57,7 @@ export async function onRequestPatch({ request, env }) {
     try {
       row = await env.DB.prepare('SELECT onboarding_json FROM leads WHERE id = ?').bind(id).first();
     } catch (e) {
-      if (missingColumn(e)) return err('The onboarding checklist is not switched on yet (migration 0033).', 409);
+      if (missingColumn(e)) return err('The onboarding checklist is not switched on yet (migration 0034).', 409);
       throw e;
     }
     if (!row) return err('Booking request not found', 404);

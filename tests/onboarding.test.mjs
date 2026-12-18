@@ -63,7 +63,7 @@ test('round trip: tick two, untick one, read back', async () => {
   assert.equal((await patch(db, { id: 'nope', onboarding: { org: true } })).status, 404);
 });
 
-test('before migration 0033: PATCH says not switched on, GET has no onboarding field', async () => {
+test('before migration 0034: PATCH says not switched on, GET has no onboarding field', async () => {
   const db = fakeDb({ hasColumn: false });
   const r = await patch(db, { id: 'l1', onboarding: { org: true } });
   assert.equal(r.status, 409);
@@ -83,7 +83,7 @@ test('leads route is owner only (organizers get 403 from the middleware)', () =>
 });
 
 test('migration is additive', () => {
-  const sql = read('migrations/0033_lead_onboarding.sql').replace(/--.*$/gm, '');
+  const sql = read('migrations/0034_lead_onboarding.sql').replace(/--.*$/gm, '');
   assert.match(sql, /ALTER TABLE leads ADD COLUMN onboarding_json TEXT/);
   assert.doesNotMatch(sql, /\b(DROP|DELETE|RENAME|UPDATE)\b/i);
 });
