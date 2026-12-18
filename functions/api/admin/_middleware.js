@@ -25,14 +25,16 @@
 //                       several tags to also accept the Pages preview
 //                       Access application.
 // Both are plain values (not secrets) and are set in wrangler.toml [vars].
-// Optional:
-//   ADMIN_EMAILS        comma-separated list of site owners. Owners see
+//   ADMIN_EMAILS        comma-separated list of site owners, set in
+//                       wrangler.toml [vars] (FL-43). Owners see
 //                       everything. Anyone else Access lets in sees only
 //                       the organizations listed for their email in
 //                       org_members (see functions/_org_access.js).
 //
-// Without ADMIN_EMAILS, the first person to open the admin after migration
-// 0018 is saved as the owner in admin_users.
+// An admin_users row with role 'owner' also counts as owner. Nobody can
+// claim owner while ADMIN_EMAILS is set. With it empty (local, preview),
+// only a brand new database with no organizers hands owner to the first
+// person in; otherwise the admin answers 403 "Owner not set up".
 //
 // Local development: set ADMIN_AUTH_DISABLED=1 in .dev.vars (never in
 // production) to skip the check when running `wrangler pages dev`.

@@ -1,7 +1,7 @@
 // Organizer logins: route rules and who may see what.
 // Run with: node tests/org-access.test.mjs
 import assert from 'node:assert/strict';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { routeScope, resolveAccess, checkScope } from '../functions/_org_access.js';
 import { onRequestPost as addMember, seatCap } from '../functions/api/admin/members/index.js';
@@ -52,6 +52,7 @@ function fakeDb({ owners = [], members = [], events = {}, courses = {} } = {}) {
       st.bind = (...a) => { st.a = a; return st; };
       st.first = async () => {
         if (/COUNT\(\*\) AS n FROM admin_users/.test(sql)) return { n: [...admin.values()].filter((r) => r === 'owner').length };
+        if (/COUNT\(\*\) AS n FROM org_members/.test(sql)) return { n: members.length };
         if (/FROM admin_users WHERE email/.test(sql)) return admin.has(st.a[0]) ? { role: admin.get(st.a[0]) } : null;
         if (/FROM events WHERE id/.test(sql)) return events[st.a[0]] ? { org_id: events[st.a[0]] } : null;
         if (/FROM courses WHERE id/.test(sql)) return courses[st.a[0]] ? { org_id: courses[st.a[0]] } : null;
@@ -80,6 +81,39 @@ test('ADMIN_EMAILS names the owners and stops the first-in claim', async () => {
   assert.equal(a.owner, false);
   assert.equal(db.admin.size, 0);
   assert.equal((await resolveAccess(db, 'BOSS@x.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, true);
+});
+
+test('FL-43: no owner row and organizers exist: nobody is made owner', async () => {
+  const db = fakeDb({ members: [{ email: 'pat@club.com', org_id: 'org_a' }] });
+  const stranger = await resolveAccess(db, 'stranger@x.com');
+  assert.equal(stranger.owner, false);
+  assert.equal(stranger.ownerMissing, true);
+  assert.equal(db.admin.size, 0, 'nothing inserted');
+  const blocked = await checkScope(db, stranger, { kind: 'any' });
+  assert.equal(blocked.status, 403);
+  assert.match(blocked.message, /Owner not set up/);
+  const pat = await resolveAccess(db, 'pat@club.com');
+  assert.equal(pat.owner, false);
+  assert.equal(db.admin.size, 0);
+});
+
+test('FL-43: ADMIN_EMAILS set and no owner row: listed email is owner, another email is not inserted', async () => {
+  const db = fakeDb({ members: [{ email: 'pat@club.com', org_id: 'org_a' }] });
+  assert.equal((await resolveAccess(db, 'boss@x.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, true);
+  const pat = await resolveAccess(db, 'pat@club.com', { ADMIN_EMAILS: 'boss@x.com' });
+  assert.equal(pat.owner, false);
+  assert.deepEqual(pat.orgIds, ['org_a']);
+  assert.equal(db.admin.size, 0);
+});
+
+test('FL-43: wrangler.toml names the owner in ADMIN_EMAILS (same as MAIL_TO_ADDRESS)', async () => {
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const vars = toml.split(/^\[vars\]/m)[1].split(/^\[/m)[0];
+  const admin = /^ADMIN_EMAILS\s*=\s*"([^"]*)"/m.exec(vars);
+  const mailTo = /^MAIL_TO_ADDRESS\s*=\s*"([^"]*)"/m.exec(vars);
+  assert.ok(admin && admin[1].trim(), 'ADMIN_EMAILS is set in [vars]');
+  assert.ok(mailTo, 'MAIL_TO_ADDRESS is set in [vars]');
+  assert.ok(admin[1].split(',').map((e) => e.trim().toLowerCase()).includes(mailTo[1].trim().toLowerCase()));
 });
 
 test('organizer sees only their organization', async () => {

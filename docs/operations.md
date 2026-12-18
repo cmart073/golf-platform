@@ -24,6 +24,13 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 - Settings are plain values in `wrangler.toml`: the Access team domain and the application tag(s). Owners can be listed in an `ADMIN_EMAILS` setting. Everyone else sees only the organizations listed for their email.
 - When an admin session runs out, the admin pages reload once so Access can sign the person back in.
 
+## Who is owner (FL-43)
+
+- The owner sees every organization and every owner-only screen. Owners are the emails in `ADMIN_EMAILS` in `wrangler.toml` `[vars]`, plus anyone with an `admin_users` row whose role is `owner`.
+- `ADMIN_EMAILS` is set to the same address as `MAIL_TO_ADDRESS`. While it is set, nobody can become owner just by being first into the admin.
+- Add a second owner: make it a comma list (`ADMIN_EMAILS = "a@x.com, b@y.com"`) and push to main. That email also has to be allowed by the Access policy.
+- With `ADMIN_EMAILS` empty (local dev, a fresh preview), only a brand new database with no organizers hands owner to the first person in. If organizers exist and no owner is set up, the admin answers 403 "Owner not set up" instead.
+
 ## Alerts
 - Every API error is logged in the Cloudflare dashboard (Workers & Pages, golf-platform, Logs).
 - On the live site errors also go to Chris's phone through ntfy. The topic name is set in `wrangler.toml`; don't copy it anywhere else.

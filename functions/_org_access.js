@@ -28,9 +28,16 @@ function emailList(s) {
   return String(s || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 }
 
-// Works out the signed-in person's access. Saves the first person to open
-// the admin as the owner when no owner exists yet (and no ADMIN_EMAILS list
-// is set), so the switch to organizer logins does not lock Chris out.
+// Works out the signed-in person's access.
+//
+// Owners: every email in ADMIN_EMAILS (set in wrangler.toml [vars], FL-43),
+// plus anyone with an admin_users row whose role is 'owner'.
+//
+// Bootstrap: only on a brand new database (ADMIN_EMAILS empty, no owner row
+// AND no organizer in org_members) is the first person to open the admin
+// saved as owner, so local dev and a fresh install can get in. Once any
+// organizer exists, an empty owner table is refused ("Owner not set up")
+// instead of handing owner to whoever signs in next.
 export async function resolveAccess(db, email, env = {}) {
   const e = String(email || '').toLowerCase();
   const owners = emailList(env.ADMIN_EMAILS);
@@ -42,6 +49,11 @@ export async function resolveAccess(db, email, env = {}) {
   if (!owners.length && e) {
     const any = await db.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE role = 'owner'").first();
     if (!Number(any?.n)) {
+      const members = await db.prepare('SELECT COUNT(*) AS n FROM org_members').first();
+      if (Number(members?.n)) {
+        console.warn('admin: no owner set up and ADMIN_EMAILS is empty; refusing to auto-claim owner');
+        return { email: e, owner: false, orgIds: [], ownerMissing: true };
+      }
       await db.prepare("INSERT OR IGNORE INTO admin_users (email, role) VALUES (?, 'owner')").bind(e).run();
       const again = await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first();
       if (again?.role === 'owner') return { email: e, owner: true, orgIds: [], claimed: true };
@@ -57,6 +69,9 @@ export async function resolveAccess(db, email, env = {}) {
 // Returns null when allowed, else { status, message }.
 export async function checkScope(db, access, scope) {
   if (access.owner) return null;
+  if (access.ownerMissing) {
+    return { status: 403, message: 'Owner not set up. Add the owner email to ADMIN_EMAILS in wrangler.toml.' };
+  }
   if (!access.orgIds.length) {
     return { status: 403, message: 'Your email is not set up for any organization yet. Ask Fairways Live to add you.' };
   }
