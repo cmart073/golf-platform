@@ -7,6 +7,7 @@ import { positionLabels } from '../lib/leaderboard';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
+import HoleStats from '../components/HoleStats';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -160,6 +161,9 @@ export default function TVMode() {
 
       {/* Birdie and eagle highlights (FL-9); none when the board is hidden */}
       {!hidden && <HighlightTicker highlights={data.highlights} variant="tv" completed={isCompleted} />}
+
+      {/* How the course is playing (FL-33); none when the board is hidden */}
+      {!hidden && <HoleStats stats={data.hole_stats} variant="tv" />}
 
       {/* Sponsor Banner */}
       {sponsors.length > 0 && (

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import UpgradeRequest from '../components/UpgradeRequest';
+import HoleStats from '../components/HoleStats';
 import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
 import '../styles/season.css';
 import { useNoindex } from '../hooks/useNoindex';
@@ -264,6 +265,26 @@ export default function SeasonStandings() {
             })}
           </ul>
         </>
+      )}
+
+      {/* Course stats (FL-33): paid groups; Free sees a locked line. */}
+      {Array.isArray(data.course_stats) && data.course_stats.length > 0 && (
+        <>
+          <h2 className="ss-h2">Course stats</h2>
+          {data.course_stats.map(c => (
+            <div key={c.course} className="card ss-course-stats">
+              <div className="ss-round-name">{c.course}</div>
+              <small>{c.rounds} {c.rounds === 1 ? 'round' : 'rounds'} this season</small>
+              <HoleStats stats={c} />
+            </div>
+          ))}
+        </>
+      )}
+      {data.course_stats_locked && rounds.length > 0 && (
+        <div className="ss-rule ss-course-locked">
+          <strong>Course stats come with Foursome.</strong> See your hardest and easiest holes across the season.{' '}
+          {canUpgrade && <button type="button" className="ss-link" onClick={openUpgrade}>Upgrade the group</button>}
+        </div>
       )}
 
       <p className="ss-foot">Scored live with <a href="/">Fairways Live</a>.</p>

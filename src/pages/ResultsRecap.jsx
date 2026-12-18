@@ -10,6 +10,7 @@ import { fmtToPar } from '../lib/format';
 import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
+import HoleStats from '../components/HoleStats';
 import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
 
@@ -177,6 +178,13 @@ export default function ResultsRecap() {
               <li key={w.game}><strong>{gameName(w.game)}:</strong> {w.winners.join(', ')} ({gameScoreText(w.game, w.score)})</li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {data.hole_stats && data.hole_stats.holes?.length > 0 && (
+        <section className="card rr-section">
+          <h2>How the course played</h2>
+          <HoleStats stats={data.hole_stats} />
         </section>
       )}
 

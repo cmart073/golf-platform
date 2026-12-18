@@ -434,6 +434,7 @@ async function main() {
     await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
     const lbHid = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?hl3=${Date.now()}`);
     ok(lbHid.data?.hidden === true && !lbHid.data?.highlights, 'hidden board sends highlights');
+    ok(!('hole_stats' in (lbHid.data || {})), 'hidden board sends hole stats');
     await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
   } else {
     ok(false, 'team create did not return access_token');
@@ -579,6 +580,8 @@ async function main() {
     const orgSlug = fs.data.season_url.split('/')[2];
     const season = await call('GET', `/api/public/org/${orgSlug}/season`);
     ok(season.status === 200 && season.data.player_count === 2 && season.data.rounds.length === 1, `free season table ${JSON.stringify(season.data).slice(0, 200)}`);
+    // FL-33: course stats are a paid extra; Free gets the locked flag only.
+    ok(season.data.course_stats_locked === true && !('course_stats' in season.data), `free season course stats locked -> ${JSON.stringify({ l: season.data.course_stats_locked, c: season.data.course_stats })}`);
     // FL-15: upgrade request from the Free group's season page.
     const upIp = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200)}` };
     const upBody = { plan: 'crew', name: 'zz-sec upgrader', email: `zz-sec-up-${RUN}@example.com`, note: 'zz-sec', scorer_token: fTok };
@@ -641,6 +644,14 @@ async function main() {
     const gTeams = (await call('GET', `/api/score/match/${gTok}/context`)).data.teams;
     const gHole = await call('POST', `/api/score/match/${gTok}/hole`, { body: { hole_number: 1, scores: gTeams.map((t) => ({ team_id: t.id, strokes: 4 })) } });
     ok(gHole.status === 200, `paid group hole -> ${gHole.status}`);
+    // FL-33: hole 2 plays harder (5, 5, 6 on a par 4) than hole 1 (all 4s).
+    const gHole2 = await call('POST', `/api/score/match/${gTok}/hole`, { body: { hole_number: 2, scores: gTeams.map((t, i) => ({ team_id: t.id, strokes: i === 2 ? 6 : 5 })) } });
+    ok(gHole2.status === 200, `paid group hole 2 -> ${gHole2.status}`);
+    const gLb = await call('GET', `/api/public/org/${G.slug}/event/${gEv.slug}/leaderboard?hs=${Date.now()}`);
+    const hs = gLb.data?.hole_stats;
+    ok(hs && hs.holes?.length === 2 && hs.holes[1].avg === 5.3 && hs.holes[1].vs_par === 1.3 && hs.holes[1].doubles === 1
+      && hs.hardest?.hole === 2 && hs.easiest?.hole === 1, `leaderboard hole stats -> ${JSON.stringify(hs).slice(0, 240)}`);
+    ok(!/team_id|team_name|access_token/.test(JSON.stringify(hs || {})), 'hole stats carry team ids or names');
     const gFin = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'finish' } });
     ok(gFin.status === 200 && gFin.data.status === 'completed', `paid group finish -> ${gFin.status}`);
     const gRe = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'rematch' } });
@@ -670,6 +681,9 @@ async function main() {
     await must('PATCH', `/api/admin/orgs/${G.id}/season`, { body: { season_tracking: true } });
     const gSeason = await call('GET', `/api/public/org/${G.slug}/season`);
     ok(gSeason.status === 200 && (gSeason.data?.rounds || []).some((r) => r.slug === gEv.slug) && !JSON.stringify(gSeason.data).includes(gTok) && !/scorer_token|access_token/.test(JSON.stringify(gSeason.data)), 'season page leaks scorer links');
+    // FL-33: paid group season page has course stats for the course played.
+    const cs = (gSeason.data?.course_stats || []).find((c) => c.course === `zz-sec rm course ${RUN}`);
+    ok(Array.isArray(gSeason.data?.course_stats) && !gSeason.data.course_stats_locked && cs && cs.rounds >= 1 && cs.hardest?.hole === 2, `paid season course stats -> ${JSON.stringify(gSeason.data?.course_stats).slice(0, 240)}`);
     // Admin rematch: copy_teams brings teams with new links, never scores.
     const cl = await call('POST', `/api/admin/events/${gEv.id}/clone`, { body: { slug: `zz-sec-rm-cl-${RUN}`, copy_teams: true } });
     ok(cl.status === 201 && cl.data.teams_copied === 3, `admin rematch clone -> ${cl.status} ${JSON.stringify(cl.data).slice(0, 160)}`);

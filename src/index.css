@@ -1929,3 +1929,23 @@ html {
   .sponsor-report { max-width: 100%; padding: 0; }
   .sponsor-report-page { border: none; border-radius: 0; page-break-after: always; break-after: page; margin: 0; }
 }
+
+/* How the course played (FL-33) */
+.hs-wrap { display: flex; flex-direction: column; gap: 0.6rem; }
+.hs-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.hs-chip { font-size: 0.85rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid currentColor; }
+.hs-chip-hard { color: #b91c1c; }
+.hs-chip-easy { color: #15803d; }
+.hs-scroll { overflow-x: auto; }
+.hs-table { min-width: 340px; }
+.hs-row-hard td { color: #b91c1c; font-weight: 600; }
+.hs-row-easy td { color: #15803d; font-weight: 600; }
+.hs-note { margin: 0; font-size: 0.8rem; color: #64748b; }
+.ss-course-stats { margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.tv-holestats { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.5rem 1.5rem; background: #0b1220; border-top: 1px solid #1e293b; color: #cbd5e1; font-size: 1.3rem; font-weight: 600; }
+.tv-holestats-label { flex: none; font-size: 0.8rem; letter-spacing: 0.12em; color: #93c5fd; border: 1px solid #93c5fd; border-radius: 4px; padding: 0.15rem 0.5rem; }
+.tv-holestats-sep { color: #475569; }
+@media print {
+  .hs-scroll { overflow: visible; }
+  .hs-row-hard td, .hs-row-easy td, .hs-chip-hard, .hs-chip-easy { color: #000; }
+}

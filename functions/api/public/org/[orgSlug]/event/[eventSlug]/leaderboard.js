@@ -4,6 +4,7 @@ import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multid
 import { err, replyWith } from '../../../../../../_shared.js';
 import { publicAnnouncement } from '../../../../../../_announcement.js';
 import { buildHighlights } from '../../../../../../_highlights.js';
+import { boardHoleStats } from '../../../../../../_hole_stats.js';
 import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
@@ -164,7 +165,14 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
 
   const highlights = withHighlights ? await loadHighlights(db, event, teams, allScores, parMap) : [];
 
-  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights };
+  // How the course played (FL-33): averages from the scores already loaded.
+  // Only for the round being shown; a failure leaves it null, never the board.
+  let hole_stats = null;
+  if (withHighlights) {
+    try { hole_stats = boardHoleStats(allScores, parMap); } catch { hole_stats = null; }
+  }
+
+  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats };
 }
 
 // Birdie and eagle ticker (FL-9): from the scores already loaded. Hole
@@ -247,7 +255,7 @@ async function buildLeaderboard(context) {
     });
   }
 
-  const { teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights } = board;
+  const { teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats } = board;
   return json({
     event: { name: event.name, date: event.date, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0, skins_carryover: readSkinsCarryover(event) },
     org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
@@ -256,6 +264,7 @@ async function buildLeaderboard(context) {
     teams: leaderboard,
     game_results,
     highlights: highlights || [],
+    hole_stats: hole_stats || null,
     hidden: false,
     ...multi,
   });

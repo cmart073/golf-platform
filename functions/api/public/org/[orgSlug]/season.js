@@ -1,8 +1,9 @@
 // Public season standings for a group: /api/public/org/:orgSlug/season?season=<id|all>
 // Only answers when the organizer has turned season tracking on.
 import {
-  loadCompletedRounds, seasonView, parseAliases, describeRule, planFor,
+  loadCompletedRounds, seasonView, parseAliases, describeRule, planFor, inSeason, roundDate,
 } from '../../../../_season.js';
+import { seasonHoleStats } from '../../../../_hole_stats.js';
 import { replyWith } from '../../../../_shared.js';
 import { shortenSeasonView } from '../../../../_names.js';
 
@@ -41,6 +42,16 @@ export async function onRequestGet(context) {
     : view.standings.map(p => ({ ...p, rivals: [], partners: [], locked: true }));
   const playerCount = view.standings.length;
 
+  // Course stats (FL-33): paid groups only, from the rounds this season counts.
+  let course_stats = null;
+  if (plan.extras) {
+    try {
+      const counted = bundles.filter(b => Number(b.event.season_counts ?? 1) !== 0
+        && inSeason(roundDate(b.event), season || {}));
+      course_stats = await courseStats(db, counted);
+    } catch { course_stats = null; }
+  }
+
   return json({
     org: { slug: org.slug, name: org.name, logo_url: org.logo_url, brand_color: org.brand_color },
     plan: { id: plan.id, name: plan.name, players: plan.players, extras: plan.extras },
@@ -52,5 +63,18 @@ export async function onRequestGet(context) {
       : { id: 'all', name: 'All time', rule: describeRule({}) },
     standings,
     rounds: view.rounds,
+    ...(plan.extras ? { course_stats: course_stats || [] } : { course_stats_locked: true }),
   });
+}
+
+// Names of the courses these rounds were played on, then the per-hole stats.
+async function courseStats(db, bundles) {
+  const ids = [...new Set(bundles.map(b => b.event.course_id).filter(Boolean))].slice(0, 50);
+  if (ids.length === 0) return [];
+  const { results } = await db.prepare(
+    `SELECT id, name FROM courses WHERE id IN (${ids.map(() => '?').join(',')})`
+  ).bind(...ids).all();
+  const names = {};
+  (results || []).forEach(c => { names[c.id] = c.name; });
+  return seasonHoleStats(bundles, names);
 }
