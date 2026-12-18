@@ -1,6 +1,7 @@
 import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
 import { newId, json, err, now } from '../../../_shared.js';
+import { parseStrokes } from '../../../_score_validate.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -8,11 +9,11 @@ export async function onRequestPost(context) {
   const body = await context.request.json();
   const { hole_number, strokes } = body;
 
-  if (!hole_number || !strokes) return err('hole_number and strokes required');
+  if (!hole_number || strokes == null || strokes === '') return err('hole_number and strokes required');
   const holeNum = parseInt(hole_number);
-  const strokesNum = parseInt(strokes);
-  if (isNaN(holeNum) || isNaN(strokesNum)) return err('Invalid numbers');
-  if (strokesNum < 1 || strokesNum > 20) return err('Strokes must be 1-20');
+  if (isNaN(holeNum)) return err('Invalid numbers');
+  const strokesNum = parseStrokes(strokes);
+  if (strokesNum == null) return err('Strokes must be 1-20');
 
   const team = await db.prepare(
     'SELECT id, event_id, locked_at FROM teams WHERE access_token = ?'

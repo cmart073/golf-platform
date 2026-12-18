@@ -1,6 +1,7 @@
 import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { newId, json, err, now } from '../../../../_shared.js';
+import { validateHoleScores } from '../../../../_score_validate.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -42,18 +43,20 @@ export async function onRequestPost(context) {
 
   // Get all teams for this event to validate team_ids
   const { results: teams } = await db.prepare(
-    'SELECT id FROM teams WHERE event_id = ?'
+    'SELECT id, team_name FROM teams WHERE event_id = ?'
   ).bind(event.id).all();
-  const validTeamIds = new Set(teams.map(t => t.id));
+
+  // Check every score before writing any: a bad one fails the whole hole
+  // instead of being skipped while the reply says "saved".
+  const checked = validateHoleScores(scores, teams);
+  if (!checked.ok) return err(checked.error);
 
   const timestamp = now();
   const stmts = [];
   const auditPayloads = [];
 
-  for (const s of scores) {
-    const strokes = parseInt(s.strokes);
-    if (isNaN(strokes) || strokes < 1 || strokes > 20) continue;
-    if (!validTeamIds.has(s.team_id)) continue;
+  for (const s of checked.scores) {
+    const strokes = s.strokes;
 
     const existing = await db.prepare(
       'SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?'

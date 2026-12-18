@@ -467,6 +467,22 @@ async function main() {
     const reEarly = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
     ok(reEarly.status === 409, `rematch before finish -> ${reEarly.status}`);
     const [t1, t2] = fctx.data.teams;
+    // FL-16: a bad stroke count fails the whole hole; nothing is half-saved.
+    const holeOf = async () => (await call('GET', `/api/score/match/${fTok}/context`)).data.teams.map((t) => t.scores?.[1] ?? null);
+    const bad0 = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: 1, scores: [{ team_id: t1.id, strokes: 0 }] } });
+    ok(bad0.status === 400 && /1 to 20/.test(bad0.data?.error || ''), `match strokes 0 -> ${bad0.status} ${JSON.stringify(bad0.data)}`);
+    const badMix = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: 1, scores: [{ team_id: t1.id, strokes: 4 }, { team_id: t2.id, strokes: 21 }] } });
+    ok(badMix.status === 400, `match [4, 21] -> ${badMix.status}`);
+    const badJunk = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: 1, scores: [{ team_id: t1.id, strokes: '4abc' }] } });
+    ok(badJunk.status === 400, `match strokes 4abc -> ${badJunk.status}`);
+    const badTeam = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: 1, scores: [{ team_id: 'tm_not_here', strokes: 4 }] } });
+    ok(badTeam.status === 400, `match unknown player -> ${badTeam.status}`);
+    const badDup = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: 1, scores: [{ team_id: t1.id, strokes: 4 }, { team_id: t1.id, strokes: 5 }] } });
+    ok(badDup.status === 400, `match duplicate player -> ${badDup.status}`);
+    const afterBad = await holeOf();
+    ok(afterBad.every((x) => x == null), `bad holes saved nothing ${JSON.stringify(afterBad)}`);
+    const badTok = await call('POST', `/api/score/match/${'x'.repeat(32)}/hole`, { body: { hole_number: 1, scores: [{ team_id: t1.id, strokes: 0 }] } });
+    ok(badTok.status === 404 && !JSON.stringify(badTok.data).includes(t1.team_name), `bad scorer link with bad score -> ${badTok.status}`);
     for (let h = 1; h <= 9; h++) {
       const r = await call('POST', `/api/score/match/${fTok}/hole`, { body: { hole_number: h, scores: [{ team_id: t1.id, strokes: 4 }, { team_id: t2.id, strokes: h === 1 ? 3 : 5 }] } });
       ok(r.status === 200, `free hole ${h} -> ${r.status}`);

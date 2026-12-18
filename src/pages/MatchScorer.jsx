@@ -278,6 +278,7 @@ export default function MatchScorer() {
   const [error, setError] = useState('');
   const [selectedHole, setSelectedHole] = useState(1);
   const [holeScores, setHoleScores] = useState({}); // { team_id: strokes_string }
+  const [holeErrors, setHoleErrors] = useState({}); // { team_id: message } for boxes that need fixing
   const [saving, setSaving] = useState(false);
   const [bbbSaving, setBbbSaving] = useState(false);
   const [toast, setToast] = useState('');
@@ -307,6 +308,7 @@ export default function MatchScorer() {
       scores[t.id] = s != null ? String(s) : '';
     });
     setHoleScores(scores);
+    setHoleErrors({});
   }, [selectedHole, ctx]);
 
   if (loading) return <div className="score-page"><div className="loading">Loading...</div></div>;
@@ -428,11 +430,25 @@ export default function MatchScorer() {
   ).length;
 
   const handleSaveHole = async () => {
-    const scores = teams.map(t => ({
-      team_id: t.id,
-      strokes: parseInt(holeScores[t.id]),
-    })).filter(s => !isNaN(s.strokes) && s.strokes >= 1 && s.strokes <= 20);
-
+    // Check every box before sending. A blank box is fine (partial hole); a
+    // 0, 21 or typo is shown on its box and nothing is sent.
+    const scores = [];
+    const errors = {};
+    for (const t of teams) {
+      const raw = String(holeScores[t.id] ?? '').trim();
+      if (raw === '') continue;
+      const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
+      if (!(n >= 1 && n <= 20)) { errors[t.id] = 'Enter 1 to 20'; continue; }
+      scores.push({ team_id: t.id, strokes: n });
+    }
+    const badIds = Object.keys(errors);
+    if (badIds.length > 0) {
+      setHoleErrors(errors);
+      const first = teams.find(t => errors[t.id]);
+      showToast(`Fix ${first ? first.team_name + "'s" : 'the'} score (1 to 20)`);
+      return;
+    }
+    setHoleErrors({});
     if (scores.length === 0) { showToast('Enter at least one score'); return; }
     setSaving(true);
     try {
@@ -443,17 +459,13 @@ export default function MatchScorer() {
         showToast(`Hole ${selectedHole} saved ✓`);
         await load();
       }
-      // Auto-advance to next incomplete hole
-      for (let i = 1; i <= holes.length; i++) {
-        const nextHole = ((selectedHole - 1 + i) % holes.length) + 1;
-        const nextComplete = teams.every(t => {
-          // Check the freshly loaded ctx
-          return false; // always advance once after save
-        });
-        setSelectedHole(nextHole);
-        break;
-      }
-    } catch (e) { showToast('Error: ' + e.message); }
+      // Move on to the next hole only after a save went through.
+      setSelectedHole((selectedHole % holes.length) + 1);
+    } catch (e) {
+      // Server refused the hole (e.g. an older page sent a bad score):
+      // keep what was typed so it can be fixed.
+      showToast('Error: ' + e.message);
+    }
     finally { setSaving(false); }
   };
 
@@ -565,10 +577,16 @@ export default function MatchScorer() {
                         max="20"
                         inputMode="numeric"
                         aria-label={`${t.team_name} strokes`}
+                        aria-invalid={holeErrors[t.id] ? 'true' : undefined}
+                        aria-describedby={holeErrors[t.id] ? `ms-err-${t.id}` : undefined}
                         value={val}
-                        onChange={e => setHoleScores(prev => ({ ...prev, [t.id]: e.target.value }))}
+                        onChange={e => {
+                          const v = e.target.value;
+                          setHoleScores(prev => ({ ...prev, [t.id]: v }));
+                          if (holeErrors[t.id]) setHoleErrors(prev => { const n = { ...prev }; delete n[t.id]; return n; });
+                        }}
                         onKeyDown={e => e.key === 'Enter' && handleSaveHole()}
-                        className="ms-score-input"
+                        className={`ms-score-input${holeErrors[t.id] ? ' ms-score-input-error' : ''}`}
                         placeholder="—"
                       />
                       {diff !== null && (
@@ -578,6 +596,10 @@ export default function MatchScorer() {
                       )}
                     </div>
                   </div>
+
+                  {holeErrors[t.id] && (
+                    <div id={`ms-err-${t.id}`} className="ms-score-error" role="alert">{holeErrors[t.id]}</div>
+                  )}
 
                   {hasJM && t.players && t.players.length > 0 && (
                     <div style={{ marginTop: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.85rem' }}>

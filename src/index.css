@@ -416,6 +416,8 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .ms-input-wrap { display: flex; align-items: center; gap: 0.5rem; }
 .ms-score-input { width: 72px; height: 52px; font-size: 1.6rem; text-align: center; font-family: var(--font-body); font-weight: 700; border: 2px solid var(--slate-300); border-radius: var(--radius-md); color: var(--green-900); }
 .ms-score-input:focus { outline: none; border-color: var(--green-500); box-shadow: 0 0 0 3px rgba(34,197,94,0.15); }
+.ms-score-input-error, .ms-score-input-error:focus { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,0.15); }
+.ms-score-error { align-self: flex-end; margin-top: 0.25rem; font-size: 0.85rem; font-weight: 600; color: #b91c1c; }
 .ms-score-readonly { font-size: 1.6rem; font-weight: 700; color: var(--green-900); width: 72px; text-align: center; display: inline-block; }
 .ms-score-diff { font-size: 0.9rem; font-weight: 700; min-width: 28px; }
 .ms-score-diff.under { color: var(--green-600); }
