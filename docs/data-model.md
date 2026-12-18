@@ -7,7 +7,7 @@ One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The t
 - **org_members:** which organizer emails can see which organization.
 - **admin_users:** the site owner(s) recorded on first admin visit when no owner list is set.
 - **app_settings:** small site-wide settings.
-- **leads:** booking form and upgrade requests. Where each came from is in `source`. `ref_org` and `ref_via` (FL-34, migration 0029) record which outing's "Live scoring by Fairways Live" link sent the visitor (org slug, and lb, recap or embed); saved only for an existing org, never an IP or device id. Anyone can type a ref, so treat it as a hint, not proof.
+- **leads:** booking form and upgrade requests. Where each came from is in `source`. `ref_org` and `ref_via` (FL-34, migration 0029) record which outing's "Live scoring by Fairways Live" link sent the visitor (org slug, and lb, recap or embed); saved only for an existing org, never an IP or device id. Anyone can type a ref, so treat it as a hint, not proof. `org_id` (FL-36, migration 0031) ties an upgrade request to its group, so an open request can hold the Free 72-hour delete.
 
 ## Courses
 - **courses:** a course for an organization, with ratings, slope, tee and where its data came from.
@@ -32,6 +32,8 @@ One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The t
 - **seasons:** a group's season: dates, points rule and options.
 - **audit_log:** who changed what and when.
 - **rate_limits:** counters for rate limits. Keys are hashed, so no IP address is stored.
+- **removed_rounds:** (FL-19, migration 0030) for 90 days after a Free round is deleted, its group and round slugs, a hash of its scorer link and the time, so an old link can say "this Free round was cleared". No names or scores.
+- **schema_migrations:** which migration files this database has had (FL-24; made by `scripts/migrate.mjs`, not a numbered file).
 
 ## Link keys
 Scorecard links are long random keys. Anyone with the link can score for that team, so links are never put in alerts or logs and scorer pages tell search engines not to index them.

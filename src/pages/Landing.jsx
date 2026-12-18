@@ -22,7 +22,7 @@ const PACKAGES = [
       'I build the event and load your teams',
       'Printed QR scorecard pack, one per team',
       'Live leaderboard on phones and the clubhouse TV',
-      'Skins, closest to the pin and long drive',
+      'Skins and side games alongside the scramble',
       'Sponsor logos on the leaderboard and TV',
       'Results sheet the same day',
     ],
@@ -456,14 +456,14 @@ export default function Landing() {
               <div className="lp-mini-card">
                 <div className="lp-mini-label">Skins · Hole 7</div>
                 <div className="lp-mini-value">Magnolia</div>
-                <div className="lp-mini-sub">carries $40</div>
+                <div className="lp-mini-sub">carries 2 skins</div>
               </div>
             </div>
             <div className="lp-preview-decor lp-preview-decor-2" aria-hidden="true">
               <div className="lp-mini-card">
-                <div className="lp-mini-label">Closest to pin · 14</div>
+                <div className="lp-mini-label">Birdie · Hole 14</div>
                 <div className="lp-mini-value">J. Marten</div>
-                <div className="lp-mini-sub">4′ 2″</div>
+                <div className="lp-mini-sub">on the TV ticker</div>
               </div>
             </div>
           </div>
@@ -515,7 +515,7 @@ export default function Landing() {
                 </svg>
               </div>
               <h3>Custom games</h3>
-              <p>Skins, Wolf, match play, Nassau, side games, closest-to-the-pin — run them alongside the main event without a spreadsheet in sight.</p>
+              <p>Skins, Wolf, match play, Nassau, bingo bango bongo — run them alongside the main event without a spreadsheet in sight.</p>
             </div>
 
             <div className="lp-feature">
@@ -605,7 +605,7 @@ export default function Landing() {
                   <div className="lp-game-name">Cypress</div>
                   <div className="lp-game-score">3 <span>(−1)</span></div>
                 </div>
-                <div className="lp-game-pot">Pot: $80 · carried from 8</div>
+                <div className="lp-game-pot">Worth 2 skins · carried from 8</div>
               </div>
               <div className="lp-game-card lp-game-card-2">
                 <div className="lp-game-card-head"><span className="lp-game-tag lp-game-tag-alt">MATCH</span><span className="lp-game-hole">Redbud v. Hickory</span></div>
@@ -615,12 +615,12 @@ export default function Landing() {
                 </div>
               </div>
               <div className="lp-game-card lp-game-card-3">
-                <div className="lp-game-card-head"><span className="lp-game-tag lp-game-tag-gold">CTP</span><span className="lp-game-hole">Hole 14 · Par 3</span></div>
+                <div className="lp-game-card-head"><span className="lp-game-tag lp-game-tag-gold">BIRDIE</span><span className="lp-game-hole">Hole 14 · Par 3</span></div>
                 <div className="lp-game-winner">
                   <div className="lp-game-name">J. Marten</div>
-                  <div className="lp-game-score">4′ 2″</div>
+                  <div className="lp-game-score">2 <span>(−1)</span></div>
                 </div>
-                <div className="lp-game-pot">1st to post · 6 groups remaining</div>
+                <div className="lp-game-pot">Live on the leaderboard and TV</div>
               </div>
             </div>
           </div>
@@ -630,7 +630,7 @@ export default function Landing() {
       {/* ═══ PROOF ═══ */}
       <section className="lp-proof">
         <div className="lp-section-inner">
-          <p className="lp-proof-quote">Run live in July 2026 at a full-field four-person shotgun scramble: QR scorecards on every cart, tee-box assignments by hole, skins settled automatically and the leaderboard on the clubhouse TV.</p>
+          <p className="lp-proof-quote">Run live in July 2026 at a full-field four-person shotgun scramble: QR scorecards on every cart, tee-box assignments by hole, skins worked out automatically and the leaderboard on the clubhouse TV.</p>
         </div>
       </section>
 

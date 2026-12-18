@@ -16,7 +16,7 @@ Schema changes go to production **before** the code that needs them. Look first,
 node scripts/migrate.mjs --remote --dry-run
 node scripts/migrate.mjs --remote
 ```
-The script keeps a `schema_migrations` table and runs only files not yet recorded, so older `ALTER TABLE` files never run twice. Production needs a one-time `--baseline` (marking the files already applied) before the first plain `--remote` run; until then the script refuses and says so. Anything that deletes or rewrites data needs Chris's OK first.
+The script keeps a `schema_migrations` table and runs only files not yet recorded, so older `ALTER TABLE` files never run twice. A database that has tables but no record needs a one-time `--baseline` (marking the files already applied) before the first plain `--remote` run; until then the script refuses and says so. Production has had its baseline since FL-24 (Dec 18, 2026). Anything that deletes or rewrites data needs Chris's OK first.
 
 ## The admin lock (Cloudflare Access)
 - `/admin` and `/api/admin` are behind a Cloudflare Access application. Access signs people in and adds a signed token to every request.
@@ -27,7 +27,7 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 
 ## Alerts
 - Every API error is logged in the Cloudflare dashboard (Workers & Pages, golf-platform, Logs).
-- On the live site errors also go to Chris's phone through ntfy. The topic name is set in `wrangler.toml`; don't copy it anywhere else.
+- On the live site errors also go to Chris's phone through ntfy (errors only; requests come by email, below). The topic name is set in `wrangler.toml`; don't copy it anywhere else.
 - To keep the phone quiet: the same error once per 10 minutes, at most 6 alerts per 10 minutes, preview deploys never alert, scorecard link keys are masked.
 - ntfy is for errors only (FL-31). No names, emails, phones or notes ever go to it. Booking, upgrade and Free-start pushes were removed, and so was the LEAD_WEBHOOK_URL post.
 
@@ -45,7 +45,7 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 - API replies are built with the helpers in `functions/_shared.js` (`json`, `err`, `replyWith` for a route-specific `Cache-Control`). Every function must import them; a test fails if a file makes its own copy.
 
 ## Rate limits
-`functions/_rate_limit.js` keeps counters in D1. It is used on the booking form, Free start, group-code login, upgrade requests, browser error reports and the group scorecard's round and code routes. Hole score saves on both scorecards have no rate limit yet (proposal FL-25). It lets requests through if the table is missing, so a missed migration never takes a form down.
+`functions/_rate_limit.js` keeps counters in D1. It is used on the booking form, Free start, group-code login, upgrade requests, browser error reports and the group scorecard's round and code routes. Every score write on both scorecards (team card: hole, players-hole, mulligan, your-hole, submit; group card: hole, mulligan, your-hole, wolf, press, bbb) goes through `limitScoreWrite`: 300 per link and 3,000 per network every 5 minutes, answered with 429 and `Retry-After`. The offline queue keeps the score on the phone and retries a 429 (FL-25). The group card's points values (`stakes`) have their own counter, 60 an hour per link. It lets requests through if the table is missing, so a missed migration never takes a form down.
 
 ## Free rounds: 72 hours (FL-19)
 
