@@ -23,10 +23,10 @@ const TABLE_SQL = `CREATE TABLE IF NOT EXISTS access_eval_keys (
 const KEY_ID = 'v1';
 const ALG = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 const JWKS_TTL_MS = 10 * 60 * 1000;
-// A token naming a key we don't have makes us fetch the team keys again,
-// but at most once a minute, so junk tokens can't make every call fetch.
-const FORCE_REFRESH_MS = 60 * 1000;
-let teamKeys = { domain: null, keys: null, at: 0, forcedAt: 0 };
+// A token naming an unknown key id forces a fresh certs fetch at most once a
+// minute, so made-up key ids can't turn every request into a fetch.
+const FORCED_REFRESH_MS = 60 * 1000;
+let teamKeys = { domain: null, keys: null, at: 0 };
 let ownKeys = null;
 
 export function b64urlFromBytes(bytes) {
@@ -71,7 +71,7 @@ export async function getOwnKeys(db) {
   return ownKeys;
 }
 
-export function resetCachesForTest() { ownKeys = null; teamKeys = { domain: null, keys: null, at: 0, forcedAt: 0 }; }
+export function resetCachesForTest() { ownKeys = null; teamKeys = { domain: null, keys: null, at: 0 }; }
 
 export async function signJwt(payload, keys) {
   const head = b64urlJson({ alg: 'RS256', kid: keys.kid, typ: 'JWT' });
@@ -82,15 +82,12 @@ export async function signJwt(payload, keys) {
 
 async function getTeamKeys(teamDomain, fetchImpl, force = false) {
   const cached = teamKeys.domain === teamDomain && teamKeys.keys;
-  if (cached && !force && Date.now() - teamKeys.at < JWKS_TTL_MS) return teamKeys.keys;
-  if (cached && force && Date.now() - teamKeys.forcedAt < FORCE_REFRESH_MS) return teamKeys.keys;
+  const age = Date.now() - teamKeys.at;
+  if (cached && age < (force ? FORCED_REFRESH_MS : JWKS_TTL_MS)) return teamKeys.keys;
   const res = await fetchImpl(`https://${teamDomain}/cdn-cgi/access/certs`);
   if (!res.ok) throw new Error(`certs fetch failed: ${res.status}`);
   const body = await res.json();
-  teamKeys = {
-    domain: teamDomain, keys: Array.isArray(body.keys) ? body.keys : [], at: Date.now(),
-    forcedAt: force ? Date.now() : teamKeys.forcedAt,
-  };
+  teamKeys = { domain: teamDomain, keys: Array.isArray(body.keys) ? body.keys : [], at: Date.now() };
   return teamKeys.keys;
 }
 

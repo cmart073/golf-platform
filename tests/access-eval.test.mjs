@@ -113,16 +113,16 @@ await t('review: owner named in ADMIN_EMAILS passes', async () => {
   assert.equal((await checkAnswer(db, out)).success, true);
 });
 
-await t('review: unknown key ids refetch team keys at most once a minute', async () => {
+await t('made-up key ids force at most one certs fetch a minute', async () => {
   resetCachesForTest();
   let fetches = 0;
-  const counting = async () => { fetches++; return { ok: true, json: async () => ({ keys: [teamPub] }) }; };
+  const counting = async (u) => { fetches++; return fetchCerts(u); };
   const base = { iss: `https://${TEAM}`, exp: now() + 60, nonce: 'n', identity: { email: 'organizer@example.com' } };
   for (let i = 0; i < 5; i++) {
-    const tok = await teamToken(base, team.privateKey, `junk${i}`);
+    const tok = await teamToken(base, team.privateKey, `made-up-${i}`);
     assert.equal((await evaluate(db, env, { token: tok }, counting)).status, 403);
   }
-  assert.ok(fetches <= 2, `expected at most 2 cert fetches, got ${fetches}`);
+  assert.equal(fetches, 1, `certs fetched ${fetches} times`);
   const good = await teamToken(base);
   assert.equal((await evaluate(db, env, { token: good }, counting)).status, 200);
 });
