@@ -191,3 +191,25 @@ console.log('All hardening tests passed');
     assert.ok(!BAD.test('Side games: skins, wolf, nassau and more.'));
   });
 }
+
+// FL-31: ntfy carries errors only. No function file but _alert.js talks to
+// ntfy.sh, and _alert.js has a single ntfy send (reportError's).
+{
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const files = [];
+  const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.js')) files.push(p); } };
+  walk(new URL('../functions', import.meta.url).pathname);
+  t('only _alert.js sends to ntfy, and only for errors', () => {
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      if (f.endsWith('/functions/_alert.js')) {
+        assert.equal((src.match(/fetch\(`https:\/\/ntfy\.sh/g) || []).length, 1, '_alert.js has more than one ntfy send');
+        assert.ok(!/export function notify/.test(src), '_alert.js exports a request push again');
+      } else {
+        assert.ok(!src.includes('ntfy.sh'), `${f} talks to ntfy`);
+        assert.ok(!src.includes('LEAD_WEBHOOK_URL'), `${f} posts leads to an outside webhook`);
+      }
+    }
+  });
+}

@@ -16,13 +16,18 @@ export default function AdminHome() {
   const [error, setError] = useState('');
 
   const [leads, setLeads] = useState([]);
+  const [stale, setStale] = useState(null);
+  const [showStale, setShowStale] = useState(false);
   const [me, setMe] = useState(null);
 
   useEffect(() => {
     api.getOrgs().then(setOrgs).catch(console.error).finally(() => setLoading(false));
     api.getMe().then((m) => {
       setMe(m);
-      if (m.owner) api.getLeads().then(setLeads).catch(() => setLeads([]));
+      if (m.owner) {
+        api.getLeads().then(setLeads).catch(() => setLeads([]));
+        api.getStaleLeads().then(setStale).catch(() => setStale(null));
+      }
     }).catch(() => setMe({ owner: false }));
   }, []);
   const isOwner = !!me?.owner;
@@ -125,6 +130,24 @@ export default function AdminHome() {
               </div>
             ))}
           </div>
+          {stale && (
+            <div style={{ borderTop: '1px solid var(--slate-200)', marginTop: '0.75rem', paddingTop: '0.75rem', fontSize: '0.85rem', color: 'var(--slate-600)' }}>
+              Older than 24 months and never booked: {stale.count}
+              {stale.count > 0 && (
+                <button className="btn btn-secondary" style={{ marginLeft: '0.75rem', padding: '0.2rem 0.6rem', fontSize: '0.8rem' }} onClick={() => setShowStale(v => !v)}>
+                  {showStale ? 'Hide list' : 'Show list'}
+                </button>
+              )}
+              {showStale && (
+                <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.1rem' }}>
+                  {stale.leads.map(l => (
+                    <li key={l.id}>{l.name || 'No name given'}{l.organization ? ` · ${l.organization}` : ''} · {l.package || 'No plan'} · {l.status} · {new Date(l.created_at).toLocaleDateString()}</li>
+                  ))}
+                </ul>
+              )}
+              <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem', marginTop: '0.25rem' }}>List only. Nothing is deleted.</div>
+            </div>
+          )}
         </div>
       )}
 

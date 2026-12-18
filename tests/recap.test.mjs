@@ -84,3 +84,12 @@ t('results route sits before the event route and the page renders no raw HTML', 
     assert.ok(!/access_token|scorer_token/.test(src), `${f} touches no team tokens`);
   }
 });
+
+// FL-31: the results page tells organizers how to have an event taken down.
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/pages/ResultsRecap.jsx', import.meta.url), 'utf8');
+  if (!/want this event taken down\? Email/.test(src) || !src.includes('CONTACT_MAILTO')) {
+    console.log('FAIL results page takedown line'); process.exitCode = 1;
+  } else console.log('PASS results page takedown line');
+}

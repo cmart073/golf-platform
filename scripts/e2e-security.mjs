@@ -130,7 +130,7 @@ async function main() {
   ok((await call('GET', `/api/admin/events/${A.ev.id}`, { as: ORG_A_USER })).status === 200, 'organizer A cannot open own event');
   // Owner-only routes refuse organizer A.
   for (const [v, p, body] of [
-    ['GET', '/api/admin/leads'], ['GET', '/api/admin/members'], ['POST', '/api/admin/orgs', { name: 'x', slug: 'x' }],
+    ['GET', '/api/admin/leads'], ['GET', '/api/admin/leads?stale=1'], ['GET', '/api/admin/members'], ['POST', '/api/admin/orgs', { name: 'x', slug: 'x' }],
     ['GET', '/api/admin/settings/course-data'], ['POST', '/api/admin/members', { org_id: A.org.id, email: 'evil@example.com' }],
   ]) {
     const r = await call(v, p, { as: ORG_A_USER, body });
@@ -448,6 +448,19 @@ async function main() {
   ok(oldFree.status === 409 && /Refresh the page/.test(oldFree.data?.error || ''), `old Free email sign-up -> ${oldFree.status} (should ask to refresh, not save)`);
   const notJson = await fetch(BASE + '/api/public/lead', { method: 'POST', body: 'nope' });
   ok(notJson.status === 400, `non-JSON lead -> ${notJson.status}`);
+  // FL-31: a real booking is still saved (shown in admin) with ntfy off for
+  // requests, and the 24-month list is count + rows, never a delete.
+  const leadIp = { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` };
+  const leadMail = `zz-sec-lead-${RUN}@example.com`;
+  const realLead = await call('POST', '/api/public/lead', { headers: leadIp, body: { name: 'zz lead', email: leadMail, package: 'Outing', notes: 'line1\nline2' } });
+  ok(realLead.status === 201 && realLead.data?.id, `booking request -> ${realLead.status}`);
+  const allLeads = await must('GET', '/api/admin/leads', {});
+  ok((Array.isArray(allLeads) ? allLeads : []).some((l) => l.email === leadMail), 'booking request not listed in admin');
+  const staleLeads = await must('GET', '/api/admin/leads?stale=1', {});
+  ok(typeof staleLeads.count === 'number' && Array.isArray(staleLeads.leads) && !staleLeads.leads.some((l) => l.email === leadMail || 'email' in l),
+    `stale leads list -> ${JSON.stringify(staleLeads).slice(0, 160)}`);
+  const leadDel = await call('DELETE', '/api/admin/leads', { body: { id: realLead.data?.id } });
+  ok(leadDel.status === 405 || leadDel.status === 404, `leads DELETE should not exist -> ${leadDel.status}`);
 
   // 7. Garbage bodies never produce a 500 or a stack trace.
   for (const p of [`/api/score/${token}/hole`, '/api/public/lead', '/api/public/client-error']) {

@@ -29,6 +29,7 @@
 .rr-sponsors-wrap { text-align: center; }
 .rr-sponsors-wrap .lb-sponsors { margin-top: 0.5rem; }
 .rr-footer { text-align: center; color: var(--slate-500); font-size: 0.85rem; margin: 2rem 0 1rem; }
+.rr-takedown { margin-top: 0.4rem; font-size: 0.8rem; }
 .share-results-url { width: 100%; padding: 0.5rem; font-size: 0.9rem; border: 1px solid var(--slate-200); border-radius: 8px; }
 
 @media print {

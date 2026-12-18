@@ -1,9 +1,10 @@
 // POST /api/public/lead — booking request from the landing page.
-// Stores the request in D1, pushes it to Chris's ntfy topic on the live
-// site, and, when LEAD_WEBHOOK_URL is set (Slack, Discord
-// or ntfy-style webhook), pings it so a new request is seen right away.
+// Stores the request in D1 (the admin page lists it) and, when request
+// emails are switched on, emails Chris the details (FL-31). Nothing goes to
+// ntfy or any other outside webhook: those carry errors only.
 import { newId, json, err, now } from '../../_shared.js';
-import { notifyBooking, leadSummary } from '../../_alert.js';
+import { leadSummary } from '../../_alert.js';
+import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
@@ -68,18 +69,17 @@ export async function onRequestPost(context) {
     clean(request.headers.get('referer'), 300), now()
   ).run();
 
-  notifyBooking(context, lead);
-
-  if (env.LEAD_WEBHOOK_URL) {
-    const text = `New Fairways Live request: ${leadSummary(lead).replace(/\n/g, ' · ')}`;
-    context.waitUntil(
-      fetch(env.LEAD_WEBHOOK_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, content: text }),
-      }).catch(() => {})
-    );
-  }
+  emailChris(context, {
+    subject: 'New booking request',
+    lines: [
+      ['', leadSummary(lead)],
+      ['Email', lead.email],
+      ['Phone', lead.phone],
+      ['Format', lead.format],
+      ['Note', lead.notes],
+      ['', 'Open https://fairwayslive.com/admin to answer it.'],
+    ],
+  });
 
   return json({ ok: true, id }, 201);
 }

@@ -67,6 +67,7 @@ export const api = {
 
   // Admin - Booking requests
   getLeads: () => request('/api/admin/leads'),
+  getStaleLeads: () => request('/api/admin/leads?stale=1'),
   setLeadStatus: (id, status) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, status }) }),
 
   // Admin - Orgs

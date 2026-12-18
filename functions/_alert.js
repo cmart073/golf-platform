@@ -1,4 +1,8 @@
-// Error alerts. Every failure is logged (Cloudflare dashboard → Workers &
+// Error alerts only (FL-31). ntfy is for errors and outages; never put
+// personal details in it: no names, emails, phones, notes or form fields.
+// Booking and upgrade requests email Chris instead (functions/_mail.js).
+//
+// Every failure is logged (Cloudflare dashboard → Workers &
 // Pages → golf-platform → Logs). On the live site it is also pushed to
 // Chris's phone through ntfy (https://ntfy.sh): ALERT_NTFY_TOPIC names the
 // private topic his ntfy app subscribes to. ALERT_WEBHOOK_URL (Slack,
@@ -86,10 +90,8 @@ export function reportError(context, where, error) {
   return all;
 }
 
-// New booking request: a friendly push to the same ntfy topic, live site
-// only. It carries what the request is for, not the person's email, phone
-// or notes; those stay in the admin page the push opens.
-// One short summary of a booking request. The form now asks only for
+// One short summary of a booking request, used in the email body to Chris
+// (functions/_mail.js), never in an ntfy push. The form now asks only for
 // name, email, plan, an optional organization and a note; older requests
 // may still carry event details, so those are added when present.
 export function leadSummary(lead) {
@@ -102,78 +104,4 @@ export function leadSummary(lead) {
     lead.teams ? `${lead.teams} teams` : null,
   ].filter(Boolean).join(' ');
   return [who, plan, event].filter(Boolean).join('\n').slice(0, 600);
-}
-
-export function notifyBooking(context, lead) {
-  const env = context?.env || {};
-  const topic = env.ALERT_NTFY_TOPIC;
-  if (!topic) return Promise.resolve({ skipped: 'no destination' });
-  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
-
-  const text = leadSummary(lead);
-
-  const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-    method: 'POST',
-    headers: {
-      Title: 'New Fairways Live booking request',
-      Priority: 'high',
-      Tags: 'golf,tada',
-      Click: 'https://fairwayslive.com/admin',
-    },
-    body: text,
-  }).then((r) => ({ ntfy: r.status }))
-    .catch((e) => {
-      console.error(`[fairways-live] booking push failed: ${e?.message || e}`);
-      return { ntfy_error: String(e?.message || e).slice(0, 200) };
-    });
-  if (context?.waitUntil) context.waitUntil(send);
-  return send;
-}
-
-// A Free group started a round on its own: a quiet push to the same topic,
-// live site only, at most a few per 10 minutes per Worker instance so a
-// burst of sign-ups can't flood the phone. It names the group, not players.
-let freeWindow = 0;
-let freeSent = 0;
-export function notifyFreeStart(context, groupName) {
-  const env = context?.env || {};
-  const topic = env.ALERT_NTFY_TOPIC;
-  if (!topic) return Promise.resolve({ skipped: 'no destination' });
-  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
-  const t = Date.now();
-  if (t - freeWindow > QUIET_MS) { freeWindow = t; freeSent = 0; }
-  if (freeSent >= 3) return Promise.resolve({ skipped: 'quiet period' });
-  freeSent++;
-  const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-    method: 'POST',
-    headers: { Title: 'Free group started a round', Priority: 'default', Tags: 'golf', Click: 'https://fairwayslive.com/admin' },
-    body: `${String(groupName || 'A Free group').slice(0, 80)} started scoring on its own.`,
-  }).then((r) => ({ ntfy: r.status }))
-    .catch((e) => {
-      console.error(`[fairways-live] free start push failed: ${e?.message || e}`);
-      return { ntfy_error: String(e?.message || e).slice(0, 200) };
-    });
-  if (context?.waitUntil) context.waitUntil(send);
-  return send;
-}
-
-// FL-15: an existing Free group asked to upgrade from its season page.
-// Live site only; names the group and the plan, not the person.
-export function notifyUpgrade(context, { group, plan, verified }) {
-  const env = context?.env || {};
-  const topic = env.ALERT_NTFY_TOPIC;
-  if (!topic) return Promise.resolve({ skipped: 'no destination' });
-  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
-  const body = `Upgrade request: ${String(group || 'A Free group').slice(0, 80)} -> ${String(plan || '').slice(0, 30)}${verified ? ' (from their scorecard device)' : ''}`;
-  const send = fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-    method: 'POST',
-    headers: { Title: 'Fairways Live upgrade request', Priority: 'high', Tags: 'golf,arrow_up', Click: 'https://fairwayslive.com/admin' },
-    body,
-  }).then((r) => ({ ntfy: r.status }))
-    .catch((e) => {
-      console.error(`[fairways-live] upgrade push failed: ${e?.message || e}`);
-      return { ntfy_error: String(e?.message || e).slice(0, 200) };
-    });
-  if (context?.waitUntil) context.waitUntil(send);
-  return send;
 }

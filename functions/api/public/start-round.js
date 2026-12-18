@@ -5,7 +5,6 @@
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { cleanStart, createFreeGroup, roundLinks } from '../../_free_start.js';
-import { notifyFreeStart } from '../../_alert.js';
 import { assignCode } from '../../_group_code.js';
 
 export async function onRequestPost(context) {
@@ -33,7 +32,6 @@ export async function onRequestPost(context) {
   const made = await createFreeGroup(env.DB, start);
   // FL-14: the group code is shown once, here; only its hash is stored.
   const groupCode = await assignCode(env.DB, made.orgId);
-  notifyFreeStart(context, start.group);
 
   return json({
     ok: true,

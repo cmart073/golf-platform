@@ -9,6 +9,7 @@ import { formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
 import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
+import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
 import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
 
@@ -207,5 +208,10 @@ export default function ResultsRecap() {
 }
 
 function RecapFooter() {
-  return <div className="rr-footer">Live scoring by <Link to="/">Fairways Live</Link></div>;
+  return (
+    <div className="rr-footer">
+      Live scoring by <Link to="/">Fairways Live</Link>
+      <div className="rr-takedown">Organizer: want this event taken down? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a></div>
+    </div>
+  );
 }

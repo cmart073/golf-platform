@@ -28,7 +28,13 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 - Every API error is logged in the Cloudflare dashboard (Workers & Pages, golf-platform, Logs).
 - On the live site errors also go to Chris's phone through ntfy. The topic name is set in `wrangler.toml`; don't copy it anywhere else.
 - To keep the phone quiet: the same error once per 10 minutes, at most 6 alerts per 10 minutes, preview deploys never alert, scorecard link keys are masked.
-- Upgrade requests also send an ntfy push.
+- ntfy is for errors only (FL-31). No names, emails, phones or notes ever go to it. Booking, upgrade and Free-start pushes were removed, and so was the LEAD_WEBHOOK_URL post.
+
+## Request emails (FL-31)
+- Booking and upgrade requests are always saved in the admin page (Booking requests card).
+- When switched on, Chris also gets an email for each one (`functions/_mail.js`). Subjects carry no names ("New booking request", "Upgrade request: Crew"); details are in the body. Only Chris is emailed; the person asking never is.
+- It needs three things, and stays off until all three are set: a `send_email` binding named `MAIL_TO_CHRIS` with `destination_address` set to Chris's verified Email Routing destination, `MAIL_TO_ADDRESS` set to that same address, and `MAIL_ENABLED = "true"`. Sending to a verified destination is free. If Pages refuses the binding, the fallback is Cloudflare's Email REST API with an API token Chris makes.
+- The admin Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 
 ## Security headers and caching
 - Every API answer gets strict headers from `functions/_middleware.js` (no framing, no sniffing, no referrer).

@@ -1,0 +1,94 @@
+// FL-31: request emails to Chris only, through Cloudflare's send_email
+// binding (Email Routing to his own verified address, free).
+//
+// Personal details (a booking's name, email, phone, note) never go to ntfy;
+// they go here, by email to Chris. The recipient is fixed by the binding's
+// destination_address in the Cloudflare setup, so this code can't email
+// anyone else and the public forms can't be used to send mail to strangers.
+//
+// Off unless all three hold: the MAIL_TO_CHRIS binding exists, MAIL_ENABLED
+// is "true", and the request is on the live site. Until then requests still
+// land in the admin page's Booking requests card (Chris's "no ping" choice).
+// Never blocks a request: sending runs in waitUntil and failures are logged
+// with reportError without the email body.
+import { reportError } from './_alert.js';
+
+const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
+export const MAIL_FROM = 'alerts@fairwayslive.com';
+export const MAIL_FROM_NAME = 'Fairways Live';
+const MAX_SUBJECT = 80;
+const MAX_BODY = 4000;
+
+// Subjects never carry names, email addresses or phone numbers.
+export function subjectOk(subject) {
+  const s = String(subject ?? '');
+  if (!s.trim() || s.length > MAX_SUBJECT) return false;
+  if (/[\r\n]/.test(s) || s.includes('@')) return false;
+  if (/\d{7,}/.test(s.replace(/[\s().-]/g, ''))) return false;
+  return true;
+}
+
+// One "Label: value" line per field. CR/LF inside a value is flattened so a
+// form field can't add lines or headers.
+export function mailBody(lines) {
+  const out = [];
+  for (const [label, value] of lines) {
+    if (value == null || value === '') continue;
+    const v = String(value).replace(/[\r\n]+/g, ' ').trim();
+    if (v) out.push(label ? `${label}: ${v}` : v);
+  }
+  return out.join('\n').slice(0, MAX_BODY);
+}
+
+function hostOf(context) {
+  try { return new URL(context.request.url).hostname; } catch { return ''; }
+}
+
+// A plain-text message as raw MIME (what EmailMessage takes). The "To" is
+// a placeholder: the binding's destination_address decides who gets it.
+export function rawMessage({ subject, text, to }) {
+  const id = `<${crypto.randomUUID()}@fairwayslive.com>`;
+  const b64 = btoa(unescape(encodeURIComponent(text)));
+  const wrapped = b64.replace(/.{1,76}/g, '$&\r\n');
+  return [
+    `From: "${MAIL_FROM_NAME}" <${MAIL_FROM}>`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    `Message-ID: ${id}`,
+    `Date: ${new Date().toUTCString()}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapped,
+  ].join('\r\n');
+}
+
+async function defaultMakeMessage(from, to, raw) {
+  const { EmailMessage } = await import('cloudflare:email');
+  return new EmailMessage(from, to, raw);
+}
+
+// emailChris(context, { subject, lines }) -> Promise of { sent } or { skipped }.
+// deps.makeMessage is for tests only.
+export function emailChris(context, { subject, lines }, deps = {}) {
+  const env = context?.env || {};
+  const binding = env.MAIL_TO_CHRIS;
+  if (!binding || typeof binding.send !== 'function') return Promise.resolve({ skipped: 'no binding' });
+  if (String(env.MAIL_ENABLED || '') !== 'true') return Promise.resolve({ skipped: 'mail off' });
+  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  if (!subjectOk(subject)) return Promise.resolve({ skipped: 'bad subject' });
+  const text = mailBody(lines || []);
+  const to = String(env.MAIL_TO_ADDRESS || 'chris@fairwayslive.com');
+  const make = deps.makeMessage || defaultMakeMessage;
+  const send = Promise.resolve()
+    .then(() => make(MAIL_FROM, to, rawMessage({ subject, text, to })))
+    .then((msg) => binding.send(msg))
+    .then(() => ({ sent: true }))
+    .catch((e) => {
+      reportError(context, 'mail', new Error(String(e?.message || e).slice(0, 200)));
+      return { mail_error: true };
+    });
+  if (context?.waitUntil) context.waitUntil(send);
+  return send;
+}

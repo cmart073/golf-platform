@@ -1,9 +1,10 @@
 // POST /api/public/org/:orgSlug/upgrade-request (FL-15)
 // A Free group asks to move to a paid group plan from its season page.
-// Saved as a lead (source season_upgrade) tied to that group, with an ntfy
-// push to Chris. No payment, no plan change, no email to anyone.
+// Saved as a lead (source season_upgrade) tied to that group. When request
+// emails are on, Chris gets one (FL-31); nothing goes to ntfy. No payment,
+// no plan change, no email to the person asking.
 import { newId, json, err, now } from '../../../../_shared.js';
-import { notifyUpgrade } from '../../../../_alert.js';
+import { emailChris } from '../../../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../../../_rate_limit.js';
 import { cleanUpgrade, upgradeNotes } from '../../../../_upgrade_request.js';
 
@@ -44,6 +45,18 @@ export async function onRequestPost(context) {
      VALUES (?, ?, ?, ?, ?, ?, 'new', 'season_upgrade', ?)`
   ).bind(newId('lead_'), lead.name, lead.email, lead.organization, lead.package, lead.notes, now()).run();
 
-  notifyUpgrade(context, { group: org.name, plan: plan.label.replace(/^Group: /, ''), verified });
+  const planName = plan.label.replace(/^Group: /, '');
+  emailChris(context, {
+    subject: `Upgrade request: ${planName}`,
+    lines: [
+      ['Group', org.name],
+      ['Plan', planName],
+      ['Name', name],
+      ['Email', email],
+      ['Note', note],
+      ['', verified ? 'Sent from the group\'s own scorecard device.' : 'Not sent from a scorecard device.'],
+      ['', 'Open https://fairwayslive.com/admin to answer it.'],
+    ],
+  });
   return json({ ok: true }, 201);
 }
