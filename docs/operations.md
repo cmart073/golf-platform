@@ -96,7 +96,7 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 
 **Where it lives.** Workers KV namespace `FAIRWAYS_BACKUPS`, bound to fairways-ops as `BACKUPS`. Key `backup/YYYY-MM-DD.json.gz`, gzip JSON, kept 60 days (KV deletes old copies itself, so about 8 weekly copies). Free: one write a week is well inside the included KV usage. The namespace has no public route; only the ops Worker writes it. A copy over 20 MB is not written and sends an ntfy push. Any failure sends one push with counts only. Status: `SELECT * FROM monitor_state WHERE check_id = 'backup'`.
 
-**Switching it on (once, when FL-38's Worker is live).** Create the KV namespace `FAIRWAYS_BACKUPS` (Cloudflare dashboard, Storage & Databases, KV, Create, or the API). Then in `workers/fairways-ops/wrangler.toml` add the binding and uncomment the weekly cron, and call `runBackup(env)` from `scheduled()` when `event.cron === "29 9 * * 1"`:
+**Switched on Dec 18, 2026.** Namespace `FAIRWAYS_BACKUPS` id `511cad4b14ee4360935e4d7916bfdcbc`, weekly cron live on fairways-ops; first copy Monday Dec 21. How it was done, for a rebuild: create the KV namespace `FAIRWAYS_BACKUPS` (Cloudflare dashboard, Storage & Databases, KV, Create, or the API). Then in `workers/fairways-ops/wrangler.toml` add the binding and uncomment the weekly cron, and call `runBackup(env)` from `scheduled()` when `event.cron === "29 9 * * 1"`:
 
 ```toml
 [[kv_namespaces]]

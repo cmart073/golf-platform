@@ -6,6 +6,7 @@
 //                redirect to Cloudflare Access; never followed).
 // Every hour   : the FL-19 Free 72-hour sweep (same code as the site).
 // Every day    : fairways-mail answers GET /health.
+// Every Monday : FL-40 weekly backup of paid data into KV (backup.js).
 //
 // State goes to D1 table monitor_state (migration 0037) so the ops watch
 // routine can read it. Two failures in a row push one ntfy alert, then one
@@ -13,6 +14,7 @@
 // no personal details, no tokens, no response bodies.
 
 import { runSweep, logCounts } from '../../functions/_free_retention.js';
+import { runBackup } from './backup.js';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
 
 const TIMEOUT_MS = 10000;
@@ -150,6 +152,7 @@ export async function runJobs(cron, env, deps = {}) {
       if (job === 'checks') out.checks = await runChecks(env, deps);
       if (job === 'sweep') out.sweep = await runSweepJob(env, deps);
       if (job === 'mail') out.mail = await runMailJob(env, deps);
+      if (job === 'backup') out.backup = await runBackup(env);
     } catch (e) {
       console.error(`[fairways-ops] ${job} failed:`, short(e?.message || e));
     }
