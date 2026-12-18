@@ -1,6 +1,7 @@
 import React from 'react';
 import { PRESETS } from '../../../functions/_game_guide.js';
 import { GuideToggle } from '../../components/GameGuide';
+import PlanLimitNote from '../../components/PlanLimitNote.jsx';
 
 const GROUPS = [
   ['outing', 'Outings and tournaments', 'Big fields, team links, live leaderboard.'],
@@ -8,7 +9,7 @@ const GROUPS = [
   ['custom', 'Something else', ''],
 ];
 
-export default function PresetStep({ selected, onPick }) {
+export default function PresetStep({ selected, onPick, isLocked = () => false, limit = null }) {
   return (
     <section className="wiz-section">
       <header className="wiz-section-head">
@@ -17,6 +18,7 @@ export default function PresetStep({ selected, onPick }) {
       <p className="wiz-hint" style={{ marginTop: '-0.5rem' }}>
         Pick the closest match. You can change games and settings on the next screens.
       </p>
+      <PlanLimitNote error={limit} />
       {GROUPS.map(([group, title, sub]) => (
         <div key={group} className="wiz-preset-group">
           <div className="wiz-preset-group-head">
@@ -29,7 +31,8 @@ export default function PresetStep({ selected, onPick }) {
                 key={p.id}
                 role="button"
                 tabIndex={0}
-                className={`wiz-preset-card ${selected === p.id ? 'on' : ''}`}
+                className={`wiz-preset-card ${selected === p.id ? 'on' : ''} ${isLocked(p) ? 'locked' : ''}`}
+                aria-disabled={isLocked(p) || undefined}
                 onClick={() => onPick(p)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}
               >
@@ -39,7 +42,7 @@ export default function PresetStep({ selected, onPick }) {
                     {p.team_size === 1 ? 'Individual' : `Teams of ${p.team_size}`}
                   </span>
                 </div>
-                <div className="wiz-fmt-name">{p.label}</div>
+                <div className="wiz-fmt-name">{p.label}{isLocked(p) && <span className="plan-chip">Outing plan</span>}</div>
                 <div className="wiz-fmt-desc">{p.blurb}</div>
                 {p.id !== 'custom' && <GuideToggle guideKey={p.rules_key} label="Rules" />}
               </div>

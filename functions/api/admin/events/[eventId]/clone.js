@@ -14,7 +14,7 @@
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { eventPlan, isOwner, countPlayers, playersNote, featureNote, checkEventLimit } from '../../../../_plan_limits.js';
+import { eventPlan, isOwner, countPlayers, playersNote, featureNote, checkEventLimit, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
 
@@ -30,6 +30,18 @@ export async function onRequestPost(context) {
     // FL-56: a clone or rematch is a new event for the plan's event limit.
     const limited = await checkEventLimit(context, sourceEvent.org_id, 'create');
     if (limited) return limited;
+
+    // FL-57: a clone is a new event, so an outing format carried over from a
+    // grandfathered source follows today's plan rule.
+    if (!isOwner(context)) {
+      const fmt = eventFormat(sourceEvent);
+      if (body.copy_teams === true) {
+        const { results: sized } = await db.prepare('SELECT team_name, players_json FROM teams WHERE event_id = ?').bind(sourceId).all();
+        fmt.team_size = Math.max(Number(fmt.team_size) || 0, largestTeam(sized || []));
+      }
+      const refused = checkFormat(context, await eventPlan(db, sourceId), fmt);
+      if (refused) return refused;
+    }
 
     const { results: sponsorsRows } = await db.prepare(
       'SELECT * FROM sponsors WHERE event_id = ? ORDER BY display_order ASC',

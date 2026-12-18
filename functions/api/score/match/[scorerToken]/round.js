@@ -20,7 +20,7 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
+import { planInfo, featureNote, playersNote, countPlayers, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { copyEventLeague } from '../../../../_leagues.js';
@@ -127,6 +127,13 @@ export async function onRequestPost(context) {
   ).bind(source.id).all();
   const entries = rematchEntries(teams);
   if (entries.length < 1) return err('This round has no players to bring back.', 409);
+  // FL-57: a rematch is a new round, so the source's format follows today's
+  // plan rule (no outing presets, teams of 3+ or shotgun on group plans).
+  // A scorer link is never the owner.
+  const fmt = eventFormat(source);
+  fmt.team_size = Math.max(Number(fmt.team_size) || 0, largestTeam(teams || []));
+  const formatRefused = checkFormat({ data: { access: { owner: false } } }, plan, fmt);
+  if (formatRefused) return formatRefused;
   // The plan's player cap holds, so a rematch can't grow a group past it.
   if (plan.players != null && countPlayers(entries.map((e) => ({ team_name: e.team_name, players_json: JSON.stringify(e.players) }))) > plan.players) {
     return json({ error: playersNote(plan), plan_limit: true }, 403);

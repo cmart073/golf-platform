@@ -1,7 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { getPreset } from '../../../../_game_guide.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { orgPlan, isOwner, checkEventLimit } from '../../../../_plan_limits.js';
+import { orgPlan, isOwner, checkEventLimit, checkFormat } from '../../../../_plan_limits.js';
 import { setSkinsCarryover } from '../../../../_game_scoring.js';
 import { checkLeague, setEventLeague } from '../../../../_leagues.js';
 
@@ -104,6 +104,13 @@ export async function onRequestPost(context) {
     const safeTeamSize = Number.isInteger(Number(team_size)) && Number(team_size) >= 1 && Number(team_size) <= 8
       ? Number(team_size) : null;
     const safeStartType = ['standard', 'shotgun', 'tee_times'].includes(start_type) ? start_type : 'standard';
+
+    // FL-57: charity scrambles, teams of 3+ and shotgun starts need an
+    // outing plan. Checked before anything is written.
+    const formatRefused = checkFormat(context, await orgPlan(db, orgId), {
+      format_preset: safePreset, team_size: safeTeamSize, start_type: safeStartType, games: normalized.games,
+    });
+    if (formatRefused) return formatRefused;
 
     const eventId = newId('evt_');
     const timestamp = now();

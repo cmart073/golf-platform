@@ -1387,6 +1387,89 @@ async function main() {
     ok((await call('GET', `/api/score/match/${lastTok}/context`)).status === 404, 'FL-50 group link outlived its deleted round');
   }
 
+  // FL-57: outing formats only on outing plans. Organizer A on League.
+  {
+    const setPlanA = (id) => must('PATCH', `/api/admin/orgs/${A.org.id}/season`, { body: { group_plan: id } });
+    const asA = { as: ORG_A_USER };
+    const made = [];
+    const create = (tag, extra, who = asA) => call('POST', `/api/admin/orgs/${A.org.id}/events`, {
+      ...who, body: { name: `zz-sec fmt ${tag}`, slug: `zz-sec-fmt-${tag}-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play'], ...extra },
+    });
+    const keep = (r) => { const id = r.data?.id || r.data?.event?.id; if (id) made.push(id); return id; };
+    await setPlanA('league');
+    const scr = await create('scr', { format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' });
+    ok(scr.status === 403 && scr.data?.plan_limit === true && scr.data?.book_plan === 'outing' && scr.data?.group_plan === true
+      && /Outing plan, \$249/.test(scr.data?.error || '') && /League/.test(scr.data?.error || ''), `FL-57 League charity scramble -> ${scr.status} ${JSON.stringify(scr.data).slice(0, 160)}`);
+    keep(scr);
+    const tex = await create('tex', { format_preset: 'texas_scramble', team_size: 2, start_type: 'standard' });
+    ok(tex.status === 403, `FL-57 League Texas scramble -> ${tex.status}`);
+    keep(tex);
+    const gun = await create('gun', { format_preset: 'custom', team_size: 2, start_type: 'shotgun' });
+    ok(gun.status === 403 && gun.data?.book_plan === 'outing', `FL-57 League shotgun -> ${gun.status}`);
+    keep(gun);
+    const big = await create('big', { format_preset: 'custom', team_size: 4 });
+    ok(big.status === 403, `FL-57 League teams of 4 -> ${big.status}`);
+    keep(big);
+    const bb = await create('bb', { format_preset: 'best_ball', team_size: 2, balls_counted: 1 });
+    ok(bb.status === 201, `FL-57 League 2-person best ball -> ${bb.status} ${JSON.stringify(bb.data).slice(0, 120)}`);
+    const bbId = keep(bb);
+    const jm = await create('jm', { format_preset: 'jeff_martin', team_size: 4, enabled_games: ['jeff_martin'] });
+    ok(jm.status === 201, `FL-57 League Jeff Martin teams of 4 -> ${jm.status} ${JSON.stringify(jm.data).slice(0, 120)}`);
+    keep(jm);
+    if (bbId) {
+      const pair = await call('POST', `/api/admin/events/${bbId}/teams`, { ...asA, body: { team_name: 'zz-sec pair', players: ['Pa', 'Pb'] } });
+      ok(pair.status === 201, `FL-57 League pair added -> ${pair.status}`);
+      const trio = await call('POST', `/api/admin/events/${bbId}/teams`, { ...asA, body: { team_name: 'zz-sec trio', players: ['Ta', 'Tb', 'Tc'] } });
+      ok(trio.status === 403 && trio.data?.book_plan === 'outing', `FL-57 League team of 3 -> ${trio.status}`);
+      if (pair.data?.id) {
+        const grow = await call('PATCH', `/api/admin/events/${bbId}/teams/${pair.data.id}`, { ...asA, body: { players: ['Pa', 'Pb', 'Pc'] } });
+        ok(grow.status === 403, `FL-57 League pair grown to 3 -> ${grow.status}`);
+      }
+    }
+    // A scramble the owner set up keeps working for the organizer (only a
+    // change counts); a clone of it follows the rule.
+    const old = await create('old', { format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' }, {});
+    ok(old.status === 201, `FL-57 owner sets up a scramble on League -> ${old.status}`);
+    const oldId = keep(old);
+    if (oldId) {
+      const t4 = await must('POST', `/api/admin/events/${oldId}/teams`, { body: { team_name: 'zz-sec four', players: ['F1', 'F2', 'F3', 'F4'] } });
+      const ren = await call('PATCH', `/api/admin/events/${oldId}/teams/${t4.id}`, { ...asA, body: { players: ['F1', 'F2', 'F3', 'F5'] } });
+      ok(ren.status === 200, `FL-57 grandfathered team name fix -> ${ren.status}`);
+      const evEdit = await call('PATCH', `/api/admin/events/${oldId}`, { ...asA, body: { name: 'zz-sec fmt old renamed' } });
+      ok(evEdit.status === 200, `FL-57 grandfathered event edit -> ${evEdit.status}`);
+      const live = await call('POST', `/api/admin/events/${oldId}/status`, { ...asA, body: { status: 'live' } });
+      ok(live.status === 200, `FL-57 grandfathered scramble goes live -> ${live.status} ${JSON.stringify(live.data).slice(0, 120)}`);
+      const sc = await call('POST', `/api/score/${t4.access_token}/hole`, { body: { hole_number: 1, strokes: 4 } });
+      ok(sc.status === 200, `FL-57 grandfathered scramble scores -> ${sc.status} ${JSON.stringify(sc.data).slice(0, 120)}`);
+      const cl = await call('POST', `/api/admin/events/${oldId}/clone`, { ...asA, body: { name: 'zz-sec fmt clone', slug: `zz-sec-fmt-clone-${RUN}` } });
+      ok(cl.status === 403 && cl.data?.book_plan === 'outing', `FL-57 League clone of a scramble -> ${cl.status}`);
+      keep(cl);
+      const ownerClone = await call('POST', `/api/admin/events/${oldId}/clone`, { body: { name: 'zz-sec fmt oclone', slug: `zz-sec-fmt-oclone-${RUN}` } });
+      ok([200, 201].includes(ownerClone.status), `FL-57 owner clone of a scramble -> ${ownerClone.status}`);
+      keep(ownerClone);
+    }
+    // Free: no round 2.
+    if (bbId) {
+      await setPlanA('group_free');
+      const r2 = await call('POST', `/api/admin/events/${bbId}/rounds`, { ...asA, body: {} });
+      ok(r2.status === 403 && r2.data?.upgrade === 'foursome', `FL-57 Free round 2 -> ${r2.status} ${JSON.stringify(r2.data).slice(0, 120)}`);
+      await setPlanA('league');
+      const r2l = await call('POST', `/api/admin/events/${bbId}/rounds`, { ...asA, body: {} });
+      ok([200, 201].includes(r2l.status), `FL-57 League round 2 -> ${r2l.status} ${JSON.stringify(r2l.data).slice(0, 120)}`);
+      keep(r2l);
+    }
+    // An outing plan runs a charity scramble.
+    await setPlanA('course_season');
+    const cs = await create('cs', { format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' });
+    ok(cs.status === 201, `FL-57 Course Season charity scramble -> ${cs.status} ${JSON.stringify(cs.data).slice(0, 120)}`);
+    keep(cs);
+    await setPlanA('full');
+    for (const id of made.reverse()) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

@@ -9,6 +9,7 @@ import {
   eventRowForRound, teamRowForRound, insertSql,
 } from '../../../../_multiday.js';
 import { newId, newToken, json, err } from '../../../../_shared.js';
+import { eventPlan, checkFormat } from '../../../../_plan_limits.js';
 
 async function loadGroup(db, eventId) {
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();
@@ -43,6 +44,10 @@ export async function onRequestPost(context) {
     const g = await loadGroup(db, context.params.eventId);
     if (!g) return err('Event not found', 404);
     const { root, rounds } = g;
+
+    // FL-57: Free has a 72-hour life, so no round 2 (owner never blocked).
+    const multiDayRefused = checkFormat(context, await eventPlan(db, root.id), { multi_day: true });
+    if (multiDayRefused) return multiDayRefused;
 
     if (rounds.length >= MAX_ROUNDS) return err(`An event can have ${MAX_ROUNDS} rounds at most.`);
     const date = body.date == null || body.date === '' ? null : String(body.date);

@@ -6,7 +6,7 @@ import { CONTACT_EMAIL } from '../lib/contact.js';
 // Course Season links to an email asking to renew.
 export function limitLink(err) {
   if (!err) return null;
-  if (err.bookPlan) return { href: `/?plan=${encodeURIComponent(err.bookPlan)}#book`, label: 'Book another outing' };
+  if (err.bookPlan) return { href: `/?plan=${encodeURIComponent(err.bookPlan)}#book`, label: err.groupPlan ? 'Book an Outing' : 'Book another outing' };
   if (err.renew) return { href: `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Renew Course Season')}`, label: 'Renew Course Season' };
   return null;
 }

@@ -1968,3 +1968,8 @@ html {
 }
 .help-line a { color: inherit; text-decoration: underline; }
 .results-link { display: inline-block; margin-top: 0.4rem; font-weight: 600; }
+
+/* FL-57: outing formats shown, locked, on group plans */
+.wiz-preset-card.locked, .wiz-mode-card.locked { opacity: 0.7; }
+.wiz-mode-card.locked { cursor: not-allowed; }
+.wiz-fmt-name .plan-chip, .wiz-mode-title .plan-chip { margin-left: 0.4rem; vertical-align: middle; }

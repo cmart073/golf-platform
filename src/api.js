@@ -24,6 +24,7 @@ function httpError(message, status, data = null) {
     e.planLimit = true;
     if (typeof data.book_plan === 'string') e.bookPlan = data.book_plan;
     if (data.renew) e.renew = true;
+    if (data.group_plan) e.groupPlan = true; // FL-57: a group plan asked for an outing format
   }
   return e;
 }

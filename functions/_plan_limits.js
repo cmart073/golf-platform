@@ -7,7 +7,7 @@
 // Plans come from GROUP_PLANS in _season.js. The features below match what
 // the homepage promises for each plan.
 
-import { planFor, entryPlayers } from './_season.js';
+import { planFor, entryPlayers, GROUP_PLANS } from './_season.js';
 import { ctToday, longDate } from './_pricing.js';
 
 export const PLAN_FEATURES = {
@@ -97,10 +97,25 @@ export async function checkRoster(context, eventId, change) {
   if (isOwner(context)) return null;
   const db = context.env.DB;
   const plan = await eventPlan(db, eventId);
-  if (plan.players == null) return null;
+  if (plan.players == null && !plan.group) return null;
   const { results } = await db.prepare('SELECT id, team_name, players_json FROM teams WHERE event_id = ?').bind(eventId).all();
-  const before = countPlayers(results || []);
-  const after = countPlayers(change(results || []));
+  const rows = results || [];
+  const next = change(rows);
+  // FL-57: group plans keep teams to 2 (Jeff Martin 4 on paid groups).
+  // Only growth counts: a team already bigger may stay that size.
+  if (plan.group) {
+    const ev = await db.prepare('SELECT format_preset, enabled_games_json FROM events WHERE id = ?').bind(eventId).first();
+    const cap = teamCapFor(plan, eventFormat(ev));
+    const was = new Map(rows.map((t) => [t.id, entryPlayers(t).length]));
+    for (const t of next || []) {
+      const n = entryPlayers(t).length;
+      const old = t.id != null && was.has(t.id) ? was.get(t.id) : 0;
+      if (n > cap && n > old) return denyFormat(plan, 'team_size');
+    }
+  }
+  if (plan.players == null) return null;
+  const before = countPlayers(rows);
+  const after = countPlayers(next);
   // Never block a change that does not add players (fixing a name, say).
   if (after <= plan.players || after <= before) return null;
   return deny(playersNote(plan));
@@ -231,4 +246,100 @@ export async function loadPlanTerms(db, orgId) {
     if (!/no such column|has no column/i.test(String(e?.message || e))) throw e;
     return { plan_ends_on: null, plan_founding: false, ready: false };
   }
+}
+
+// ── FL-57: outing formats belong to the outing plans ─────────────────
+// On the group plans (Free, Foursome, Crew, League) charity scrambles,
+// Texas scrambles, shambles, teams of 3 or more and shotgun starts are
+// refused; Free also has no multi-day rounds. Pairs formats, individual
+// stroke play, Stableford and every friends game stay on all group plans.
+// Jeff Martin Stableford keeps teams of 4 on the paid group plans.
+// Only a change counts: an event already saved with an outing format keeps
+// working. The owner is never blocked. Plan and reasons come from the
+// database, never the request.
+export const OUTING_PRESETS = ['charity_scramble', 'texas_scramble', 'shamble'];
+export const GROUP_TEAM_CAP = 2;
+export const JEFF_MARTIN_TEAM_CAP = 4;
+
+function planOf(plan) {
+  return plan && typeof plan === 'object' ? plan : planFor(plan);
+}
+
+function isJeffMartin(format) {
+  if (!format) return false;
+  if (format.format_preset === 'jeff_martin') return true;
+  const games = Array.isArray(format.games) ? format.games : [];
+  return games.includes('jeff_martin');
+}
+
+// Largest team a group plan allows for this format, or null (no cap).
+export function teamCapFor(plan, format = {}) {
+  const p = planOf(plan);
+  if (!p.group) return null;
+  if (p.id !== 'group_free' && isJeffMartin(format)) return JEFF_MARTIN_TEAM_CAP;
+  return GROUP_TEAM_CAP;
+}
+
+// Every reason the format is not allowed on this plan ([] when it is).
+// format: { format_preset, team_size, start_type, games, multi_day }
+export function formatReasons(plan, format = {}) {
+  const p = planOf(plan);
+  if (!p.group || !format) return [];
+  const out = [];
+  if (OUTING_PRESETS.includes(format.format_preset)) out.push('outing_preset');
+  const size = Number(format.team_size);
+  const cap = teamCapFor(p, format);
+  if (Number.isFinite(size) && size >= 3 && size > cap) out.push('team_size');
+  if (format.start_type === 'shotgun' || Number(format.shotgun_start) === 1) out.push('shotgun');
+  if (format.multi_day && p.id === 'group_free') out.push('multi_day');
+  return out;
+}
+
+export function formatCheck(plan, format = {}) {
+  return formatReasons(plan, format)[0] || null;
+}
+
+export function outingNote(planName) {
+  const price = GROUP_PLANS.outing.price;
+  return `Charity scrambles and shotgun outings come with the Outing plan, $${price} for one event. Your ${planName} plan covers league rounds, group games and teams of up to 2.`;
+}
+
+export const FREE_MULTI_DAY_NOTE = 'Rounds over more than one day come with a paid plan. Free covers one round.';
+
+export function denyFormat(plan, reason) {
+  const p = planOf(plan);
+  const body = reason === 'multi_day'
+    ? { error: FREE_MULTI_DAY_NOTE, plan_limit: true, upgrade: 'foursome' }
+    : { error: outingNote(p.name), plan_limit: true, book_plan: 'outing', group_plan: true };
+  return new Response(JSON.stringify(body), { status: 403, headers: { 'Content-Type': 'application/json' } });
+}
+
+// Returns a 403 Response when the change brings in an outing format the
+// plan doesn't cover, else null. `before` is the saved format (null for a
+// new event, a clone or a rematch).
+export function checkFormat(context, plan, next, before = null) {
+  if (isOwner(context)) return null;
+  const was = before ? formatReasons(plan, before) : [];
+  const reason = formatReasons(plan, next).find((r) => !was.includes(r));
+  return reason ? denyFormat(plan, reason) : null;
+}
+
+// The format fields of a saved event row.
+export function eventFormat(event) {
+  let games = [];
+  try { games = JSON.parse(event?.enabled_games_json || '[]'); } catch { games = []; }
+  return {
+    format_preset: event?.format_preset || null,
+    team_size: event?.team_size ?? null,
+    start_type: event?.start_type || null,
+    shotgun_start: event?.shotgun_start ?? 0,
+    games: Array.isArray(games) ? games : [],
+  };
+}
+
+// Biggest team (distinct players) in a list of team rows.
+export function largestTeam(teams) {
+  let max = 0;
+  for (const t of teams || []) max = Math.max(max, entryPlayers(t).length);
+  return max;
 }

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { teamCapFor } from '../../../functions/_plan_limits.js';
 import { parseRoster, assignShotgun, assignTeeTimes, formatTeeTime, scrambleHandicap, SCRAMBLE_ALLOWANCE } from '../../../functions/_setup_checks.js';
 
 // Players and start step. Paste or upload the field, pick how the round
@@ -59,7 +60,7 @@ const START_TYPES = [
   { id: 'shotgun', title: 'Shotgun start', desc: 'All groups start at the same time on different holes.' },
 ];
 
-export default function RosterStep({ data, setData, plan, players = 0 }) {
+export default function RosterStep({ data, setData, plan, players = 0, owner = false }) {
   const [dragOver, setDragOver] = useState(false);
   const individual = data.team_size === 1;
   const roster = useMemo(() => buildRoster(data), [data.teamsRaw, data.team_size, data.use_handicaps, data.start_type, data.first_tee_time, data.tee_interval, data.holes, data.coursePars]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -102,8 +103,12 @@ export default function RosterStep({ data, setData, plan, players = 0 }) {
           <select value={data.team_size} onChange={(e) => setData((d) => ({ ...d, team_size: Number(e.target.value) }))}>
             <option value={1}>1 (each player on their own)</option>
             <option value={2}>2</option>
-            <option value={3}>3</option>
-            <option value={4}>4</option>
+            {[3, 4].map((n) => {
+              // FL-57: group plans keep teams to 2 (Jeff Martin 4 on paid groups).
+              const cap = owner ? null : teamCapFor(plan, { format_preset: data.preset, games: data.enabled_games });
+              const off = cap != null && n > cap && n !== Number(data.team_size);
+              return <option key={n} value={n} disabled={off}>{n}{off ? ' (Outing plan)' : ''}</option>;
+            })}
           </select>
         </label>
       </div>
@@ -138,17 +143,22 @@ export default function RosterStep({ data, setData, plan, players = 0 }) {
 
       <h3 className="wiz-sub">How does the round start?</h3>
       <div className="wiz-start-row">
-        {START_TYPES.map((s) => (
+        {START_TYPES.map((s) => {
+          // FL-57: shotgun starts come with the outing plans.
+          const locked = s.id === 'shotgun' && !owner && !!plan?.group && data.start_type !== 'shotgun';
+          return (
           <button
             key={s.id}
             type="button"
-            className={`wiz-mode-card ${data.start_type === s.id ? 'on' : ''}`}
+            className={`wiz-mode-card ${data.start_type === s.id ? 'on' : ''} ${locked ? 'locked' : ''}`}
+            disabled={locked}
             onClick={() => setData((d) => ({ ...d, start_type: s.id }))}
           >
-            <div className="wiz-mode-title">{s.title}</div>
+            <div className="wiz-mode-title">{s.title}{locked && <span className="plan-chip">Outing plan</span>}</div>
             <div className="wiz-mode-desc">{s.desc}</div>
           </button>
-        ))}
+          );
+        })}
       </div>
       {data.start_type === 'tee_times' && (
         <div className="wiz-row">

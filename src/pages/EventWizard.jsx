@@ -5,7 +5,7 @@ import PresetStep from './wizard/PresetStep';
 import SetupStep from './wizard/SetupStep';
 import FormatStep from './wizard/FormatStep';
 import RosterStep, { buildRoster } from './wizard/RosterStep';
-import { planInfo, countPlayers, playersNote } from '../../functions/_plan_limits.js';
+import { planInfo, countPlayers, playersNote, formatReasons, outingNote, OUTING_PRESETS } from '../../functions/_plan_limits.js';
 import ReviewStep from './wizard/ReviewStep';
 import AgreeLine from '../components/AgreeLine.jsx';
 import PlanLimitNote from '../components/PlanLimitNote.jsx';
@@ -119,26 +119,47 @@ export default function EventWizard() {
     firstTeeTime: data.first_tee_time,
     roster,
   }), [data, roster]);
+  // FL-57: outing formats need an outing plan. The server is the gate;
+  // this shows the reason on the right step before Create.
+  const formatGate = !owner && formatReasons(plan, {
+    format_preset: data.preset, team_size: data.team_size, start_type: data.start_type, games: data.enabled_games,
+  }).length > 0;
   const checks = useMemo(() => {
+    if (formatGate) {
+      const gated = { ...baseChecks, errors: [...baseChecks.errors, { step: 'roster', message: outingNote(plan.name) }] };
+      if (!overPlan) return gated;
+      return { ...gated, errors: [...gated.errors, { step: 'roster', message: `${rosterPlayers} players. ${playersNote(plan)}` }] };
+    }
     if (!overPlan) return baseChecks;
     const note = { step: 'roster', message: `${rosterPlayers} players. ${playersNote(plan)}` };
     return owner
       ? { ...baseChecks, warnings: [...baseChecks.warnings, { ...note, message: `${rosterPlayers} players is over the ${plan.name} limit of ${plan.players}. You can go past it as the owner.` }] }
       : { ...baseChecks, errors: [...baseChecks.errors, note] };
-  }, [baseChecks, overPlan, owner, rosterPlayers, plan.name, plan.players]);
+  }, [baseChecks, overPlan, owner, rosterPlayers, plan.name, plan.players, formatGate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preset = getPreset(data.preset);
   const stepErrors = (s) => checks.errors.filter((e) => (STEP_KEYS[s] || []).includes(e.step));
   const stepWarnings = (s) => checks.warnings.filter((e) => (STEP_KEYS[s] || []).includes(e.step));
 
+  // FL-57: on group plans the outing presets are shown with an "Outing plan"
+  // chip; tapping one explains instead of moving on. Owner is never blocked.
+  const [presetLimit, setPresetLimit] = useState(null);
+  const presetLocked = (p) => !owner && plan.group && OUTING_PRESETS.includes(p.id);
   const pickPreset = (p) => {
+    if (presetLocked(p)) {
+      setPresetLimit({ message: outingNote(plan.name), bookPlan: 'outing', groupPlan: true, planLimit: true });
+      return;
+    }
+    setPresetLimit(null);
+    // "Build your own" defaults to teams of 4; group plans cap teams at 2.
+    const groupCap = plan.group && (p.team_size || 0) > 2 && p.id !== 'jeff_martin' ? 2 : null;
     setData((d) => ({
       ...d,
       preset: p.id,
       rules_key: p.rules_key || '',
       enabled_games: p.games?.length ? [...p.games] : d.enabled_games,
       scoring_mode: p.scoring_mode || d.scoring_mode,
-      team_size: p.team_size || d.team_size,
+      team_size: groupCap || p.team_size || d.team_size,
       balls_counted: p.balls_counted || null,
       use_handicaps: !!p.use_handicaps,
       start_type: p.start_type || 'standard',
@@ -285,10 +306,10 @@ export default function EventWizard() {
         ))}
       </ol>
 
-      {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} />}
+      {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} isLocked={presetLocked} limit={presetLimit} />}
       {step === 1 && <SetupStep data={data} setData={setData} orgs={orgs} />}
       {step === 2 && <FormatStep data={data} setData={setData} />}
-      {step === 3 && <RosterStep data={data} setData={setData} plan={plan} players={rosterPlayers} />}
+      {step === 3 && <RosterStep data={data} setData={setData} plan={plan} players={rosterPlayers} owner={owner} />}
       {step === 4 && <ReviewStep data={data} setData={setData} roster={roster} checks={checks} preset={preset} onJump={jump} />}
 
       {showErrors && errs.length > 0 && (
