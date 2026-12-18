@@ -11,6 +11,8 @@ There are two kinds of customer: **outings and courses** (Chris sets them up, in
 
 In the code all of these are the **Full access** plan: no player limit and every feature on. An organization with no group plan set (including the old default value `free`) is Full access.
 
+**Leagues (FL-51).** A course runs its leagues and outings in one organization. In Season settings, a season with "Only rounds picked for this league" on is a league: it counts only the rounds put in it (the League select per round, or when the event is made), and has its own public page at `/o/<org>/season?season=<id>`. Its rounds stay out of the plain date seasons, and outings stay out of every league unless picked. Leagues come with Full access and the League group plan.
+
 ## Group plans (friend groups)
 Defined in `functions/_season.js` (`GROUP_PLANS`); feature switches in `functions/_plan_limits.js` (`PLAN_FEATURES`).
 

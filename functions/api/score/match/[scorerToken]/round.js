@@ -23,6 +23,7 @@ import { cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { copyEventLeague } from '../../../../_leagues.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
 function tallyOf(source, games) {
@@ -141,6 +142,7 @@ export async function onRequestPost(context) {
     skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
     tally: tallyOf(source, games), // FL-21: same values per point
   });
+  await copyEventLeague(db, source, round.eventId); // FL-51: stays in its league
   await logAudit(db, {
     event_id: round.eventId, entity_type: 'event', entity_id: round.eventId, action: 'create',
     actor: 'match_scorer', before: null, after: { rematch_of: source.id }, reason: 'Group rematch',

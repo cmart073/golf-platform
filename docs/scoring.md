@@ -46,3 +46,4 @@ From `functions/_season.js`. Any completed round of any game can count toward a 
 - Optional: show-up points, a weight per round (2 = double points), and "best N rounds count".
 - Players are matched by name; the organizer can add aliases ("chris m" = "Chris Martin").
 - A season started in December belongs to next year but starts Dec 1, so a December round counts.
+- Leagues (FL-51): a season with `picked_only = 1` counts only completed rounds whose `events.season_id` is that season (its dates still apply if set). A plain date season leaves out rounds put in a league, so no round counts in two tables. All time counts every round. Deleting a league frees its rounds; no scores change.

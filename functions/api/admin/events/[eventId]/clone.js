@@ -15,6 +15,7 @@ import { extractTemplate, validateTemplate, templateToCreatePayload } from '../.
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
 import { eventPlan, isOwner, countPlayers, playersNote, featureNote } from '../../../../_plan_limits.js';
+import { copyEventLeague } from '../../../../_leagues.js';
 
 export async function onRequestPost(context) {
   try {
@@ -149,6 +150,8 @@ export async function onRequestPost(context) {
     }
 
     if (stmts.length > 0) await db.batch(stmts);
+    // FL-51: next week's league round stays in the league.
+    await copyEventLeague(db, sourceEvent, newEventId);
 
     return json({
       id: newEventId,

@@ -124,7 +124,18 @@ function PlayerPanel({ p, orgSlug, onClose }) {
 export default function SeasonStandings() {
   const { orgSlug } = useParams();
   useNoindex(true);
-  const [seasonId, setSeasonId] = useState('');
+  // FL-51: a league's own link is /o/:org/season?season=<id>.
+  const [seasonId, setSeasonIdState] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('season') || ''; } catch { return ''; }
+  });
+  const setSeasonId = (id) => {
+    setSeasonIdState(id);
+    try {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set('season', id); else url.searchParams.delete('season');
+      window.history.replaceState(null, '', url);
+    } catch { /* keep the page working without history */ }
+  };
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
@@ -183,7 +194,7 @@ export default function SeasonStandings() {
             s.locked ? (
               <button key={s.id} type="button" className="ss-chip ss-chip-locked" onClick={openUpgrade} title="Past seasons come with a paid plan">🔒 {s.name}</button>
             ) : (
-              <button key={s.id} className={`ss-chip ${season?.id === s.id ? 'active' : ''}`} onClick={() => { setOpen(null); setSeasonId(s.id); }}>{s.name}</button>
+              <button key={s.id} className={`ss-chip ${season?.id === s.id ? 'active' : ''}`} onClick={() => { setOpen(null); setSeasonId(s.id); }}>{s.league ? `League: ${s.name}` : s.name}</button>
             )
           ))}
           {lockedAllTime ? (
@@ -213,7 +224,7 @@ export default function SeasonStandings() {
       )}
 
       {standings.length === 0 ? (
-        <div className="card empty-state">No finished rounds this season yet. Play one and the table fills in.</div>
+        <div className="card empty-state">{season?.league ? 'No league rounds yet.' : 'No finished rounds this season yet. Play one and the table fills in.'}</div>
       ) : (
         <div className="ss-table-wrap">
           <table className="ss-table">
