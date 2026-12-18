@@ -409,7 +409,7 @@ async function main() {
   if (token) {
     const good = await call('POST', `/api/score/${token}/hole`, { body: { hole_number: 1, strokes: 4 } });
     ok(good.status === 200, `team scorecard save -> ${good.status} ${JSON.stringify(good.data)}`);
-    const bad = await call('GET', `/api/score/${token.slice(0, -1)}X/context`);
+    const bad = await call('GET', `/api/score/${token.slice(0, -1)}${token.endsWith('X') ? 'Y' : 'X'}/context`);
     ok(bad.status === 404, `wrong token -> ${bad.status}`);
     const inj = await call('GET', `/api/score/${encodeURIComponent("' OR '1'='1")}/context`);
     ok(inj.status === 404, `injection token -> ${inj.status}`);
