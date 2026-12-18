@@ -6,8 +6,10 @@
 import { newId, replyWith } from '../../../../_shared.js';
 import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
-  roundDate, inSeason, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, defaultSeason,
+  roundDate, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, defaultSeason,
+  countsIn, leagueIds, isLeague,
 } from '../../../../_season.js';
+import { leaguesReady, leagueFlagStatements, LEAGUES_OFF } from '../../../../_leagues.js';
 import { orgPlan, planInfo, seasonPlanCheck, loadPlanTerms } from '../../../../_plan_limits.js';
 import { cleanDate, defaultSeasonEnd, seasonState } from '../../../../_pricing.js';
 
@@ -37,8 +39,10 @@ export async function onRequestGet(context) {
   const bundles = await loadCompletedRounds(db, orgId, aliases);
 
   const wanted = new URL(context.request.url).searchParams.get('season');
-  const season = wanted === 'all' ? null : (seasons.find(s => s.id === wanted) || seasons[0] || null);
-  const view = seasonView(bundles, season || {});
+  const first = seasons.find(s => !isLeague(s)) || seasons[0] || null;
+  const season = wanted === 'all' ? null : (seasons.find(s => s.id === wanted) || first);
+  const leagues = leagueIds(seasons);
+  const view = seasonView(bundles, season || {}, { leagueIds: leagues });
 
   const rounds = bundles.map(b => {
     const avail = availableGames(b.results);
@@ -53,7 +57,8 @@ export async function onRequestGet(context) {
       auto_game: pickGame(null, b.results),
       games: avail.map(g => ({ id: g, label: STANDINGS_GAMES[g].label })),
       teams: b.teams.length,
-      in_season: season ? inSeason(date, season) : true,
+      season_id: b.event.season_id || null,
+      in_season: season ? countsIn({ ...b.event, season_counts: 1 }, season, leagues) : true,
     };
   }).reverse();
 
@@ -167,9 +172,12 @@ export async function onRequestPost(context) {
   if (s.error) return err(s.error);
   const locked = await seasonPlanCheck(context, await orgPlan(db, orgId), s, null);
   if (locked) return locked;
+  if (s.picked_only && !(await leaguesReady(db))) return err(LEAGUES_OFF, 503);
   const id = newId('sea_');
-  await db.prepare(
+  const stmts = [db.prepare(
     'INSERT INTO seasons (id, org_id, name, starts_on, ends_on, points_mode, points_table_json, show_up_points, best_rounds, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(id, orgId, s.name, s.starts_on, s.ends_on, s.points_mode, s.points_table_json, s.show_up_points, s.best_rounds, s.is_public).run();
+  ).bind(id, orgId, s.name, s.starts_on, s.ends_on, s.points_mode, s.points_table_json, s.show_up_points, s.best_rounds, s.is_public)];
+  if (s.picked_only) stmts.push(...leagueFlagStatements(db, orgId, id, true));
+  await db.batch(stmts);
   return json({ id, ...s }, 201);
 }

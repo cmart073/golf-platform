@@ -412,9 +412,32 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
   });
 }
 
-export function seasonView(bundles, season) {
-  const counted = bundles.filter(b => Number(b.event.season_counts ?? 1) !== 0
-    && inSeason(roundDate(b.event), season));
+// FL-51: leagues. A league is a season with picked_only = 1; it counts only
+// the rounds tagged to it (events.season_id). A plain date season counts what
+// it always did, minus rounds tagged to a league, so a league round never
+// lands in two tables. "All time" (no season id) counts every round.
+export function isLeague(season) {
+  return !!season && Number(season.picked_only) === 1;
+}
+
+export function leagueIds(seasons) {
+  return new Set((seasons || []).filter(isLeague).map(s => s.id));
+}
+
+export function countsIn(event, season, leagues = new Set()) {
+  if (Number(event.season_counts ?? 1) === 0) return false;
+  const tagged = event.season_id || null;
+  if (isLeague(season)) {
+    if (tagged !== season.id) return false;
+  } else if (season && season.id && tagged && leagues.has(tagged)) {
+    return false;
+  }
+  return inSeason(roundDate(event), season);
+}
+
+export function seasonView(bundles, season, opts = {}) {
+  const leagues = opts.leagueIds || new Set();
+  const counted = bundles.filter(b => countsIn(b.event, season, leagues));
   const rounds = counted.map(b => scoreRound(b, season)).filter(r => r.field > 0);
   return { rounds: [...rounds].reverse(), standings: buildStandings(rounds, season) };
 }
@@ -452,6 +475,7 @@ export function cleanSeason(b = {}) {
   const show_up_points = Math.max(0, Math.min(100, Number(b.show_up_points) || 0));
   const best_rounds = Math.max(0, Math.min(200, Math.floor(Number(b.best_rounds) || 0)));
   const is_public = b.is_public === undefined ? 1 : (b.is_public ? 1 : 0);
-  return { name, starts_on, ends_on, points_mode, points_table_json: JSON.stringify(table.length ? table : [5, 3, 2, 1]), show_up_points, best_rounds, is_public };
+  const picked_only = b.picked_only ? 1 : 0;
+  return { name, starts_on, ends_on, points_mode, points_table_json: JSON.stringify(table.length ? table : [5, 3, 2, 1]), show_up_points, best_rounds, is_public, picked_only };
 }
 

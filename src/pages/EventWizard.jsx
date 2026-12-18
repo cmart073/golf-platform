@@ -200,6 +200,7 @@ export default function EventWizard() {
         use_handicaps: data.use_handicaps,
         start_type: data.start_type,
         skins_carryover: data.skins_carryover !== false,
+        season_id: data.season_id || undefined, // FL-51
       });
       let imported = 0;
       if (roster.length > 0) {

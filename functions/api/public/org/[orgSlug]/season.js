@@ -1,8 +1,9 @@
 // Public season standings for a group: /api/public/org/:orgSlug/season?season=<id|all>
 // Only answers when the organizer has turned season tracking on.
 import {
-  loadCompletedRounds, seasonView, parseAliases, describeRule, planFor, inSeason, roundDate,
+  loadCompletedRounds, seasonView, parseAliases, describeRule, planFor, countsIn, isLeague,
 } from '../../../../_season.js';
+import { orgLeagueIds } from '../../../../_leagues.js';
 import { seasonHoleStats } from '../../../../_hole_stats.js';
 import { replyWith } from '../../../../_shared.js';
 import { shortenSeasonView } from '../../../../_names.js';
@@ -28,8 +29,11 @@ export async function onRequestGet(context) {
   const list = seasons || [];
   // Free groups see their current season; past seasons and all-time come with a paid plan.
   const wanted = new URL(context.request.url).searchParams.get('season');
-  let season = wanted === 'all' ? null : (list.find(s => s.id === wanted) || list[0] || null);
+  // FL-51: with no season asked for, open on the newest plain season, not a league.
+  const first = list.find(s => !isLeague(s)) || list[0] || null;
+  let season = wanted === 'all' ? null : (list.find(s => s.id === wanted) || first);
   if (!plan.extras && list.length) season = list[0];
+  const leagueIds = await orgLeagueIds(db, org.id);
 
   let bundles = await loadCompletedRounds(db, org.id, parseAliases(org.player_aliases_json));
   // FL-19: a Free group's table shows only rounds still inside 72 hours.
@@ -44,7 +48,7 @@ export async function onRequestGet(context) {
   }
   // Double-points rounds are a paid extra; on Free every round counts once.
   if (!plan.extras) for (const b of bundles) b.event.season_weight = 1;
-  let view = seasonView(bundles, season || {});
+  let view = seasonView(bundles, season || {}, { leagueIds });
   // FL-30: Free groups always show first name + last initial; a paid group
   // gets the short form on the whole page once any round in it is set short.
   const counted = new Set(view.rounds.map(r => r.event_id));
@@ -66,8 +70,7 @@ export async function onRequestGet(context) {
   let course_stats = null;
   if (plan.extras) {
     try {
-      const counted = bundles.filter(b => Number(b.event.season_counts ?? 1) !== 0
-        && inSeason(roundDate(b.event), season || {}));
+      const counted = bundles.filter(b => countsIn(b.event, season || {}, leagueIds));
       course_stats = await courseStats(db, counted);
     } catch { course_stats = null; }
   }
@@ -78,9 +81,12 @@ export async function onRequestGet(context) {
     free_held_until: freeHeldUntil,
     player_count: playerCount,
     over_limit: plan.players != null && playerCount > plan.players,
-    seasons: list.map((s, i) => ({ id: s.id, name: s.name, starts_on: s.starts_on, ends_on: s.ends_on, locked: !plan.extras && i > 0 })),
+    seasons: list.map((s, i) => ({
+      id: s.id, name: s.name, starts_on: s.starts_on, ends_on: s.ends_on, locked: !plan.extras && i > 0,
+      ...(isLeague(s) ? { league: true } : {}),
+    })),
     season: season
-      ? { id: season.id, name: season.name, starts_on: season.starts_on, ends_on: season.ends_on, rule: describeRule(season), best_rounds: season.best_rounds }
+      ? { id: season.id, name: season.name, starts_on: season.starts_on, ends_on: season.ends_on, rule: describeRule(season), best_rounds: season.best_rounds, ...(isLeague(season) ? { league: true } : {}) }
       : { id: 'all', name: 'All time', rule: describeRule({}) },
     standings,
     rounds: view.rounds,

@@ -1172,6 +1172,92 @@ async function main() {
     }
   }
 
+  // FL-51: more than one league table per course. Two leagues and an
+  // outing in one org; each league's public table shows only its rounds.
+  {
+    const L = await must('POST', '/api/admin/orgs', { body: { name: `zz-sec leagues ${RUN}`, slug: `zz-sec-lg-${RUN}` } });
+    const lc = await must('POST', `/api/admin/orgs/${L.id}/courses`, { body: { name: `zz-sec lg course ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+    const lCourse = lc.id || lc.course?.id;
+    const tue = await must('POST', `/api/admin/orgs/${L.id}/season`, { body: { name: 'zz-sec Tuesday', picked_only: true } });
+    const wed = await must('POST', `/api/admin/orgs/${L.id}/season`, { body: { name: 'zz-sec Wednesday', picked_only: true } });
+    ok(tue.picked_only === 1 && wed.picked_only === 1, `FL-51 leagues saved ${JSON.stringify(tue).slice(0, 120)}`);
+    const plainS = await must('POST', `/api/admin/orgs/${L.id}/season`, { body: { name: 'zz-sec Year' } });
+    const today = new Date().toISOString().slice(0, 10);
+    const lgEvents = [];
+    const makeRound = async (tag, players, season_id) => {
+      const ev = await must('POST', `/api/admin/orgs/${L.id}/events`, {
+        body: { name: `zz-sec ${tag}`, slug: `zz-sec-lg-${tag}`, date: today, holes: 9, course_id: lCourse, enabled_games: ['stroke_play'], scoring_mode: 'single', ...(season_id ? { season_id } : {}) },
+      });
+      lgEvents.push(ev.id);
+      const teams = [];
+      for (const p of players) teams.push(await must('POST', `/api/admin/events/${ev.id}/teams`, { body: { team_name: p, players: [p] } }));
+      await must('POST', `/api/admin/events/${ev.id}/status`, { body: { status: 'live' } });
+      await must('POST', `/api/score/match/${ev.scorer_token}/hole`, { body: { hole_number: 1, scores: teams.map((t, i) => ({ team_id: t.id, strokes: 4 + i })) } });
+      await must('POST', `/api/admin/events/${ev.id}/status`, { body: { status: 'completed' } });
+      return ev;
+    };
+    const evT = await makeRound('tue', ['TueAl', 'TueBo'], tue.id);
+    const evW = await makeRound('wed', ['WedDi', 'WedEve'], null);
+    const setW = await call('PATCH', `/api/admin/orgs/${L.id}/season-rounds`, { body: { event_id: evW.id, season_id: wed.id } });
+    ok(setW.status === 200 && setW.data?.season_id === wed.id, `FL-51 put round in a league -> ${setW.status}`);
+    await makeRound('outing', ['OutFay', 'OutGus'], null);
+
+    const names = (r) => (r.data?.standings || []).map((p) => p.name).sort().join(',');
+    const pub = (sid) => call('GET', `/api/public/org/${L.slug}/season?season=${encodeURIComponent(sid)}`);
+    const pT = await pub(tue.id);
+    ok(pT.status === 200 && names(pT) === 'TueAl,TueBo' && pT.data?.season?.league === true, `FL-51 Tuesday table -> ${pT.status} ${names(pT)}`);
+    const pW = await pub(wed.id);
+    ok(names(pW) === 'WedDi,WedEve', `FL-51 Wednesday table -> ${names(pW)}`);
+    const pY = await pub(plainS.id);
+    ok(names(pY) === 'OutFay,OutGus', `FL-51 date season leaves league rounds out -> ${names(pY)}`);
+    const pA = await pub('all');
+    ok((pA.data?.standings || []).length === 6, `FL-51 all time counts every round -> ${(pA.data?.standings || []).length}`);
+    ok((pT.data?.seasons || []).filter((x) => x.league).length === 2, 'FL-51 public chips mark the leagues');
+    ok(!(pT.data?.seasons || []).find((x) => x.id === plainS.id)?.league, 'FL-51 date season marked as a league');
+
+    // Another org's league is not found; another org's round is not found.
+    const xLeague = await call('PATCH', `/api/admin/orgs/${B.org.id}/season-rounds`, { body: { event_id: B.ev.id, season_id: tue.id } });
+    ok(xLeague.status === 404, `FL-51 other org's league -> ${xLeague.status}`);
+    const xEvent = await call('POST', `/api/admin/orgs/${B.org.id}/events`, { body: { name: 'zz-sec x', slug: `zz-sec-lg-x-${RUN}`, holes: 18, course_id: B.courseId, enabled_games: ['stroke_play'], season_id: tue.id } });
+    ok(xEvent.status === 404, `FL-51 new event in another org's league -> ${xEvent.status}`);
+    const xB = await call('PATCH', `/api/admin/orgs/${L.id}/season-rounds`, { as: ORG_B_USER, body: { event_id: evT.id, season_id: null } });
+    ok([401, 403, 404].includes(xB.status), `FL-51 organizer B clears org L's league -> ${xB.status}`);
+    // Plain season ids are not leagues.
+    const notLeague = await call('PATCH', `/api/admin/orgs/${L.id}/season-rounds`, { body: { event_id: evT.id, season_id: plainS.id } });
+    ok(notLeague.status === 404, `FL-51 date season as a league -> ${notLeague.status}`);
+
+    // Plan gate: Foursome can't make a league; League can.
+    await setPlan('foursome');
+    const lock4 = await call('POST', `/api/admin/orgs/${A.org.id}/season`, { as: ORG_A_USER, body: { name: 'zz-sec lg4', picked_only: true } });
+    ok(lock4.status === 403 && lock4.data?.plan_limit === true, `FL-51 Foursome league -> ${lock4.status}`);
+    await setPlan('league');
+    const okL = await call('POST', `/api/admin/orgs/${A.org.id}/season`, { as: ORG_A_USER, body: { name: 'zz-sec lgL', picked_only: true } });
+    ok(okL.status === 201, `FL-51 League plan league -> ${okL.status}`);
+    if (okL.data?.id) await call('DELETE', `/api/admin/orgs/${A.org.id}/seasons/${okL.data.id}`);
+    await setPlan('full');
+
+    // A copy of a league round stays in the league.
+    const cl = await call('POST', `/api/admin/events/${evT.id}/clone`, { body: { slug: `zz-sec-lg-cl-${RUN}` } });
+    const clId = cl.data?.id;
+    if (clId) lgEvents.push(clId);
+    const clEv = clId ? await call('GET', `/api/admin/events/${clId}`) : null;
+    const clSeason = clEv?.data?.season_id ?? clEv?.data?.event?.season_id;
+    ok(cl.status === 201 && clSeason === tue.id, `FL-51 clone keeps the league -> ${cl.status} ${clSeason}`);
+
+    // Deleting a league frees its rounds; scores stay.
+    await must('DELETE', `/api/admin/orgs/${L.id}/seasons/${wed.id}`);
+    const view = await must('GET', `/api/admin/orgs/${L.id}/season?season=${plainS.id}`);
+    const wRow = (view.rounds || []).find((r) => r.event_id === evW.id);
+    ok(wRow && wRow.season_id === null, `FL-51 deleted league frees its rounds ${JSON.stringify(wRow || {}).slice(0, 120)}`);
+    const pY2 = await pub(plainS.id);
+    ok(names(pY2) === 'OutFay,OutGus,WedDi,WedEve', `FL-51 freed rounds join the date season -> ${names(pY2)}`);
+
+    for (const id of lgEvents) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});

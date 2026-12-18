@@ -40,7 +40,9 @@ function SeasonEditor({ initial, onSave, onCancel, onDelete, saving, allow = {} 
     show_up_points: initial?.show_up_points ?? 0,
     best_rounds: initial?.best_rounds ?? 0,
     is_public: initial ? Number(initial.is_public) !== 0 : true,
+    picked_only: Number(initial?.picked_only) === 1,
   }));
+  const leagueLocked = !allow.leagues && Number(initial?.picked_only) !== 1;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   return (
@@ -91,6 +93,14 @@ function SeasonEditor({ initial, onSave, onCancel, onDelete, saving, allow = {} 
       <label className="season-check">
         <input type="checkbox" checked={f.is_public} onChange={set('is_public')} /> Show this season on the public standings page
       </label>
+      <label className="season-check">
+        <input type="checkbox" checked={f.picked_only} onChange={set('picked_only')} disabled={leagueLocked} />
+        {' '}Only rounds picked for this league
+        {leagueLocked && ' · League plan'}
+      </label>
+      <div className="season-hint">
+        Turn this on for a league (a Tuesday men's league, say). It then counts only the rounds you put in it, and its rounds stay out of your other seasons. Outings stay out unless you pick them.
+      </div>
       <div className="season-editor-actions">
         <button className="btn btn-primary btn-sm" disabled={saving} onClick={() => onSave({
           ...f,
@@ -146,6 +156,13 @@ export default function SeasonSettings({ orgId }) {
   const players = standings.length;
   const overLimit = plan.players != null && players > plan.players;
   const editingSeason = editing && editing !== 'new' ? seasons.find(s => s.id === editing) : null;
+  const leagues = seasons.filter(s => Number(s.picked_only) === 1);
+  const canLeague = data.can_change_plan || !!plan.features?.leagues;
+  const leagueLink = (id) => `${window.location.origin}${publicUrl}?season=${encodeURIComponent(id)}`;
+  const copyLink = async (id) => {
+    try { await navigator.clipboard.writeText(leagueLink(id)); setNotice('Link copied.'); }
+    catch { window.prompt('Copy this link', leagueLink(id)); }
+  };
 
   return (
     <div className="card season-card">
@@ -193,7 +210,7 @@ export default function SeasonSettings({ orgId }) {
             <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
               <label>Season</label>
               <select value={seasonId} onChange={(e) => { setSeasonId(e.target.value); setEditing(null); load(e.target.value); }}>
-                {seasons.map(s => <option key={s.id} value={s.id}>{s.name}{Number(s.is_public) === 0 ? ' (hidden)' : ''}</option>)}
+                {seasons.map(s => <option key={s.id} value={s.id}>{Number(s.picked_only) === 1 ? 'League: ' : ''}{s.name}{Number(s.is_public) === 0 ? ' (hidden)' : ''}</option>)}
                 <option value="all">All time</option>
               </select>
             </div>
@@ -204,12 +221,29 @@ export default function SeasonSettings({ orgId }) {
 
           {season?.rule && !editing && <p className="season-rule">{season.rule}</p>}
 
+          {leagues.length > 0 && !editing && (
+            <div className="season-leagues">
+              <h3 className="season-sub">Leagues</h3>
+              {leagues.map(l => (
+                <div key={l.id} className="season-league-row">
+                  <strong>{l.name}</strong>
+                  {Number(l.is_public) === 0
+                    ? <span className="season-hint"> · hidden from the public page</span>
+                    : <>
+                        <code className="season-league-link">{`${publicUrl}?season=${l.id}`}</code>
+                        <button className="btn btn-secondary btn-sm" onClick={() => copyLink(l.id)}>Copy</button>
+                      </>}
+                </div>
+              ))}
+            </div>
+          )}
+
           {editing && (
             <SeasonEditor
               key={editing}
               initial={editingSeason}
               saving={busy}
-              allow={data.can_change_plan ? { custom_points: true, best_rounds: true } : (plan.features || {})}
+              allow={data.can_change_plan ? { custom_points: true, best_rounds: true, leagues: true } : (plan.features || {})}
               onCancel={() => setEditing(null)}
               onSave={(body) => run(async () => {
                 if (editing === 'new') {
@@ -252,7 +286,7 @@ export default function SeasonSettings({ orgId }) {
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Round</th><th>Date</th><th>Counts</th><th>Points</th><th>Who wins it</th></tr></thead>
+                <thead><tr><th>Round</th><th>Date</th><th>Counts</th><th>Points</th><th>Who wins it</th>{leagues.length > 0 && <th>League</th>}</tr></thead>
                 <tbody>
                   {rounds.map(r => (
                     <tr key={r.event_id} className={r.in_season ? '' : 'season-out'}>
@@ -277,6 +311,16 @@ export default function SeasonSettings({ orgId }) {
                           {r.games.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
                         </select>
                       </td>
+                      {leagues.length > 0 && (
+                        <td>
+                          <select value={r.season_id || ''} disabled={busy || !canLeague}
+                            title={canLeague ? '' : 'Leagues come with the League plan'}
+                            onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, season_id: e.target.value || null }), 'League saved.')}>
+                            <option value="">None</option>
+                            {leagues.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                          </select>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

@@ -42,6 +42,7 @@ export default function SetupStep({ data, setData, orgs }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reusedNote, setReusedNote] = useState('');
+  const [leagues, setLeagues] = useState([]); // FL-51: this org's leagues, if any
   const geo = useGeolocation();
 
   // Scorecard lookup state for the selected course.
@@ -156,6 +157,19 @@ export default function SetupStep({ data, setData, orgs }) {
     }).catch(() => setSavedCourses([]));
   }, [data.orgId]);
 
+  // FL-51: a course with leagues can put the new round straight into one.
+  useEffect(() => {
+    if (!data.orgId) { setLeagues([]); return; }
+    api.getSeason(data.orgId, 'all')
+      .then((res) => {
+        const list = (res.seasons || []).filter((s) => Number(s.picked_only) === 1);
+        setLeagues(list);
+        // A league picked for another organization doesn't carry over.
+        setData((d) => (d.season_id && !list.some((l) => l.id === d.season_id) ? { ...d, season_id: '' } : d));
+      })
+      .catch(() => setLeagues([]));
+  }, [data.orgId]);
+
   const findNearMe = async (radiusOverrideKm) => {
     setError('');
     const radius = radiusOverrideKm ?? searchRadiusKm;
@@ -264,6 +278,15 @@ export default function SetupStep({ data, setData, orgs }) {
             <option value={18}>18</option>
           </select>
         </label>
+        {leagues.length > 0 && (
+          <label className="wiz-field">
+            <span>League</span>
+            <select value={data.season_id || ''} onChange={(e) => setData((d) => ({ ...d, season_id: e.target.value }))}>
+              <option value="">None</option>
+              {leagues.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
 
       <div className="wiz-slug-row">

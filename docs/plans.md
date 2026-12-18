@@ -20,6 +20,8 @@ Rules the app holds an organizer to (the owner is never blocked):
 - Existing organizations keep their plan. Nothing changes until the owner picks a new plan.
 - Refunds, nonprofit proof, travel and moving a date are in the runbook and invoice template (FL-42), not in code.
 
+**Leagues (FL-51).** A course runs its leagues and outings in one organization. In Season settings, a season with "Only rounds picked for this league" on is a league: it counts only the rounds put in it (the League select per round, or when the event is made), and has its own public page at `/o/<org>/season?season=<id>`. Its rounds stay out of the plain date seasons, and outings stay out of every league unless picked. Leagues come with Full access and the League group plan.
+
 ## Group plans (friend groups)
 Defined in `functions/_season.js` (`GROUP_PLANS`); feature switches in `functions/_plan_limits.js` (`PLAN_FEATURES`).
 

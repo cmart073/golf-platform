@@ -3,6 +3,7 @@ import { getPreset } from '../../../../_game_guide.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
 import { orgPlan, isOwner, checkEventLimit } from '../../../../_plan_limits.js';
 import { setSkinsCarryover } from '../../../../_game_scoring.js';
+import { checkLeague, setEventLeague } from '../../../../_leagues.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -44,6 +45,14 @@ export async function onRequestPost(context) {
       'SELECT id FROM courses WHERE id = ?'
     ).bind(course_id).first();
     if (!course) return err('course not found');
+
+    // FL-51: optional league for the new round (a league of this org).
+    let league = null;
+    if (body.season_id) {
+      const checked = await checkLeague(context, orgId, body.season_id);
+      if (checked.response) return checked.response;
+      league = checked.id;
+    }
 
     const { results: courseHoles } = await db.prepare(
       'SELECT hole_number, par, hcp_index FROM course_holes WHERE course_id = ? AND hole_number <= ? ORDER BY hole_number'
@@ -131,6 +140,11 @@ export async function onRequestPost(context) {
     const safeBalls = Number(balls_counted);
     if (Number.isInteger(safeBalls) && safeBalls >= 1 && safeBalls <= 4 && (safeTeamSize || 0) > 1) {
       await db.prepare('UPDATE events SET balls_counted = ? WHERE id = ?').bind(safeBalls, eventId).run();
+    }
+
+    if (league) {
+      const failed = await setEventLeague(db, eventId, league);
+      if (failed) return failed;
     }
 
     if (skins_carryover === false) {

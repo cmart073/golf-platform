@@ -11,21 +11,22 @@ import { planFor, entryPlayers } from './_season.js';
 import { ctToday, longDate } from './_pricing.js';
 
 export const PLAN_FEATURES = {
-  full:       { branding: true,  sponsors: true,  double_points: true,  best_rounds: true,  custom_points: true,  rematch: true },
-  group_free: { branding: false, sponsors: false, double_points: false, best_rounds: false, custom_points: false, rematch: false },
-  foursome:   { branding: false, sponsors: false, double_points: true,  best_rounds: false, custom_points: false, rematch: true },
-  crew:       { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: false, rematch: true },
-  league:     { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: true,  rematch: true },
+  full:       { branding: true,  sponsors: true,  double_points: true,  best_rounds: true,  custom_points: true,  rematch: true,  leagues: true },
+  group_free: { branding: false, sponsors: false, double_points: false, best_rounds: false, custom_points: false, rematch: false, leagues: false },
+  foursome:   { branding: false, sponsors: false, double_points: true,  best_rounds: false, custom_points: false, rematch: true,  leagues: false },
+  crew:       { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: false, rematch: true,  leagues: false },
+  league:     { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: true,  rematch: true,  leagues: true },
   // FL-56: the outing and course plans have everything Full access has.
-  outing:        { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true },
-  outing_onsite: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true },
-  course_season: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true },
+  outing:        { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true, leagues: true },
+  outing_onsite: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true, leagues: true },
+  course_season: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true, leagues: true },
 };
 
 // Which plan first unlocks each feature, for the upgrade note.
 const FIRST_PLAN = {
   branding: 'Crew', sponsors: 'Full access', double_points: 'Foursome',
   best_rounds: 'Crew', custom_points: 'League', rematch: 'Foursome',
+  leagues: 'League',
 };
 
 const FEATURE_LABEL = {
@@ -35,6 +36,7 @@ const FEATURE_LABEL = {
   best_rounds: 'Counting only best rounds',
   custom_points: 'Custom points by place',
   rematch: 'Rematches',
+  leagues: 'More than one league table',
 };
 
 export function planInfo(groupPlan) {
@@ -145,6 +147,9 @@ export async function seasonPlanCheck(context, plan, next, before) {
   if (pointsChanged && !plan.features.custom_points) return deny(featureNote(plan.name, 'custom_points'));
   const bestChanged = next.best_rounds > 0 && Number(was.best_rounds || 0) !== next.best_rounds;
   if (bestChanged && !plan.features.best_rounds) return deny(featureNote(plan.name, 'best_rounds'));
+  // FL-51: turning a season into a league needs the League plan.
+  const leagueOn = Number(next.picked_only) === 1 && Number(was.picked_only || 0) !== 1;
+  if (leagueOn && !plan.features.leagues) return deny(featureNote(plan.name, 'leagues'));
   return null;
 }
 
