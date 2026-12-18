@@ -12,6 +12,7 @@ import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
 import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 const formatToPar = fmtToPar;
 
@@ -163,6 +164,7 @@ export default function Leaderboard() {
   }, [orgSlug, eventSlug]);
 
   const { data, error, loading, lastSuccessAt, isStale, isOffline, refresh } = useLivePoll(fetcher, { intervalMs: (d) => eventPollMs(d?.event?.status) });
+  usePageTitle(data?.event?.name ? `${data.event.name} · Live leaderboard` : 'Live leaderboard');
 
   // Sponsor strip (FL-1): fetched once per page load; failures show nothing.
   const [sponsors, setSponsors] = useState([]);

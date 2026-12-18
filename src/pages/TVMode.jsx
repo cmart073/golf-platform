@@ -9,6 +9,7 @@ import HighlightTicker from '../components/HighlightTicker';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
 import HoleStats from '../components/HoleStats';
 import { FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -51,6 +52,7 @@ export default function TVMode() {
   }, [orgSlug, eventSlug]);
 
   const { data: bundle, error: pollError, loading, isStale, isOffline } = useLivePoll(fetcher, { intervalMs: (b) => eventPollMs(b?.lb?.event?.status) });
+  usePageTitle(bundle?.lb?.event?.name ? `${bundle.lb.event.name} · TV` : 'TV');
   const data = bundle?.lb;
   const sponsors = bundle?.sponsors || [];
 

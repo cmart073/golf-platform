@@ -16,6 +16,7 @@ import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
 import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 const GAME_NAMES = {
   match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
@@ -55,9 +56,7 @@ export default function ResultsRecap() {
     return () => { alive = false; };
   }, [orgSlug, eventSlug]);
 
-  useEffect(() => {
-    if (data?.event?.name) document.title = `${data.event.name} results · Fairways Live`;
-  }, [data?.event?.name]);
+  usePageTitle(data?.event?.name ? `${data.event.name} results` : 'Results');
 
   if (loading) return <div className="page-shell"><div className="loading">Loading results...</div></div>;
   if (error && !data && error.expired) return <FreeExpired />;

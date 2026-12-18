@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { fmtToPar } from '../lib/format';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Print-friendly final-results view at /admin/event/:eventId/print.
 // Renders cleanly on letter / A4 with @media print rules; the user
@@ -20,6 +21,7 @@ export default function PrintResults() {
   const [results, setResults] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  usePageTitle(event?.name ? `${event.name} · print` : 'Print');
 
   useEffect(() => {
     Promise.all([api.getEvent(eventId), api.getGameResults(eventId)]).then(([d, g]) => {

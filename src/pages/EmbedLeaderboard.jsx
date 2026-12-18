@@ -10,6 +10,7 @@ import { embedRows, embedPollMs } from '../lib/embed';
 import { referralHref } from '../lib/referral';
 import '../styles/embed.css';
 import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 function Credit({ orgSlug }) {
   return (
@@ -25,9 +26,7 @@ export default function EmbedLeaderboard() {
   const { data, error, loading } = useLivePoll(fetcher, { intervalMs: embedPollMs });
 
   useEffect(() => { document.documentElement.classList.add('emb-root'); }, []);
-  useEffect(() => {
-    if (data?.event?.name) document.title = `${data.event.name} · Live leaderboard`;
-  }, [data?.event?.name]);
+  usePageTitle(data?.event?.name ? `${data.event.name} · Live leaderboard` : 'Live leaderboard');
 
   let body;
   if (loading && !data) body = <p className="emb-note">Loading leaderboard...</p>;

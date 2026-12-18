@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Printable sponsor exposure report (FL-32) at /admin/event/:eventId/sponsor-report.
 // One page per sponsor. The organizer prints it or saves it as a PDF and
@@ -9,6 +10,7 @@ export default function SponsorReport() {
   const { eventId } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  usePageTitle(data?.event?.name ? `${data.event.name} · print` : 'Sponsor report');
 
   useEffect(() => {
     api.getEventViews(eventId).then(setData).catch((e) => setError(e.message || 'Could not load the report.'));
