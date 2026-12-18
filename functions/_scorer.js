@@ -31,7 +31,7 @@ export async function loadScorer(db, token, sqlFor) {
   try {
     g = await db.prepare('SELECT id, event_id, label FROM play_groups WHERE scorer_token = ?').bind(t).first();
   } catch (e) {
-    if (!missing(e)) throw e; // before migration 0033 there are no group links
+    if (!missing(e)) throw e; // before migration 0036 there are no group links
   }
   if (!g) return null;
   const ev = await db.prepare(sqlFor('id')).bind(g.event_id).first();
@@ -44,7 +44,7 @@ export async function groupTeamIds(db, groupId) {
   return new Set((results || []).map(r => r.id));
 }
 
-// True once migration 0033 has run (the table and teams.play_group_id).
+// True once migration 0036 has run (the table and teams.play_group_id).
 export async function playGroupsReady(db) {
   try {
     await db.prepare('SELECT id FROM play_groups LIMIT 1').all();

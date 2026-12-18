@@ -142,8 +142,8 @@ await t('rematch and copy keep the groups by name, with new links', async () => 
   assert.ok(newTokens.every(x => !oldTokens.includes(x)));
 });
 
-await t('before migration 0033: no group links, main link unchanged', async () => {
-  const db = d1({ skip: ['0033_play_groups.sql'] });
+await t('before migration 0036: no group links, main link unchanged', async () => {
+  const db = d1({ skip: ['0036_play_groups.sql'] });
   seed(db, 2);
   assert.equal(await playGroupsReady(db), false);
   assert.equal((await loadScorer(db, 'MAIN', sqlFor)).event.id, 'e1');

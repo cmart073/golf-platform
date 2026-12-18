@@ -136,7 +136,7 @@ export async function onRequestDelete(context) {
     stmts.push(db.prepare(`DELETE FROM hole_scores WHERE team_id IN (${ph})`).bind(...teamIds));
   }
 
-  // FL-50: the round's group links go with it (once migration 0033 is in).
+  // FL-50: the round's group links go with it (once migration 0036 is in).
   if (await playGroupsReady(db)) {
     stmts.push(db.prepare('DELETE FROM play_groups WHERE event_id = ?').bind(eventId));
   }

@@ -118,7 +118,7 @@ export function replaceStatements(db, eventId, groups, stamp = now(), keep = new
 }
 
 // A rematch or a copy with players keeps the same groups, with new links.
-// Players are matched by name. Quietly does nothing before migration 0033
+// Players are matched by name. Quietly does nothing before migration 0036
 // or when the source round has no groups.
 export async function copyPlayGroups(db, sourceEventId, newEventId) {
   if (!(await playGroupsReady(db))) return;

@@ -56,7 +56,7 @@ export async function onRequestGet(context) {
           WHERE g.event_id = ? GROUP BY g.id ORDER BY g.sort, g.label`
       ).bind(event.id).all();
       if (gs && gs.length) groups = gs.map(g => ({ label: g.label, count: Number(g.n) || 0, scorer_url: `/match/${g.scorer_token}` }));
-    } catch { /* before migration 0033: no groups */ }
+    } catch { /* before migration 0036: no groups */ }
   }
 
   // Get all scores for all teams in this event

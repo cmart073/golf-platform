@@ -304,7 +304,7 @@ export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
 // between the find and the delete keeps the whole round (scores included).
 export async function deleteStatements(db, rootEventId, nowIso = now()) {
   const hold = await holdSupported(db);
-  const groups = await playGroupsReady(db); // FL-50, migration 0033
+  const groups = await playGroupsReady(db); // FL-50, migration 0036
   const nowMs = parseTime(nowIso) ?? Date.now();
   const notHeld = hold ? ` AND org_id NOT IN (${heldOrgsSql('?2', '?3')})` : '';
   const holdArgs = hold ? holdCutoffs(nowMs) : [];
