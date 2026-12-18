@@ -64,8 +64,8 @@ export function FreeRoundReady({ round, onAnother }) {
       <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddy (view only)" />
       {round.group_code && <GroupCode code={round.group_code} />}
       <p className="lp-book-fine">
-        When you're done, tap Finish round on the scorecard so it counts in your <a href={round.season_url}>season table</a>.
-        Next time, tap Play another round on the finished scorecard to keep the same group going.
+        When you're done, tap Finish round to lock the scores.
+        Next time, start a new free round, or upgrade to keep your group and its season.
         {onAnother && <> Not you two? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>
       <p className="lp-book-fine fs-retention">This Free round disappears 72 hours after the last score. Upgrade to keep it.</p>

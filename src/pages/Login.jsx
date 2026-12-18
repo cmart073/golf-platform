@@ -64,7 +64,7 @@ export default function Login() {
             maxLength={300}
             style={{ width: '100%', marginBottom: '0.5rem' }}
           />
-          <p className="lp-book-fine" style={{ margin: '0 0 0.75rem' }}>You can also paste your scorecard link here.</p>
+          <p className="lp-book-fine" style={{ margin: '0 0 0.75rem' }}>You can also paste your scorecard link here. Free group codes stop working once the group is cleared, 72 hours after the last score.</p>
           {error && <div className="lp-book-error" role="alert">{error}</div>}
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Finding your round...' : 'Go to my round'}</button>
         </form>

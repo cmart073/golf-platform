@@ -62,13 +62,14 @@ const GROUP_PLANS = [
     name: 'Free',
     label: 'Group: Free',
     price: '$0',
-    per: 'forever',
+    per: 'no card',
     who: 'You and one buddy',
+    // FL-35: since FL-19 a Free round is kept 72 hours after its last score.
     items: [
-      'Season points table for 2 players',
-      'Every round counts, any game',
-      'Live scoring and leaderboards',
-      'Rivalries, partners and past seasons shown locked',
+      'Live scorecard and leaderboard for 2 players',
+      'Match play or stroke play, skins optional',
+      'Kept 72 hours after your last score',
+      'Season table and records come with Foursome',
     ],
   },
   {
@@ -81,6 +82,7 @@ const GROUP_PLANS = [
     featured: true,
     items: [
       'Everything in Free',
+      'Rounds kept all season',
       'Head-to-head records for every pair',
       'Best-partner records for team games',
       'Double-points rounds for your majors',
@@ -355,7 +357,7 @@ export default function Landing() {
               </a>
               <a href="#groups" className="lp-aud">
                 <strong>Golf groups and buddies</strong>
-                <span>A season points table. Free for 2 players.</span>
+                <span>A season points table. Try a round free with a buddy.</span>
               </a>
             </div>
             <div className="lp-cta-row">
@@ -615,7 +617,7 @@ export default function Landing() {
             <div className="lp-eyebrow"><span className="lp-dot"></span> For golf groups</div>
             <h2 className="lp-h2">Your golf group's clubhouse. <em>One link, your games, your season.</em></h2>
             <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)' }}>
-              Two buddies every Tuesday, a Saturday foursome, a 2v2 scramble one week and stroke play the next. Every round you play goes on one season table, whatever the game.
+              Two buddies every Tuesday, a Saturday foursome, a 2v2 scramble one week and stroke play the next. On a paid plan, every round you play goes on one season table, whatever the game.
             </p>
           </div>
           <div className="lp-group-points">
@@ -641,7 +643,7 @@ export default function Landing() {
             ))}
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Free starts right here in a minute, with no email or card. Paid plans are invoiced once a season.
+            Free starts right here in a minute, with no email or card. Free rounds are kept 72 hours. Paid plans are invoiced once a season.
           </p>
         </div>
       </section>

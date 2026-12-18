@@ -216,3 +216,23 @@ console.log('All hardening tests passed');
     }
   });
 }
+
+// FL-35: Free plan wording matches the 72-hour limit (copy guard).
+{
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const landing = read('src/pages/Landing.jsx');
+  const freeCard = landing.slice(landing.indexOf("id: 'free'"), landing.indexOf("id: 'foursome'"));
+  for (const bad of ['forever', 'Every round counts', 'Season points table for 2']) {
+    if (freeCard.includes(bad)) throw new Error(`FL-35: Free card still says "${bad}"`);
+  }
+  if (!freeCard.includes('Kept 72 hours after your last score')) throw new Error('FL-35: Free card must say 72 hours');
+  const foursome = landing.slice(landing.indexOf("id: 'foursome'"), landing.indexOf("id: 'crew'"));
+  const items = [...foursome.matchAll(/^\s*'([^']+)',$/gm)].map(m => m[1]);
+  if (items[1] !== 'Rounds kept all season') throw new Error(`FL-35: Foursome items[1] is "${items[1]}"`);
+  if (read('src/components/UpgradeRequest.jsx').includes('stay as they are')) throw new Error('FL-35: upgrade done text');
+  if (read('src/components/FreeStart.jsx').includes('Play another round')) throw new Error('FL-35: Free ready screen');
+  if (!read('src/pages/Login.jsx').includes('Free group codes stop working')) throw new Error('FL-35: login fine print');
+  if (!read('src/pages/SeasonStandings.jsx').includes('Free rounds are kept 72 hours after the last score')) throw new Error('FL-35: season 72h line');
+  console.log('PASS FL-35 Free wording matches the 72-hour limit');
+}
