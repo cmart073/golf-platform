@@ -15,12 +15,19 @@ database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 # to; subscribe to it in the ntfy phone app. The repo is private, so it
 # lives here. ntfy carries errors only, never personal details (FL-31).
 # MAIL_ENABLED switches booking/upgrade request emails to Chris
-# (functions/_mail.js). They also need a send_email binding named
-# MAIL_TO_CHRIS whose destination_address is his verified Email Routing
-# address, plus MAIL_TO_ADDRESS set to that same address. Not added yet;
-# see docs/operations.md "Request emails".
+# (functions/_mail.js). They go through the send_email binding MAIL_TO_CHRIS
+# below, which can only send to his verified Email Routing destination
+# (the inbox chris@fairwayslive.com forwards to). Sending to a verified
+# destination is free. See docs/operations.md "Request emails".
 [vars]
 ACCESS_TEAM_DOMAIN = "cmart.cloudflareaccess.com"
 ACCESS_AUD = "0c5041a68b681f06f759c256263a6eb786e55f96165675de10ab7d4f96060cdd,70aa8e22c41acc0a9612a4edf2d5ad3812e104db07a7eca2196489ee8b92a81f"
 ALERT_NTFY_TOPIC = "fairwayslive-alerts-2zuoh415dgobhlgrzyen"
-MAIL_ENABLED = "false"
+MAIL_ENABLED = "true"
+MAIL_TO_ADDRESS = "cmart073@gmail.com"
+
+# Request emails to Chris only (FL-31). destination_address locks the
+# binding to his one verified address, so the site can't email anyone else.
+[[send_email]]
+name = "MAIL_TO_CHRIS"
+destination_address = "cmart073@gmail.com"
