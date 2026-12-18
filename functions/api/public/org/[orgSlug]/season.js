@@ -4,6 +4,7 @@ import {
   loadCompletedRounds, seasonView, parseAliases, describeRule, planFor,
 } from '../../../../_season.js';
 import { replyWith } from '../../../../_shared.js';
+import { shortenSeasonView } from '../../../../_names.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
@@ -28,7 +29,13 @@ export async function onRequestGet(context) {
   const bundles = await loadCompletedRounds(db, org.id, parseAliases(org.player_aliases_json));
   // Double-points rounds are a paid extra; on Free every round counts once.
   if (!plan.extras) for (const b of bundles) b.event.season_weight = 1;
-  const view = seasonView(bundles, season || {});
+  let view = seasonView(bundles, season || {});
+  // FL-30: Free groups always show first name + last initial; a paid group
+  // gets the short form on the whole page once any round in it is set short.
+  const counted = new Set(view.rounds.map(r => r.event_id));
+  const short = org.group_plan === 'group_free'
+    || bundles.some(b => counted.has(b.event.id) && b.event.name_display === 'short');
+  if (short) view = shortenSeasonView(view);
 
   const standings = plan.extras ? view.standings
     : view.standings.map(p => ({ ...p, rivals: [], partners: [], locked: true }));

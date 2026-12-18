@@ -30,3 +30,9 @@
   X-Robots-Tag: noindex, nofollow
 /admin*
   X-Robots-Tag: noindex, nofollow
+/o/:org/season
+  X-Robots-Tag: noindex, nofollow
+/o/:org/e/:event/results
+  X-Robots-Tag: noindex, nofollow
+/o/g-*
+  X-Robots-Tag: noindex, nofollow

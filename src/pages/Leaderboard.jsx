@@ -8,6 +8,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
 import '../styles/leaderboard-flights.css';
 import { useLivePoll, formatRelativeAgo, eventPollMs } from '../hooks/useLivePoll';
+import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
 
 const formatToPar = fmtToPar;
 
@@ -131,6 +132,7 @@ function RankBadge({ rank, label }) {
 
 export default function Leaderboard() {
   const { orgSlug, eventSlug } = useParams();
+  useNoindex(isFreeGroupSlug(orgSlug));
   const [recentlyUpdated, setRecentlyUpdated] = useState(new Set());
   const [flight, setFlight] = useState('all');
   const [view, setView] = useState('round');

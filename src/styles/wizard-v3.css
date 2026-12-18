@@ -21,6 +21,7 @@
 
 /* Sticky Back / Next bar */
 .wiz-nav { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 0.75rem; margin: 1rem -0.5rem 0; padding: 0.75rem 0.5rem calc(0.75rem + env(safe-area-inset-bottom)); background: rgba(255,255,255,0.94); backdrop-filter: blur(10px); border-top: 1px solid var(--slate-200); }
+.wiz-agree { font-size: 0.8rem; text-align: right; margin: 0.75rem 0 0; }
 .wiz-nav-summary { flex: 1; min-width: 0; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wiz-nav .btn, .wiz-nav .wiz-launch-btn { min-height: 44px; }
 @media (max-width: 540px) { .wiz-nav-summary { display: none; } .wiz-nav .wiz-launch-btn { margin-left: auto; } }

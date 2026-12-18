@@ -10,6 +10,7 @@ import { fmtToPar } from '../lib/format';
 import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
 import '../styles/results.css';
+import { useNoindex } from '../hooks/useNoindex';
 
 const GAME_NAMES = {
   match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
@@ -33,6 +34,7 @@ function gameScoreText(game, score) {
 
 export default function ResultsRecap() {
   const { orgSlug, eventSlug } = useParams();
+  useNoindex(true);
   const fetcher = useCallback(() => api.getLeaderboard(orgSlug, eventSlug), [orgSlug, eventSlug]);
   // Finished events never change, so stop polling; before that, check each minute.
   const { data, error, loading, refresh } = useLivePoll(fetcher, {

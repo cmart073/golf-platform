@@ -326,6 +326,36 @@ async function main() {
   ok(lbHidden.data?.hidden === true && !(lbHidden.data?.teams || []).length, 'hidden board still sends teams (results page would show them)');
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: true } });
 
+  // FL-30: name display. Default full; short shortens names on the server
+  // (JSON, not just the screen); whitelisted values; org scoped; noindex
+  // headers on season, results and Free pages but not on outing boards.
+  const ndPath = `/api/admin/events/${A.ev.id}/name-display`;
+  const lbUrl = () => `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nd=${Date.now()}${Math.random()}`;
+  const ndFull = await call('GET', lbUrl());
+  ok((ndFull.data?.teams || []).some((t) => t.team_name === 'zz-sec team a'), `FL-30 default full names ${JSON.stringify(ndFull.data?.teams?.map((t) => t.team_name))}`);
+  const ndBad = await call('PUT', ndPath, { body: { name_display: 'tiny' } });
+  ok(ndBad.status === 400, `FL-30 bad name_display -> ${ndBad.status}`);
+  const ndCross = await call('PUT', ndPath, { as: ORG_B_USER, body: { name_display: 'full' } });
+  ok([401, 403, 404].includes(ndCross.status), `FL-30 org B sets org A name display -> ${ndCross.status}`);
+  const ndSet = await call('PUT', ndPath, { as: ORG_A_USER, body: { name_display: 'short' } });
+  ok(ndSet.status === 200 && ndSet.data?.name_display === 'short', `FL-30 set short -> ${ndSet.status} ${JSON.stringify(ndSet.data)}`);
+  const ndShort = await call('GET', lbUrl());
+  const ndTxt = JSON.stringify(ndShort.data);
+  ok((ndShort.data?.teams || []).some((t) => t.team_name === 'zz-sec A.') && !ndTxt.includes('zz-sec team a'), `FL-30 short names on leaderboard ${JSON.stringify(ndShort.data?.teams?.map((t) => t.team_name))}`);
+  const ndEv = await call('GET', `/api/admin/events/${A.ev.id}`);
+  ok(JSON.stringify(ndEv.data).includes('zz-sec team a'), 'FL-30 admin event lost the full name');
+  await must('PUT', ndPath, { body: { name_display: 'full' } });
+  const ndBack = await call('GET', lbUrl());
+  ok((ndBack.data?.teams || []).some((t) => t.team_name === 'zz-sec team a'), 'FL-30 back to full names');
+  for (const pg of [`/o/${A.org.slug}/season`, `/o/${A.org.slug}/e/zz-sec-ev-a/results`, '/o/g-zzsec/e/x', '/o/g-zzsec/season']) {
+    const r = await fetch(BASE + pg);
+    ok(/noindex/.test(r.headers.get('x-robots-tag') || ''), `FL-30 ${pg} X-Robots-Tag ${r.headers.get('x-robots-tag')}`);
+  }
+  for (const pg of [`/o/${A.org.slug}/e/zz-sec-ev-a`, `/o/${A.org.slug}/e/zz-sec-ev-a/leaderboard`, '/']) {
+    const r = await fetch(BASE + pg);
+    ok(!/noindex/.test(r.headers.get('x-robots-tag') || ''), `FL-30 ${pg} should stay indexable, got ${r.headers.get('x-robots-tag')}`);
+  }
+
   // FL-7: organizer announcements. Org B can't post on org A's event; the
   // note reaches the public leaderboard (hidden or not) and the scorecard as
   // plain JSON text; clearing it removes it.
@@ -488,6 +518,9 @@ async function main() {
     ok(gc && !JSON.stringify(fctx.data).includes(gc), 'group code shows in the scorer context');
     const lbCode = await call('GET', `/api/public${fs.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`);
     ok(gc && !JSON.stringify(lbCode.data).includes(gc) && !JSON.stringify(lbCode.data).includes('access_code'), 'group code shows on the leaderboard');
+    // FL-30: Free rounds always show first name + last initial, in the JSON.
+    const fNames = (lbCode.data?.teams || []).map((t) => t.team_name);
+    ok(fNames.includes('zz-sec M.') && fNames.includes('zz-sec D.') && !/Mike|Dave/.test(JSON.stringify(lbCode.data)), `FL-30 Free names ${JSON.stringify(fNames)}`);
     const newCode = await call('POST', `/api/score/match/${fTok}/group-code`, { headers: glIp });
     ok(newCode.status === 201 && newCode.data.group_code && newCode.data.group_code !== gc, `new group code -> ${newCode.status}`);
     const glOld = await call('POST', '/api/public/group-login', { headers: glIp, body: { code: gc } });

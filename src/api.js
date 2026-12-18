@@ -117,6 +117,7 @@ export const api = {
   getGameResults: (eventId) => request(`/api/admin/events/${eventId}/game-results`),
   updateStatus: (eventId, status) => request(`/api/admin/events/${eventId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   setLeaderboardVisibility: (eventId, visible) => request(`/api/admin/events/${eventId}/leaderboard-visibility`, { method: 'POST', body: JSON.stringify({ visible }) }),
+  setNameDisplay: (eventId, nameDisplay) => request(`/api/admin/events/${eventId}/name-display`, { method: 'PUT', body: JSON.stringify({ name_display: nameDisplay }) }),
   setAnnouncement: (eventId, text) => request(`/api/admin/events/${eventId}/announcement`, { method: 'PUT', body: JSON.stringify({ text: text || '' }) }),
   updateGameSettings: (eventId, body) => request(`/api/admin/events/${eventId}/game-settings`, { method: 'POST', body: JSON.stringify(body) }),
   setGamePoint: (eventId, body) => request(`/api/admin/events/${eventId}/game-points`, { method: 'POST', body: JSON.stringify(body) }),

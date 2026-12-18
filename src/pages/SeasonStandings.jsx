@@ -4,6 +4,7 @@ import { api } from '../api';
 import UpgradeRequest from '../components/UpgradeRequest';
 import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
 import '../styles/season.css';
+import { useNoindex } from '../hooks/useNoindex';
 
 // Public season standings for a golf group: points table, each player's
 // rounds, rivalries and partners, and the rounds that counted.
@@ -120,6 +121,7 @@ function PlayerPanel({ p, orgSlug, onClose }) {
 
 export default function SeasonStandings() {
   const { orgSlug } = useParams();
+  useNoindex(true);
   const [seasonId, setSeasonId] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');

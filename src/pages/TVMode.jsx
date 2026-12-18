@@ -5,6 +5,7 @@ import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
+import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
 
 function formatToPar(val) {
   if (val === 0) return 'E';
@@ -13,6 +14,7 @@ function formatToPar(val) {
 
 export default function TVMode() {
   const { orgSlug, eventSlug } = useParams();
+  useNoindex(isFreeGroupSlug(orgSlug));
   const [activeSponsor, setActiveSponsor] = useState(0);
   const [recentlyUpdated, setRecentlyUpdated] = useState(new Set());
   const prevTeamsRef = useRef(null);

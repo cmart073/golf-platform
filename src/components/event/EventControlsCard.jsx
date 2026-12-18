@@ -28,6 +28,14 @@ export default function EventControlsCard({ eventId, event, readiness, readyErro
     } catch (e) { showToast('Error: ' + e.message); }
   };
 
+  const handleNameDisplay = async (value) => {
+    try {
+      await api.setNameDisplay(eventId, value);
+      showToast(value === 'short' ? 'Public pages show first name + last initial' : 'Public pages show full names');
+      onUpdate();
+    } catch (e) { showToast('Error: ' + e.message); }
+  };
+
   return (
     <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
       <h2>⚡ Event Controls</h2>
@@ -56,6 +64,20 @@ export default function EventControlsCard({ eventId, event, readiness, readyErro
           onSave={async (t) => { await api.patchEvent(eventId, { start_time: t }); showToast(t ? 'Start time saved' : 'Start time cleared'); onUpdate(); }}
         />
       )}
+
+      {/* FL-30: how names show on public pages */}
+      <div className="god-name-display" style={{ marginBottom: '1rem', fontSize: '0.9rem' }}>
+        <label>
+          Show player names as{' '}
+          <select value={event.name_display === 'short' ? 'short' : 'full'} onChange={(e) => handleNameDisplay(e.target.value)} aria-label="Show player names as">
+            <option value="full">Full name</option>
+            <option value="short">First name + last initial</option>
+          </select>
+        </label>
+        <div className="muted" style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
+          Shortened names show on the leaderboard, TV, results and embed. It shortens every name, team names too. Free rounds always use first name + last initial.
+        </div>
+      </div>
 
       {event.status === 'draft' && (
         <div className={`wiz-issues ${readyErrors.length ? 'err' : readiness.warnings.length ? 'warn' : 'ok'}`} style={{ marginBottom: '1rem' }}>

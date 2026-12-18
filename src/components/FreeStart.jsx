@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
+import AgreeLine from './AgreeLine.jsx';
 
 // Free group start: two names and go. The round is made on the spot and
 // the scorecard link is their key, so we keep it on this device too.
@@ -174,6 +175,7 @@ export default function FreeStart() {
       <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
         {state === 'sending' ? 'Starting...' : 'Start our round'}
       </button>
+      <AgreeLine />
       <p className="lp-book-fine">
         Free for 2 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
         only people with the link can find.

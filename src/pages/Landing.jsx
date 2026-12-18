@@ -3,6 +3,7 @@ import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import FreeStart from '../components/FreeStart';
+import AgreeLine from '../components/AgreeLine.jsx';
 import '../styles/season.css';
 
 const PACKAGES = [
@@ -292,6 +293,7 @@ function BookingForm() {
           {state === 'sending' ? 'Sending...' : 'Get started'}
         </button>
       )}
+      {spec && <AgreeLine />}
       <p className="lp-book-fine">
         {!spec ? 'Pick a plan and I will only ask what that plan needs. ' : paid ? "No payment now. I'll email you, set you up and send an invoice once you're happy. " : "Free, no card needed. "}
         Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.

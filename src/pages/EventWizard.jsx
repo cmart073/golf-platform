@@ -7,6 +7,7 @@ import FormatStep from './wizard/FormatStep';
 import RosterStep, { buildRoster } from './wizard/RosterStep';
 import { planInfo, countPlayers, playersNote } from '../../functions/_plan_limits.js';
 import ReviewStep from './wizard/ReviewStep';
+import AgreeLine from '../components/AgreeLine.jsx';
 import '../styles/wizard-v3.css';
 import { getPreset } from '../../functions/_game_guide.js';
 import { validateSetup } from '../../functions/_setup_checks.js';
@@ -295,6 +296,8 @@ export default function EventWizard() {
         </div>
       )}
       {error && <div className="wiz-issues err" role="alert">{error}</div>}
+
+      {step > 0 && isLast && <AgreeLine className="wiz-agree muted" />}
 
       {step > 0 && (
         <div className="wiz-nav" role="region" aria-label="Step navigation">

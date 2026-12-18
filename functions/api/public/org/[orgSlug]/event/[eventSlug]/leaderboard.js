@@ -6,10 +6,11 @@ import { publicAnnouncement } from '../../../../../../_announcement.js';
 import { buildHighlights } from '../../../../../../_highlights.js';
 import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
+import { applyName, nameMode } from '../../../../../../_names.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
-async function computeBoard(db, event, { withHighlights = true } = {}) {
+async function computeBoard(db, event, { withHighlights = true, names = 'full' } = {}) {
   const { results: eventHoles } = await db.prepare(
     'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
@@ -29,6 +30,9 @@ async function computeBoard(db, event, { withHighlights = true } = {}) {
   ).bind(event.id).all();
 
   if (teams.length === 0) return { hidden: false, empty: true, totalPar, teams: [] };
+  // FL-30: shorten names before anything else reads them, so the rows, side
+  // games, highlights and multi-day totals all carry the same public form.
+  if (names === 'short') teams.forEach(t => { t.team_name = applyName('short', t.team_name); });
 
   const teamIds = teams.map(t => t.id);
   const placeholders = teamIds.map(() => '?').join(',');
@@ -191,7 +195,7 @@ async function buildLeaderboard(context) {
   const db = context.env.DB;
   const { orgSlug, eventSlug } = context.params;
 
-  const org = await db.prepare('SELECT id, name, slug, logo_url, brand_color FROM organizations WHERE slug = ?').bind(orgSlug).first();
+  const org = await db.prepare('SELECT id, name, slug, logo_url, brand_color, group_plan FROM organizations WHERE slug = ?').bind(orgSlug).first();
   if (!org) return err('Organization not found', 404);
 
   // SELECT * picks up V2 columns (branding_overrides_json, scoring_mode,
@@ -217,7 +221,8 @@ async function buildLeaderboard(context) {
     org_name:    org.name,
   };
 
-  const board = await computeBoard(db, event);
+  const names = nameMode(org.group_plan, event.name_display);
+  const board = await computeBoard(db, event, { names });
   const totalPar = board.totalPar;
   if (board.hidden) {
     return json({
@@ -228,7 +233,7 @@ async function buildLeaderboard(context) {
     });
   }
 
-  const multi = await multiDay(db, event, board);
+  const multi = await multiDay(db, event, board, names);
 
   if (board.empty) {
     return json({
@@ -258,7 +263,7 @@ async function buildLeaderboard(context) {
 
 // Rounds of a multi-day event, and the total of all rounds by team name.
 // Empty for a one-day event.
-async function multiDay(db, event, board) {
+async function multiDay(db, event, board, names = 'full') {
   let group;
   try {
     const rootId = roundRoot(event);
@@ -277,7 +282,7 @@ async function multiDay(db, event, board) {
   const scored = [];
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
-    const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false });
+    const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false, names });
     if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';
