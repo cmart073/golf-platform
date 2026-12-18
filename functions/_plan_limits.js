@@ -10,17 +10,17 @@
 import { planFor, entryPlayers } from './_season.js';
 
 export const PLAN_FEATURES = {
-  full:       { branding: true,  sponsors: true,  double_points: true,  best_rounds: true,  custom_points: true },
-  group_free: { branding: false, sponsors: false, double_points: false, best_rounds: false, custom_points: false },
-  foursome:   { branding: false, sponsors: false, double_points: true,  best_rounds: false, custom_points: false },
-  crew:       { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: false },
-  league:     { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: true },
+  full:       { branding: true,  sponsors: true,  double_points: true,  best_rounds: true,  custom_points: true,  rematch: true },
+  group_free: { branding: false, sponsors: false, double_points: false, best_rounds: false, custom_points: false, rematch: false },
+  foursome:   { branding: false, sponsors: false, double_points: true,  best_rounds: false, custom_points: false, rematch: true },
+  crew:       { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: false, rematch: true },
+  league:     { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: true,  rematch: true },
 };
 
 // Which plan first unlocks each feature, for the upgrade note.
 const FIRST_PLAN = {
   branding: 'Crew', sponsors: 'Full access', double_points: 'Foursome',
-  best_rounds: 'Crew', custom_points: 'League',
+  best_rounds: 'Crew', custom_points: 'League', rematch: 'Foursome',
 };
 
 const FEATURE_LABEL = {
@@ -29,6 +29,7 @@ const FEATURE_LABEL = {
   double_points: 'Double-points rounds',
   best_rounds: 'Counting only best rounds',
   custom_points: 'Custom points by place',
+  rematch: 'Rematches',
 };
 
 export function planInfo(groupPlan) {

@@ -5,7 +5,8 @@ import { submitMatchHole as submitMatchHoleQueued } from '../offline/scorer';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { EventRules } from '../components/GameGuide';
 import '../styles/season.css';
-import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
+import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
+import UpgradeRequest from '../components/UpgradeRequest';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -285,6 +286,7 @@ export default function MatchScorer() {
   const [showStandings, setShowStandings] = useState(false);
   const [roundBusy, setRoundBusy] = useState(false);
   const [groupCode, setGroupCode] = useState(null); // FL-14
+  const [upgrading, setUpgrading] = useState(false); // FL-18 locked Rematch
   const navigate = useNavigate();
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
@@ -293,6 +295,9 @@ export default function MatchScorer() {
     try {
       const data = await api.getMatchContext(scorerToken);
       setCtx(data);
+      // FL-18: a paid group's phone remembers its scorecard so the season
+      // page can offer Rematch on earlier rounds.
+      if (data?.group_round && !data.self_serve) saveGroupScorer(orgSlugFromLinks(data.links), `/match/${scorerToken}`);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }, [scorerToken]);
@@ -355,7 +360,11 @@ export default function MatchScorer() {
   // Free groups run their own round from this link: start a draft round,
   // finish it so it counts in the season, then play the next one.
   const selfServe = !!ctx.self_serve;
+  // FL-18: every group plan runs its own rounds here; paid ones rematch.
+  const groupRound = selfServe || !!ctx.group_round;
+  const canRematch = !!ctx.plan?.rematch;
   const links = ctx.links || {};
+  const orgSlug = orgSlugFromLinks(links);
   // FL-14: the group code that gets a Free group back to its round. Shown
   // only if this phone started the group (or made the code); otherwise the
   // scorer can make a new one, which replaces the old code.
@@ -376,7 +385,8 @@ export default function MatchScorer() {
     try {
       const r = await api.matchRound(scorerToken, action);
       if (action === 'rematch' && r.scorer_url) {
-        saveFreeRound({ ...r, players: teams.map((t) => t.team_name) });
+        if (selfServe) saveFreeRound({ ...r, players: teams.map((t) => t.team_name) });
+        else saveGroupScorer(orgSlugFromLinks(r), r.scorer_url);
         setCtx(null); setLoading(true); setSelectedHole(1);
         navigate(r.scorer_url);
         return;
@@ -858,7 +868,7 @@ export default function MatchScorer() {
         </div>
       </div>
 
-      {selfServe && (
+      {groupRound && (
         <div className="ms-self-serve">
           {event.status === 'live' && (
             <>
@@ -866,19 +876,31 @@ export default function MatchScorer() {
               <button className="btn btn-primary" disabled={roundBusy || holesComplete === 0} onClick={() => handleRound('finish')}>Finish round</button>
             </>
           )}
-          {event.status === 'completed' && (
+          {event.status === 'completed' && canRematch && (
             <>
-              <p>Same two players next time? Start a fresh scorecard for today's or your next round.</p>
-              <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Play another round</button>
+              <p><strong>Same time next week?</strong> Rematch starts a new round with the same players, course, pars and games.</p>
+              <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Rematch</button>
             </>
           )}
-          <div className="ms-group-code">
+          {event.status === 'completed' && !canRematch && (
+            <>
+              <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
+              <div className="ms-round-actions">
+                <a className="btn btn-primary" href="/?plan=free&again=1#book">Start a new free round</a>
+                {orgSlug && (
+                  <button type="button" className="btn btn-secondary ms-locked" onClick={() => setUpgrading(true)}>🔒 Rematch: upgrade to keep your group</button>
+                )}
+              </div>
+            </>
+          )}
+          {upgrading && orgSlug && <UpgradeRequest orgSlug={orgSlug} groupName="your group" onClose={() => setUpgrading(false)} />}
+          {selfServe && <div className="ms-group-code">
             {shownCode ? (
               <p>Your group code: <strong>{shownCode}</strong>. Use it on Log in to get back here from any phone.</p>
             ) : (
               <p>Want to get back here from another phone? <button type="button" className="fs-textbtn" onClick={makeGroupCode}>Get our group code</button></p>
             )}
-          </div>
+          </div>}
           <div className="ms-self-serve-links">
             {links.leaderboard_url && <a href={links.leaderboard_url}>Leaderboard</a>}
             {links.season_url && <a href={links.season_url}>Season table</a>}

@@ -464,8 +464,10 @@ async function main() {
     ok(evRow && evRow.group_plan === 'group_free' && Number(evRow.season_tracking) === 1, `free org row ${JSON.stringify(evRow).slice(0, 160)}`);
     const early = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'finish' } });
     ok(early.status === 409, `finish with no scores -> ${early.status}`);
+    // FL-18: Rematch is paid; Free is pointed at the upgrade, even early.
     const reEarly = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
-    ok(reEarly.status === 409, `rematch before finish -> ${reEarly.status}`);
+    ok(reEarly.status === 403 && reEarly.data?.upgrade === true && /Foursome/.test(reEarly.data?.error || ''), `free rematch before finish -> ${reEarly.status}`);
+    ok(fctx.data.group_round === true && fctx.data.plan?.id === 'group_free' && fctx.data.plan?.rematch === false, `free context plan ${JSON.stringify(fctx.data.plan)}`);
     const [t1, t2] = fctx.data.teams;
     // FL-16: a bad stroke count fails the whole hole; nothing is half-saved.
     const holeOf = async () => (await call('GET', `/api/score/match/${fTok}/context`)).data.teams.map((t) => t.scores?.[1] ?? null);
@@ -517,13 +519,7 @@ async function main() {
     const lbf = await call('GET', `/api/public${fs.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`);
     ok(lbf.status === 200, `free leaderboard -> ${lbf.status}`);
     const re = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
-    ok(re.status === 201 && re.data.scorer_url && re.data.scorer_url !== fs.data.scorer_url && re.data.season_url === fs.data.season_url, `rematch -> ${re.status} ${JSON.stringify(re.data).slice(0, 160)}`);
-    if (re.status === 201) {
-      const rctx = await call('GET', `/api/score/match/${re.data.scorer_url.split('/').pop()}/context`);
-      ok(rctx.data?.event?.status === 'live' && rctx.data.teams.map((t) => t.team_name).sort().join() === 'zz-sec Dave,zz-sec Mike' && rctx.data.holes.length === 9
-        && rctx.data.event.enabled_games.includes('skins'), `rematch context ${JSON.stringify(rctx.data).slice(0, 200)}`);
-      freeEventIds.push(rctx.data?.event?.id);
-    }
+    ok(re.status === 403 && re.data?.upgrade === true && !re.data.scorer_url, `free rematch after finish -> ${re.status} ${JSON.stringify(re.data).slice(0, 160)}`);
     freeEventIds.push(fctx.data.event.id);
   }
   // An organizer's event: the scorer link cannot start or finish it.
@@ -540,6 +536,87 @@ async function main() {
   await call('DELETE', `/api/admin/events/${orgEv.id}`);
   const junk = await call('POST', `/api/score/match/${encodeURIComponent("' OR '1'='1")}/round`, { body: { action: 'start' } });
   ok(junk.status === 404, `round control with junk token -> ${junk.status}`);
+
+  // FL-18: Rematch for a paid group (Foursome) from its scorer link, from
+  // an earlier round by slug, and from the admin with copy_teams.
+  {
+    const rmIp = { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` };
+    const G = await must('POST', '/api/admin/orgs', { body: { name: `zz-sec rematch ${RUN}`, slug: `zz-sec-rm-${RUN}` } });
+    await must('PATCH', `/api/admin/orgs/${G.id}/season`, { body: { group_plan: 'foursome' } });
+    const gc = await must('POST', `/api/admin/orgs/${G.id}/courses`, { body: { name: `zz-sec rm course ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+    const gCourse = gc.id || gc.course?.id;
+    const gEv = await must('POST', `/api/admin/orgs/${G.id}/events`, { body: { name: 'zz-sec rm round', slug: `zz-sec-rm-ev-${RUN}`, holes: 9, course_id: gCourse, enabled_games: ['match_play', 'skins'] } });
+    const names = ['zz-sec Al', 'zz-sec Bo', 'zz-sec Cy'];
+    for (const [i, n] of names.entries()) await must('POST', `/api/admin/events/${gEv.id}/teams`, { body: { team_name: n, players: [n], handicap_strokes: i } });
+    const gTok = gEv.scorer_token;
+    const gctx = await call('GET', `/api/score/match/${gTok}/context`);
+    ok(gctx.data?.group_round === true && gctx.data?.self_serve === false && gctx.data?.plan?.id === 'foursome' && gctx.data?.plan?.rematch === true, `paid group context ${JSON.stringify(gctx.data?.plan)}`);
+    const gStart = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'start' } });
+    ok(gStart.status === 200 && gStart.data.status === 'live', `paid group start from scorer -> ${gStart.status}`);
+    const gEarly = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'rematch' } });
+    ok(gEarly.status === 409, `paid rematch before finish -> ${gEarly.status}`);
+    const gTeams = (await call('GET', `/api/score/match/${gTok}/context`)).data.teams;
+    const gHole = await call('POST', `/api/score/match/${gTok}/hole`, { body: { hole_number: 1, scores: gTeams.map((t) => ({ team_id: t.id, strokes: 4 })) } });
+    ok(gHole.status === 200, `paid group hole -> ${gHole.status}`);
+    const gFin = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'finish' } });
+    ok(gFin.status === 200 && gFin.data.status === 'completed', `paid group finish -> ${gFin.status}`);
+    const gRe = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'rematch' } });
+    ok(gRe.status === 201 && /^\/match\/[A-Za-z0-9]{32}$/.test(gRe.data?.scorer_url || '') && gRe.data.scorer_url !== `/match/${gTok}`, `paid rematch -> ${gRe.status} ${JSON.stringify(gRe.data).slice(0, 160)}`);
+    const rmEvents = [gEv.id];
+    if (gRe.status === 201) {
+      const nTok = gRe.data.scorer_url.split('/').pop();
+      const nctx = await call('GET', `/api/score/match/${nTok}/context`);
+      rmEvents.push(nctx.data?.event?.id);
+      ok(nctx.data?.event?.status === 'live' && nctx.data.teams.map((t) => t.team_name).sort().join() === names.join()
+        && nctx.data.holes.length === 9 && nctx.data.event.enabled_games.includes('skins')
+        && nctx.data.teams.find((t) => t.team_name === 'zz-sec Cy')?.handicap_strokes === 2
+        && nctx.data.teams.every((t) => Object.keys(t.scores || {}).length === 0), `paid rematch context ${JSON.stringify(nctx.data).slice(0, 240)}`);
+      ok(!JSON.stringify(nctx.data).includes('access_token') && !JSON.stringify(gRe.data).includes(gTok), 'paid rematch leaks tokens');
+      // From the new round's link, rematch the earlier finished round by slug.
+      const bySlug = await call('POST', `/api/score/match/${nTok}/round`, { headers: rmIp, body: { action: 'rematch', source_slug: gEv.slug } });
+      ok(bySlug.status === 201 && bySlug.data.scorer_url, `rematch an earlier round by slug -> ${bySlug.status}`);
+      if (bySlug.data?.scorer_url) rmEvents.push((await call('GET', `/api/score/match/${bySlug.data.scorer_url.split('/').pop()}/context`)).data?.event?.id);
+      const cross = await call('POST', `/api/score/match/${nTok}/round`, { headers: rmIp, body: { action: 'rematch', source_slug: A.ev.slug } });
+      ok(cross.status === 404, `rematch another group's round -> ${cross.status}`);
+      const junkSlug = await call('POST', `/api/score/match/${nTok}/round`, { headers: rmIp, body: { action: 'rematch', source_slug: "x' OR '1'='1" } });
+      ok(junkSlug.status === 404, `rematch junk slug -> ${junkSlug.status}`);
+      const liveSrc = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'rematch', source_slug: nctx.data?.event && gRe.data.leaderboard_url.split('/').pop() } });
+      ok(liveSrc.status === 409, `rematch a round still being played -> ${liveSrc.status}`);
+    }
+    // Season page: rounds carry slugs, never scorer links.
+    await must('PATCH', `/api/admin/orgs/${G.id}/season`, { body: { season_tracking: true } });
+    const gSeason = await call('GET', `/api/public/org/${G.slug}/season`);
+    ok(gSeason.status === 200 && (gSeason.data?.rounds || []).some((r) => r.slug === gEv.slug) && !JSON.stringify(gSeason.data).includes(gTok) && !/scorer_token|access_token/.test(JSON.stringify(gSeason.data)), 'season page leaks scorer links');
+    // Admin rematch: copy_teams brings teams with new links, never scores.
+    const cl = await call('POST', `/api/admin/events/${gEv.id}/clone`, { body: { slug: `zz-sec-rm-cl-${RUN}`, copy_teams: true } });
+    ok(cl.status === 201 && cl.data.teams_copied === 3, `admin rematch clone -> ${cl.status} ${JSON.stringify(cl.data).slice(0, 160)}`);
+    if (cl.data?.id) {
+      rmEvents.push(cl.data.id);
+      const ce = await call('GET', `/api/admin/events/${cl.data.id}`);
+      const oldTokens = new Set(gTeams.map((t) => t.access_token).filter(Boolean));
+      const ct = ce.data?.teams || [];
+      ok(ct.length === 3 && ct.map((t) => t.team_name).sort().join() === names.join() && ct.every((t) => t.access_token && !oldTokens.has(t.access_token)), `cloned teams ${JSON.stringify(ct).slice(0, 200)}`);
+      const cScores = await call('GET', `/api/score/match/${cl.data.scorer_token}/context`);
+      ok((cScores.data?.teams || []).every((t) => Object.keys(t.scores || {}).length === 0), 'clone copied scores');
+    }
+    const plain = await call('POST', `/api/admin/events/${gEv.id}/clone`, { body: { slug: `zz-sec-rm-pl-${RUN}` } });
+    ok(plain.status === 201 && plain.data.teams_copied === 0, `plain clone copies no teams -> ${plain.data?.teams_copied}`);
+    if (plain.data?.id) rmEvents.push(plain.data.id);
+    // Over the player cap (owner went past it): rematch refused, not grown.
+    await must('POST', `/api/admin/events/${gEv.id}/teams`, { body: { team_name: 'zz-sec Di', players: ['zz-sec Di', 'zz-sec Ed'] } });
+    const over = await call('POST', `/api/score/match/${gTok}/round`, { headers: rmIp, body: { action: 'rematch' } });
+    ok(over.status === 403 && over.data?.plan_limit === true && /up to 4 players/.test(over.data?.error || ''), `rematch over the player cap -> ${over.status} ${JSON.stringify(over.data).slice(0, 120)}`);
+    // An organizer on Free can't copy teams from the admin.
+    await setPlan('group_free');
+    const freeClone = await call('POST', `/api/admin/events/${A.ev.id}/clone`, { as: ORG_A_USER, body: { slug: `zz-sec-free-cl-${RUN}`, copy_teams: true } });
+    ok(freeClone.status === 403 && freeClone.data?.plan_limit, `organizer copy_teams on Free -> ${freeClone.status}`);
+    if (freeClone.data?.id) await call('DELETE', `/api/admin/events/${freeClone.data.id}`);
+    await setPlan('full');
+    for (const id of rmEvents.filter(Boolean)) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
   // One network: 3 new groups an hour.
   const limIp = { 'CF-Connecting-IP': `198.18.0.${Math.floor(Math.random() * 200)}` };
   const limStatuses = [];

@@ -3,6 +3,7 @@ import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import SeasonSettings from '../components/SeasonSettings';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
+import { rematchDefaults } from '../lib/rematch.js';
 import '../styles/org-dashboard.css';
 
 function CreateCourseModal({ orgId, onClose, onCreated }) {
@@ -88,17 +89,20 @@ function CreateCourseModal({ orgId, onClose, onCreated }) {
   );
 }
 
-function CloneEventModal({ source, onClose, onCloned, allowSponsors = true }) {
+function CloneEventModal({ source, onClose, onCloned, allowSponsors = true, rematch = false }) {
   const todayPlus1 = (() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     return d.toISOString().slice(0, 10);
   })();
+  // FL-18 Rematch: same setup plus the same teams and players, dated today.
+  const today = rematchDefaults(source).date;
 
-  const [name, setName] = useState(source.name);
-  const [slug, setSlug] = useState((source.slug || '').replace(/-?\d{4}.*$/, '') + '-' + new Date().getFullYear());
-  const [date, setDate] = useState(todayPlus1);
+  const [name, setName] = useState(rematch ? rematchDefaults(source).name : source.name);
+  const [slug, setSlug] = useState(rematch ? rematchDefaults(source).slug : (source.slug || '').replace(/-?\d{4}.*$/, '') + '-' + new Date().getFullYear());
+  const [date, setDate] = useState(rematch ? today : todayPlus1);
   const [copySponsors, setCopySponsors] = useState(allowSponsors);
+  const [copyTeams, setCopyTeams] = useState(rematch);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -112,6 +116,7 @@ function CloneEventModal({ source, onClose, onCloned, allowSponsors = true }) {
         slug,
         date: date || null,
         copy_sponsors: copySponsors,
+        copy_teams: copyTeams,
       });
       onCloned(cloned);
       onClose();
@@ -125,9 +130,10 @@ function CloneEventModal({ source, onClose, onCloned, allowSponsors = true }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Clone Event</h2>
+        <h2>{rematch ? 'Rematch' : 'Clone Event'}</h2>
         <p style={{ color: 'var(--slate-500)', fontSize: '0.9rem', marginTop: '-0.5rem' }}>
-          Cloning <strong>{source.name}</strong>. Teams, scores, and tokens are not copied — only the configuration.
+          {rematch ? <>Starting a new draft of <strong>{source.name}</strong> with the same setup, teams and players. Scores are not copied, and every team gets a new scoring link.</>
+            : <>Cloning <strong>{source.name}</strong>. Scores and links are never copied; teams only if you tick the box.</>}
         </p>
         {error && <div style={{ color: 'var(--red-500)', marginBottom: '0.75rem', fontSize: '0.9rem' }}>{error}</div>}
         <div className="form-group">
@@ -148,10 +154,14 @@ function CloneEventModal({ source, onClose, onCloned, allowSponsors = true }) {
             Also copy sponsors
           </label>
         )}
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', marginBottom: '1rem' }}>
+          <input type="checkbox" checked={copyTeams} onChange={(e) => setCopyTeams(e.target.checked)} />
+          Also copy teams and players
+        </label>
         <div className="modal-actions">
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Cloning...' : 'Clone Event'}
+            {saving ? 'Saving...' : rematch ? 'Start rematch' : 'Clone Event'}
           </button>
         </div>
       </div>
@@ -165,6 +175,7 @@ const FEATURE_ROWS = [
   { key: 'double_points', label: 'Double-points rounds', first: 'Foursome' },
   { key: 'best_rounds', label: 'Count only best rounds', first: 'Crew' },
   { key: 'custom_points', label: 'Custom points by place', first: 'League' },
+  { key: 'rematch', label: 'One-tap rematch', first: 'Foursome' },
   { key: 'sponsors', label: 'Sponsor logos', first: 'Full access' },
 ];
 
@@ -362,7 +373,7 @@ function fmtDate(d) {
   return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function EventsCard({ data, orgId, onClone, onDelete, deleting }) {
+function EventsCard({ data, orgId, onClone, onRematch, onDelete, deleting }) {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const { events, plan } = data;
@@ -433,6 +444,10 @@ function EventsCard({ data, orgId, onClone, onDelete, deleting }) {
                       <Link to={`/admin/event/${e.id}`} className="btn btn-secondary btn-sm">Manage</Link>
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => onClone(e)}
                         title="Copy this event's setup into a new draft">Copy</button>
+                      {e.status === 'completed' && onRematch && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRematch(e)}
+                          title="Same setup, teams and players, dated today">Rematch</button>
+                      )}
                       <button type="button" className="btn btn-sm od-delete" onClick={() => onDelete(e)}
                         disabled={deleting === e.id} aria-label={`Delete ${e.name}`}>
                         {deleting === e.id ? '…' : 'Delete'}
@@ -467,6 +482,7 @@ export default function OrgDetail() {
   const [showCourseModal, setShowCourseModal] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [cloneSource, setCloneSource] = useState(null);
+  const [rematchSource, setRematchSource] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -573,7 +589,7 @@ export default function OrgDetail() {
 
       <div className="od-panel">
         {tab === 'events' && (
-          <EventsCard data={data} orgId={orgId} onClone={setCloneSource} onDelete={handleDelete} deleting={deleting} />
+          <EventsCard data={data} orgId={orgId} onClone={setCloneSource} onRematch={owner || plan.features?.rematch ? setRematchSource : null} onDelete={handleDelete} deleting={deleting} />
         )}
         {tab === 'season' && <SeasonSettings orgId={orgId} />}
         {tab === 'settings' && <BrandingCard key={`${org.name}|${org.logo_url}|${org.brand_color}`} org={org} plan={plan} owner={owner} onSaved={load} />}
@@ -594,6 +610,16 @@ export default function OrgDetail() {
           source={cloneSource}
           allowSponsors={owner || !!plan.features?.sponsors}
           onClose={() => setCloneSource(null)}
+          onCloned={() => load()}
+        />
+      )}
+
+      {rematchSource && (
+        <CloneEventModal
+          source={rematchSource}
+          rematch
+          allowSponsors={owner || !!plan.features?.sponsors}
+          onClose={() => setRematchSource(null)}
           onCloned={() => load()}
         />
       )}

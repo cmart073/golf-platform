@@ -3,15 +3,18 @@
 //   { slug: string, name?: string, date?: string|null,
 //     course_id?: string,            // override the source's course
 //     copy_sponsors?: boolean,       // default true
+//     copy_teams?: boolean,          // default false (FL-18 Rematch)
 //     leaderboard_visible?: boolean }
 //
-// Teams, scores, tokens, and locks are intentionally not copied — only the
-// configuration captured by the canonical event template is.
+// Scores, tokens, and locks are never copied — only the configuration
+// captured by the canonical event template. With copy_teams the teams come
+// too (names, players, handicap strokes, flight, starting hole) with fresh
+// access tokens; the plan's player cap still holds for organizers.
 
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { eventPlan, isOwner } from '../../../../_plan_limits.js';
+import { eventPlan, isOwner, countPlayers, playersNote, featureNote } from '../../../../_plan_limits.js';
 
 export async function onRequestPost(context) {
   try {
@@ -50,6 +53,22 @@ export async function onRequestPost(context) {
     ).bind(targetCourseId, overridden.holes).all();
     if (courseHoles.length < overridden.holes) {
       return err(`Course only has ${courseHoles.length} holes defined, need ${overridden.holes}`);
+    }
+
+    // Rematch: bring the teams along. Checked before anything is written.
+    let teamRows = [];
+    if (body.copy_teams === true) {
+      const { results } = await db.prepare(
+        'SELECT team_name, players_json, handicap_strokes, flight, starting_hole FROM teams WHERE event_id = ? ORDER BY created_at, team_name',
+      ).bind(sourceId).all();
+      teamRows = results || [];
+      if (!isOwner(context)) {
+        const plan = await eventPlan(db, sourceId);
+        if (!plan.features.rematch) return json({ error: featureNote(plan.name, 'rematch'), plan_limit: true }, 403);
+        if (plan.players != null && countPlayers(teamRows) > plan.players) {
+          return json({ error: playersNote(plan), plan_limit: true }, 403);
+        }
+      }
     }
 
     const payload = templateToCreatePayload(overridden, {
@@ -122,6 +141,13 @@ export async function onRequestPost(context) {
       }
     }
 
+    for (const t of teamRows) {
+      const hole = Number.isInteger(t.starting_hole) && t.starting_hole <= (Number(payload.holes) || 18) ? t.starting_hole : null;
+      stmts.push(db.prepare(
+        'INSERT INTO teams (id, event_id, team_name, players_json, handicap_strokes, flight, starting_hole, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(newId('tm_'), newEventId, t.team_name, t.players_json, Number(t.handicap_strokes) || 0, t.flight ?? null, hole, newToken(32), ts));
+    }
+
     if (stmts.length > 0) await db.batch(stmts);
 
     return json({
@@ -135,6 +161,7 @@ export async function onRequestPost(context) {
       token_policy: payload.token_policy,
       template_source_event_id: sourceEvent.id,
       sponsors_copied: copySponsors ? template.sponsors.length : 0,
+      teams_copied: teamRows.length,
     }, 201);
   } catch (e) {
     const msg = String(e?.message || e || '');

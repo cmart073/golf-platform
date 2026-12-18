@@ -1,5 +1,6 @@
 import { tokenStateSnapshot } from '../../../../_tokens.js';
 import { json, err } from '../../../../_shared.js';
+import { planInfo } from '../../../../_plan_limits.js';
 
 function safeJsonArray(raw, fallback = []) {
   try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; }
@@ -139,6 +140,10 @@ export async function onRequestGet(context) {
     // leaderboard and season pages are public already; the slugs let the
     // scorer link to them.
     self_serve: event.org_group_plan === 'group_free',
+    // FL-18: every group plan runs its own rounds from this link; paid
+    // group plans can also rematch. Only the plan id goes out.
+    group_round: !!planInfo(event.org_group_plan).group,
+    plan: { id: planInfo(event.org_group_plan).id, rematch: !!planInfo(event.org_group_plan).features.rematch },
     links: event.org_slug ? {
       leaderboard_url: event.leaderboard_visible ? `/o/${event.org_slug}/e/${event.slug}` : null,
       season_url: Number(event.org_season_tracking) === 1 ? `/o/${event.org_slug}/season` : null,

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import UpgradeRequest from '../components/UpgradeRequest';
+import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
 import '../styles/season.css';
 
 // Public season standings for a golf group: points table, each player's
@@ -124,6 +125,9 @@ export default function SeasonStandings() {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
   const [upgrading, setUpgrading] = useState(false);
+  const [rematching, setRematching] = useState(null); // FL-18
+  const [rematchError, setRematchError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
     let alive = true;
@@ -147,6 +151,20 @@ export default function SeasonStandings() {
   // Only Free groups ask here; a paid group over its cap still sees the plan list.
   const canUpgrade = plan.id === 'group_free';
   const openUpgrade = () => { setOpen(null); setUpgrading(true); };
+  // FL-18: Rematch on any finished round, only on a phone that holds this
+  // group's scorecard link (the season page itself is public). The server
+  // checks the round belongs to the same group and that the plan allows it.
+  const myScorer = groupScorerToken(orgSlug);
+  const rematch = async (slug) => {
+    setRematching(slug); setRematchError('');
+    try {
+      const r = await api.matchRound(myScorer, 'rematch', { source_slug: slug });
+      saveGroupScorer(orgSlug, r.scorer_url);
+      navigate(r.scorer_url);
+    } catch (e) {
+      setRematchError(e.message || "That didn't go through. Please try again.");
+    } finally { setRematching(null); }
+  };
 
   return (
     <UpgradeContext.Provider value={openUpgrade}>
@@ -214,6 +232,7 @@ export default function SeasonStandings() {
       {rounds.length > 0 && (
         <>
           <h2 className="ss-h2">Rounds</h2>
+          {rematchError && <div className="ss-banner">{rematchError}</div>}
           <ul className="ss-rounds">
             {rounds.map(r => {
               const winners = r.entries.filter(e => e.pos === 1);
@@ -226,8 +245,17 @@ export default function SeasonStandings() {
                     </div>
                     <small>{r.date || ''} · {r.game_label} · {r.field} {r.field === 1 ? 'entry' : 'entries'}</small>
                   </div>
-                  <div className="ss-round-win">
-                    🏆 {winners.map(w => w.team_name).join(' & ') || '–'}
+                  <div className="ss-round-actions">
+                    <div className="ss-round-win">
+                      🏆 {winners.map(w => w.team_name).join(' & ') || '–'}
+                    </div>
+                    {myScorer && r.slug && (canUpgrade ? (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={openUpgrade} title="Rematches come with a paid plan">🔒 Rematch</button>
+                    ) : (
+                      <button type="button" className="btn btn-primary btn-sm" disabled={!!rematching} onClick={() => rematch(r.slug)}>
+                        {rematching === r.slug ? 'Starting…' : 'Rematch'}
+                      </button>
+                    ))}
                   </div>
                 </li>
               );

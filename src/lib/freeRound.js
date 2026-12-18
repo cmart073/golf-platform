@@ -38,3 +38,38 @@ export function parseScorecardLink(input, origin = typeof window === 'undefined'
   const m = /^\/(match|score)\/([A-Za-z0-9]{16,64})\/?$/.exec(path);
   return m ? `/${m[1]}/${m[2]}` : null;
 }
+
+// FL-18: paid group scorecard links this device has opened, by group slug,
+// so the group's season page can offer Rematch on its finished rounds only
+// on a phone that already holds the group's key. Kept only in this browser.
+export const GROUP_KEY = 'fl-group-scorers';
+
+export function orgSlugFromLinks(links) {
+  const m = /^\/o\/([a-z0-9-]+)\//.exec(links?.season_url || links?.leaderboard_url || '');
+  return m ? m[1] : null;
+}
+
+export function saveGroupScorer(orgSlug, scorerUrl) {
+  if (!orgSlug || !/^\/match\/[A-Za-z0-9]{16,64}$/.test(scorerUrl || '')) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(GROUP_KEY) || '{}') || {};
+    all[orgSlug] = scorerUrl;
+    localStorage.setItem(GROUP_KEY, JSON.stringify(all));
+  } catch {}
+}
+
+// This device's scorecard key for a group: a paid group's saved link, or
+// the Free round this device started for that group.
+export function groupScorerToken(orgSlug) {
+  try {
+    const all = JSON.parse(localStorage.getItem(GROUP_KEY) || '{}') || {};
+    const m = /^\/match\/([A-Za-z0-9]{16,64})$/.exec(all[orgSlug] || '');
+    if (m) return m[1];
+  } catch {}
+  const saved = savedFreeRound();
+  if (saved && saved.season_url === `/o/${orgSlug}/season`) {
+    const m = /^\/match\/([A-Za-z0-9]{16,64})$/.exec(saved.scorer_url || '');
+    if (m) return m[1];
+  }
+  return null;
+}

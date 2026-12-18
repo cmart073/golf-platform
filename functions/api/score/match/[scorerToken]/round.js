@@ -1,17 +1,24 @@
 // POST /api/score/match/:scorerToken/round — round controls on the scorer
-// link, for Free groups only (organization plan 'group_free'), where the
-// scorer is the organizer. Any other event still answers to its organizer.
+// link, for group plans (Free, Foursome, Crew, League), where the scorer is
+// the organizer. Full-access outings still answer to their organizer.
 //
 //   { action: 'start' }   draft → live
 //   { action: 'finish' }  live → completed (locks scores; counts in season)
-//   { action: 'rematch' } after a finished round: a new live round, same
-//                         group, players, pars and games. Answers its links.
+//   { action: 'rematch', source_slug? }
+//                         paid group plans only (FL-18): a new live round
+//                         with the same players, pars and games as a
+//                         finished round of this group (this round, or the
+//                         one named by source_slug). Answers its links.
+//                         Free gets 403 with upgrade: true.
 import { json, err, now } from '../../../../_shared.js';
 import { hit, clientIp, readJson } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { logAudit } from '../../../../_audit.js';
-import { createRound, roundLinks, todayCT } from '../../../../_free_start.js';
+import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray } from '../../../../_game_scoring.js';
+import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
+
+const upgradeNeeded = (message) => json({ error: message, plan_limit: true, upgrade: true }, 403);
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -26,8 +33,10 @@ export async function onRequestPost(context) {
       WHERE e.scorer_token = ?`
   ).bind(context.params.scorerToken).first();
   if (!event) return err('Invalid scorer token', 404);
-  if (event.group_plan !== 'group_free') return err('Your organizer starts and finishes this round.', 403);
+  const plan = planInfo(event.group_plan);
+  if (!plan.group) return err('Your organizer starts and finishes this round.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
+  if (action === 'rematch' && !plan.features.rematch) return upgradeNeeded(featureNote(plan.name, 'rematch'));
 
   const ip = clientIp(request);
   const limit = await hit(db, `round:${ip}`, 30, 600);
@@ -39,7 +48,7 @@ export async function onRequestPost(context) {
     await db.prepare("UPDATE events SET status = 'live' WHERE id = ? AND status = 'draft'").bind(event.id).run();
     await logAudit(db, {
       event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'set_status',
-      actor: 'match_scorer', before: { status: event.status }, after: { status: 'live' }, reason: 'Free group started the round',
+      actor: 'match_scorer', before: { status: event.status }, after: { status: 'live' }, reason: 'Group started the round',
     });
     return json({ success: true, status: 'live' });
   }
@@ -56,13 +65,21 @@ export async function onRequestPost(context) {
       .bind(lockedAt, event.id).run();
     await logAudit(db, {
       event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'set_status',
-      actor: 'match_scorer', before: { status: 'live' }, after: { status: 'completed', locked_at: lockedAt }, reason: 'Free group finished the round',
+      actor: 'match_scorer', before: { status: 'live' }, after: { status: 'completed', locked_at: lockedAt }, reason: 'Group finished the round',
     });
     return json({ success: true, status: 'completed', locked_at: lockedAt });
   }
 
-  // rematch
-  if (event.status !== 'completed') return err('Finish this round first.', 409);
+  // rematch: from this round, or from another finished round of the same
+  // group named by source_slug (any earlier game, Chris's FAI-19 ask).
+  let source = event;
+  if (body.source_slug != null && body.source_slug !== event.slug) {
+    const slug = String(body.source_slug);
+    if (!/^[a-z0-9-]{1,80}$/.test(slug)) return err('Round not found', 404);
+    source = await db.prepare('SELECT * FROM events WHERE org_id = ? AND slug = ?').bind(event.org_id, slug).first();
+    if (!source) return err('Round not found', 404);
+  }
+  if (source.status !== 'completed') return err('Finish this round first.', 409);
   // A group plays a few rounds a day at most; this also stops a stuck
   // button from making a pile of rounds.
   const today = await db.prepare(
@@ -73,24 +90,28 @@ export async function onRequestPost(context) {
   if (!daily.allowed) return err('Too many new rounds from your network today.', 429);
 
   const { results: teams } = await db.prepare(
-    'SELECT team_name, players_json FROM teams WHERE event_id = ? ORDER BY created_at, team_name'
-  ).bind(event.id).all();
-  const players = (teams || []).map((t) => {
-    const list = safeJsonArray(t.players_json, []);
-    const first = typeof list[0] === 'string' ? list[0] : list[0]?.name;
-    return String(first || t.team_name).slice(0, 40);
-  }).slice(0, 2);
-  if (players.length !== 2) return err('This round does not have two players.', 409);
+    'SELECT team_name, players_json, handicap_strokes FROM teams WHERE event_id = ? ORDER BY created_at, team_name'
+  ).bind(source.id).all();
+  const entries = rematchEntries(teams);
+  if (entries.length < 1) return err('This round has no players to bring back.', 409);
+  // The plan's player cap holds, so a rematch can't grow a group past it.
+  if (plan.players != null && countPlayers(entries.map((e) => ({ team_name: e.team_name, players_json: JSON.stringify(e.players) }))) > plan.players) {
+    return json({ error: playersNote(plan), plan_limit: true }, 403);
+  }
 
   const { results: holes } = await db.prepare(
     'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number'
-  ).bind(event.id).all();
+  ).bind(source.id).all();
   const pars = (holes || []).map((h) => h.par);
-  if (pars.length !== event.holes) return err('This round is missing its pars.', 409);
+  if (pars.length !== source.holes) return err('This round is missing its pars.', 409);
 
-  const games = safeJsonArray(event.enabled_games_json, ['match_play']);
-  const round = await createRound(db, {
-    orgId: event.org_id, courseId: event.course_id, players, holes: event.holes, pars, games,
+  const games = safeJsonArray(source.enabled_games_json, ['match_play']);
+  const round = await createGroupRound(db, {
+    orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
+  });
+  await logAudit(db, {
+    event_id: round.eventId, entity_type: 'event', entity_id: round.eventId, action: 'create',
+    actor: 'match_scorer', before: null, after: { rematch_of: source.id }, reason: 'Group rematch',
   });
   return json({ ok: true, ...roundLinks(event.org_slug, round.slug, round.scorerToken) }, 201);
 }

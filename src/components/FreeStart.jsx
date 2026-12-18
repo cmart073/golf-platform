@@ -72,7 +72,19 @@ export function FreeRoundReady({ round, onAnother }) {
 }
 
 export default function FreeStart() {
-  const [form, setForm] = useState({ player1: '', player2: '', holes: '18', game: 'match_play', skins: false, course: '', group: '', website: '' });
+  // "Start a new free round" from a finished Free scorecard (FL-18) comes
+  // back with ?again=1: the names come from this phone only, nothing from
+  // the server, so a Free round's data still ends with that round.
+  const [form, setForm] = useState(() => {
+    const blank = { player1: '', player2: '', holes: '18', game: 'match_play', skins: false, course: '', group: '', website: '' };
+    try {
+      if (new URLSearchParams(window.location.search).get('again') !== '1') return blank;
+      const names = savedFreeRound()?.players;
+      return Array.isArray(names) && names.length === 2
+        ? { ...blank, player1: String(names[0]).slice(0, 40), player2: String(names[1]).slice(0, 40) }
+        : blank;
+    } catch { return blank; }
+  });
   const [editPars, setEditPars] = useState(false);
   const [pars, setPars] = useState(STANDARD_PARS);
   const [state, setState] = useState('idle');

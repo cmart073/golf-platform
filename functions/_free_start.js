@@ -76,7 +76,9 @@ export function groupSlug() {
 }
 
 // Makes a live round in an existing org. `pars` is one par per hole.
-export async function createRound(db, { orgId, courseId, players, holes, pars, games }) {
+// `entries` is one scorecard entry each: { team_name, players, handicap_strokes }.
+// Group plans (Free, Foursome, Crew, League) use this for every new round.
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -103,13 +105,38 @@ export async function createRound(db, { orgId, courseId, players, holes, pars, g
       'INSERT INTO event_holes (id, event_id, hole_number, par) VALUES (?, ?, ?, ?)'
     ).bind(newId('eh_'), eventId, i + 1, par));
   });
-  players.forEach((p) => {
+  entries.forEach((e) => {
+    const hcp = Number.isInteger(Number(e.handicap_strokes)) ? Number(e.handicap_strokes) : 0;
     stmts.push(db.prepare(
-      'INSERT INTO teams (id, event_id, team_name, players_json, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(newId('team_'), eventId, p, JSON.stringify([p]), newToken(32), stamp));
+      'INSERT INTO teams (id, event_id, team_name, players_json, handicap_strokes, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(newId('team_'), eventId, e.team_name, JSON.stringify(e.players), hcp, newToken(32), stamp));
   });
   await db.batch(stmts);
   return { eventId, slug, scorerToken };
+}
+
+// The Free two-player start: one entry per name.
+export async function createRound(db, { orgId, courseId, players, holes, pars, games }) {
+  const entries = players.map((p) => ({ team_name: p, players: [p], handicap_strokes: 0 }));
+  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games });
+}
+
+// Turns a finished round's teams into entries for the next round: same
+// names, same players, same handicap strokes. Plain text, capped.
+export function rematchEntries(teams) {
+  const out = [];
+  for (const t of teams || []) {
+    let list = [];
+    try { list = JSON.parse(t.players_json || '[]'); } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    const players = list
+      .map((p) => cleanText(typeof p === 'string' ? p : p?.name, 40))
+      .filter(Boolean);
+    const teamName = cleanText(t.team_name, 60) || players[0];
+    if (!teamName) continue;
+    out.push({ team_name: teamName, players: players.length ? players : [teamName], handicap_strokes: Number(t.handicap_strokes) || 0 });
+  }
+  return out;
 }
 
 // Makes the group (org, course, season) and its first live round.

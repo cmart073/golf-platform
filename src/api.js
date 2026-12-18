@@ -175,7 +175,7 @@ export const api = {
   // Public - Match Scorer (single scorecard for whole group)
   getMatchContext: (scorerToken) => request(`/api/score/match/${scorerToken}/context`),
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
-  matchRound: (scorerToken, action) => request(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ action }) }),
+  matchRound: (scorerToken, action, extra = {}) => request(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }),
   submitMatchHole: (scorerToken, body) => request(`/api/score/match/${scorerToken}/hole`, { method: 'POST', body: JSON.stringify(body) }),
   submitMatchBBB: (scorerToken, body) => request(`/api/score/match/${scorerToken}/bbb`, { method: 'POST', body: JSON.stringify(body) }),
   submitMatchWolf: (scorerToken, body) => request(`/api/score/match/${scorerToken}/wolf`, { method: 'POST', body: JSON.stringify(body) }),
