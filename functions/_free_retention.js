@@ -45,6 +45,13 @@ export const EXPIRED_MESSAGE = 'This Free round was cleared 72 hours after the l
 
 const FREE_ORGS = `SELECT id FROM organizations WHERE group_plan = '${FREE_PLAN}'`;
 
+// FL-40: the same rule turned around, for the weekly backup. Every
+// organization the sweep would NOT treat as Free (paid, upgraded, or no
+// group plan at all). Backups copy only these, so Free rounds never leave
+// D1 and the 72-hour promise holds.
+export const PAID_ORGS_SQL = `SELECT id FROM organizations WHERE group_plan IS NULL OR group_plan != '${FREE_PLAN}'`;
+export const isFreeOrg = (org) => org?.group_plan === FREE_PLAN;
+
 // FL-36: groups held by an open upgrade request. a = the window cutoff
 // (now - 30 days), b = the hold cutoff (now - 14 days), both ISO. A group
 // is held when its first open request in the window is newer than b.
