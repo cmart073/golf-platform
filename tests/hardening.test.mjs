@@ -193,6 +193,53 @@ console.log('All hardening tests passed');
     assert.ok(!BAD.test('bet_config_json'));
     assert.ok(!BAD.test('Side games: skins, wolf, nassau and more.'));
   });
+
+  // Same string and JSX-text extraction as above, for one file.
+  const textsOf = (f) => {
+    const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const texts = [];
+    for (const m of code.matchAll(/'([^'\\\n]|\\.)*'|"([^"\\\n]|\\.)*"|`([^`\\]|\\.)*`/g)) texts.push(m[0]);
+    for (const m of code.matchAll(/>([^<>{}]+)</g)) texts.push(m[1]);
+    return texts;
+  };
+
+  // FL-46: the home page shows no dollar amount next to a game word. Plan
+  // prices ('$249', 'From $249.', 'Founding course rate $995 ...') carry no
+  // game word, so they pass.
+  const DOLLAR = /\$\s?\d/;
+  const GAME = /\b(skins?|pot|carr(y|ies|ied)|nassau|wolf|press|stakes?|bet|winnings?)\b/i;
+  const moneyOnGame = (s) => DOLLAR.test(s) && GAME.test(s);
+  t('no dollar amounts on games in Landing.jsx', () => {
+    const hits = textsOf(join(srcRoot, 'pages', 'Landing.jsx')).filter(moneyOnGame).map((s) => s.trim().slice(0, 80));
+    assert.deepEqual(hits, []);
+  });
+  t('the games dollar guard catches the old demo', () => {
+    assert.ok(moneyOnGame('carries $40'));
+    assert.ok(moneyOnGame('Pot: $80 · carried from 8'));
+    assert.ok(!moneyOnGame('carries 2 skins'));
+    assert.ok(!moneyOnGame('$1,500'));
+    assert.ok(!moneyOnGame('Founding course rate $995 through March 1, 2027'));
+  });
+
+  // FL-49: the site sells no closest-to-the-pin or long-drive contest until
+  // one exists. Remove this check in the patch that ships FL-3 contests.
+  const CONTEST = /closest[ -]to[ -](the[ -])?pin|long[ -]drive|\bCTP\b/i;
+  t('no closest-to-the-pin or long-drive promises in site text', () => {
+    const hits = [];
+    for (const f of files) {
+      const rel = f.slice(srcRoot.length + 1).split('\\').join('/');
+      if (ALLOW.has(rel)) continue;
+      for (const s of textsOf(f)) if (CONTEST.test(s)) hits.push(`${rel}: ${s.trim().slice(0, 80)}`);
+    }
+    assert.deepEqual(hits, []);
+  });
+  t('the contest guard catches the old wording', () => {
+    assert.ok(CONTEST.test('Skins, closest to the pin and long drive'));
+    assert.ok(CONTEST.test('Closest to pin · 14'));
+    assert.ok(CONTEST.test('CTP'));
+    assert.ok(!CONTEST.test('Skins and side games alongside the scramble'));
+    assert.ok(!CONTEST.test('Birdie · Hole 14'));
+  });
 }
 
 // FL-31: ntfy carries errors only. No function file but _alert.js talks to

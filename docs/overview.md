@@ -25,7 +25,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | `/o/<org>/e/<event>/tv` | Big-screen leaderboard for the clubhouse | Clubhouse TV |
 | `/o/<org>/e/<event>/results` | Results recap after the round: podium, standings, side-game winners, sponsor thank-yous, print to PDF | Organizer shares it |
 | `/o/<org>/season` | Season standings for a group; upgrade request panel for Free groups | Groups, leagues |
-| `/privacy`, `/terms` | Legal pages | Everyone |
+| `/privacy`, `/terms` | Legal pages (final text FL-27/28, Dec 18, 2026, not yet reviewed by a lawyer). Forms that send a request carry an agree line, and scorer, leaderboard, TV and results pages link both | Everyone |
 
 ### Admin (behind Cloudflare Access)
 | Path | Screen |
