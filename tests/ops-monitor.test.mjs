@@ -103,6 +103,7 @@ await test('crons map to the right jobs', () => {
   assert.deepEqual(jobsFor(CRONS.CHECKS), ['checks']);
   assert.deepEqual(jobsFor(CRONS.SWEEP), ['sweep']);
   assert.deepEqual(jobsFor(CRONS.MAIL), ['mail']);
+  assert.deepEqual(jobsFor(CRONS.BACKUP), ['backup']);
   assert.deepEqual(jobsFor('0 0 * * *'), []);
   const toml = readFileSync(new URL('../workers/fairways-ops/wrangler.toml', import.meta.url), 'utf8');
   for (const c of Object.values(CRONS)) assert.ok(toml.includes(`"${c}"`), `wrangler.toml cron ${c}`);

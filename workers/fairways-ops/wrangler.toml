@@ -33,11 +33,16 @@ FREE_RETENTION_ENABLED = "1"
 SITE = "https://fairwayslive.com"
 MONITOR_BOARD = "/api/public/org/weaverridge/event/red-white-blue/leaderboard"
 
+# FL-40 weekly backups (backup.js). Private namespace, no public route.
+[[kv_namespaces]]
+binding = "BACKUPS"
+id = "511cad4b14ee4360935e4d7916bfdcbc"
+
 # Cron times are UTC. CT is UTC-6 in winter (UTC-5 in summer).
 [triggers]
 crons = [
   "*/5 * * * *",  # uptime checks, every 5 minutes
   "7 * * * *",    # Free 72-hour sweep, hourly at :07
   "17 11 * * *",  # mail Worker health, daily 5:17 AM CT (6:17 AM in summer)
-  # "29 9 * * 1", # FL-40 weekly backup (Mondays 3:29 AM CT), not yet
+  "29 9 * * 1",   # FL-40 weekly backup, Mondays 3:29 AM CT (4:29 AM in summer)
 ]

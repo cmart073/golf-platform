@@ -99,11 +99,13 @@ export const CRONS = {
   CHECKS: '*/5 * * * *',
   SWEEP: '7 * * * *',
   MAIL: '17 11 * * *',
+  BACKUP: '29 9 * * 1',
 };
 
 export function jobsFor(cron) {
   if (cron === CRONS.CHECKS) return ['checks'];
   if (cron === CRONS.SWEEP) return ['sweep'];
   if (cron === CRONS.MAIL) return ['mail'];
+  if (cron === CRONS.BACKUP) return ['backup'];
   return [];
 }
