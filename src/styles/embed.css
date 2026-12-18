@@ -1,0 +1,17 @@
+/* Leaderboard embed (FL-20): compact table for organizers' own websites. */
+html.emb-root, html.emb-root body { background: transparent; }
+.emb-page { font-family: inherit; color: #1e293b; padding: 0.5rem; max-width: 100%; }
+.emb-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+.emb-title { font-weight: 700; font-size: 1.05rem; }
+.emb-badge { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.1rem 0.45rem; border-radius: 999px; background: #e2e8f0; color: #334155; }
+.emb-live { background: #dcfce7; color: #166534; }
+.emb-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.emb-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; color: #64748b; padding: 0.35rem 0.4rem; border-bottom: 1px solid #e2e8f0; }
+.emb-table td { padding: 0.4rem; border-bottom: 1px solid #f1f5f9; }
+.emb-table td:first-child, .emb-table th:first-child { width: 3rem; }
+.emb-table td:nth-child(3), .emb-table td:nth-child(4), .emb-table th:nth-child(3), .emb-table th:nth-child(4) { text-align: right; width: 4.5rem; font-variant-numeric: tabular-nums; }
+.emb-table a { color: inherit; text-decoration: none; }
+.emb-table a:hover { text-decoration: underline; }
+.emb-note { color: #475569; margin: 0.5rem 0; }
+.emb-credit { margin-top: 0.6rem; font-size: 0.78rem; text-align: right; }
+.emb-credit a { color: #166534; }

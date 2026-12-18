@@ -299,6 +299,23 @@ async function main() {
   const rrText = await rr.text();
   ok(rr.status === 200 && /text\/html/.test(rr.headers.get('content-type') || '') && rrText.includes('id="root"'), `results page -> ${rr.status}`);
   ok(!rrText.includes(A.team.access_token || '@@'), 'results page leaks a scoring token');
+  // FL-20: only /embed/* may be framed by other sites; every other page
+  // and the API keep their no-framing headers.
+  const emb = await fetch(`${BASE}/embed/o/${A.org.slug}/e/zz-sec-ev-a`);
+  const embText = await emb.text();
+  const embCsp = emb.headers.get('content-security-policy') || '';
+  ok(emb.status === 200 && embText.includes('id="root"'), `embed page -> ${emb.status}`);
+  ok(!emb.headers.get('x-frame-options'), `embed has X-Frame-Options ${emb.headers.get('x-frame-options')}`);
+  ok(/frame-ancestors \*/.test(embCsp) && !/frame-ancestors 'self'/.test(embCsp) && !embCsp.includes(','), `embed CSP ${embCsp.slice(-120)}`);
+  ok(!embText.includes(A.team.access_token || '@@'), 'embed page leaks a scoring token');
+  for (const pg of ['/', `/o/${A.org.slug}/e/zz-sec-ev-a`, `/o/${A.org.slug}/e/zz-sec-ev-a/results`, '/admin']) {
+    const r = await fetch(BASE + pg, { redirect: 'manual' });
+    if (r.status >= 300 && r.status < 400) continue;
+    const csp = r.headers.get('content-security-policy') || '';
+    ok(r.headers.get('x-frame-options') === 'SAMEORIGIN' && /frame-ancestors 'self'/.test(csp) && !/frame-ancestors \*/.test(csp), `${pg} framing headers ${r.headers.get('x-frame-options')} ${csp.slice(-60)}`);
+  }
+  const embApi = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?emb=${Date.now()}`);
+  ok(embApi.headers.get('x-frame-options') === 'DENY', 'leaderboard API lost X-Frame-Options DENY');
   await must('POST', `/api/admin/events/${A.ev.id}/leaderboard-visibility`, { body: { visible: false } });
   // The leaderboard is edge-cached for 5 s by URL, so ask with a fresh query.
   const lbHidden = await call('GET', `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?fresh=${Date.now()}`);

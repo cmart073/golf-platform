@@ -16,6 +16,7 @@ import SeasonStandings from './pages/SeasonStandings';
 import Login from './pages/Login';
 import ResultsRecap from './pages/ResultsRecap';
 import RosterFill from './pages/RosterFill';
+import EmbedLeaderboard from './pages/EmbedLeaderboard';
 import { Privacy, Terms, NotFound } from './pages/Legal';
 
 // Viewer pages (leaderboard, season) link the logo home. Scoring pages
@@ -48,6 +49,9 @@ export default function App() {
 
         {/* TV mode — no chrome at all */}
         <Route path="/o/:orgSlug/e/:eventSlug/tv" element={<TVMode />} />
+
+        {/* Leaderboard embed for organizers' own sites (FL-20) — no chrome */}
+        <Route path="/embed/o/:orgSlug/e/:eventSlug" element={<EmbedLeaderboard />} />
 
         {/* Admin routes — admin nav */}
         <Route path="/admin" element={<><AdminBar /><AdminHome /></>} />

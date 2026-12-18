@@ -37,7 +37,8 @@ if (import.meta.env.PROD) {
 
 // Service worker: lets a scorecard or leaderboard reopen with no signal.
 // Production only, so local development never serves stale files.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Never on the leaderboard embed (FL-20): it runs inside other websites.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !location.pathname.startsWith('/embed/')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });

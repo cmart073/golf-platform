@@ -6,6 +6,7 @@ import { EventRules } from '../components/GameGuide';
 import RoundsCard from '../components/RoundsCard';
 import ShareResults from '../components/ShareResults';
 import RematchCard from '../components/RematchCard';
+import EmbedCard from '../components/EmbedCard';
 import RosterLinks from '../components/RosterLinks';
 import AnnouncementSection from '../components/AnnouncementSection';
 import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
@@ -962,6 +963,8 @@ export default function EventDetail() {
         <ShareResults orgSlug={org.slug} eventSlug={event.slug} eventName={event.name} />
       )}
       {event.status === 'completed' && (owner || plan?.features?.rematch) && <RematchCard event={event} />}
+
+      {org && <EmbedCard orgSlug={org.slug} eventSlug={event.slug} />}
 
       {/* Controls */}
       <div className="card god-card" style={{ marginBottom: '1.5rem' }}>

@@ -121,6 +121,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     const p = url.pathname;
     if (p.startsWith('/admin') || p.startsWith('/api/admin') || p.startsWith('/cdn-cgi')) return;
+    // The leaderboard embed (FL-20) runs inside other websites: network only.
+    if (p.startsWith('/embed/')) return;
     if (request.mode === 'navigate') {
       if (PLAYER_PAGE.test(p)) event.respondWith(playerPage(request));
       return;
