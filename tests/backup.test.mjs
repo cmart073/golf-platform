@@ -68,7 +68,7 @@ test('copy leaves out Free groups and never reads app_settings', async () => {
 
 test('weekly run: gzip in KV for 60 days, read back, state saved', async () => {
   const db = freshDb(); seed(db);
-  db.exec(`CREATE TABLE monitor_state (check_id TEXT PRIMARY KEY, status TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0, last_ok_at TEXT, last_fail_at TEXT, last_detail TEXT, updated_at TEXT NOT NULL)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS monitor_state (check_id TEXT PRIMARY KEY, status TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0, last_ok_at TEXT, last_fail_at TEXT, last_detail TEXT, updated_at TEXT NOT NULL)`);
   const kv = new Map(); const puts = [];
   const BACKUPS = {
     async put(k, v, o) { puts.push({ k, o }); kv.set(k, v); },

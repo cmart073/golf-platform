@@ -7,7 +7,7 @@
 // Every hour   : the FL-19 Free 72-hour sweep (same code as the site).
 // Every day    : fairways-mail answers GET /health.
 //
-// State goes to D1 table monitor_state (migration 0032) so the ops watch
+// State goes to D1 table monitor_state (migration 0037) so the ops watch
 // routine can read it. Two failures in a row push one ntfy alert, then one
 // "back up" push (checks.js). ntfy is for errors and outages only (FL-31):
 // no personal details, no tokens, no response bodies.
