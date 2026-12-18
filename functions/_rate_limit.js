@@ -102,9 +102,12 @@ export async function limitScoreWrite(context, token) {
   const db = env.DB;
   if (!db) return null;
   const { link, net } = scoreLimits(env);
-  const a = await hit(db, `score:link:${String(token || '')}`, link, SCORE_WINDOW_SEC);
-  if (!a.allowed) return tooManySaves(a.retryAfter);
+  // Network first: once a network is over its budget, each further request
+  // stops after one counter write, instead of also adding a fresh per-link
+  // row for every made-up link key it tries.
   const b = await hit(db, `score:net:${clientIp(context.request)}`, net, SCORE_WINDOW_SEC);
   if (!b.allowed) return tooManySaves(b.retryAfter);
+  const a = await hit(db, `score:link:${String(token || '')}`, link, SCORE_WINDOW_SEC);
+  if (!a.allowed) return tooManySaves(a.retryAfter);
   return null;
 }
