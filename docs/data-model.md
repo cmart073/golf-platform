@@ -3,7 +3,7 @@
 One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The tables are made by the files in `migrations/`, run in number order.
 
 ## Who and what
-- **organizations:** a customer (outing, course, league or friend group). Has a slug used in public links, a group plan, season tracking on/off, player name aliases, and for Free groups a hashed group code.
+- **organizations:** a customer (outing, course, league or friend group). Has a slug used in public links, a group plan, season tracking on/off, player name aliases, and for golf groups (any group plan) a hashed group code.
 - **org_members:** which organizer emails can see which organization.
 - **admin_users:** the site owner(s) recorded on first admin visit when no owner list is set.
 - **app_settings:** small site-wide settings.

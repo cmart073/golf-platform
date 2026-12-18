@@ -1,11 +1,12 @@
-// POST /api/score/match/:scorerToken/group-code — FL-14. A Free group that
+// POST /api/score/match/:scorerToken/group-code — FL-14. A golf group that
 // started before group codes existed (or lost its code) makes a new one
-// from its scorecard. The scorer link proves the group is theirs. A new
+// from its scorecard. FL-52: any group plan, not only Free. The scorer link proves the group is theirs. A new
 // code replaces the old one, which stops working.
 import { json, err } from '../../../../_shared.js';
 import { hit, clientIp, sameOrigin } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { assignCode } from '../../../../_group_code.js';
+import { planInfo } from '../../../../_plan_limits.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 
 export async function onRequestPost(context) {
@@ -20,7 +21,7 @@ export async function onRequestPost(context) {
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
-  if (event.group_plan !== 'group_free') return err('Group codes are for Free groups. Your organizer signs in through Log in.', 403);
+  if (!planInfo(event.group_plan).group) return err('Group codes are for golf groups. Your organizer signs in through Log in.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
 
   const limit = await hit(db, `gcode:${clientIp(request)}`, 5, 3600);

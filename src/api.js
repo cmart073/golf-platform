@@ -89,6 +89,7 @@ export const api = {
   createSeason: (orgId, body) => request(`/api/admin/orgs/${orgId}/season`, { method: 'POST', body: JSON.stringify(body) }),
   patchSeasonById: (orgId, seasonId, body) => request(`/api/admin/orgs/${orgId}/seasons/${seasonId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteSeason: (orgId, seasonId) => request(`/api/admin/orgs/${orgId}/seasons/${seasonId}`, { method: 'DELETE' }),
+  clearGroupCode: (orgId) => request(`/api/admin/orgs/${orgId}/group-code`, { method: 'POST', body: JSON.stringify({ action: 'clear' }) }),
   patchSeasonRound: (orgId, body) => request(`/api/admin/orgs/${orgId}/season-rounds`, { method: 'PATCH', body: JSON.stringify(body) }),
   getPublicSeason: (orgSlug, season) => request(`/api/public/org/${orgSlug}/season${season ? `?season=${encodeURIComponent(season)}` : ''}`),
 

@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { WORDS, makeCode, normalizeCode, looksLikeCode, hashCode } from '../functions/_group_code.js';
 import { parseScorecardLink } from '../src/lib/freeRound.js';
+import { GROUP_PLANS, GROUP_PLAN_IDS } from '../functions/_season.js';
+import { GROUP_PLAN_SQL } from '../functions/_group_code.js';
+import { readFileSync } from 'node:fs';
 
 const t = async (name, fn) => { await fn(); console.log('PASS', name); };
 
@@ -52,6 +55,28 @@ await t('pasted scorecard links stay on this site', () => {
   assert.equal(parseScorecardLink(`https://fairwayslive.com/admin`, o), null);
   assert.equal(parseScorecardLink('maple-birdie-river-47', o), null);
   assert.equal(parseScorecardLink('', o), null);
+});
+
+await t('FL-52: every group plan, and only group plans, can have a code', () => {
+  const want = Object.values(GROUP_PLANS).filter((p) => p.group).map((p) => p.id);
+  assert.deepEqual(GROUP_PLAN_IDS, want);
+  for (const id of ['group_free', 'foursome', 'crew', 'league']) assert.ok(GROUP_PLAN_IDS.includes(id), id);
+  assert.ok(!GROUP_PLAN_IDS.includes('full'));
+  assert.equal((GROUP_PLAN_SQL.match(/\?/g) || []).length, GROUP_PLAN_IDS.length);
+});
+
+await t('FL-52: no code route hard-codes Free only', () => {
+  const files = [
+    'functions/_group_code.js',
+    'functions/api/public/group-login.js',
+    'functions/api/score/match/[scorerToken]/group-code.js',
+    'functions/api/admin/orgs/[orgId]/group-code.js',
+  ];
+  for (const f of files) {
+    const src = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.ok(!/group_plan\s*=\s*'group_free'/.test(src), `${f} limits codes to Free in SQL`);
+    if (f.includes('[scorerToken]') || f.includes('[orgId]')) assert.ok(!src.includes("'group_free'"), `${f} checks for Free only`);
+  }
 });
 
 console.log('All group code tests passed');

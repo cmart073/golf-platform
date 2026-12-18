@@ -4,9 +4,10 @@ import { api } from '../api';
 import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
 import '../styles/season.css';
 
-// FL-14: one Log in page for everyone. Free golf groups have no account:
-// they get back to their round from this phone's saved round, their group
-// code or their scorecard link. Organizers on a paid plan sign in through
+// FL-14: one Log in page for everyone. Golf groups have no account: they
+// get back to their round from this phone's saved round, their group code
+// or their scorecard link. FL-52: every group plan (Free, Foursome, Crew,
+// League) uses a group code. Outing and league organizers sign in through
 // /admin (Cloudflare Access), exactly as before.
 export default function Login() {
   const navigate = useNavigate();
@@ -14,16 +15,19 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [noRound, setNoRound] = useState(null); // FL-52: paid group, no scorer round
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    setNoRound(null);
     const link = parseScorecardLink(code);
     if (link) { navigate(link); return; }
     if (!code.trim()) { setError('Type your group code, or paste your scorecard link.'); return; }
     setBusy(true);
     try {
       const r = await api.groupLogin(code);
+      if (!r.scorer_url) { setNoRound({ group: r.group, season_url: r.season_url }); return; }
       saveFreeRound({ scorer_url: r.scorer_url, season_url: r.season_url, group: r.group });
       navigate(r.scorer_url);
     } catch (ex) {
@@ -38,7 +42,8 @@ export default function Login() {
       <h1 style={{ fontSize: '1.5rem', margin: '0 0 1rem' }}>Log in</h1>
 
       <section className="card" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
-        <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Golf group (Free)</h2>
+        <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Golf groups</h2>
+        <p style={{ margin: '0 0 0.75rem' }}>Free, Foursome, Crew and League groups: enter your group code.</p>
         {saved && (
           <div className="fs-saved" style={{ marginBottom: '1rem' }}>
             <p style={{ margin: '0 0 0.5rem' }}>
@@ -66,6 +71,12 @@ export default function Login() {
           />
           <p className="lp-book-fine" style={{ margin: '0 0 0.75rem' }}>You can also paste your scorecard link here. Free group codes stop working once the group is cleared, 72 hours after the last score.</p>
           {error && <div className="lp-book-error" role="alert">{error}</div>}
+          {noRound && (
+            <div className="fs-saved" role="status" style={{ marginBottom: '0.75rem' }}>
+              <p style={{ margin: '0 0 0.5rem' }}>Found {noRound.group || 'your group'}. There's no group scorecard open right now. Ask your organizer for today's scorecard link.</p>
+              {noRound.season_url && <a className="btn btn-secondary" href={noRound.season_url}>Open your season page</a>}
+            </div>
+          )}
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Finding your round...' : 'Go to my round'}</button>
         </form>
         <p className="lp-book-fine" style={{ marginTop: '1rem' }}>

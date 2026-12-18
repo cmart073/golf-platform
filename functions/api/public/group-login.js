@@ -1,10 +1,12 @@
-// POST /api/public/group-login { code } — FL-14. A Free group types its
+// POST /api/public/group-login { code } — FL-14. A golf group types its
 // group code on /login and gets back the scorer link of its newest round.
-// Only Free groups have codes; paid organizers sign in through /admin.
+// FL-52: every group plan (Free, Foursome, Crew, League) can use a code;
+// outing and Full-access organizers sign in through /admin.
 // Every miss gets the same answer, and lookups are rate limited.
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
-import { normalizeCode, looksLikeCode, hashCode } from '../../_group_code.js';
+import { normalizeCode, looksLikeCode, hashCode, GROUP_PLAN_SQL } from '../../_group_code.js';
+import { GROUP_PLAN_IDS } from '../../_season.js';
 import { freeStatus } from '../../_free_retention.js';
 
 const MISS = "We couldn't find that code. Check the spelling, or open your saved scorecard link.";
@@ -28,8 +30,8 @@ export async function onRequestPost(context) {
   let org;
   try {
     org = await db.prepare(
-      "SELECT id, slug, name FROM organizations WHERE access_code_hash = ? AND group_plan = 'group_free'"
-    ).bind(await hashCode(code)).first();
+      `SELECT id, slug, name, group_plan FROM organizations WHERE access_code_hash = ? AND ${GROUP_PLAN_SQL}`
+    ).bind(await hashCode(code), ...GROUP_PLAN_IDS).first();
   } catch {
     org = null; // code column not there yet
   }
@@ -48,13 +50,22 @@ export async function onRequestPost(context) {
     try { st = await freeStatus(db, r); } catch { st = { free: false }; }
     if (!(st.free && st.expired)) { round = r; break; }
   }
-  if (!round) return err('Your group has no rounds right now. Start a new one free on the home page.', 404);
+  const seasonUrl = `/o/${org.slug}/season`;
+  if (!round) {
+    // FL-52: a paid group whose rounds were made in admin (team links, no
+    // group scorer link) still gets in: its season page, and a note to ask
+    // the organizer for today's card. Free keeps its own answer (FL-19).
+    if (org.group_plan !== 'group_free') {
+      return json({ ok: true, group: org.name, status: null, scorer_url: null, season_url: seasonUrl });
+    }
+    return err('Your group has no rounds right now. Start a new one free on the home page.', 404);
+  }
 
   return json({
     ok: true,
     group: org.name,
     status: round.status,
     scorer_url: `/match/${round.scorer_token}`,
-    season_url: `/o/${org.slug}/season`,
+    season_url: seasonUrl,
   });
 }

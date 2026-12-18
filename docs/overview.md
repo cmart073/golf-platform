@@ -18,7 +18,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | Path | Screen | Who |
 | --- | --- | --- |
 | `/` | Home page: pitch, pricing, booking form, "Start free" round | Everyone |
-| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/admin` | Free groups, organizers |
+| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/admin` | Golf groups (any group plan), organizers |
 | `/score/<link key>` | Team scorecard: one card per team | Players |
 | `/match/<link key>` | Group scorecard: one card for the whole group (match play, wolf, nassau and similar) | Players, Free groups |
 | `/o/<org>/e/<event>` (also `/leaderboard`) | Live leaderboard | Everyone |

@@ -651,6 +651,49 @@ async function main() {
   const junk = await call('POST', `/api/score/match/${encodeURIComponent("' OR '1'='1")}/round`, { body: { action: 'start' } });
   ok(junk.status === 404, `round control with junk token -> ${junk.status}`);
 
+  // FL-52: group codes for every group plan. A Foursome scorer link makes a
+  // code and Log in finds it; a Free group's code survives a move to Crew;
+  // clearing a code makes it miss; another org's organizer can't clear it.
+  {
+    const cIp = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200) + 1}` };
+    const mkGroup = async (tag, plan) => {
+      const O = await must('POST', '/api/admin/orgs', { body: { name: `zz-sec code ${tag} ${RUN}`, slug: `zz-sec-code-${tag}-${RUN}` } });
+      await must('PATCH', `/api/admin/orgs/${O.id}/season`, { body: { group_plan: plan } });
+      const c = await must('POST', `/api/admin/orgs/${O.id}/courses`, { body: { name: `zz-sec code course ${tag} ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+      const E = await must('POST', `/api/admin/orgs/${O.id}/events`, { body: { name: `zz-sec code ${tag}`, slug: `zz-sec-code-ev-${tag}-${RUN}`, holes: 9, course_id: c.id || c.course?.id, enabled_games: ['match_play'] } });
+      for (const n of ['zz-sec Ka', 'zz-sec Lu']) await must('POST', `/api/admin/events/${E.id}/teams`, { body: { team_name: n, players: [n] } });
+      return { O, E };
+    };
+    const P = await mkGroup('four', 'foursome');
+    const pCode = await call('POST', `/api/score/match/${P.E.scorer_token}/group-code`, { headers: cIp });
+    ok(pCode.status === 201 && /^[a-z]+-[a-z]+-[a-z]+-[0-9]{2}$/.test(pCode.data?.group_code || ''), `FL-52 Foursome makes a group code -> ${pCode.status}`);
+    const pLogin = await call('POST', '/api/public/group-login', { headers: cIp, body: { code: pCode.data?.group_code } });
+    ok(pLogin.status === 200 && pLogin.data.scorer_url === `/match/${P.E.scorer_token}`, `FL-52 Foursome code logs in -> ${pLogin.status} ${JSON.stringify(pLogin.data).slice(0, 120)}`);
+
+    const F = await mkGroup('free', 'group_free');
+    const fCode = await call('POST', `/api/score/match/${F.E.scorer_token}/group-code`, { headers: cIp });
+    ok(fCode.status === 201, `FL-52 Free makes a group code -> ${fCode.status}`);
+    await must('PATCH', `/api/admin/orgs/${F.O.id}/season`, { body: { group_plan: 'crew' } });
+    const fLogin = await call('POST', '/api/public/group-login', { headers: cIp, body: { code: fCode.data?.group_code } });
+    ok(fLogin.status === 200 && fLogin.data.scorer_url === `/match/${F.E.scorer_token}`, `FL-52 Free code still works on Crew -> ${fLogin.status}`);
+
+    const bClear = await call('POST', `/api/admin/orgs/${P.O.id}/group-code`, { as: ORG_B_USER, body: { action: 'clear' } });
+    ok([401, 403, 404].includes(bClear.status), `FL-52 other org's organizer clears the code -> ${bClear.status}`);
+    const stillIn = await call('POST', '/api/public/group-login', { headers: cIp, body: { code: pCode.data?.group_code } });
+    ok(stillIn.status === 200, `FL-52 code survives the refused clear -> ${stillIn.status}`);
+    const badAction = await call('POST', `/api/admin/orgs/${P.O.id}/group-code`, { body: { action: 'show' } });
+    ok(badAction.status === 400 && !JSON.stringify(badAction.data).includes(pCode.data?.group_code), `FL-52 unknown clear action -> ${badAction.status}`);
+    const clr = await call('POST', `/api/admin/orgs/${P.O.id}/group-code`, { body: { action: 'clear' } });
+    ok(clr.status === 200 && clr.data?.ok === true && !JSON.stringify(clr.data).includes(pCode.data?.group_code), `FL-52 owner clears the code -> ${clr.status}`);
+    const gone = await call('POST', '/api/public/group-login', { headers: cIp, body: { code: pCode.data?.group_code } });
+    const madeUp = await call('POST', '/api/public/group-login', { headers: cIp, body: { code: 'maple-birdie-river-02' } });
+    ok(gone.status === 404 && madeUp.status === 404 && gone.data?.error === madeUp.data?.error, `FL-52 cleared code misses like a made-up one -> ${gone.status}`);
+    const fullClear = await call('POST', `/api/admin/orgs/${B.org.id}/group-code`, { body: { action: 'clear' } });
+    ok(fullClear.status === 400, `FL-52 clear on a Full-access org -> ${fullClear.status}`);
+    await call('DELETE', `/api/admin/events/${P.E.id}`);
+    await call('DELETE', `/api/admin/events/${F.E.id}`);
+  }
+
   // FL-18: Rematch for a paid group (Foursome) from its scorer link, from
   // an earlier round by slug, and from the admin with copy_teams.
   {

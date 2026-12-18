@@ -249,6 +249,9 @@ export default function Leaderboard() {
           {isLive && <span className="badge badge-live" style={{ fontSize: '0.7rem' }}>● LIVE</span>}
           {isCompleted && <span className="badge badge-completed">FINAL RESULTS</span>}
         </div>
+        {isCompleted && !hidden && (
+          <a className="results-link" href={`/o/${orgSlug}/e/${eventSlug}/results`}>See final results</a>
+        )}
       </div>
 
       {!hidden && !showTotal && <HighlightTicker highlights={data.highlights} variant="strip" completed={isCompleted} />}

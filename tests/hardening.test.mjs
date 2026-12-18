@@ -236,3 +236,24 @@ console.log('All hardening tests passed');
   if (!read('src/pages/SeasonStandings.jsx').includes('Free rounds are kept 72 hours after the last score')) throw new Error('FL-35: season 72h line');
   console.log('PASS FL-35 Free wording matches the 72-hour limit');
 }
+
+// FL-53: the help line sits where players and organizers are, and the
+// address comes from one place.
+{
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  t('help line is on the scorecard, scorer, season and admin pages', () => {
+    for (const f of ['src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/SeasonStandings.jsx', 'src/pages/AdminHome.jsx']) {
+      const src = read(f);
+      assert.ok(src.includes("import HelpLine from '../components/HelpLine.jsx'") && src.includes('<HelpLine />'), `${f} has no help line`);
+    }
+    for (const f of ['src/pages/TVMode.jsx', 'src/pages/EmbedLeaderboard.jsx']) {
+      assert.ok(!read(f).includes('HelpLine'), `${f} shows the help line on a big screen or embed`);
+    }
+  });
+  t('help line takes the address from contact.js', () => {
+    const src = read('src/components/HelpLine.jsx');
+    assert.ok(src.includes('CONTACT_EMAIL') && src.includes('CONTACT_MAILTO'));
+    assert.ok(!src.includes('@fairwayslive.com'), 'HelpLine hard-codes the address');
+  });
+}

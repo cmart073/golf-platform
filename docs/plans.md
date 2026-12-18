@@ -29,4 +29,4 @@ How the limits work:
 - While that request is open (new or contacted), the group's Free rounds are kept instead of clearing 72 hours after the last score, for up to 14 days (FL-36). Set the plan, or mark the request booked or closed, to end the hold.
 
 ## Free rounds
-"Start free" on the home page starts a live 2-player round right away: names, game, holes, optional pars. No email, no login. It is rate limited. The players can get a group code (like a few random words and a number) to find the round again from `/login`. Only a one-way hash of the code is stored.
+"Start free" on the home page starts a live 2-player round right away: names, game, holes, optional pars. No email, no login. It is rate limited. The players can get a group code (like a few random words and a number) to find the round again from `/login`. Only a one-way hash of the code is stored. Every group plan (Free, Foursome, Crew, League) can get a group code from its scorecard (Get our group code), and a Free group's code keeps working when it moves to a paid plan. The owner or the group's organizer can turn a code off on the org page (Turn off group code); the group then makes a new one.

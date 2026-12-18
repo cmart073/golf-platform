@@ -144,6 +144,8 @@ export async function onRequestGet(context) {
         || (event.event_type === 'weekly_match' ? 'single' : 'distributed'),
       shotgun_start: shotgunStart,
       slug: event.slug,
+      // FL-53: so a finished scorecard links to results only when the board is public.
+      leaderboard_visible: !!event.leaderboard_visible,
       show_side_games: event.leaderboard_show_side_games !== 0,
       skins_carryover: readSkinsCarryover(event),
       announcement: publicAnnouncement(event),

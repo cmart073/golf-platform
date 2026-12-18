@@ -281,6 +281,20 @@ function PlanCard({ data, onChanged }) {
     finally { setBusy(false); }
   };
 
+  // FL-52: stop a group's code (say it leaked). Codes are stored as a hash,
+  // so they can't be shown, only turned off; the group makes a new one
+  // from its scorecard.
+  const [codeNote, setCodeNote] = useState('');
+  const clearCode = async () => {
+    if (!window.confirm("Turn off this group's code? It stops working right away. The group can make a new one from its scorecard.")) return;
+    setBusy(true);
+    setError('');
+    setCodeNote('');
+    try { await api.clearGroupCode(data.org.id); setCodeNote('Group code turned off. The group can make a new one from its scorecard.'); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
   const has = (key) => (key === 'players' ? true : !!plan.features?.[key]);
   const value = (key) => {
     if (key === 'players') return plan.players == null ? 'No limit' : `Up to ${plan.players}`;
@@ -324,6 +338,16 @@ function PlanCard({ data, onChanged }) {
         </p>
       )}
       {owner && <p className="od-muted">Only you can change the plan. Organizers see it here but can't change it.</p>}
+      {plan.group && (
+        <div className="od-group-code">
+          <p className="od-muted">
+            Group code: the group's players use it on Log in to get back to their scorecard.
+            If it got passed around, turn it off and the group can make a new one.
+          </p>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={clearCode} data-testid="clear-group-code">Turn off group code</button>
+          {codeNote && <p className="od-muted" role="status">{codeNote}</p>}
+        </div>
+      )}
     </div>
   );
 }

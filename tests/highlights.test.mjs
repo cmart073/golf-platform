@@ -25,9 +25,9 @@ t('kinds: birdie, eagle, albatross, ace; par and bogey are not highlights', () =
 
 t('labels read the way players say them', () => {
   const [b, e, a] = buildHighlights([row('a', 7, 3, 1), row('b', 12, 3, 2), row('c', 3, 1, 3)], par, teams, null, { now: NOW });
-  assert.equal(highlightText(b), 'Birdie: Team Smith on 7');
-  assert.equal(highlightText(e), 'Eagle! Team Jones on 12');
-  assert.equal(highlightText(a), 'Hole in one! Team Lee on 3');
+  assert.equal(highlightText(b), 'Birdie: Team Smith on hole 7');
+  assert.equal(highlightText(e), 'Eagle! Team Jones on hole 12');
+  assert.equal(highlightText(a), 'Hole in one! Team Lee on hole 3');
 });
 
 t('hole with no par is skipped; bogeys and pars left out', () => {

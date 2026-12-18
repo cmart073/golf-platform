@@ -11,6 +11,7 @@ import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
 import SyncStatusPill from '../components/SyncStatusPill';
 import '../styles/best-ball.css';
 import LegalLinks from '../components/LegalLinks.jsx';
+import HelpLine from '../components/HelpLine.jsx';
 
 function ScoreDiff({ strokes, par }) {
   const diff = strokes - par;
@@ -370,6 +371,7 @@ export default function ScoreEntry() {
         <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>⛳</div>
         <h2 style={{ color: 'var(--red-500)', marginBottom: '0.5rem' }}>Invalid Link</h2>
         <p style={{ color: 'var(--slate-500)' }}>This scoring link is not valid. Check with your event organizer.</p>
+        <HelpLine />
       </div>
     </div>
   );
@@ -383,6 +385,10 @@ export default function ScoreEntry() {
   const totalHoles = event.holes;
   const leaderboardUrl = org_slug && event.slug
     ? `/o/${org_slug}/e/${event.slug}/leaderboard`
+    : null;
+  // FL-53: the recap page, once the event is over and the board is public.
+  const resultsUrl = org_slug && event.slug && event.leaderboard_visible
+    ? `/o/${org_slug}/e/${event.slug}/results`
     : null;
   const currentPar = pars[selectedHole] || 4;
 
@@ -522,7 +528,10 @@ export default function ScoreEntry() {
 
       {/* Locked: Event completed */}
       {isEventLocked && !isTeamLocked && (
-        <div className="locked-banner">🔒 Event completed — Scores are final</div>
+        <div className="locked-banner">
+          🔒 Event completed — Scores are final
+          {resultsUrl && <><br /><a className="results-link" href={resultsUrl}>See final results</a></>}
+        </div>
       )}
 
       {event.scoring_mode === 'single' && !isLocked && (
@@ -872,6 +881,7 @@ export default function ScoreEntry() {
       <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} title="How to play" intro="Tap a game to read its rules." />
 
       {toast && <div className="toast">{toast}</div>}
+      <HelpLine />
       <LegalLinks />
     </div>
   );

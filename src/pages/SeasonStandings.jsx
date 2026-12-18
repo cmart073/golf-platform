@@ -5,6 +5,7 @@ import UpgradeRequest from '../components/UpgradeRequest';
 import HoleStats from '../components/HoleStats';
 import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
 import '../styles/season.css';
+import HelpLine from '../components/HelpLine.jsx';
 import { useNoindex } from '../hooks/useNoindex';
 import { FreeExpired, FreeHeldLine } from '../components/FreeRetention';
 
@@ -299,6 +300,7 @@ export default function SeasonStandings() {
       )}
 
       <p className="ss-foot">Scored live with <a href="/">Fairways Live</a>.</p>
+      <HelpLine />
     </div>
     </UpgradeContext.Provider>
   );

@@ -51,6 +51,9 @@ export const GROUP_PLANS = {
   league:     { id: 'league',     name: 'League',      players: null, price: 149,  extras: true,  group: true },
 };
 export function planFor(id) { return GROUP_PLANS[id] || GROUP_PLANS.full; }
+// FL-52: every group plan (Free, Foursome, Crew, League) can have a group
+// code. Built from the group flag so a new group plan gets codes too.
+export const GROUP_PLAN_IDS = Object.values(GROUP_PLANS).filter((p) => p.group).map((p) => p.id);
 
 // A new season's default dates, in Central time. Most of the year it is
 // this calendar year. In December it is next year's season, but it starts

@@ -1,4 +1,6 @@
-// FL-14: group codes for Free groups (no account, no email).
+// FL-14: group codes for golf groups (no account, no email). FL-52: every
+// group plan, not only Free, so a paid group can get back in and a Free
+// group keeps its code when it moves up.
 //
 // A Free group gets one random keyword code like "maple-birdie-river-47".
 // It is shown to the group once (and kept on their device); only a
@@ -6,6 +8,10 @@
 // a usable code. Typing the code on /login takes the group back to its
 // newest round. Lookups are rate limited and every miss gets the same
 // answer, so codes can't be guessed or listed.
+import { GROUP_PLAN_IDS } from './_season.js';
+
+// SQL for "is a group plan"; bind GROUP_PLAN_IDS after the other values.
+export const GROUP_PLAN_SQL = `group_plan IN (${GROUP_PLAN_IDS.map(() => '?').join(', ')})`;
 
 // Plain golf and outdoors words, all lower case, no two alike.
 export const WORDS = 'acorn alder alpine amber anchor apple arrow aspen autumn badger bamboo banjo barley basin bay beacon bear beech berry birch birdie bison blossom blue bluff bogey bounce brook buckeye bunker butter cabin cactus caddie calm camel canary candle canoe canyon cardinal cargo carrot cedar chalk cherry chip clover cobalt comet compass copper coral cotton cougar cove crane creek cricket crow crystal cypress daisy dawn deer delta desert dew dogwood dolphin dove drive driver dune eagle echo elm ember falcon fairway fawn feather fern field finch fir flag flint forest fox frost garden gecko ginger glacier glen gold goose granite grape grass gravel green grove gull harbor hawk hazel heron hickory hill holly honey hornet iris island ivy jade jasmine juniper kayak kestrel kite koala lake lark laurel lemon lily lime linden links lotus lynx magnet maple marble marsh meadow mesa mint moose moss mountain mulberry nectar nest north nutmeg oak oasis ocean olive orbit orchid osprey otter owl palm panda parrot peach pear pebble pelican pepper petal pine pinecone plum pond poppy prairie pumpkin quail quartz rabbit raven reed ridge river robin rocket rose ruby sage salmon sand sapphire scout shore silver sky slate snow sparrow spruce squirrel star stone summit sun swan tango teal thistle thunder tiger timber topaz trail tulip tundra turtle valley velvet violet walnut wave willow wind wolf wren yarrow zephyr'.split(' ');
@@ -51,15 +57,16 @@ export async function hashCode(code) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// Gives a Free organization a new code (replacing any old one) and returns
+// Gives a group organization a new code (replacing any old one) and returns
 // the plain code, or null if the code column isn't there yet (migration
 // 0023 not applied), so starting a round never breaks over it.
 export async function assignCode(db, orgId) {
   for (let i = 0; i < 3; i++) {
     const code = makeCode();
     try {
-      await db.prepare("UPDATE organizations SET access_code_hash = ? WHERE id = ? AND group_plan = 'group_free'")
-        .bind(await hashCode(code), orgId).run();
+      const res = await db.prepare(`UPDATE organizations SET access_code_hash = ? WHERE id = ? AND ${GROUP_PLAN_SQL}`)
+        .bind(await hashCode(code), orgId, ...GROUP_PLAN_IDS).run();
+      if (res?.meta && res.meta.changes === 0) return null;
       return code;
     } catch (e) {
       const msg = String(e?.message || e);
@@ -69,4 +76,11 @@ export async function assignCode(db, orgId) {
     }
   }
   return null;
+}
+
+// FL-52: turns a group's code off (a leaked code on a paid group). The
+// group makes a new one from its scorecard when it wants one again.
+export async function clearCode(db, orgId) {
+  const res = await db.prepare('UPDATE organizations SET access_code_hash = NULL WHERE id = ?').bind(orgId).run();
+  return (res?.meta?.changes ?? 1) > 0;
 }

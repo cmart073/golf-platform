@@ -12,6 +12,7 @@ import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
 import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
+import HelpLine from '../components/HelpLine.jsx';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -374,13 +375,17 @@ export default function MatchScorer() {
   const canRematch = !!ctx.plan?.rematch;
   const links = ctx.links || {};
   const orgSlug = orgSlugFromLinks(links);
-  // FL-14: the group code that gets a Free group back to its round. Shown
+  // FL-14: the group code that gets a group back to its round (FL-52: any
+  // group plan, not only Free). Shown
   // only if this phone started the group (or made the code); otherwise the
   // scorer can make a new one, which replaces the old code.
   const saved = savedFreeRound();
   const savedCode = saved && saved.scorer_url === `/match/${scorerToken}` ? saved.group_code : (saved?.group_code && saved?.season_url && saved.season_url === links.season_url ? saved.group_code : null);
   const shownCode = groupCode || savedCode;
   const makeGroupCode = async () => {
+    // FL-52: paid groups may already have a code on another phone, so ask
+    // before replacing it. Free asks only when this phone has one.
+    if (!selfServe && !savedCode && !window.confirm('This makes a new code and stops any older code your group has.')) return;
     if (savedCode && !window.confirm('Make a new group code? Your old code will stop working.')) return;
     try {
       const r = await api.matchGroupCode(scorerToken);
@@ -543,7 +548,10 @@ export default function MatchScorer() {
 
       {/* Status banners */}
       {isLocked && (
-        <div className="locked-banner">🔒 Round complete — scores are final</div>
+        <div className="locked-banner">
+          🔒 Round complete — scores are final
+          {links.leaderboard_url && <><br /><a className="results-link" href={`${links.leaderboard_url}/results`}>See final results</a></>}
+        </div>
       )}
       {isNotLive && (
         <div className="locked-banner" style={{ background: 'var(--slate-100)', borderColor: 'var(--slate-200)' }}>
@@ -955,7 +963,7 @@ export default function MatchScorer() {
             </>
           )}
           {upgrading && orgSlug && <UpgradeRequest orgSlug={orgSlug} groupName="your group" onClose={() => setUpgrading(false)} />}
-          {selfServe && <div className="ms-group-code">
+          {groupRound && <div className="ms-group-code">
             {shownCode ? (
               <p>Your group code: <strong>{shownCode}</strong>. Use it on Log in to get back here from any phone.</p>
             ) : (
@@ -974,6 +982,7 @@ export default function MatchScorer() {
       </div>
 
       {toast && <div className="toast">{toast}</div>}
+      <HelpLine />
       <LegalLinks />
     </div>
   );

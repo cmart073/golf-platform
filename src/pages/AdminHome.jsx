@@ -5,6 +5,7 @@ import { planInfo } from '../../functions/_plan_limits.js';
 import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
 import { holdDaysLeft, sortLeadsForAdmin } from '../lib/upgradeHold';
+import HelpLine from '../components/HelpLine.jsx';
 
 // FL-34: which outing's "Live scoring by Fairways Live" link sent this
 // visitor. Anyone can type a ref, so this is a hint, not proof.
@@ -237,6 +238,7 @@ export default function AdminHome() {
 
       {isOwner && <OrganizersCard orgs={orgs} />}
       {isOwner && <CourseDataCard />}
+      <HelpLine />
     </div>
   );
 }

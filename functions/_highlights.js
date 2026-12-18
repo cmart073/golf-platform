@@ -82,8 +82,8 @@ export function buildHighlights(scores, parMap, teamsById, holeSponsors, opts = 
 export function highlightText(h) {
   if (!h) return '';
   const who = h.team_name;
-  if (h.kind === 'ace') return `Hole in one! ${who} on ${h.hole}`;
-  if (h.kind === 'albatross') return `Albatross! ${who} on ${h.hole}`;
-  if (h.kind === 'eagle') return `Eagle! ${who} on ${h.hole}`;
-  return `Birdie: ${who} on ${h.hole}`;
+  if (h.kind === 'ace') return `Hole in one! ${who} on hole ${h.hole}`;
+  if (h.kind === 'albatross') return `Albatross! ${who} on hole ${h.hole}`;
+  if (h.kind === 'eagle') return `Eagle! ${who} on hole ${h.hole}`;
+  return `Birdie: ${who} on hole ${h.hole}`;
 }
