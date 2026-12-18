@@ -59,7 +59,9 @@ export async function onRequestPatch(context) {
   }
   if (body.city !== undefined) fields.city = body.city ? String(body.city).trim() : null;
   if (body.state !== undefined) fields.state = body.state ? String(body.state).trim() : null;
-  Object.assign(fields, courseMeta(body));
+  // Tee, rating, slope, map pin and source stay with the course's own
+  // organization too: they change handicaps for everyone on this course.
+  if (ownsCourse) Object.assign(fields, courseMeta(body));
   const keys = Object.keys(fields);
   if (keys.length) {
     stmts.push(db.prepare(`UPDATE courses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)

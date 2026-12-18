@@ -148,6 +148,10 @@ async function main() {
   // Shared course: organizer B may fix pars but not rename it.
   const course = await must('GET', `/api/admin/courses/${A.courseId}`, {});
   ok(course.course.name.startsWith('zz-sec course a'), `organizer B renamed org A's course to ${course.course.name}`);
+  const rate0 = course.course.slope_rating ?? null;
+  const metaTry = await call('PATCH', `/api/admin/courses/${A.courseId}`, { as: ORG_B_USER, body: { slope_rating: 154, course_rating: 80.1, tee_name: 'pwned', source: 'manual' } });
+  const after = await must('GET', `/api/admin/courses/${A.courseId}`, {});
+  ok(metaTry.status < 500 && (after.course.slope_rating ?? null) === rate0 && after.course.tee_name !== 'pwned', `organizer B changed org A's course rating/tee -> ${after.course.slope_rating} ${after.course.tee_name}`);
 
   // Input checks on admin writes.
   const jsLink = await call('POST', `/api/admin/events/${A.ev.id}/sponsors`, { body: { logo_url: 'https://example.com/a.png', link_url: 'javascript:alert(1)' } });
