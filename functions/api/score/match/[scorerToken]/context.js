@@ -1,6 +1,7 @@
 import { tokenStateSnapshot } from '../../../../_tokens.js';
 import { json, err } from '../../../../_shared.js';
 import { planInfo } from '../../../../_plan_limits.js';
+import { dayOf } from '../../../../_dayof.js';
 
 function safeJsonArray(raw, fallback = []) {
   try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; }
@@ -123,6 +124,15 @@ export async function onRequestGet(context) {
     } catch { /* table missing */ }
   }
 
+  // FL-22 day-of card: course name; the players are already in this payload.
+  let courseName = null;
+  if (event.course_id) {
+    try {
+      const c = await db.prepare('SELECT name FROM courses WHERE id = ?').bind(event.course_id).first();
+      courseName = c ? c.name : null;
+    } catch { /* leave empty */ }
+  }
+
   return json({
     event: {
       id: event.id,
@@ -163,5 +173,6 @@ export async function onRequestGet(context) {
     presses,
     bet_config: betConfig,
     jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
+    day_of: dayOf(event, { course: courseName, people: teams.map((t) => t.team_name) }),
   });
 }

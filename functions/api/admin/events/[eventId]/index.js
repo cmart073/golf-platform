@@ -1,3 +1,4 @@
+import { cleanTime } from '../../../../_dayof.js';
 import { json, err, cleanSlug } from '../../../../_shared.js';
 import { planInfo, eventPlan, requireFeature, isOwner, countPlayers } from '../../../../_plan_limits.js';
 
@@ -31,6 +32,12 @@ export async function onRequestPatch(context) {
   if (body.date !== undefined) {
     updates.date = body.date || null;
   }
+  if (body.start_time !== undefined) {
+    // FL-22: optional tee time for the day-of card ("HH:MM" or null).
+    const t = cleanTime(body.start_time);
+    if (t === undefined) return err('Use a time like 08:10');
+    updates.start_time = t;
+  }
   if (body.leaderboard_visible !== undefined) {
     updates.leaderboard_visible = body.leaderboard_visible ? 1 : 0;
   }
@@ -62,7 +69,7 @@ export async function onRequestPatch(context) {
   tryLayers.push(cols);
   // Build progressively narrower column lists by stripping V2-only columns
   // when they aren't all known.
-  const v2Cols = ['branding_overrides_json', 'token_policy', 'token_expires_at'];
+  const v2Cols = ['branding_overrides_json', 'token_policy', 'token_expires_at', 'start_time'];
   if (cols.some((c) => v2Cols.includes(c))) {
     tryLayers.push(cols.filter((c) => !v2Cols.includes(c)));
   }
@@ -88,6 +95,9 @@ export async function onRequestPatch(context) {
         { console.error('[db]', msg); return err('Database error. Please try again.', 500); }
       }
     }
+  }
+  if (!appliedCols && cols.length === 1 && cols[0] === 'start_time' && /no such column/i.test(String(lastError))) {
+    return err('Tee times aren\u2019t switched on yet.', 503);
   }
   if (!appliedCols) { console.error('[db]', lastError); return err('Database error. Please try again.', 500); }
 

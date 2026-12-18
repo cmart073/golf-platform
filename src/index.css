@@ -1888,3 +1888,17 @@ html {
 @keyframes hl-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .hl-ticker-line { animation: none; } }
 @media (max-width: 600px) { .hl-ticker { font-size: 1.1rem; padding: 0.5rem 0.75rem; } .hl-ticker.hl-big .hl-ticker-line { font-size: 1.25rem; } }
+
+/* FL-22 Before you tee off */
+.dayof-card { margin: 0.75rem 0; padding: 1rem 1.1rem; }
+.dayof-title { font-size: 1.05rem; color: var(--green-800); margin: 0 0 0.6rem; }
+.dayof-list { margin: 0 0 0.75rem; display: grid; gap: 0.35rem; }
+.dayof-list > div { display: flex; gap: 0.6rem; font-size: 0.92rem; }
+.dayof-list dt { min-width: 4.5rem; color: var(--slate-500); font-weight: 600; }
+.dayof-list dd { margin: 0; color: var(--slate-800); overflow-wrap: anywhere; }
+.dayof-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.dayof-time { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; font-size: 0.9rem; }
+.dayof-time label { color: var(--slate-500); font-weight: 600; }
+.dayof-time input { padding: 0.3rem 0.4rem; border: 1px solid var(--slate-300); border-radius: 6px; }
+.dayof-note { font-size: 0.82rem; color: var(--slate-600); margin-top: 0.4rem; }
+.dayof-collapsed { margin: 0.5rem 0; font-size: 0.85rem; }

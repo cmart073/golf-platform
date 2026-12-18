@@ -3,13 +3,15 @@ import { eventPlan } from '../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../_sponsors.js';
 import { json, err } from '../../../_shared.js';
 import { publicAnnouncement } from '../../../_announcement.js';
+import { dayOf } from '../../../_dayof.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
   const accessToken = context.params.accessToken;
 
+  // SELECT * keeps this working on DBs without teams.tee_time (0013).
   const team = await db.prepare(
-    'SELECT id, event_id, team_name, players_json, access_token, locked_at, starting_hole FROM teams WHERE access_token = ?'
+    'SELECT * FROM teams WHERE access_token = ?'
   ).bind(accessToken).first();
 
   if (!team) return err('Invalid access token', 404);
@@ -103,12 +105,22 @@ export async function onRequestGet(context) {
 
   // starting_hole: use team assignment if set, otherwise 1
   const startingHole = team.starting_hole || 1;
+  const players = team.players_json ? JSON.parse(team.players_json) : [];
+
+  // FL-22 day-of card: course name and this team's own start only.
+  let courseName = null;
+  if (event.course_id) {
+    try {
+      const c = await db.prepare('SELECT name FROM courses WHERE id = ?').bind(event.course_id).first();
+      courseName = c ? c.name : null;
+    } catch { /* leave empty */ }
+  }
 
   return json({
     team: {
       id: team.id,
       team_name: team.team_name,
-      players: team.players_json ? JSON.parse(team.players_json) : [],
+      players,
       locked_at: team.locked_at,
       starting_hole: startingHole,
     },
@@ -141,6 +153,11 @@ export async function onRequestGet(context) {
     mulligans,
     player_scores: playerScores,
     hole_sponsors: holeSponsors,
+    day_of: dayOf(event, {
+      team: { tee_time: team.tee_time, starting_hole: startingHole },
+      course: courseName,
+      people: players,
+    }),
   });
 }
 

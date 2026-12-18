@@ -3,6 +3,7 @@ import { EventRules } from '../components/GameGuide';
 import { useParams, Link } from 'react-router-dom';
 import HoleSponsor from '../components/HoleSponsor';
 import AnnouncementBanner from '../components/AnnouncementBanner';
+import DayOfCard from '../components/DayOfCard';
 import { api } from '../api';
 import { submitTeamHole } from '../offline/scorer';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
@@ -152,6 +153,7 @@ export default function ScoreEntry() {
   const lbRefreshRef = useRef(null);
   const [jmBusy, setJmBusy] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [hideDayOf, setHideDayOf] = useState(false); // FL-22
 
   const load = useCallback(async () => {
     try {
@@ -452,6 +454,15 @@ export default function ScoreEntry() {
           {isTeamLocked && <span className="badge badge-completed">✓ SUBMITTED</span>}
         </div>
       </div>
+
+      {/* FL-22: before the round, this link opens to the day-of card */}
+      {event.status === 'draft' && ctx.day_of && (hideDayOf ? (
+        <div className="dayof-collapsed">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHideDayOf(false)}>Before you tee off</button>
+        </div>
+      ) : (
+        <DayOfCard eventName={event.name} dayOf={ctx.day_of} peopleLabel="Your team" onHide={() => setHideDayOf(true)} />
+      ))}
 
       {/* To-Par Bar */}
       {holesEntered > 0 && (

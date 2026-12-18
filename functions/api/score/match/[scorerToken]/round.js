@@ -4,6 +4,9 @@
 //
 //   { action: 'start' }   draft → live
 //   { action: 'finish' }  live → completed (locks scores; counts in season)
+//   { action: 'set_time', start_time }
+//                         FL-22: the group's tee time ("HH:MM" or null),
+//                         only while the round is a draft.
 //   { action: 'rematch', source_slug? }
 //                         paid group plans only (FL-18): a new live round
 //                         with the same players, pars and games as a
@@ -17,6 +20,7 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray } from '../../../../_game_scoring.js';
 import { planInfo, featureNote, playersNote, countPlayers } from '../../../../_plan_limits.js';
+import { cleanTime } from '../../../../_dayof.js';
 
 const upgradeNeeded = (message) => json({ error: message, plan_limit: true, upgrade: true }, 403);
 
@@ -25,7 +29,7 @@ export async function onRequestPost(context) {
   const db = env.DB;
   const body = await readJson(request, 2000);
   const action = body && body.action;
-  if (!['start', 'finish', 'rematch'].includes(action)) return err('Unknown action');
+  if (!['start', 'finish', 'rematch', 'set_time'].includes(action)) return err('Unknown action');
 
   const event = await db.prepare(
     `SELECT e.*, o.slug AS org_slug, o.group_plan
@@ -41,6 +45,20 @@ export async function onRequestPost(context) {
   const ip = clientIp(request);
   const limit = await hit(db, `round:${ip}`, 30, 600);
   if (!limit.allowed) return err('Too many changes at once. Please wait a minute and try again.', 429);
+
+  if (action === 'set_time') {
+    const t = cleanTime(body.start_time);
+    if (t === undefined) return err('Use a time like 08:10.', 400);
+    if (event.status !== 'draft' || event.locked_at) return err('The round has already started.', 409);
+    try {
+      await db.prepare("UPDATE events SET start_time = ? WHERE id = ? AND status = 'draft'").bind(t, event.id).run();
+    } catch (e) {
+      if (/no such column/i.test(String(e?.message || e))) return err('Tee times aren\u2019t switched on yet.', 503);
+      console.error('[db]', String(e?.message || e));
+      return err('Database error. Please try again.', 500);
+    }
+    return json({ success: true, start_time: t });
+  }
 
   if (action === 'start') {
     if (event.status === 'live') return json({ success: true, status: 'live' });

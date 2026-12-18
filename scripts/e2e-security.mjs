@@ -638,6 +638,61 @@ async function main() {
       await call('DELETE', `/api/admin/events/${id}`);
     }
   }
+  // FL-22: "Before you tee off" card data on the team and scorer links.
+  {
+    const dIp = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200)}` };
+    // Outing team link: own team's people only, no other team's name or token.
+    const other = await must('POST', `/api/admin/events/${A.ev.id}/teams`, { body: { team_name: `zz-sec other ${RUN}`, players: ['zz-sec Hidden'] } });
+    const tctx = await call('GET', `/api/score/${A.team.access_token}/context`);
+    const dof = tctx.data?.day_of;
+    const tTxt = JSON.stringify(dof || {});
+    ok(tctx.status === 200 && dof && dof.people[0] === 'P1' && dof.people.length === 2 && dof.course === `zz-sec course a ${RUN}` && dof.start_label === 'First tee',
+      `team day_of ${tTxt.slice(0, 200)}`);
+    ok(!tTxt.includes('zz-sec other') && !tTxt.includes('zz-sec Hidden') && !JSON.stringify(tctx.data).includes(other.access_token || 'no-token-xx'), 'team day_of shows another team');
+    ok(!JSON.stringify(tctx.data).includes('roster_token') && !JSON.stringify(tctx.data.team).includes('access_token'), 'team context leaks token fields');
+    // Admin start time: good, bad, clear.
+    const st = await call('PATCH', `/api/admin/events/${A.ev.id}`, { body: { start_time: '8:10' } });
+    ok(st.status === 200 && st.data?.event?.start_time === '08:10', `admin start_time -> ${st.status} ${JSON.stringify(st.data).slice(0, 120)}`);
+    const stBad = await call('PATCH', `/api/admin/events/${A.ev.id}`, { body: { start_time: '25:99' } });
+    ok(stBad.status === 400, `admin bad start_time -> ${stBad.status}`);
+    const stInj = await call('PATCH', `/api/admin/events/${A.ev.id}`, { body: { start_time: "08:10'; DROP TABLE events;--" } });
+    ok(stInj.status === 400, `admin junk start_time -> ${stInj.status}`);
+    const tctx2 = await call('GET', `/api/score/${A.team.access_token}/context`);
+    ok(tctx2.data?.day_of?.start_label === 'Tee time 8:10 AM' && tctx2.data.day_of.time === '08:10', `team day_of with time ${JSON.stringify(tctx2.data?.day_of).slice(0, 160)}`);
+    const crossSt = await call('PATCH', `/api/admin/events/${A.ev.id}`, { as: ORG_B_USER, body: { start_time: '09:00' } });
+    ok([401, 403, 404].includes(crossSt.status), `org B set org A start_time -> ${crossSt.status}`);
+    await must('PATCH', `/api/admin/events/${A.ev.id}`, { body: { start_time: null } });
+    if (other.id || other.team?.id) await call('DELETE', `/api/admin/events/${A.ev.id}/teams/${other.id || other.team.id}`);
+
+    // Group scorer link: set_time while draft, refused once started.
+    const G = await must('POST', '/api/admin/orgs', { body: { name: `zz-sec dayof ${RUN}`, slug: `zz-sec-do-${RUN}` } });
+    await must('PATCH', `/api/admin/orgs/${G.id}/season`, { body: { group_plan: 'foursome' } });
+    const gc = await must('POST', `/api/admin/orgs/${G.id}/courses`, { body: { name: `zz-sec do course ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+    const gEv = await must('POST', `/api/admin/orgs/${G.id}/events`, { body: { name: 'zz-sec do round', slug: `zz-sec-do-ev-${RUN}`, holes: 9, course_id: gc.id || gc.course?.id, enabled_games: ['match_play'], date: '2026-12-20' } });
+    for (const n of ['zz-sec Di', 'zz-sec Ed']) await must('POST', `/api/admin/events/${gEv.id}/teams`, { body: { team_name: n, players: [n] } });
+    const gTok = gEv.scorer_token;
+    const set = await call('POST', `/api/score/match/${gTok}/round`, { headers: dIp, body: { action: 'set_time', start_time: '09:00' } });
+    ok(set.status === 200 && set.data?.start_time === '09:00', `scorer set_time -> ${set.status} ${JSON.stringify(set.data).slice(0, 120)}`);
+    const setBad = await call('POST', `/api/score/match/${gTok}/round`, { headers: dIp, body: { action: 'set_time', start_time: '9am' } });
+    ok(setBad.status === 400, `scorer bad set_time -> ${setBad.status}`);
+    const gctx = await call('GET', `/api/score/match/${gTok}/context`);
+    const gd = gctx.data?.day_of;
+    ok(gd && gd.time === '09:00' && gd.holes === 9 && gd.start_label === 'Tee time 9:00 AM' && JSON.stringify(gd.people) === JSON.stringify(['zz-sec Di', 'zz-sec Ed']),
+      `scorer day_of ${JSON.stringify(gd).slice(0, 200)}`);
+    await must('POST', `/api/score/match/${gTok}/round`, { headers: dIp, body: { action: 'start' } });
+    const late = await call('POST', `/api/score/match/${gTok}/round`, { headers: dIp, body: { action: 'set_time', start_time: '10:00' } });
+    ok(late.status === 409, `set_time after start -> ${late.status}`);
+    const junkTok = await call('POST', `/api/score/match/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz/round`, { headers: dIp, body: { action: 'set_time', start_time: '10:00' } });
+    ok(junkTok.status === 404, `set_time junk token -> ${junkTok.status}`);
+    // An outing (non-group plan) scorer link can't set the time.
+    if (A.ev.scorer_token) {
+      const outing = await call('POST', `/api/score/match/${A.ev.scorer_token}/round`, { headers: dIp, body: { action: 'set_time', start_time: '10:00' } });
+      ok(outing.status === 403, `outing scorer set_time -> ${outing.status}`);
+    }
+    await call('POST', `/api/admin/events/${gEv.id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `/api/admin/events/${gEv.id}`);
+  }
+
   // One network: 3 new groups an hour.
   const limIp = { 'CF-Connecting-IP': `198.18.0.${Math.floor(Math.random() * 200)}` };
   const limStatuses = [];

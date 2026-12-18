@@ -1,5 +1,6 @@
 import React from 'react';
 import { api } from '../../api';
+import { TeeTimeEditor } from '../DayOfCard';
 
 /* ── Event controls: status, leaderboard toggle, go-live checklist, links (FL-11 move) ── */
 export default function EventControlsCard({ eventId, event, readiness, readyErrors, lbVisible, publicBase, origin, onUpdate, showToast }) {
@@ -47,6 +48,14 @@ export default function EventControlsCard({ eventId, event, readiness, readyErro
           <button className="btn btn-primary" onClick={() => handleLeaderboardToggle(true)}>👁 Show Leaderboard</button>
         )}
       </div>
+
+      {/* FL-22: optional start time shown on the players' day-of card (outings with tee-time starts use each team's own time) */}
+      {event.status !== 'completed' && (
+        <TeeTimeEditor
+          value={event.start_time || ''}
+          onSave={async (t) => { await api.patchEvent(eventId, { start_time: t }); showToast(t ? 'Start time saved' : 'Start time cleared'); onUpdate(); }}
+        />
+      )}
 
       {event.status === 'draft' && (
         <div className={`wiz-issues ${readyErrors.length ? 'err' : readiness.warnings.length ? 'warn' : 'ok'}`} style={{ marginBottom: '1rem' }}>

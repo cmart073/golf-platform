@@ -4,6 +4,7 @@ import { api } from '../api';
 import { submitMatchHole as submitMatchHoleQueued } from '../offline/scorer';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { EventRules } from '../components/GameGuide';
+import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
 import '../styles/season.css';
 import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
 import UpgradeRequest from '../components/UpgradeRequest';
@@ -287,6 +288,7 @@ export default function MatchScorer() {
   const [roundBusy, setRoundBusy] = useState(false);
   const [groupCode, setGroupCode] = useState(null); // FL-14
   const [upgrading, setUpgrading] = useState(false); // FL-18 locked Rematch
+  const [hideDayOf, setHideDayOf] = useState(false); // FL-22
   const navigate = useNavigate();
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
@@ -541,6 +543,26 @@ export default function MatchScorer() {
           ) : "Round hasn't started yet. Check back soon!"}
         </div>
       )}
+
+      {/* FL-22: before the round, the day-of card (group scorers can set the tee time) */}
+      {event.status === 'draft' && ctx.day_of && (hideDayOf ? (
+        <div className="dayof-collapsed">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHideDayOf(false)}>Before you tee off</button>
+        </div>
+      ) : (
+        <DayOfCard
+          eventName={event.name}
+          dayOf={ctx.day_of}
+          peopleLabel="Playing"
+          onHide={() => setHideDayOf(true)}
+          timeEditor={groupRound ? (
+            <TeeTimeEditor
+              value={ctx.day_of.event_time || ''}
+              onSave={async (t) => { await api.matchRound(scorerToken, 'set_time', { start_time: t }); await load(); }}
+            />
+          ) : null}
+        />
+      ))}
 
       {/* Hole selector */}
       <div className="hole-selector">
