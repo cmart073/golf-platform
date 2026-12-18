@@ -3,12 +3,14 @@ import { useParams, Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api';
 import { parsePlayers, sortTeamsForSigns, leaderboardUrl, eventWideSponsors } from '../lib/qrSigns';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Printable QR signs for an event (admin only; each team QR carries that
 // team's scoring token, so this page must never be made public).
 // Two layouts: one full-page cart sign per team (default), or the older
 // 2-per-page cards. An optional clubhouse sign links to the public leaderboard.
 export default function QRPack() {
+  usePageTitle('QR signs');
   const { eventId } = useParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);

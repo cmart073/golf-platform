@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
 import '../styles/season.css';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // FL-14: one Log in page for everyone. Golf groups have no account: they
 // get back to their round from this phone's saved round, their group code
@@ -10,6 +11,7 @@ import '../styles/season.css';
 // League) uses a group code. Outing and league organizers sign in through
 // /admin (Cloudflare Access), exactly as before.
 export default function Login() {
+  usePageTitle('Log in');
   const navigate = useNavigate();
   const [saved] = useState(savedFreeRound);
   const [code, setCode] = useState('');

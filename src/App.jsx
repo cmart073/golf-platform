@@ -19,6 +19,7 @@ import ResultsRecap from './pages/ResultsRecap';
 import RosterFill from './pages/RosterFill';
 import EmbedLeaderboard from './pages/EmbedLeaderboard';
 import { Privacy, Terms, NotFound } from './pages/Legal';
+import { usePageTitle } from './lib/usePageTitle.js';
 
 // Viewer pages (leaderboard, season) link the logo home. Scoring pages
 // keep it plain so a player can't leave a round by a stray tap.
@@ -32,6 +33,7 @@ function PublicBar({ home = false }) {
 }
 
 function AdminBar() {
+  usePageTitle('Admin');
   return (
     <div className="top-bar top-bar-admin no-print">
       <Link to="/admin" style={{ display: 'flex', alignItems: 'center' }}>

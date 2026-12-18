@@ -12,6 +12,7 @@ import SyncStatusPill from '../components/SyncStatusPill';
 import '../styles/best-ball.css';
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 function ScoreDiff({ strokes, par }) {
   const diff = strokes - par;
@@ -139,6 +140,7 @@ function MiniLeaderboard({ lbData, expanded, onToggle, showSideGames, myTeamId }
 
 
 export default function ScoreEntry() {
+  usePageTitle('Scorecard');
   const { accessToken } = useParams();
   const [ctx, setCtx] = useState(null);
   const [loading, setLoading] = useState(true);

@@ -2,6 +2,7 @@ import React from 'react';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { TERMS_VERSION } from '../../functions/_terms.js';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // FL-27 Terms and Privacy. Not reviewed by a lawyer yet (Chris's call, Dec 18
 // 2026: no paid review or business filing until Fairways Live has traction).
@@ -28,6 +29,7 @@ function LegalShell({ title, children }) {
 }
 
 export function Privacy() {
+  usePageTitle('Privacy Policy');
   return (
     <LegalShell title="Privacy policy">
       <h2>1. Who we are</h2>
@@ -88,6 +90,7 @@ export function Privacy() {
 }
 
 export function Terms() {
+  usePageTitle('Terms of Service');
   return (
     <LegalShell title="Terms of service">
       <h2>1. Who we are and these terms</h2>
@@ -170,6 +173,7 @@ export function Terms() {
 }
 
 export function NotFound() {
+  usePageTitle('Page not found');
   return (
     <div className="not-found">
       <img src="/brand/fairways-live-logo.svg" alt="Fairways Live" width="212" height="48" style={{ height: '48px', width: 'auto' }} />

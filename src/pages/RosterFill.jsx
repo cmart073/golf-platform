@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import AgreeLine from '../components/AgreeLine.jsx';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // FL-6: a team captain opens the roster link the organizer sent and types
 // the player names. Names only: this page never opens scoring.
 export default function RosterFill() {
+  usePageTitle('Team roster');
   const { token } = useParams();
   const [data, setData] = useState(null);
   const [names, setNames] = useState([]);

@@ -8,6 +8,7 @@ import '../styles/season.css';
 import HelpLine from '../components/HelpLine.jsx';
 import { useNoindex } from '../hooks/useNoindex';
 import { FreeExpired, FreeHeldLine } from '../components/FreeRetention';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Public season standings for a golf group: points table, each player's
 // rounds, rivalries and partners, and the rounds that counted.
@@ -142,9 +143,7 @@ export default function SeasonStandings() {
     return () => { alive = false; };
   }, [orgSlug, seasonId]);
 
-  useEffect(() => {
-    if (data?.org?.name) document.title = `${data.org.name} · ${data.season?.name || 'Season'} · Fairways Live`;
-  }, [data]);
+  usePageTitle(data?.org?.name ? `${data.org.name} · ${data.season?.name || 'Season'}` : 'Season');
 
   if (error === 'expired') return <FreeExpired />;
   if (error) return <div className="page-shell"><div className="card"><p style={{ margin: 0 }}>{error}</p><p style={{ margin: '0.75rem 0 0' }}><Link to="/">Go to Fairways Live</Link></p></div></div>;

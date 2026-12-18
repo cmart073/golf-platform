@@ -13,6 +13,7 @@ import { TALLY_GAMES } from '../../functions/_settle.js';
 import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
+import { usePageTitle } from '../lib/usePageTitle.js';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -280,6 +281,7 @@ function BBBRow({ label, emoji, gameType, teams, holeNum, currentTeamId, onAssig
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function MatchScorer() {
+  usePageTitle('Scorecard');
   const { scorerToken } = useParams();
   const [ctx, setCtx] = useState(null);
   const [loading, setLoading] = useState(true);
