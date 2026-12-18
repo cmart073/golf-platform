@@ -66,3 +66,45 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 - Admin home (owner) lists Free rounds waiting to be cleared, with a Clear them now button. `GET/POST /api/admin/free-retention`.
 - Counts of what was cleared go to the Worker log (Cloudflare dashboard, golf-platform, Logs). ntfy stays errors only (FL-31).
 - Backstop: D1 Time Travel can restore the database to any minute in the last 30 days (free).
+
+## Backups and restore (FL-40)
+
+**What is copied.** Every Monday at 3:29 AM CT the fairways-ops Worker (FL-38) runs `workers/fairways-ops/backup.js`. It copies paid organizations and everything under them (members, seasons, events, holes, teams, scores, bets, sponsors, game points, wolf picks, view counts), plus courses, course holes, booking requests, admin users, the migration record and the last 90 days of the change log.
+
+**What is left out.** Free groups' rows (same rule as the 72-hour sweep, so Free data never leaves D1), `app_settings` (may hold an API key; no secrets are ever copied), and throwaway tables (`rate_limits`, `course_data_cache`, `removed_rounds`).
+
+**Where it lives.** Workers KV namespace `FAIRWAYS_BACKUPS`, bound to fairways-ops as `BACKUPS`. Key `backup/YYYY-MM-DD.json.gz`, gzip JSON, kept 60 days (KV deletes old copies itself, so about 8 weekly copies). Free: one write a week is well inside the included KV usage. The namespace has no public route; only the ops Worker writes it. A copy over 20 MB is not written and sends an ntfy push. Any failure sends one push with counts only. Status: `SELECT * FROM monitor_state WHERE check_id = 'backup'`.
+
+**Switching it on (once, when FL-38's Worker is live).** Create the KV namespace `FAIRWAYS_BACKUPS` (Cloudflare dashboard, Storage & Databases, KV, Create, or the API). Then in `workers/fairways-ops/wrangler.toml` add the binding and uncomment the weekly cron, and call `runBackup(env)` from `scheduled()` when `event.cron === "29 9 * * 1"`:
+
+```toml
+[[kv_namespaces]]
+binding = "BACKUPS"
+id = "<id of FAIRWAYS_BACKUPS>"
+```
+
+**Who decides on a restore.** Chris, every time. Nothing below runs against `golf-db` without his own word.
+
+### Rewind the whole database (Time Travel)
+
+D1 keeps 30 days of history. This rewinds **everything**; every change after that minute is lost.
+
+```
+npx wrangler d1 time-travel info golf-db
+npx wrangler d1 time-travel restore golf-db --timestamp=2026-12-20T15:04:00Z
+```
+
+### Put back one event from a weekly copy
+
+1. Download the copy: `npx wrangler kv key get --namespace-id=<FAIRWAYS_BACKUPS id> "backup/2026-12-21.json.gz" --remote > backup.json.gz`
+2. Try it on a scratch copy first: `node scripts/restore-backup.mjs --file backup.json.gz --target local --persist-to /tmp/scratch --event <event id>` (build the scratch with each migration first: `npx wrangler d1 execute golf-db --local --persist-to /tmp/scratch --file migrations/NNNN_x.sql`). Check the rows.
+3. With Chris's OK: `node scripts/restore-backup.mjs --file backup.json.gz --target golf-db --event <event id> --i-have-chris-ok` (prints the plan, waits for `y`).
+
+The tool only adds missing rows (`INSERT OR IGNORE`). It never deletes or overwrites, so a row that still exists keeps its current values.
+
+**Note to the organizer:** "We restored your event as of <time>. Scores entered after that need to be entered again. Sorry for the trouble."
+
+### Restore drills
+
+- Dec 18, 2026 (build guy, local only): a test copy with a paid and a Free group restored into a fresh local scratch database built from all migrations. Rows matched (2 organizations, 1 event, 2 teams, 2 scores; the Free group's rows were not in the copy). The restore itself took a few seconds; building the scratch database from 33 migrations took about a minute. `tests/backup.test.mjs` repeats this on every `npm test`.
+- Still to do: review guy restores the first real Monday copy into a scratch D1 `golf-db-drill`, compares row counts, records the minutes here, then deletes the scratch database. Never `golf-db`.
