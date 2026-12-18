@@ -15,6 +15,7 @@ import { referralHref } from '../lib/referral';
 import '../styles/results.css';
 import { useNoindex } from '../hooks/useNoindex';
 import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
+import LegalLinks from '../components/LegalLinks.jsx';
 
 const GAME_NAMES = {
   match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
@@ -223,6 +224,7 @@ function RecapFooter({ orgSlug }) {
   return (
     <div className="rr-footer">
       <a href={referralHref(orgSlug, 'recap')}>Live scoring by Fairways Live</a>
+      <LegalLinks />
       <div className="rr-takedown">Organizer: want this event taken down? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a></div>
     </div>
   );

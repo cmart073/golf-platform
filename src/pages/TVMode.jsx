@@ -193,7 +193,7 @@ export default function TVMode() {
       )}
 
       {/* FL-34: plain credit (a TV isn't clicked, so no link and no ref) */}
-      <div className="tv-credit">Live scoring by fairwayslive.com</div>
+      <div className="tv-credit">Live scoring by fairwayslive.com · fairwayslive.com/terms</div>
 
       {/* Clock + connection status */}
       <div className="tv-clock">

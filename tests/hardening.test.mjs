@@ -80,7 +80,10 @@ console.log('All hardening tests passed');
   const files = ['index.html', ...readdirSync(new URL('src/pages/', root)).filter((f) => f.endsWith('.jsx')).map((f) => `src/pages/${f}`)];
   t('public site copy names no town or state', () => {
     for (const f of files) {
-      const text = readFileSync(new URL(f, root), 'utf8');
+      let text = readFileSync(new URL(f, root), 'utf8');
+      // FL-27: the Terms name the county for court disputes (legal text, not
+      // brand copy). That one constant is the only place allowed.
+      if (f === 'src/pages/Legal.jsx') text = text.replace("const VENUE_COUNTY = 'Peoria';", '');
       assert.doesNotMatch(text, /peoria|central illinois|bloomington|, IL\b/i, `${f} has a location tag`);
     }
   });

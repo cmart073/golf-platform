@@ -1829,6 +1829,8 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .legal-page { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; line-height: 1.65; color: var(--slate-700); }
 .legal-page h1 { font-family: var(--font-display); color: var(--green-800); margin-bottom: 0.25rem; }
 .legal-page h2 { font-size: 1.1rem; margin: 1.75rem 0 0.5rem; color: var(--slate-800); }
+.legal-page .legal-caps { text-transform: uppercase; font-weight: 600; font-size: 0.85rem; letter-spacing: 0.01em; }
+.agree-line { font-size: 0.8rem; margin: 0.6rem 0 0; }
 .legal-page .legal-updated { color: var(--slate-500); font-size: 0.85rem; margin-bottom: 1.5rem; }
 .not-found { max-width: 520px; margin: 4rem auto; padding: 0 1.25rem; text-align: center; }
 
@@ -1954,3 +1956,5 @@ html {
 /* FL-34: "Live scoring by Fairways Live" credit link under the leaderboard */
 .powered-by { text-align: center; font-size: 0.8rem; color: var(--slate-500); margin: 1.5rem 0 0.5rem; }
 .powered-by a { color: var(--slate-500); text-decoration: underline; }
+.legal-links { text-align: center; font-size: 0.75rem; color: var(--slate-500); margin: 0.75rem 0 0.5rem; }
+.legal-links a { color: var(--slate-500); text-decoration: underline; }

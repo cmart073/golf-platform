@@ -11,6 +11,7 @@ import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
 import { FreeExpired, FreeKeptLine } from '../components/FreeRetention';
+import LegalLinks from '../components/LegalLinks.jsx';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -971,6 +972,7 @@ export default function MatchScorer() {
       </div>
 
       {toast && <div className="toast">{toast}</div>}
+      <LegalLinks />
     </div>
   );
 }

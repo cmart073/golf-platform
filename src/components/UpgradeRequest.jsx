@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { UPGRADE_OPTIONS } from '../lib/plans';
 import { savedFreeRound } from '../lib/freeRound';
+import AgreeLine from './AgreeLine.jsx';
 
 // FL-15: "Upgrade the group" on a Free group's season page. Sends a request
 // tied to this group; Chris sets the plan up and invoices it. Nothing is
@@ -66,6 +67,7 @@ export default function UpgradeRequest({ orgSlug, groupName, onClose }) {
           <input className="ss-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={e => setWebsite(e.target.value)} name="website" />
           {error && <p className="ss-upgrade-error" role="alert">{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Sending...' : 'Send upgrade request'}</button>
+          <AgreeLine className="muted ss-upgrade-fine" />
           <p className="muted ss-upgrade-fine">No payment now. Chris sets up the plan for this group and sends an invoice.</p>
         </form>
       )}

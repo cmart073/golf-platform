@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { icsFor, cleanTime } from '../../functions/_dayof.js';
+import AgreeLine from './AgreeLine.jsx';
 
 /* FL-22 "Before you tee off": shown on a team or scorer link while the
    round is a draft. The calendar file is made on this phone; nothing is
@@ -49,6 +50,7 @@ export default function DayOfCard({ eventName, dayOf, peopleLabel = 'Playing', o
         {onHide && <button type="button" className="btn btn-secondary btn-sm" onClick={onHide}>Show my scorecard</button>}
       </div>
       {calMsg && <div className="dayof-note" role="status">{calMsg}</div>}
+      <AgreeLine className="muted dayof-agree" />
     </section>
   );
 }

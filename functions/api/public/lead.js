@@ -4,6 +4,7 @@
 // ntfy or any other outside webhook: those carry errors only.
 import { newId, json, err, now } from '../../_shared.js';
 import { leadSummary } from '../../_alert.js';
+import { termsLine } from '../../_terms.js';
 import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { resolveReferral } from '../../_referral.js';
@@ -93,6 +94,7 @@ export async function onRequestPost(context) {
       ['Phone', lead.phone],
       ['Format', lead.format],
       ['Note', lead.notes],
+      ['', termsLine()],
       ['', 'Open https://fairwayslive.com/admin to answer it.'],
     ],
   });

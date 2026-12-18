@@ -4,6 +4,7 @@
 // emails are on, Chris gets one (FL-31); nothing goes to ntfy. No payment,
 // no plan change, no email to the person asking.
 import { newId, json, err, now } from '../../../../_shared.js';
+import { termsLine } from '../../../../_terms.js';
 import { emailChris } from '../../../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../../../_rate_limit.js';
 import { cleanUpgrade, upgradeNotes } from '../../../../_upgrade_request.js';
@@ -55,6 +56,7 @@ export async function onRequestPost(context) {
       ['Email', email],
       ['Note', note],
       ['', verified ? 'Sent from the group\'s own scorecard device.' : 'Not sent from a scorecard device.'],
+      ['', termsLine()],
       ['', 'Open https://fairwayslive.com/admin to answer it.'],
     ],
   });

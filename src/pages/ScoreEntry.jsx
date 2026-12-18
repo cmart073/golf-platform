@@ -10,6 +10,7 @@ import { submitTeamHole } from '../offline/scorer';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
 import SyncStatusPill from '../components/SyncStatusPill';
 import '../styles/best-ball.css';
+import LegalLinks from '../components/LegalLinks.jsx';
 
 function ScoreDiff({ strokes, par }) {
   const diff = strokes - par;
@@ -871,6 +872,7 @@ export default function ScoreEntry() {
       <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} title="How to play" intro="Tap a game to read its rules." />
 
       {toast && <div className="toast">{toast}</div>}
+      <LegalLinks />
     </div>
   );
 }

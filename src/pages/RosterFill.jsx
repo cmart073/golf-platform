@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
+import AgreeLine from '../components/AgreeLine.jsx';
 
 // FL-6: a team captain opens the roster link the organizer sent and types
 // the player names. Names only: this page never opens scoring.
@@ -92,6 +93,7 @@ export default function RosterFill() {
           <button type="submit" className="btn btn-primary" disabled={saving} style={{ width: '100%', marginTop: '0.5rem' }}>
             {saving ? 'Saving...' : 'Save'}
           </button>
+          <AgreeLine className="muted roster-agree" />
         </form>
       </section>
     </div>
