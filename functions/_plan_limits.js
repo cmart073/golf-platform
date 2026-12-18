@@ -203,8 +203,17 @@ export async function checkEventLimit(context, orgId, action, eventId = null, no
       // The event itself plus one test draft.
       if (Number(n?.n || 0) >= plan.event_limit + 1) return refuse();
     } else if (action === 'live') {
+      // Another event counts as used once any of its rounds has gone live or
+      // finished, or has a score. Putting a played event back to draft
+      // doesn't free the Outing for a second one.
       const other = await db.prepare(
-        "SELECT COUNT(*) AS n FROM events WHERE org_id = ? AND parent_event_id IS NULL AND status IN ('live', 'completed') AND id != ?"
+        `SELECT COUNT(*) AS n FROM events e
+          WHERE e.org_id = ? AND e.parent_event_id IS NULL AND e.id != ?
+            AND (
+              EXISTS (SELECT 1 FROM events c WHERE (c.id = e.id OR c.parent_event_id = e.id) AND c.status IN ('live', 'completed'))
+              OR EXISTS (SELECT 1 FROM events c JOIN teams t ON t.event_id = c.id JOIN hole_scores hs ON hs.team_id = t.id
+                          WHERE c.id = e.id OR c.parent_event_id = e.id)
+            )`
       ).bind(orgId, eventId || '').first();
       if (Number(other?.n || 0) >= plan.event_limit) return refuse();
     }
