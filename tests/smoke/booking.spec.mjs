@@ -2,7 +2,7 @@
 // lands in the admin Booking requests list. Local only; nothing is emailed
 // (the local server has no mail Worker binding).
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, call, watchErrors } from './helpers.mjs';
+import { RUN, testIp, checkServer, call, watchErrors, siteHeader } from './helpers.mjs';
 
 // Plan ids as Landing.jsx lists them (PLAN_OPTIONS); Free and "Not sure yet" aren't paid.
 const PAID = ['foursome', 'crew', 'league', 'outing', 'outing_onsite', 'season'];
@@ -32,7 +32,7 @@ test.describe('booking form', () => {
   for (const id of PAID) {
     test(`books ${id}`, async ({ page }) => {
       const errs = watchErrors(page);
-      await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': testIp() });
+      await siteHeader(page, 'CF-Connecting-IP', testIp());
       await page.goto(`/?plan=${id}#book`);
       await expect(page.locator('.lp-nav')).toBeVisible();
       const form = page.locator('form.lp-book-form');

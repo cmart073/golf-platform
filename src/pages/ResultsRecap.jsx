@@ -42,9 +42,11 @@ export default function ResultsRecap() {
   const { orgSlug, eventSlug } = useParams();
   useNoindex(true);
   const fetcher = useCallback(() => api.getLeaderboard(orgSlug, eventSlug), [orgSlug, eventSlug]);
-  // Finished events never change, so stop polling; before that, check each minute.
+  // Finished events never change, so stop polling; before that, check every
+  // 10 s so an organizer who opens it right after finishing sees the final
+  // board within one check (the board reply is edge-cached for 5 s).
   const { data, error, loading, refresh } = useLivePoll(fetcher, {
-    intervalMs: (d) => (d?.event?.status === 'completed' ? 24 * 60 * 60 * 1000 : 60000),
+    intervalMs: (d) => (d?.event?.status === 'completed' ? 24 * 60 * 60 * 1000 : 10000),
   });
 
   const [sponsors, setSponsors] = useState([]);

@@ -1,14 +1,14 @@
 // FL-39: a Free group starts from the home page with no email, keeps its
 // code, sees the 72-hour line, and the upgrade panel opens.
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, call, must, cleanup, trackEvent, watchErrors } from './helpers.mjs';
+import { RUN, testIp, checkServer, call, must, cleanup, trackEvent, watchErrors, siteHeader } from './helpers.mjs';
 
 test.beforeAll(checkServer);
 test.afterAll(cleanup);
 
 test('free start, score, 72-hour line, upgrade panel', async ({ page }) => {
   const errs = watchErrors(page);
-  await page.setExtraHTTPHeaders({ 'CF-Connecting-IP': testIp() });
+  await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto('/?plan=free#book');
   await expect(page.getByText('Free rounds disappear 72 hours after the last score')).toBeVisible({ timeout: 15000 });
   await page.getByLabel('You *', { exact: true }).fill('zz-smoke Mike');

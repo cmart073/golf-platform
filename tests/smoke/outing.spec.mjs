@@ -68,8 +68,10 @@ test('leaderboard and TV show the score and the note', async ({ page }) => {
 test('results page after the event is completed', async ({ page }) => {
   const errs = watchErrors(page, LOGO_NOISE);
   await setStatus(ev.id, 'completed');
+  // The board reply is edge-cached for 5 s, so the first open can still be
+  // the live one; the page itself re-checks every 10 s until it's final.
   await page.goto(`/o/${org.slug}/e/${ev.slug}/results`);
-  await expect(page.getByText(`zz-smoke Eagles ${RUN}`).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(`zz-smoke Eagles ${RUN}`).first()).toBeVisible({ timeout: 25000 });
   await expect(page.getByText('Thank you to our sponsors')).toBeVisible();
   errs.check();
 });

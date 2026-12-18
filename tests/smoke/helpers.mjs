@@ -83,6 +83,15 @@ export async function cleanup() {
 
 // Uncaught page errors always fail. Console errors fail too, except failed
 // resource loads (a 404/410 the test asked for) and anything a test allows.
+// Adds a header to this site's own requests only. page.setExtraHTTPHeaders
+// would also put it on cross-site requests (Google Fonts), which then fail
+// their CORS check and log console errors a real visitor never sees.
+export async function siteHeader(page, name, value) {
+  const origin = new URL(BASE).origin;
+  await page.route((url) => url.origin === origin, (route) =>
+    route.continue({ headers: { ...route.request().headers(), [name.toLowerCase()]: value } }));
+}
+
 export function watchErrors(page, allow = []) {
   const problems = [];
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
