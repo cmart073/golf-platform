@@ -1,7 +1,7 @@
 // FL-51: leagues inside one organization (a course running a Tuesday men's
 // league, a Wednesday ladies' league and outings). A league is a season with
 // picked_only = 1; a round joins one league through events.season_id.
-// Migration 0034 adds both columns. Until it runs, league controls answer
+// Migration 0035 adds both columns. Until it runs, league controls answer
 // 503 and everything else works as before.
 import { orgPlan, requireFeature } from './_plan_limits.js';
 import { err } from './_shared.js';
@@ -65,7 +65,7 @@ export async function copyEventLeague(db, sourceEvent, newEventId) {
   }
 }
 
-// True once migration 0034 has run.
+// True once migration 0035 has run.
 export async function leaguesReady(db) {
   try {
     await db.prepare('SELECT picked_only FROM seasons LIMIT 1').all();
