@@ -487,6 +487,28 @@ async function main() {
   const leadDel = await call('DELETE', '/api/admin/leads', { body: { id: realLead.data?.id } });
   ok(leadDel.status === 405 || leadDel.status === 404, `leads DELETE should not exist -> ${leadDel.status}`);
 
+  // FL-55: Chris approves a paid booking: account + organizer login, lead
+  // booked, welcome skipped off the live site (mailto offered). Owner only;
+  // a second press is refused; the new organizer sees only their account.
+  {
+    const id = realLead.data?.id;
+    const body = { name: `zz-sec fl55 ${RUN}`, slug: `zz-sec-fl55-${RUN}`, plan: 'full', email: leadMail };
+    const asOrg = await call('POST', `/api/admin/leads/${id}/approve`, { as: ORG_A_USER, body });
+    ok(asOrg.status === 403, `organizer approving a booking -> ${asOrg.status}`);
+    const ap = await call('POST', `/api/admin/leads/${id}/approve`, { body });
+    ok(ap.status === 201 && ap.data?.org?.slug === body.slug, `FL-55 approve -> ${ap.status} ${JSON.stringify(ap.data).slice(0, 160)}`);
+    ok(ap.data?.welcome?.skipped === 'not the live site' && /^mailto:/.test(ap.data?.mailto || ''), `FL-55 welcome off live site -> ${JSON.stringify(ap.data?.welcome)}`);
+    ok(ap.data?.access?.skipped === 'no access token', `FL-55 access step without token -> ${JSON.stringify(ap.data?.access)}`);
+    const again = await call('POST', `/api/admin/leads/${id}/approve`, { body: { ...body, slug: `zz-sec-fl55b-${RUN}` } });
+    ok(again.status === 409, `FL-55 second approve -> ${again.status}`);
+    const lead = (await must('GET', '/api/admin/leads', {})).find((l) => l.id === id);
+    ok(lead?.status === 'booked' && lead?.org_id === ap.data?.org?.id, `FL-55 lead booked -> ${JSON.stringify(lead && { status: lead.status, org_id: lead.org_id })}`);
+    const mine = await call('GET', '/api/admin/orgs', { as: leadMail });
+    ok(mine.status === 200 && Array.isArray(mine.data) && mine.data.length === 1 && mine.data[0].id === ap.data?.org?.id, `FL-55 new organizer sees only their account -> ${JSON.stringify(mine.data).slice(0, 160)}`);
+    const rs = await call('POST', `/api/admin/leads/${id}/welcome`, { body: {} });
+    ok(rs.status === 200 && rs.data?.welcome?.skipped === 'not the live site', `FL-55 send again -> ${rs.status}`);
+  }
+
   // 7. Garbage bodies never produce a 500 or a stack trace.
   for (const p of [`/api/score/${token}/hole`, '/api/public/lead', '/api/public/client-error']) {
     const r = await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"' });

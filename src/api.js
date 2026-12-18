@@ -82,6 +82,9 @@ export const api = {
   getStaleLeads: () => request('/api/admin/leads?stale=1'),
   setLeadStatus: (id, status) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, status }) }),
   setLeadOnboarding: (id, onboarding) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, onboarding }) }),
+  // FL-55: approve a paid booking (account + organizer login + welcome email)
+  approveLead: (id, body) => request(`/api/admin/leads/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify(body) }),
+  resendWelcome: (id) => request(`/api/admin/leads/${encodeURIComponent(id)}/welcome`, { method: 'POST', body: '{}' }),
 
   // Admin - Orgs
   getOrgs: () => request('/api/admin/orgs'),
