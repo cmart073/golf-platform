@@ -6,6 +6,7 @@ import CourseDataCard from '../components/CourseDataCard';
 import OrganizersCard from '../components/OrganizersCard';
 import { holdDaysLeft, sortLeadsForAdmin } from '../lib/upgradeHold';
 import HelpLine from '../components/HelpLine.jsx';
+import { ONBOARDING_STEPS, onboardingCount } from '../../functions/_onboarding.js';
 
 // FL-34: which outing's "Live scoring by Fairways Live" link sent this
 // visitor. Anyone can type a ref, so this is a hint, not proof.
@@ -14,6 +15,43 @@ function refLine(l) {
   const who = l.ref_org_name || l.ref_org;
   const where = VIA_LABEL[l.ref_via];
   return `Came from ${who}'s outing${where ? ` (${where})` : ''}`;
+}
+
+// FL-42: the 8 onboarding steps on a booking request. Hidden until
+// migration 0033 adds leads.onboarding_json (the list then has no
+// onboarding field), with a short note instead.
+function OnboardingChecklist({ lead, onToggle }) {
+  const [open, setOpen] = useState(false);
+  if (!lead.onboarding) {
+    return <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem', marginTop: '0.25rem' }}>Onboarding checklist: not switched on yet.</div>;
+  }
+  const done = onboardingCount(lead.onboarding);
+  return (
+    <div style={{ marginTop: '0.35rem' }}>
+      <button type="button" className="btn btn-secondary" style={{ padding: '0.15rem 0.5rem', fontSize: '0.8rem' }} onClick={() => setOpen(v => !v)} aria-expanded={open}>
+        Onboarding {done} of {ONBOARDING_STEPS.length}
+      </button>
+      {open && (
+        <ul style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0 0', display: 'grid', gap: '0.35rem' }}>
+          {ONBOARDING_STEPS.map((step) => {
+            const id = `ob-${lead.id}-${step.key}`;
+            const st = lead.onboarding[step.key] || {};
+            return (
+              <li key={step.key} style={{ fontSize: '0.85rem' }}>
+                <label htmlFor={id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', cursor: 'pointer' }}>
+                  <input id={id} type="checkbox" checked={!!st.done} onChange={(e) => onToggle(lead.id, step.key, e.target.checked)} style={{ marginTop: '0.2rem' }} />
+                  <span>
+                    <strong>{step.label}</strong>{st.done && st.at ? <span style={{ color: 'var(--slate-400)' }}> · {new Date(st.at).toLocaleDateString()}</span> : null}
+                    <div style={{ color: 'var(--slate-500)', fontSize: '0.8rem' }}>{step.how}</div>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default function AdminHome() {
@@ -45,6 +83,15 @@ export default function AdminHome() {
     }).catch(() => setMe({ owner: false }));
   }, []);
   const isOwner = !!me?.owner;
+
+  const toggleOnboarding = async (id, key, value) => {
+    try {
+      const r = await api.setLeadOnboarding(id, { [key]: value });
+      setLeads(prev => prev.map(l => (l.id === id ? { ...l, onboarding: r.onboarding } : l)));
+    } catch (e) {
+      alert(e.message || 'Could not save that step.');
+    }
+  };
 
   const updateLead = async (id, status) => {
     await api.setLeadStatus(id, status);
@@ -139,6 +186,7 @@ export default function AdminHome() {
                   {l.notes && <div style={{ color: 'var(--slate-500)', marginTop: '0.25rem' }}>{l.notes}</div>}
                   {l.ref_org && <div style={{ color: 'var(--slate-500)', fontSize: '0.8rem' }}>{refLine(l)}</div>}
                   <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>{new Date(l.created_at).toLocaleString()}</div>
+                  <OnboardingChecklist lead={l} onToggle={toggleOnboarding} />
                 </div>
                 <select value={l.status} onChange={(e) => updateLead(l.id, e.target.value)} style={{ alignSelf: 'flex-start' }}>
                   {['new', 'contacted', 'booked', 'closed'].map(s => <option key={s} value={s}>{s}</option>)}
