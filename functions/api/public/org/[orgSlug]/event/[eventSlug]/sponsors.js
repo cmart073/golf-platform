@@ -1,8 +1,15 @@
 import { err, replyWith } from '../../../../../../_shared.js';
 import { freeExpiredReply } from '../../../../../../_free_retention.js';
+import { cachedGet } from '../../../../../../_edge_cache.js';
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
 
+// FL-37: the TV asks for sponsors every few minutes; serve them from the
+// edge cache for 30 s (path-only key), like the leaderboard.
 export async function onRequestGet(context) {
+  return cachedGet(context, () => buildSponsors(context), { ttl: 30 });
+}
+
+async function buildSponsors(context) {
   const db = context.env.DB;
   const { orgSlug, eventSlug } = context.params;
 

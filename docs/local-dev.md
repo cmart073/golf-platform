@@ -8,6 +8,7 @@ npm run build
 npx wrangler pages dev dist
 ```
 For admin pages locally, put `ADMIN_AUTH_DISABLED=1` in `.dev.vars` (never in production). With the check off, every call is treated as the owner, so plan limits don't show.
+For `npm run test:e2e`, also put `E2E_BYPASS=1` in `.dev.vars`: it lets `?nocache=1` skip the 5-second board cache so the checks read fresh data (FL-37). It must never be in `wrangler.toml`; a test fails if it is.
 
 ## Tests
 - `npm test`: unit tests for scoring, seasons, plans, admin auth, rate limits, the shared helpers and more (`tests/`). Each file is listed in `package.json`; add new test files there.

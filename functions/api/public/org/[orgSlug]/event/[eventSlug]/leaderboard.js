@@ -9,6 +9,7 @@ import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
 import { freeStatus, expiredReply, goneOrNotFound, maybeSweep } from '../../../../../../_free_retention.js';
+import { cachedGet } from '../../../../../../_edge_cache.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
@@ -315,19 +316,13 @@ async function multiDay(db, event, board, names = 'full') {
 // Every phone on the course and every TV polls this endpoint every few
 // seconds. Serve it from Cloudflare's edge cache for 5 seconds so a busy
 // outing costs one D1 read per 5s per colo instead of one per viewer.
+// FL-37: the key is the path only (query strings can't bust it), and a
+// 404 or 410 is cached for 5 s too, so a dead link can't hammer D1.
 export async function onRequestGet(context) {
-  const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheKey = new Request(new URL(context.request.url).toString(), { method: 'GET' });
-  if (cache) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
-  }
-  const res = await buildLeaderboard(context);
-  // FL-19: clear expired Free rounds now and then (at most every 10 min,
-  // after the answer, never in its way).
-  maybeSweep(context);
-  if (cache && res.status === 200) {
-    context.waitUntil(cache.put(cacheKey, res.clone()));
-  }
-  return res;
+  return cachedGet(context, () => buildLeaderboard(context), {
+    ttl: 5,
+    // FL-19: clear expired Free rounds now and then (at most every 10 min,
+    // after the answer, never in its way). Only on a miss.
+    onMiss: () => maybeSweep(context),
+  });
 }
