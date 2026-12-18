@@ -210,6 +210,15 @@ await t('Outing: one event plus one test draft, one goes live', async () => {
   // A completed event still counts against a second one.
   assert.equal((await setStatus(db, e1.data.id, 'completed', a)).status, 200);
   assert.equal((await setStatus(db, draft.data.id, 'live', a)).status, 403, 'completed event still counts');
+  // Review guy: putting the played event back to draft doesn't free a second.
+  assert.equal((await setStatus(db, e1.data.id, 'draft', a)).status, 200);
+  assert.equal((await setStatus(db, draft.data.id, 'live', a)).status, 403, 'played event back in draft still counts');
+  // ...nor does a played round 2 alone, or scores alone.
+  db.raw.prepare("UPDATE events SET status = 'draft' WHERE id = 'r2'").run();
+  db.raw.prepare("INSERT INTO teams (id, event_id, team_name, access_token, created_at) VALUES ('tm-r2', 'r2', 'T', 'tok-r2-xx', '2026-12-02T00:00:00Z')").run();
+  db.raw.prepare("INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at) VALUES ('hs-r2', 'tm-r2', 1, 4, '2026-12-02T00:00:00Z')").run();
+  assert.equal((await setStatus(db, draft.data.id, 'live', a)).status, 403, 'a scored round counts');
+  db.raw.prepare("UPDATE events SET status = 'completed' WHERE id = ?").run(e1.data.id);
   // Clone and rematch are new events.
   const cl = await clone(db, e1.data.id, 'clone1', a);
   assert.equal(cl.status, 403);
