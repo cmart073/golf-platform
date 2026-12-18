@@ -1,0 +1,10 @@
+# Separate Worker, not part of the Pages build. Deploy with
+# `npx wrangler deploy` from this folder (or the Cloudflare API).
+name = "fairways-mail"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+workers_dev = false
+
+[[send_email]]
+name = "EMAIL"
+destination_address = "cmart073@gmail.com"

@@ -79,4 +79,32 @@ await test('a send failure is caught and never thrown', async () => {
   assert.equal(r.mail_error, true);
 });
 
+function fakeWorker(status = 200) {
+  const calls = [];
+  return { calls, fetch: async (url, init) => { calls.push({ url, init }); return new Response(status === 200 ? 'sent' : 'nope', { status }); } };
+}
+
+await test('sends the raw message through the mail Worker binding', async () => {
+  const w = fakeWorker();
+  const r = await emailChris(ctx('fairwayslive.com', { MAIL_WORKER: w, MAIL_ENABLED: 'true', MAIL_TO_ADDRESS: 'owner@example.com' }), msg);
+  assert.equal(r.sent, true);
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].init.method, 'POST');
+  const raw = w.calls[0].init.body;
+  assert.ok(raw.includes('From: "Fairways Live" <alerts@fairwayslive.com>'));
+  assert.ok(raw.includes('Subject: New booking request'));
+});
+
+await test('mail Worker path still respects MAIL_ENABLED and the live host', async () => {
+  const w = fakeWorker();
+  assert.equal((await emailChris(ctx('fairwayslive.com', { MAIL_WORKER: w, MAIL_ENABLED: 'false' }), msg)).skipped, 'mail off');
+  assert.equal((await emailChris(ctx('x.golf-platform.pages.dev', { MAIL_WORKER: w, MAIL_ENABLED: 'true' }), msg)).skipped, 'not the live site');
+  assert.equal(w.calls.length, 0);
+});
+
+await test('a mail Worker error is caught and never thrown', async () => {
+  const r = await emailChris(ctx('fairwayslive.com', { MAIL_WORKER: fakeWorker(502), MAIL_ENABLED: 'true' }), msg);
+  assert.equal(r.mail_error, true);
+});
+
 if (failed) process.exitCode = 1;

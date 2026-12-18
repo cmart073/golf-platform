@@ -6,7 +6,12 @@
 // destination_address in the Cloudflare setup, so this code can't email
 // anyone else and the public forms can't be used to send mail to strangers.
 //
-// Off unless all three hold: the MAIL_TO_CHRIS binding exists, MAIL_ENABLED
+// Two ways to send, either is enough:
+// - MAIL_WORKER: a service binding to the small "fairways-mail" Worker,
+//   which holds the send_email binding (Pages builds refuse send_email
+//   bindings, so the Worker carries it). We POST the raw message to it.
+// - MAIL_TO_CHRIS: a send_email binding (Workers or local dev).
+// Off unless all three hold: one of those bindings exists, MAIL_ENABLED
 // is "true", and the request is on the live site. Until then requests still
 // land in the admin page's Booking requests card (Chris's "no ping" choice).
 // Never blocks a request: sending runs in waitUntil and failures are logged
@@ -69,18 +74,42 @@ async function defaultMakeMessage(from, to, raw) {
   return new EmailMessage(from, to, raw);
 }
 
+// The mail Worker takes the raw message; anything but a 2xx is a failure.
+function workerSender(worker) {
+  return {
+    send: async (msg) => {
+      const res = await worker.fetch('https://fairways-mail/send', {
+        method: 'POST',
+        headers: { 'content-type': 'message/rfc822' },
+        body: msg.raw,
+      });
+      if (!res.ok) throw new Error(`mail worker ${res.status}: ${(await res.text()).slice(0, 120)}`);
+    },
+  };
+}
+
+function senderFor(env, deps) {
+  if (env.MAIL_WORKER && typeof env.MAIL_WORKER.fetch === 'function') {
+    return { binding: workerSender(env.MAIL_WORKER), make: async (from, to, raw) => ({ from, to, raw }) };
+  }
+  if (env.MAIL_TO_CHRIS && typeof env.MAIL_TO_CHRIS.send === 'function') {
+    return { binding: env.MAIL_TO_CHRIS, make: deps.makeMessage || defaultMakeMessage };
+  }
+  return null;
+}
+
 // emailChris(context, { subject, lines }) -> Promise of { sent } or { skipped }.
 // deps.makeMessage is for tests only.
 export function emailChris(context, { subject, lines }, deps = {}) {
   const env = context?.env || {};
-  const binding = env.MAIL_TO_CHRIS;
-  if (!binding || typeof binding.send !== 'function') return Promise.resolve({ skipped: 'no binding' });
+  const sender = senderFor(env, deps);
+  if (!sender) return Promise.resolve({ skipped: 'no binding' });
+  const { binding, make } = sender;
   if (String(env.MAIL_ENABLED || '') !== 'true') return Promise.resolve({ skipped: 'mail off' });
   if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
   if (!subjectOk(subject)) return Promise.resolve({ skipped: 'bad subject' });
   const text = mailBody(lines || []);
   const to = String(env.MAIL_TO_ADDRESS || 'chris@fairwayslive.com');
-  const make = deps.makeMessage || defaultMakeMessage;
   const send = Promise.resolve()
     .then(() => make(MAIL_FROM, to, rawMessage({ subject, text, to })))
     .then((msg) => binding.send(msg))
