@@ -1,6 +1,9 @@
 import { json, err, now } from '../../../_shared.js';
+import { limitScoreWrite } from '../../../_rate_limit.js';
 
 export async function onRequestPost(context) {
+  const limited = await limitScoreWrite(context, context.params.accessToken);
+  if (limited) return limited;
   const db = context.env.DB;
   const accessToken = context.params.accessToken;
 

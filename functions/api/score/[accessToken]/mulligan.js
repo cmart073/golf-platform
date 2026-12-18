@@ -4,6 +4,7 @@
 // for a player on this team. Enforces the Jeff Martin cap: max 2 per player
 // per 6-hole block (so over 18 holes: 2 on holes 1-6, 2 on 7-12, 2 on 13-18).
 import { newId, json, err, now } from '../../../_shared.js';
+import { limitScoreWrite } from '../../../_rate_limit.js';
 
 // Which 6-hole block a hole belongs to (1-based block: 1, 2, or 3)
 function blockOf(hole) {
@@ -13,6 +14,8 @@ function blockOf(hole) {
 }
 
 export async function onRequestPost(context) {
+  const limited = await limitScoreWrite(context, context.params.accessToken);
+  if (limited) return limited;
   const db = context.env.DB;
   const accessToken = context.params.accessToken;
   const body = await context.request.json();

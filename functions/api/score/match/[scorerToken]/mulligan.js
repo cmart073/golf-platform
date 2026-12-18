@@ -6,6 +6,7 @@
 
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { newId, json, err, now } from '../../../../_shared.js';
+import { limitScoreWrite } from '../../../../_rate_limit.js';
 
 function blockOf(hole) {
   if (hole <= 6) return 1;
@@ -14,6 +15,8 @@ function blockOf(hole) {
 }
 
 export async function onRequestPost(context) {
+  const limited = await limitScoreWrite(context, context.params.scorerToken);
+  if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
   const body = await context.request.json();

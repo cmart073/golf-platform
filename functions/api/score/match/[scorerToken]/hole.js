@@ -2,8 +2,11 @@ import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { newId, json, err, now } from '../../../../_shared.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
+import { limitScoreWrite } from '../../../../_rate_limit.js';
 
 export async function onRequestPost(context) {
+  const limited = await limitScoreWrite(context, context.params.scorerToken);
+  if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
   const body = await context.request.json();
