@@ -1,0 +1,34 @@
+name: Browser smoke test
+
+# FL-39: runs the Playwright smoke test (npm run test:smoke) in a real
+# Chromium against a local wrangler server with made-up data. Never touches
+# fairwayslive.com: tests/smoke/base.mjs refuses any host but localhost.
+# The repo is public, so GitHub Actions minutes cost nothing.
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Local-only settings (never production)
+        run: printf 'ADMIN_AUTH_DISABLED=1\n' > .dev.vars
+      - run: npm run test:smoke
+      - name: Keep screenshots and traces of failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: test-results/
+          retention-days: 7
