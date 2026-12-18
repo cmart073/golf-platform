@@ -31,6 +31,10 @@ ACCESS_AUD = "0c5041a68b681f06f759c256263a6eb786e55f96165675de10ab7d4f96060cdd,7
 ALERT_NTFY_TOPIC = "fairwayslive-alerts-2zuoh415dgobhlgrzyen"
 MAIL_ENABLED = "true"
 MAIL_TO_ADDRESS = "cmart073@gmail.com"
+# ADMIN_EMAILS: site owners (comma list). Owners see everything. Chris's
+# admin_users owner row still counts too. With this set, nobody can claim
+# owner by being first in (FL-43). Same address as MAIL_TO_ADDRESS.
+ADMIN_EMAILS = "cmart073@gmail.com"
 FREE_RETENTION_ENABLED = "1"
 
 [[services]]

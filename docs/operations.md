@@ -25,6 +25,13 @@ The script keeps a `schema_migrations` table and runs only files not yet recorde
 - When an admin session runs out, the admin pages reload once so Access can sign the person back in.
 - Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" on the fairwayslive.com app has an External Evaluation rule: after someone signs in with the one-time PIN, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization (or is an owner in `admin_users`), and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. Chris's own "ME" policy and the emails listed in "Organizers" still work on their own. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
 
+## Who is owner (FL-43)
+
+- The owner sees every organization and every owner-only screen. Owners are the emails in `ADMIN_EMAILS` in `wrangler.toml` `[vars]`, plus anyone with an `admin_users` row whose role is `owner`.
+- `ADMIN_EMAILS` is set to the same address as `MAIL_TO_ADDRESS`. While it is set, nobody can become owner just by being first into the admin.
+- Add a second owner: make it a comma list (`ADMIN_EMAILS = "a@x.com, b@y.com"`) and push to main. That email also has to be allowed by the Access policy.
+- With `ADMIN_EMAILS` empty (local dev, a fresh preview), only a brand new database with no organizers hands owner to the first person in. If organizers exist and no owner is set up, the admin answers 403 "Owner not set up" instead.
+
 ## Alerts
 - Every API error is logged in the Cloudflare dashboard (Workers & Pages, golf-platform, Logs).
 - On the live site errors also go to Chris's phone through ntfy (errors only; requests come by email, below). The topic name is set in `wrangler.toml`; don't copy it anywhere else.
