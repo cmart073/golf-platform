@@ -14,7 +14,8 @@ For admin pages locally, put `ADMIN_AUTH_DISABLED=1` in `.dev.vars` (never in pr
 - `npm run test:e2e`: builds and runs the site locally and checks security end to end (admin lock, other organizations' data, headers, scorer links).
 - No test opens the React screens in a browser yet.
 
-## Known rough edges (Dec 17, 2026)
-- `npm run migrate:local` works once on an empty database. Run it again and it stops at `0003_team_lock.sql` ("duplicate column name") because the `ALTER TABLE ... ADD COLUMN` files can't run twice. The comment in `scripts/migrate.mjs` says they are guarded; they aren't. To redo it, delete `.wrangler/state` first.
-- `npm run dev:full` passes `--d1=DB`, which can point the site at a different, empty local database than the one `migrate:local` filled. Use `wrangler pages dev dist` as above, which reads the database from `wrangler.toml`.
-- Proposal FL-24 on the board covers fixing both.
+## The local database
+- `npm run migrate:local` runs only the migration files this database hasn't had yet, and records each one in a `schema_migrations` table. Run it as often as you like; a second run says "Applied 0".
+- `npm run migrate:status` shows what would run, without changing anything.
+- A local database made before Dec 18, 2026 has tables but no record, so the script stops and says so. Either delete `.wrangler/state` and run `npm run migrate:local` again (fresh database), or mark what it already has: `node scripts/migrate.mjs --local --baseline NNNN`, where NNNN is the last file whose change is really in that database.
+- `npm run dev:full` builds the site and serves it against the same local database (`golf-db` from `wrangler.toml`).

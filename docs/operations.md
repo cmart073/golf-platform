@@ -11,11 +11,12 @@ Pushing to `main` on GitHub (cmart073/golf-platform) builds and deploys producti
 npm test
 npm run test:e2e
 ```
-Schema changes go to production **before** the code that needs them:
+Schema changes go to production **before** the code that needs them. Look first, then run:
 ```
-node scripts/migrate.mjs --remote --from 00NN
+node scripts/migrate.mjs --remote --dry-run
+node scripts/migrate.mjs --remote
 ```
-Use `--from` so only the new file runs; older files are not safe to run twice (see [local-dev.md](local-dev.md)). Anything that deletes or rewrites data needs Chris's OK first.
+The script keeps a `schema_migrations` table and runs only files not yet recorded, so older `ALTER TABLE` files never run twice. Production needs a one-time `--baseline` (marking the files already applied) before the first plain `--remote` run; until then the script refuses and says so. Anything that deletes or rewrites data needs Chris's OK first.
 
 ## The admin lock (Cloudflare Access)
 - `/admin` and `/api/admin` are behind a Cloudflare Access application. Access signs people in and adds a signed token to every request.
