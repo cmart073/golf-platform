@@ -10,6 +10,10 @@ const MAX = 20000;
 
 export default {
   async fetch(request, env) {
+    // FL-38: the fairways-ops monitor asks this once a day. Sends nothing.
+    if (request.method === "GET" && new URL(request.url).pathname === "/health") {
+      return new Response("ok", { headers: { "Cache-Control": "no-store" } });
+    }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     const raw = await request.text();
     if (!raw || raw.length > MAX) return new Response("bad size", { status: 400 });
