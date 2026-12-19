@@ -1,4 +1,4 @@
-import { checkRoster } from '../../../../../_plan_limits.js';
+import { checkRoster, checkStartingHoles } from '../../../../../_plan_limits.js';
 import { newId, newToken, json, err, now } from '../../../../../_shared.js';
 
 // CSV format (per line):
@@ -66,6 +66,11 @@ export async function onRequestPost(context) {
 
     created.push({ id, team_name, players, access_token, handicap_strokes: handicap, starting_hole });
   }
+
+  // FL-60: checked before anything is written.
+  const holeRefused = await checkStartingHoles(context, eventId,
+    created.map((t) => ({ hole: t.starting_hole })), 'Remove the hole numbers at the end of each line.');
+  if (holeRefused) return holeRefused;
 
   const overLimit = await checkRoster(context, eventId, (teams) => [
     ...teams, ...created.map((t) => ({ team_name: t.team_name, players_json: t.players.length ? JSON.stringify(t.players) : null })),

@@ -1470,6 +1470,75 @@ async function main() {
     }
   }
 
+  // FL-60: a team's own starting hole is a shotgun start (Outing plans).
+  // Organizer A on League with a normal-start round.
+  {
+    const setPlanA = (id) => must('PATCH', `/api/admin/orgs/${A.org.id}/season`, { body: { group_plan: id } });
+    const asA = { as: ORG_A_USER };
+    const made = [];
+    const mk = async (tag, extra = {}) => {
+      const r = await must('POST', `/api/admin/orgs/${A.org.id}/events`, { body: { name: `zz-sec sh ${tag}`, slug: `zz-sec-sh-${tag}-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play'], ...extra } });
+      const id = r.id || r.event?.id; if (id) made.push(id); return id;
+    };
+    await setPlanA('league');
+    const evId = await mk('lg', { format_preset: 'best_ball', team_size: 2, balls_counted: 1 });
+    const t = await must('POST', `/api/admin/events/${evId}/teams`, { body: { team_name: 'zz-sec sh1', players: ['S1', 'S2'] } });
+    const p7 = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { ...asA, body: { starting_hole: 7 } });
+    ok(p7.status === 403 && p7.data?.plan_limit === true && p7.data?.book_plan === 'outing' && /shotgun start/.test(p7.data?.error || '') && /Split the round into groups/.test(p7.data?.error || ''), `FL-60 League starting hole 7 -> ${p7.status} ${JSON.stringify(p7.data).slice(0, 160)}`);
+    const p1 = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { ...asA, body: { starting_hole: 1 } });
+    ok(p1.status === 200, `FL-60 League starting hole 1 -> ${p1.status}`);
+    const pc = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { ...asA, body: { starting_hole: null } });
+    ok(pc.status === 200, `FL-60 League clear starting hole -> ${pc.status}`);
+    const own = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { body: { starting_hole: 7 } });
+    ok(own.status === 200, `FL-60 owner sets hole 7 on League -> ${own.status}`);
+    const same = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { ...asA, body: { starting_hole: 7 } });
+    ok(same.status === 200, `FL-60 League keeps the saved hole -> ${same.status}`);
+    const add = await call('POST', `/api/admin/events/${evId}/teams`, { ...asA, body: { team_name: 'zz-sec sh2', players: ['S3', 'S4'], starting_hole: 10 } });
+    ok(add.status === 403 && add.data?.book_plan === 'outing', `FL-60 League add team on hole 10 -> ${add.status}`);
+    const before = (await must('GET', `/api/admin/events/${evId}/teams`)).length;
+    const bulk = await call('POST', `/api/admin/events/${evId}/teams/bulk`, { ...asA, body: { rows: 'zz-sec sh3, Al, Bo, 7\nzz-sec sh4, Cy, Di' } });
+    ok(bulk.status === 403 && /Remove the hole numbers/.test(bulk.data?.error || ''), `FL-60 League bulk with holes -> ${bulk.status} ${JSON.stringify(bulk.data).slice(0, 160)}`);
+    const after = (await must('GET', `/api/admin/events/${evId}/teams`)).length;
+    ok(after === before, `FL-60 refused bulk added nothing -> ${before} then ${after}`);
+    const imp = await call('POST', `/api/admin/events/${evId}/teams/import`, { ...asA, body: { teams: [{ team_name: 'zz-sec sh5', players: ['E1'], starting_hole: 5 }] } });
+    ok(imp.status === 403 && /Leave the starting hole column empty/.test(imp.data?.error || ''), `FL-60 League import with a hole -> ${imp.status} ${JSON.stringify(imp.data).slice(0, 120)}`);
+    // Foursome hears about Crew.
+    await setPlanA('foursome');
+    const f7 = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { ...asA, body: { starting_hole: 9 } });
+    ok(f7.status === 403 && f7.data?.upgrade === 'crew' && !/Split the round/.test(f7.data?.error || ''), `FL-60 Foursome starting hole -> ${f7.status} ${JSON.stringify(f7.data).slice(0, 160)}`);
+    // Clone with teams on League: a hole the plan wouldn't allow is dropped.
+    await setPlanA('league');
+    await must('POST', `/api/admin/events/${evId}/status`, { body: { status: 'completed' } }).catch(() => null);
+    const cl = await call('POST', `/api/admin/events/${evId}/clone`, { ...asA, body: { name: 'zz-sec sh clone', slug: `zz-sec-sh-clone-${RUN}`, copy_teams: true } });
+    const clId = cl.data?.id || cl.data?.event?.id || cl.data?.event_id;
+    if (clId) made.push(clId);
+    if ([200, 201].includes(cl.status) && clId) {
+      const ct = await must('GET', `/api/admin/events/${clId}/teams`);
+      ok(ct.length > 0 && ct.every((x) => x.starting_hole == null), `FL-60 League clone drops starting holes -> ${JSON.stringify(ct.map((x) => x.starting_hole))}`);
+    } else {
+      ok(false, `FL-60 League clone with teams -> ${cl.status} ${JSON.stringify(cl.data).slice(0, 160)}`);
+    }
+    // League round split into play groups keeps starting holes.
+    const gId = await mk('grp', { scoring_mode: 'single' });
+    await must('POST', `/api/admin/events/${gId}/teams/bulk`, { body: { rows: 'zz-sec G1\nzz-sec G2\nzz-sec G3\nzz-sec G4' } });
+    const split = await call('POST', `/api/admin/events/${gId}/play-groups`, { ...asA, body: { mode: 'auto', size: 2 } });
+    ok(split.status === 201, `FL-60 League split into groups -> ${split.status} ${JSON.stringify(split.data).slice(0, 120)}`);
+    const gt = await must('GET', `/api/admin/events/${gId}/teams`);
+    if (gt[0]) {
+      const g10 = await call('PATCH', `/api/admin/events/${gId}/teams/${gt[0].id}/starting-hole`, { ...asA, body: { starting_hole: 10 } });
+      ok(g10.status === 200, `FL-60 League with groups hole 10 -> ${g10.status} ${JSON.stringify(g10.data).slice(0, 120)}`);
+    }
+    // An outing plan sets any hole.
+    await setPlanA('outing');
+    const o7 = await call('PATCH', `/api/admin/events/${evId}/teams/${t.id}/starting-hole`, { ...asA, body: { starting_hole: 12 } });
+    ok(o7.status === 200, `FL-60 Outing starting hole 12 -> ${o7.status}`);
+    await setPlanA('full');
+    for (const id of made.reverse()) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
+
   // FL-58: every gate offers the plan that unlocks it. Organizer A.
   {
     const setPlanA = (id) => must('PATCH', `/api/admin/orgs/${A.org.id}/season`, { body: { group_plan: id } });

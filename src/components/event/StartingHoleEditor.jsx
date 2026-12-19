@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../../api';
 
 /* ── Starting Hole inline editor ── */
-export default function StartingHoleEditor({ teamId, initialValue, eventId, onSaved, showToast }) {
+export default function StartingHoleEditor({ teamId, initialValue, eventId, onSaved, onLimit, showToast }) {
   const [val, setVal] = useState(initialValue != null ? String(initialValue) : '');
 
   const save = async () => {
@@ -12,7 +12,11 @@ export default function StartingHoleEditor({ teamId, initialValue, eventId, onSa
       await api.updateStartingHole(eventId, teamId, n);
       showToast(n == null ? 'Starting hole cleared' : `Starting hole set to ${n}`);
       onSaved();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) {
+      // FL-60: a plan limit shows as the inline note with the way to move up.
+      if (e.planLimit && onLimit) { onLimit(e); setVal(initialValue != null ? String(initialValue) : ''); }
+      else showToast('Error: ' + e.message);
+    }
   };
 
   return (

@@ -5,9 +5,13 @@ import RosterLinks from '../RosterLinks';
 import HandicapEditor from './HandicapEditor.jsx';
 import StartingHoleEditor from './StartingHoleEditor.jsx';
 import TeamScorecard from './TeamScorecard.jsx';
+import PlanLimitNote from '../PlanLimitNote.jsx';
+import { showStartingHoles } from '../../lib/startingHoles.js';
 
 /* ── Teams card: add, bulk import, roster links, scorecards (FL-11 move) ── */
-export default function TeamsCard({ eventId, event, teams, holes, plan, enabledGames, gameResults, onUpdate, showToast }) {
+export default function TeamsCard({ eventId, event, teams, holes, plan, owner = false, enabledGames, gameResults, onUpdate, showToast }) {
+  const [limitError, setLimitError] = useState(null); // FL-60/61
+  const holesOn = showStartingHoles({ plan, owner, event, teams });
   const [teamName, setTeamName] = useState('');
   const [players, setPlayers] = useState('');
   const [addingTeam, setAddingTeam] = useState(false);
@@ -41,8 +45,11 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, enabledG
       const result = await api.bulkImport(eventId, bulkText);
       setBulkText(''); setShowBulk(false);
       showToast(`Imported ${result.count} teams`);
+      setLimitError(null);
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) {
+      if (e.planLimit) setLimitError(e); else showToast('Error: ' + e.message);
+    }
     finally { setImporting(false); }
   };
 
@@ -112,17 +119,27 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, enabledG
       {showBulk && (
         <div className="god-bulk-area">
           <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: '0.5rem' }}>
-            One team per line: <code>Team Name, Player1, Player2, Player3, Player4, StartingHole</code>
-            <span style={{ marginLeft: '0.5rem', color: 'var(--green-700)' }}>← StartingHole is optional (1–18)</span>
+            {holesOn ? (
+              <>
+                One team per line: <code>Team Name, Player1, Player2, Player3, Player4, StartingHole</code>
+                <span style={{ marginLeft: '0.5rem', color: 'var(--green-700)' }}>← StartingHole is optional (1–18)</span>
+              </>
+            ) : (
+              <>One team per line: <code>Team Name, Player1, Player2</code></>
+            )}
           </div>
           <textarea rows={6} value={bulkText} onChange={e => setBulkText(e.target.value)}
-            placeholder={"Eagles, John Smith, Jane Doe, Bob Wilson, Alice Brown, 7\nBirdies, Tom Jones, Sarah Lee, 12"}
+            placeholder={holesOn ? "Eagles, John Smith, Jane Doe, Bob Wilson, Alice Brown, 7\nBirdies, Tom Jones, Sarah Lee, 12" : "Eagles, John Smith, Jane Doe\nBirdies, Tom Jones, Sarah Lee"}
             className="god-bulk-textarea" />
           <button className="btn btn-primary btn-sm" onClick={handleBulkImport}
             disabled={importing || !bulkText.trim()} style={{ marginTop: '0.5rem' }}>
             {importing ? 'Importing...' : 'Import Teams'}
           </button>
         </div>
+      )}
+
+      {limitError && (
+        <PlanLimitNote error={limitError} orgId={event?.org_id || null} orgName={event?.org_name || ''} className="plan-limit-note" style={{ background: 'var(--red-50, #fef2f2)', color: 'var(--red-700, #b91c1c)', border: '1px solid var(--red-200, #fecaca)', borderRadius: 8, padding: '0.6rem 0.8rem', margin: '0.75rem 0', fontSize: '0.9rem' }} />
       )}
 
       {/* Roster fill-in links for teams missing names (FL-6) */}
@@ -138,16 +155,19 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, enabledG
           {teams.map(t => (
             <div key={t.id}>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.35rem', gap: '1rem', alignItems: 'center' }}>
+                {holesOn && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--green-700)' }}>⛳ Start Hole</span>
                   <StartingHoleEditor
                     teamId={t.id}
                     initialValue={t.starting_hole}
                     eventId={eventId}
-                    onSaved={onUpdate}
+                    onSaved={() => { setLimitError(null); onUpdate(); }}
+                    onLimit={setLimitError}
                     showToast={showToast}
                   />
                 </div>
+                )}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>Handicap</span>
                   <HandicapEditor

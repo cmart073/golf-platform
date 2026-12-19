@@ -4,7 +4,7 @@
 //                   starting_hole?, tee_time? }] }
 // All rows are checked first; nothing is written unless every row is valid.
 
-import { checkRoster } from '../../../../../_plan_limits.js';
+import { checkRoster, checkStartingHoles } from '../../../../../_plan_limits.js';
 import { newId, newToken, json, err } from '../../../../../_shared.js';
 
 export async function onRequestPost(context) {
@@ -51,6 +51,11 @@ export async function onRequestPost(context) {
     const flight = r.flight ? String(r.flight).trim().slice(0, 30) || null : null;
     clean.push({ team_name, players, hcp, starting_hole, tee_time, flight });
   }
+
+  // FL-60: checked before anything is written.
+  const holeRefused = await checkStartingHoles(context, eventId,
+    clean.map((t) => ({ hole: t.starting_hole })), 'Leave the starting hole column empty.');
+  if (holeRefused) return holeRefused;
 
   const overLimit = await checkRoster(context, eventId, (teams) => [
     ...teams, ...clean.map((t) => ({ team_name: t.team_name, players_json: t.players.length ? JSON.stringify(t.players) : null })),

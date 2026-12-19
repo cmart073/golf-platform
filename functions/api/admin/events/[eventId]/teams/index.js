@@ -1,4 +1,4 @@
-import { checkRoster } from '../../../../../_plan_limits.js';
+import { checkRoster, checkStartingHoles } from '../../../../../_plan_limits.js';
 import { newId, newToken, json, err, now } from '../../../../../_shared.js';
 
 export async function onRequestGet(context) {
@@ -33,6 +33,8 @@ export async function onRequestPost(context) {
     if (isNaN(n) || n < 1 || n > 18) return err('starting_hole must be 1–18');
     startHole = n;
   }
+  const holeRefused = await checkStartingHoles(context, eventId, [{ hole: startHole }]);
+  if (holeRefused) return holeRefused;
 
   const id = newId('tm_');
   const access_token = newToken(32);

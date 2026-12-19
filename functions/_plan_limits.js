@@ -385,3 +385,79 @@ export function largestTeam(teams) {
   for (const t of teams || []) max = Math.max(max, entryPlayers(t).length);
   return max;
 }
+
+// ── FL-60: starting holes on the group plans ─────────────────────────
+// Giving each team its own starting hole is a shotgun start, which comes
+// with the Outing plans (FL-57). On a group plan an organizer may only set
+// hole 1 or clear it, unless the event is already a shotgun (grandfathered)
+// or the round is split into play groups (FL-50, Crew and League), which use
+// starting holes for two-tee starts. Only a change counts: keeping or
+// clearing a saved hole never fails. The owner is never blocked. Plan,
+// event format and groups come from the database, never the request.
+export function shotgunHoleNote(plan) {
+  const p = planOf(plan);
+  const base = 'Starting each team on a different hole is a shotgun start, which comes with the Outing plan.';
+  return p.features?.play_groups || PLAN_FEATURES[p.id]?.play_groups
+    ? `${base} Split the round into groups to use starting holes.`
+    : base;
+}
+
+// True when this hole may be saved. `event` has start_type/shotgun_start;
+// `saved` is the hole already on the team (undefined for a new team).
+export function startingHoleAllowed(plan, event, hasGroups, hole, saved) {
+  const p = planOf(plan);
+  if (!p.group) return true;
+  if (hole == null || Number(hole) === 1) return true;
+  if (saved != null && Number(saved) === Number(hole)) return true;
+  if (event && (event.start_type === 'shotgun' || Number(event.shotgun_start) === 1)) return true;
+  const features = p.features || PLAN_FEATURES[p.id] || {};
+  if (features.play_groups && hasGroups) return true;
+  return false;
+}
+
+export function shotgunHoleBody(plan, extra = '') {
+  const p = planOf(plan);
+  const features = p.features || PLAN_FEATURES[p.id] || {};
+  const note = shotgunHoleNote(p) + (extra ? ` ${extra}` : '');
+  const body = { error: note, plan_limit: true, book_plan: 'outing', group_plan: true };
+  if (!features.play_groups) {
+    const i = GROUP_LADDER.indexOf(p.id);
+    const up = GROUP_LADDER.slice(i + 1).find((id) => PLAN_FEATURES[id]?.play_groups);
+    if (up) Object.assign(body, { upgrade: up, current_plan: p.id });
+  }
+  return body;
+}
+
+async function eventHasGroups(db, eventId) {
+  try {
+    const row = await db.prepare('SELECT 1 AS x FROM play_groups WHERE event_id = ? LIMIT 1').bind(eventId).first();
+    return !!row;
+  } catch (e) {
+    // Before migration 0036 there is no play_groups table: no groups.
+    if (/no such table|no such column|has no column/i.test(String(e?.message || e))) return false;
+    throw e;
+  }
+}
+
+// changes: [{ hole, saved }]. Returns a 403 Response or null.
+export async function checkStartingHoles(context, eventId, changes, extra = '') {
+  if (isOwner(context)) return null;
+  const list = (changes || []).filter((c) => c && c.hole != null && Number(c.hole) !== 1
+    && !(c.saved != null && Number(c.saved) === Number(c.hole)));
+  if (!list.length) return null;
+  const db = context.env.DB;
+  const plan = await eventPlan(db, eventId);
+  if (!plan.group) return null;
+  const event = await db.prepare('SELECT start_type, shotgun_start FROM events WHERE id = ?').bind(eventId).first();
+  const hasGroups = plan.features.play_groups ? await eventHasGroups(db, eventId) : false;
+  const bad = list.some((c) => !startingHoleAllowed(plan, event, hasGroups, c.hole, c.saved));
+  return bad ? denyBody(shotgunHoleBody(plan, extra)) : null;
+}
+
+// Clone / rematch: the hole to copy onto a new team. A rematch never fails
+// over this; a hole the plan wouldn't allow is dropped.
+export function cloneStartingHole(plan, owner, sourceEvent, sourceHasGroups, hole) {
+  if (hole == null) return null;
+  if (owner) return hole;
+  return startingHoleAllowed(plan, sourceEvent, sourceHasGroups, hole) ? hole : null;
+}

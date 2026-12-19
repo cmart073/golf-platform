@@ -266,7 +266,7 @@ export default function EventDetail() {
         holeCount={Number(event?.holes) || 18} />
       <SponsorExposureCard eventId={eventId} sponsorCount={(sponsors || []).length} plan={plan} owner={owner} />
 
-      <TeamsCard eventId={eventId} event={event} teams={teams} holes={holes} plan={plan}
+      <TeamsCard eventId={eventId} event={event} teams={teams} holes={holes} plan={plan} owner={owner}
         enabledGames={enabledGames} gameResults={gameResults} onUpdate={load} showToast={showToast} />
       {/* FL-50: groups with their own scorer links, single-scorer rounds only */}
       {(event.scoring_mode === 'single' || (!event.scoring_mode && event.event_type === 'weekly_match')) && (

@@ -14,7 +14,7 @@
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { eventPlan, isOwner, countPlayers, featureDenyBody, playersDenyBody, checkEventLimit, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
+import { eventPlan, isOwner, countPlayers, featureDenyBody, playersDenyBody, checkEventLimit, checkFormat, eventFormat, largestTeam, cloneStartingHole } from '../../../../_plan_limits.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
 
@@ -159,8 +159,23 @@ export async function onRequestPost(context) {
       }
     }
 
+    // FL-60: on a group plan a team's own starting hole only comes along when
+    // the plan would allow it: the round has play groups (copied below). The
+    // new event is a normal start, so a grandfathered shotgun source drops them.
+    let holePlan = null;
+    let sourceHasGroups = false;
+    const owner = isOwner(context);
+    if (teamRows.length && !owner) {
+      holePlan = await eventPlan(db, sourceId);
+      if (holePlan.group && holePlan.features.play_groups) {
+        try {
+          sourceHasGroups = !!(await db.prepare('SELECT 1 AS x FROM play_groups WHERE event_id = ? LIMIT 1').bind(sourceId).first());
+        } catch { sourceHasGroups = false; }
+      }
+    }
     for (const t of teamRows) {
-      const hole = Number.isInteger(t.starting_hole) && t.starting_hole <= (Number(payload.holes) || 18) ? t.starting_hole : null;
+      const kept = Number.isInteger(t.starting_hole) && t.starting_hole <= (Number(payload.holes) || 18) ? t.starting_hole : null;
+      const hole = owner ? kept : cloneStartingHole(holePlan, false, null, sourceHasGroups, kept);
       stmts.push(db.prepare(
         'INSERT INTO teams (id, event_id, team_name, players_json, handicap_strokes, flight, starting_hole, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).bind(newId('tm_'), newEventId, t.team_name, t.players_json, Number(t.handicap_strokes) || 0, t.flight ?? null, hole, newToken(32), ts));
