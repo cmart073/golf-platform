@@ -1977,3 +1977,10 @@ html {
 /* FL-58: upgrade path on plan-limit notes */
 .plan-up-btn { margin-left: 0.4rem; }
 .plan-season-line { margin-top: 0.4rem; }
+
+/* FL-61: one red plan-limit box for Event controls, Teams card and Sponsors */
+.plan-limit-note { background: var(--red-50, #fef2f2); color: var(--red-700, #b91c1c); border: 1px solid var(--red-200, #fecaca); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0 0 1rem; font-size: 0.9rem; }
+.plan-limit-wrap { position: relative; }
+.plan-limit-wrap .plan-limit-note { padding-right: 2.2rem; }
+.plan-limit-close { position: absolute; top: 0.35rem; right: 0.4rem; background: none; border: none; color: var(--red-700, #b91c1c); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 0.25rem; }
+.sponsor-error { color: var(--red-700, #b91c1c); font-size: 0.85rem; margin: 0 0 0.75rem; }

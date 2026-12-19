@@ -4,7 +4,9 @@ import { api } from '../../api';
 import { formatTeeTime } from '../../../functions/_setup_checks.js';
 
 /* ── Team Scorecard Editor ── */
-export default function TeamScorecard({ team, holes, eventId, onUpdate, showToast, jmEnabled = false, skinsDetail = [] }) {
+export default function TeamScorecard({ team, holes, eventId, onUpdate, onFail, showToast, jmEnabled = false, skinsDetail = [] }) {
+  // FL-61: plan limits go to the Teams card's note; other errors stay a toast.
+  const fail = (e) => { if (onFail) onFail(e); else showToast('Error: ' + e.message); };
   const [expanded, setExpanded] = useState(false);
   const [editHole, setEditHole] = useState(null);
   const [editVal, setEditVal] = useState('');
@@ -69,7 +71,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, showToas
       setEditHole(null);
       setEditVal('');
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) { fail(e); }
     finally { setSaving(false); }
   };
 
@@ -81,7 +83,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, showToas
       showToast('Team name updated');
       setEditingName(false);
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) { fail(e); }
   };
 
   const handleSavePlayers = async () => {
@@ -91,7 +93,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, showToas
       showToast('Players updated');
       setEditingPlayers(false);
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) { fail(e); }
   };
 
   const handleUnlock = async () => {
@@ -100,7 +102,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, showToas
       await api.unlockTeam(eventId, team.id);
       showToast(`${team.team_name} unlocked`);
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) { fail(e); }
     finally { setUnlocking(false); }
   };
 
@@ -110,7 +112,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, showToas
       await api.regenTeamToken(eventId, team.id);
       showToast(`${team.team_name} token regenerated`);
       onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) { fail(e); }
   };
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';

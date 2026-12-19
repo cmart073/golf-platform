@@ -9,7 +9,7 @@ async function copyText(text) {
   catch { window.prompt('Copy this', text); return false; }
 }
 
-export default function RosterLinks({ eventId, event, teams, onUpdate, showToast }) {
+export default function RosterLinks({ eventId, event, teams, onUpdate, showToast, onFail }) {
   const [busy, setBusy] = useState(false);
   if (!event || event.status === 'completed') return null;
   const origin = window.location.origin;
@@ -22,7 +22,7 @@ export default function RosterLinks({ eventId, event, teams, onUpdate, showToast
   const run = async (fn, done) => {
     setBusy(true);
     try { await fn(); if (done) showToast?.(done); await onUpdate?.(); }
-    catch (e) { showToast?.(e.message || 'Something went wrong'); }
+    catch (e) { if (e?.planLimit && onFail) onFail(e); else showToast?.(e.message || 'Something went wrong'); }
     finally { setBusy(false); }
   };
 

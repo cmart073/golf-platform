@@ -9,8 +9,11 @@ import PlanLimitNote from '../PlanLimitNote.jsx';
 import { showStartingHoles } from '../../lib/startingHoles.js';
 
 /* ── Teams card: add, bulk import, roster links, scorecards (FL-11 move) ── */
-export default function TeamsCard({ eventId, event, teams, holes, plan, owner = false, enabledGames, gameResults, onUpdate, showToast }) {
+export default function TeamsCard({ eventId, event, orgName = '', teams, holes, plan, owner = false, enabledGames, gameResults, onUpdate, showToast }) {
   const [limitError, setLimitError] = useState(null); // FL-60/61
+  // FL-61: a plan limit shows the note with "Ask to move up"; anything else stays a toast.
+  const onFail = (e) => { if (e && e.planLimit) setLimitError(e); else showToast('Error: ' + (e?.message || 'Something went wrong')); };
+  const onDone = () => { setLimitError(null); onUpdate(); };
   const holesOn = showStartingHoles({ plan, owner, event, teams });
   const [teamName, setTeamName] = useState('');
   const [players, setPlayers] = useState('');
@@ -33,8 +36,8 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
       });
       setTeamName(''); setPlayers(''); setTeamHandicap(0);
       showToast('Team added');
-      onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+      onDone();
+    } catch (e) { onFail(e); }
     finally { setAddingTeam(false); }
   };
 
@@ -45,11 +48,8 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
       const result = await api.bulkImport(eventId, bulkText);
       setBulkText(''); setShowBulk(false);
       showToast(`Imported ${result.count} teams`);
-      setLimitError(null);
-      onUpdate();
-    } catch (e) {
-      if (e.planLimit) setLimitError(e); else showToast('Error: ' + e.message);
-    }
+      onDone();
+    } catch (e) { onFail(e); }
     finally { setImporting(false); }
   };
 
@@ -58,8 +58,8 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
     try {
       await api.deleteTeam(eventId, teamId);
       showToast(`${teamName} deleted`);
-      onUpdate();
-    } catch (e) { showToast('Error: ' + e.message); }
+      onDone();
+    } catch (e) { onFail(e); }
   };
 
   return (
@@ -92,6 +92,13 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
           </Link>
         </div>
       </div>
+
+      {limitError && (
+        <div className="plan-limit-wrap">
+          <PlanLimitNote error={limitError} orgId={event?.org_id || null} orgName={orgName || event?.org_name || ''} className="plan-limit-note" />
+          <button type="button" className="plan-limit-close" aria-label="Close" onClick={() => setLimitError(null)}>✕</button>
+        </div>
+      )}
 
       {/* Add single team */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
@@ -138,13 +145,10 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
         </div>
       )}
 
-      {limitError && (
-        <PlanLimitNote error={limitError} orgId={event?.org_id || null} orgName={event?.org_name || ''} className="plan-limit-note" style={{ background: 'var(--red-50, #fef2f2)', color: 'var(--red-700, #b91c1c)', border: '1px solid var(--red-200, #fecaca)', borderRadius: 8, padding: '0.6rem 0.8rem', margin: '0.75rem 0', fontSize: '0.9rem' }} />
-      )}
 
       {/* Roster fill-in links for teams missing names (FL-6) */}
       {plan?.id !== 'group_free' && (
-        <RosterLinks eventId={eventId} event={event} teams={teams} onUpdate={onUpdate} showToast={showToast} />
+        <RosterLinks eventId={eventId} event={event} teams={teams} onUpdate={onUpdate} showToast={showToast} onFail={onFail} />
       )}
 
       {/* Team scorecards */}
@@ -174,7 +178,8 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
                     teamId={t.id}
                     initialValue={t.handicap_strokes ?? 0}
                     eventId={eventId}
-                    onSaved={onUpdate}
+                    onSaved={onDone}
+                    onFail={onFail}
                     showToast={showToast}
                   />
                 </div>
@@ -188,7 +193,7 @@ export default function TeamsCard({ eventId, event, teams, holes, plan, owner = 
                   }}
                 >🗑 Delete</button>
               </div>
-              <TeamScorecard team={t} holes={holes} eventId={eventId} onUpdate={onUpdate} showToast={showToast} jmEnabled={enabledGames.includes('jeff_martin')} skinsDetail={Array.isArray(gameResults.skins_detail) ? gameResults.skins_detail : []} />
+              <TeamScorecard team={t} holes={holes} eventId={eventId} onUpdate={onDone} onFail={onFail} showToast={showToast} jmEnabled={enabledGames.includes('jeff_martin')} skinsDetail={Array.isArray(gameResults.skins_detail) ? gameResults.skins_detail : []} />
             </div>
           ))}
         </div>

@@ -234,7 +234,7 @@ export default function EventDetail() {
 
       {org && <EmbedCard orgSlug={org.slug} eventSlug={event.slug} />}
 
-      <EventControlsCard eventId={eventId} event={event} readiness={readiness} readyErrors={readyErrors}
+      <EventControlsCard eventId={eventId} event={event} orgName={org?.name || ''} readiness={readiness} readyErrors={readyErrors}
         lbVisible={lbVisible} publicBase={publicBase} origin={origin} onUpdate={load} showToast={showToast} />
 
       <RoundsCard key={eventId} eventId={eventId} onToast={showToast} />
@@ -263,10 +263,10 @@ export default function EventDetail() {
       {/* Sponsors */}
       <SponsorSection eventId={eventId} sponsors={sponsors} onUpdate={load}
         locked={!owner && plan && !plan.features?.sponsors} planName={plan?.name}
-        holeCount={Number(event?.holes) || 18} />
+        holeCount={Number(event?.holes) || 18} orgId={event.org_id || null} orgName={org?.name || ''} />
       <SponsorExposureCard eventId={eventId} sponsorCount={(sponsors || []).length} plan={plan} owner={owner} />
 
-      <TeamsCard eventId={eventId} event={event} teams={teams} holes={holes} plan={plan} owner={owner}
+      <TeamsCard eventId={eventId} event={event} orgName={org?.name || ''} teams={teams} holes={holes} plan={plan} owner={owner}
         enabledGames={enabledGames} gameResults={gameResults} onUpdate={load} showToast={showToast} />
       {/* FL-50: groups with their own scorer links, single-scorer rounds only */}
       {(event.scoring_mode === 'single' || (!event.scoring_mode && event.event_type === 'weekly_match')) && (

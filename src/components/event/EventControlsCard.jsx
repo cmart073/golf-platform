@@ -4,7 +4,7 @@ import { TeeTimeEditor } from '../DayOfCard';
 import PlanLimitNote from '../PlanLimitNote.jsx';
 
 /* ── Event controls: status, leaderboard toggle, go-live checklist, links (FL-11 move) ── */
-export default function EventControlsCard({ eventId, event, readiness, readyErrors, lbVisible, publicBase, origin, onUpdate, showToast }) {
+export default function EventControlsCard({ eventId, event, orgName = '', readiness, readyErrors, lbVisible, publicBase, origin, onUpdate, showToast }) {
   const [limitError, setLimitError] = React.useState(null); // FL-56
   const handleStatusChange = async (status, problems = 0) => {
     const confirm_msg = status === 'live' && problems > 0
@@ -45,7 +45,7 @@ export default function EventControlsCard({ eventId, event, readiness, readyErro
   return (
     <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
       <h2>⚡ Event Controls</h2>
-      <PlanLimitNote error={limitError} orgId={event?.org_id || null} orgName={event?.org_name || ''} className="plan-limit-note" style={{ background: 'var(--red-50, #fef2f2)', color: 'var(--red-700, #b91c1c)', border: '1px solid var(--red-200, #fecaca)', borderRadius: 8, padding: '0.6rem 0.8rem', marginBottom: '1rem', fontSize: '0.9rem' }} />
+      <PlanLimitNote error={limitError} orgId={event?.org_id || null} orgName={orgName || event?.org_name || ''} className="plan-limit-note" />
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         {event.status === 'draft' && (
           <button className="btn btn-primary" onClick={() => handleStatusChange('live', readyErrors.length)}>▶ Open scoring (go live)</button>

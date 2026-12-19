@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../../api';
 
 /* ── Handicap editor — controlled per-team ── */
-export default function HandicapEditor({ teamId, initialValue, eventId, onSaved, showToast }) {
+export default function HandicapEditor({ teamId, initialValue, eventId, onSaved, onFail, showToast }) {
   const [val, setVal] = useState(String(initialValue ?? 0));
 
   const save = async () => {
@@ -12,7 +12,7 @@ export default function HandicapEditor({ teamId, initialValue, eventId, onSaved,
       await api.updateHandicap(eventId, teamId, n);
       showToast('Handicap updated');
       onSaved();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) { if (onFail) onFail(e); else showToast('Error: ' + e.message); }
   };
 
   return (
