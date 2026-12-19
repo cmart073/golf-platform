@@ -24,7 +24,7 @@ export const PLAN_FEATURES = {
 
 // Which plan first unlocks each feature, for the upgrade note.
 const FIRST_PLAN = {
-  branding: 'Crew', sponsors: 'Full access', double_points: 'Foursome',
+  branding: 'Crew', sponsors: 'Outing', double_points: 'Foursome',
   best_rounds: 'Crew', custom_points: 'League', rematch: 'Foursome',
   leagues: 'League',
   play_groups: 'Crew',
@@ -48,11 +48,52 @@ export function planInfo(groupPlan) {
 }
 
 export function featureNote(planName, feature) {
-  return `${FEATURE_LABEL[feature]} come with the ${FIRST_PLAN[feature]} plan. You're on ${planName}. Ask Fairways Live to move you up.`;
+  return `${FEATURE_LABEL[feature]} come with the ${FIRST_PLAN[feature]} plan. You're on ${planName}.`;
 }
 
 export function playersNote(plan) {
-  return `Your ${plan.name} plan covers up to ${plan.players} players in an event. Ask Fairways Live to move you to a bigger plan.`;
+  return `Your ${plan.name} plan covers up to ${plan.players} players in an event.`;
+}
+
+// ── FL-58: every gate offers the plan that unlocks it ────────────────
+// Group plans move up a ladder (Free -> Foursome -> Crew -> League) by an
+// upgrade request; sponsor logos and outing formats come with the Outing
+// plan, which is booked. The reply carries plan ids only.
+export const GROUP_LADDER = ['group_free', 'foursome', 'crew', 'league'];
+
+export function nextGroupPlan(id) {
+  const i = GROUP_LADDER.indexOf(id);
+  return i >= 0 && i < GROUP_LADDER.length - 1 ? GROUP_LADDER[i + 1] : null;
+}
+
+// Fields for a feature gate's 403: where the organizer can get it.
+export function featureUpgrade(plan, feature) {
+  const p = planOf(plan);
+  if (feature === 'sponsors') return { book_plan: 'outing', group_plan: !!p.group };
+  if (!p.group) return {};
+  const i = GROUP_LADDER.indexOf(p.id);
+  const up = GROUP_LADDER.slice(i + 1).find((id) => PLAN_FEATURES[id]?.[feature]);
+  return up ? { upgrade: up, current_plan: p.id } : {};
+}
+
+// Fields for a player-cap 403: the first group plan with room for more.
+export function playersUpgrade(plan) {
+  const p = planOf(plan);
+  if (!p.group || p.players == null) return {};
+  const i = GROUP_LADDER.indexOf(p.id);
+  const up = GROUP_LADDER.slice(i + 1).find((id) => {
+    const n = planFor(id).players;
+    return n == null || n > p.players;
+  });
+  return up ? { upgrade: up, current_plan: p.id } : {};
+}
+
+export function featureDenyBody(plan, feature) {
+  return { error: featureNote(planOf(plan).name, feature), plan_limit: true, ...featureUpgrade(plan, feature) };
+}
+
+export function playersDenyBody(plan) {
+  return { error: playersNote(planOf(plan)), plan_limit: true, ...playersUpgrade(plan) };
 }
 
 // Distinct players across a list of teams (rows with team_name, players_json).
@@ -79,8 +120,8 @@ export async function eventPlan(db, eventId) {
   return planInfo(row?.group_plan);
 }
 
-function deny(message) {
-  return new Response(JSON.stringify({ error: message, plan_limit: true }), {
+function denyBody(body) {
+  return new Response(JSON.stringify(body), {
     status: 403, headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -88,7 +129,7 @@ function deny(message) {
 // Returns a 403 Response when an organizer lacks the feature, else null.
 export async function requireFeature(context, plan, feature) {
   if (isOwner(context)) return null;
-  return plan.features[feature] ? null : deny(featureNote(plan.name, feature));
+  return plan.features[feature] ? null : denyBody(featureDenyBody(plan, feature));
 }
 
 // Checks the event roster after a change. `change(teams)` returns the teams
@@ -118,7 +159,7 @@ export async function checkRoster(context, eventId, change) {
   const after = countPlayers(next);
   // Never block a change that does not add players (fixing a name, say).
   if (after <= plan.players || after <= before) return null;
-  return deny(playersNote(plan));
+  return denyBody(playersDenyBody(plan));
 }
 
 // Usage numbers for the organization dashboard.
@@ -161,12 +202,12 @@ export async function seasonPlanCheck(context, plan, next, before) {
   const was = before || { points_mode: 'beat_field', best_rounds: 0, points_table_json: null };
   const pointsChanged = next.points_mode === 'place_table'
     && (was.points_mode !== 'place_table' || next.points_table_json !== was.points_table_json);
-  if (pointsChanged && !plan.features.custom_points) return deny(featureNote(plan.name, 'custom_points'));
+  if (pointsChanged && !plan.features.custom_points) return denyBody(featureDenyBody(plan, 'custom_points'));
   const bestChanged = next.best_rounds > 0 && Number(was.best_rounds || 0) !== next.best_rounds;
-  if (bestChanged && !plan.features.best_rounds) return deny(featureNote(plan.name, 'best_rounds'));
+  if (bestChanged && !plan.features.best_rounds) return denyBody(featureDenyBody(plan, 'best_rounds'));
   // FL-51: turning a season into a league needs the League plan.
   const leagueOn = Number(next.picked_only) === 1 && Number(was.picked_only || 0) !== 1;
-  if (leagueOn && !plan.features.leagues) return deny(featureNote(plan.name, 'leagues'));
+  if (leagueOn && !plan.features.leagues) return denyBody(featureDenyBody(plan, 'leagues'));
   return null;
 }
 
@@ -210,7 +251,8 @@ export async function checkEventLimit(context, orgId, action, eventId = null, no
   }
 
   if (plan.event_limit) {
-    const refuse = () => new Response(JSON.stringify({ error: OUTING_LIMIT_NOTE, plan_limit: true, book_plan: plan.id }), {
+    // FL-58: season_link adds the Course Season line under the note.
+    const refuse = () => new Response(JSON.stringify({ error: OUTING_LIMIT_NOTE, plan_limit: true, book_plan: plan.id, season_link: true }), {
       status: 403, headers: { 'Content-Type': 'application/json' },
     });
     if (action === 'create') {

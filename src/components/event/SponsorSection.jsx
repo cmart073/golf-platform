@@ -53,7 +53,7 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
         </div>
       )}
       {locked ? (
-        <div className="plan-lock">Sponsor logos come with the Full access plan. You're on {planName}. Ask Fairways Live to move you up.</div>
+        <div className="plan-lock">Sponsor logos come with the Outing plan. You're on {planName}. <a href="/?plan=outing#book">Book an Outing</a></div>
       ) : (
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ flex: '2 1 200px' }}>

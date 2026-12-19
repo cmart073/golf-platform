@@ -20,7 +20,7 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { planInfo, featureNote, playersNote, countPlayers, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
+import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { copyEventLeague } from '../../../../_leagues.js';
@@ -136,7 +136,7 @@ export async function onRequestPost(context) {
   if (formatRefused) return formatRefused;
   // The plan's player cap holds, so a rematch can't grow a group past it.
   if (plan.players != null && countPlayers(entries.map((e) => ({ team_name: e.team_name, players_json: JSON.stringify(e.players) }))) > plan.players) {
-    return json({ error: playersNote(plan), plan_limit: true }, 403);
+    return json(playersDenyBody(plan), 403);
   }
 
   const { results: holes } = await db.prepare(

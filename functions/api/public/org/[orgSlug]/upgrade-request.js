@@ -1,5 +1,6 @@
 // POST /api/public/org/:orgSlug/upgrade-request (FL-15)
-// A Free group asks to move to a paid group plan from its season page.
+// A group asks to move to a bigger group plan from its season page (Free
+// to Foursome or Crew; FL-58: any group plan to one above it).
 // Saved as a lead (source season_upgrade) tied to that group. When request
 // emails are on, Chris gets one (FL-31); nothing goes to ntfy. No payment,
 // no plan change, no email to the person asking. FL-36: while the request
@@ -8,20 +9,21 @@ import { newId, json, err, now } from '../../../../_shared.js';
 import { termsLine } from '../../../../_terms.js';
 import { emailChris } from '../../../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../../../_rate_limit.js';
-import { cleanUpgrade, upgradeNotes } from '../../../../_upgrade_request.js';
+import { cleanUpgrade, upgradeNotes, canMoveUp } from '../../../../_upgrade_request.js';
 
 export async function onRequestPost(context) {
   const { request, env, params } = context;
   if (!sameOrigin(request)) return err('Please use the form on fairwayslive.com', 403);
   const body = await readJson(request, 6000);
-  const c = cleanUpgrade(body);
-  if (c.bot) return json({ ok: true });
-  if (c.error) return err(c.error);
+  if (body && body.website) return json({ ok: true });
 
   const org = await env.DB.prepare('SELECT id, slug, name, group_plan FROM organizations WHERE slug = ?')
     .bind(String(params.orgSlug || '').slice(0, 120)).first();
   if (!org) return err('Group not found', 404);
-  if (org.group_plan !== 'group_free') return err('This group is already on a paid plan. Email chris@fairwayslive.com to change it.', 400);
+  if (!canMoveUp(org.group_plan)) return err('This group is already on our biggest group plan. Email chris@fairwayslive.com to change it.', 400);
+  const c = cleanUpgrade(body, org.group_plan);
+  if (c.bot) return json({ ok: true });
+  if (c.error) return err(c.error);
 
   const ip = await hit(env.DB, `upg:${clientIp(request)}`, 3, 600);
   if (!ip.allowed) return err('Too many requests from your network. Please try again in a few minutes.', 429);

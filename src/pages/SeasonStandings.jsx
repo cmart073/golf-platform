@@ -214,7 +214,7 @@ export default function SeasonStandings() {
         </p>
       ))}
 
-      {upgrading && <UpgradeRequest orgSlug={orgSlug} groupName={org.name} onClose={() => setUpgrading(false)} />}
+      {upgrading && <UpgradeRequest orgSlug={orgSlug} groupName={org.name} currentPlan={org.group_plan || 'group_free'} onClose={() => setUpgrading(false)} />}
 
       {data.over_limit && (
         <div className="ss-banner">

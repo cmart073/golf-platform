@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { UPGRADE_OPTIONS } from '../lib/plans';
+import { optionsAbove } from '../lib/plans';
 import { savedFreeRound } from '../lib/freeRound';
 import AgreeLine from './AgreeLine.jsx';
 
@@ -16,8 +16,11 @@ export function ownScorerToken(orgSlug, saved = savedFreeRound()) {
   return m ? m[1] : undefined;
 }
 
-export default function UpgradeRequest({ orgSlug, groupName, onClose }) {
-  const [plan, setPlan] = useState('foursome');
+// FL-58: currentPlan limits the list to plans above it; initialPlan picks
+// one; orgId sends it from the admin (signed in) instead of the public page.
+export default function UpgradeRequest({ orgSlug, orgId = null, groupName, onClose, currentPlan = 'group_free', initialPlan = null }) {
+  const options = optionsAbove(currentPlan);
+  const [plan, setPlan] = useState(options.some((o) => o.id === initialPlan) ? initialPlan : options[0]?.id);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
@@ -25,7 +28,8 @@ export default function UpgradeRequest({ orgSlug, groupName, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
-  const picked = UPGRADE_OPTIONS.find(p => p.id === plan);
+  const picked = options.find(p => p.id === plan) || options[0];
+  const free = currentPlan === 'group_free';
   const box = useRef(null);
   useEffect(() => { box.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, []);
 
@@ -33,7 +37,8 @@ export default function UpgradeRequest({ orgSlug, groupName, onClose }) {
     e.preventDefault();
     setBusy(true); setError('');
     try {
-      await api.requestUpgrade(orgSlug, { plan, name, email, note, website, scorer_token: ownScorerToken(orgSlug) });
+      if (orgId) await api.requestAdminUpgrade(orgId, { plan, name, email, note, website });
+      else await api.requestUpgrade(orgSlug, { plan, name, email, note, website, scorer_token: ownScorerToken(orgSlug) });
       setSent(true);
     } catch (ex) {
       setError(ex.message || "That didn't go through. Please try again.");
@@ -48,13 +53,13 @@ export default function UpgradeRequest({ orgSlug, groupName, onClose }) {
       </div>
       {sent ? (
         <p className="ss-upgrade-done">
-          Thanks. Chris will reach out to set up {picked.name} for {groupName}. Your rounds are kept for up to 14 days while that happens.
+          Thanks. Chris will reach out to set up {picked?.name} for {groupName}. No payment now.{free ? ' Your rounds are kept for up to 14 days while that happens.' : ''}
         </p>
       ) : (
         <form onSubmit={submit} className="ss-upgrade-form">
           <fieldset className="ss-upgrade-plans">
             <legend>Plan</legend>
-            {UPGRADE_OPTIONS.map(p => (
+            {options.map(p => (
               <label key={p.id} className={`ss-upgrade-plan ${plan === p.id ? 'active' : ''}`}>
                 <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} />
                 <strong>{p.name}</strong> <span>{p.price} a season</span>

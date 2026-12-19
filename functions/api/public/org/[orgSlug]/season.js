@@ -76,7 +76,7 @@ export async function onRequestGet(context) {
   }
 
   return json({
-    org: { slug: org.slug, name: org.name, logo_url: org.logo_url, brand_color: org.brand_color },
+    org: { slug: org.slug, name: org.name, logo_url: org.logo_url, brand_color: org.brand_color, group_plan: org.group_plan },
     plan: { id: plan.id, name: plan.name, players: plan.players, extras: plan.extras },
     free_held_until: freeHeldUntil,
     player_count: playerCount,

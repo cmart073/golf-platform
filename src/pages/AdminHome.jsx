@@ -118,7 +118,7 @@ export default function AdminHome() {
   };
 
   // FL-55: a paid booking that isn't set up yet can be approved in one press.
-  const canApprove = (l) => !l.org_id && l.source !== 'season_upgrade' && l.status !== 'closed' && l.package !== 'Group: Free';
+  const canApprove = (l) => !l.org_id && l.source !== 'season_upgrade' && l.source !== 'admin_upgrade' && l.status !== 'closed' && l.package !== 'Group: Free';
   const [justApproved, setJustApproved] = useState([]);
   const approved = (l) => {
     setJustApproved(prev => [...prev, l.id]);
@@ -224,7 +224,7 @@ export default function AdminHome() {
                   <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>{new Date(l.created_at).toLocaleString()}</div>
                   <OnboardingChecklist lead={l} onToggle={toggleOnboarding} />
                   {(canApprove(l) || justApproved.includes(l.id)) && <ApproveLead lead={l} onDone={approved} />}
-                  {l.org_id && l.source !== 'season_upgrade' && !justApproved.includes(l.id) && <ResendWelcome lead={l} />}
+                  {l.org_id && l.source !== 'season_upgrade' && l.source !== 'admin_upgrade' && !justApproved.includes(l.id) && <ResendWelcome lead={l} />}
                 </div>
                 <select value={l.status} onChange={(e) => updateLead(l.id, e.target.value)} style={{ alignSelf: 'flex-start' }}>
                   {['new', 'contacted', 'booked', 'closed'].map(s => <option key={s} value={s}>{s}</option>)}

@@ -19,8 +19,16 @@ await t('bad input is refused with a plain message', () => {
   assert.match(cleanUpgrade([]).error, /Invalid/);
   assert.match(cleanUpgrade({ ...good, name: '  ' }).error, /name/);
   assert.match(cleanUpgrade({ ...good, email: 'nope' }).error, /email/);
-  assert.match(cleanUpgrade({ ...good, plan: 'league' }).error, /Foursome or Crew/);
-  assert.match(cleanUpgrade({ ...good, plan: 'group_free' }).error, /Foursome or Crew/);
+  assert.match(cleanUpgrade({ ...good, plan: 'nope' }).error, /pick a plan/);
+  assert.match(cleanUpgrade({ ...good, plan: 'group_free' }).error, /pick a plan/);
+});
+
+await t('FL-58: any group plan may ask for a plan above its own', () => {
+  assert.equal(cleanUpgrade({ ...good, plan: 'league' }).value.plan.label, 'Group: League');
+  assert.equal(cleanUpgrade({ ...good, plan: 'league' }, 'crew').value.plan.id, 'league');
+  assert.match(cleanUpgrade({ ...good, plan: 'foursome' }, 'crew').error, /bigger plan/);
+  assert.match(cleanUpgrade({ ...good, plan: 'crew' }, 'crew').error, /bigger plan/);
+  assert.match(cleanUpgrade({ ...good, plan: 'league' }, 'league').error, /bigger plan/);
 });
 
 await t('honeypot is quietly dropped', () => {

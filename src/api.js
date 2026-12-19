@@ -25,6 +25,10 @@ function httpError(message, status, data = null) {
     if (typeof data.book_plan === 'string') e.bookPlan = data.book_plan;
     if (data.renew) e.renew = true;
     if (data.group_plan) e.groupPlan = true; // FL-57: a group plan asked for an outing format
+    // FL-58: the next group plan up, and the Course Season line for an Outing.
+    if (typeof data.upgrade === 'string') e.upgradePlan = data.upgrade;
+    if (typeof data.current_plan === 'string') e.currentPlan = data.current_plan;
+    if (data.season_link) e.seasonLink = true;
   }
   return e;
 }
@@ -91,6 +95,7 @@ export const api = {
   getOrgs: () => request('/api/admin/orgs'),
   getOrg: (orgId) => request(`/api/admin/orgs/${orgId}`),
   getOrgSummary: (orgId) => request(`/api/admin/orgs/${orgId}/summary`),
+  requestAdminUpgrade: (orgId, body) => request(`/api/admin/orgs/${encodeURIComponent(orgId)}/upgrade-request`, { method: 'POST', body: JSON.stringify(body) }),
   createOrg: (body) => request('/api/admin/orgs', { method: 'POST', body: JSON.stringify(body) }),
   patchOrg: (orgId, body) => request(`/api/admin/orgs/${orgId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 

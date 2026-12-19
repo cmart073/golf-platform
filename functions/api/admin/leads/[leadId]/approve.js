@@ -30,7 +30,7 @@ export async function onRequestPost(context) {
   const lead = await db.prepare('SELECT * FROM leads WHERE id = ?').bind(String(params.leadId || '')).first();
   if (!lead) return err('Booking request not found', 404);
   if (lead.org_id) return err('This booking is already set up.', 409);
-  if (lead.source === 'season_upgrade') return err('This is an upgrade for a group that already exists. Change its plan on the group page.', 409);
+  if (lead.source === 'season_upgrade' || lead.source === 'admin_upgrade') return err('This is an upgrade for a group that already exists. Change its plan on the group page.', 409);
 
   const name = String(body.name || '').trim().slice(0, 120);
   const slug = cleanSlug(body.slug || body.name);

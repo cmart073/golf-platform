@@ -14,7 +14,7 @@
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { eventPlan, isOwner, countPlayers, playersNote, featureNote, checkEventLimit, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
+import { eventPlan, isOwner, countPlayers, featureDenyBody, playersDenyBody, checkEventLimit, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
 
@@ -82,9 +82,9 @@ export async function onRequestPost(context) {
       teamRows = results || [];
       if (!isOwner(context)) {
         const plan = await eventPlan(db, sourceId);
-        if (!plan.features.rematch) return json({ error: featureNote(plan.name, 'rematch'), plan_limit: true }, 403);
+        if (!plan.features.rematch) return json(featureDenyBody(plan, 'rematch'), 403);
         if (plan.players != null && countPlayers(teamRows) > plan.players) {
-          return json({ error: playersNote(plan), plan_limit: true }, 403);
+          return json(playersDenyBody(plan), 403);
         }
       }
     }

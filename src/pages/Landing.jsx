@@ -120,6 +120,7 @@ const GROUP_PLANS = [
     items: [
       'Everything in Crew',
       'No player limit',
+      'League rounds, pairs formats and side games',
       'Points by place, your way (5, 3, 2, 1 or your own)',
       'I set up your season and rules with you',
     ],
@@ -676,7 +677,7 @@ export default function Landing() {
           </div>
           <div className="lp-group-points">
             <div className="lp-group-point"><strong>Points after every round</strong><p>Beat the field, score points. Win and you get the most, last place gets nothing. Or set your own, like 5, 3, 2, 1.</p></div>
-            <div className="lp-group-point"><strong>Any game counts</strong><p>Stroke play, scrambles, skins, Nassau, wolf, bingo bango bongo. You pick which game decides the round.</p></div>
+            <div className="lp-group-point"><strong>Any game counts</strong><p>Stroke play, best ball, 2-person scrambles, skins, Nassau, wolf, bingo bango bongo. You pick which game decides the round.</p></div>
             <div className="lp-group-point"><strong>Bragging rights on record</strong><p>Head-to-head records, your best partner, form and every past season, all on one page your group can open.</p></div>
           </div>
           <div className="lp-group-grid">
@@ -698,6 +699,9 @@ export default function Landing() {
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
             Free starts right here in a minute, with no email or card. Free rounds are kept 72 hours. Paid plans are invoiced once a season.
+          </p>
+          <p className="lp-lede lp-lede-sm lp-group-outing-note" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
+            Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan.
           </p>
         </div>
       </section>

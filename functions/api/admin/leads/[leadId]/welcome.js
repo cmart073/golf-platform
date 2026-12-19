@@ -13,7 +13,7 @@ export async function onRequestPost(context) {
   if (!sameOrigin(request)) return err('Please use the admin page.', 403);
   const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(String(params.leadId || '')).first();
   if (!lead) return err('Booking request not found', 404);
-  if (!lead.org_id || lead.source === 'season_upgrade') return err('Approve this booking first.', 409);
+  if (!lead.org_id || lead.source === 'season_upgrade' || lead.source === 'admin_upgrade') return err('Approve this booking first.', 409);
   const org = await env.DB.prepare('SELECT id, name, group_plan FROM organizations WHERE id = ?').bind(lead.org_id).first();
   if (!org) return err('Its organization is gone.', 404);
   const to = normEmail(lead.email);

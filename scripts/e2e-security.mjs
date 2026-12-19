@@ -653,7 +653,7 @@ async function main() {
     ok(upX.status === 403, `cross-site upgrade request -> ${upX.status}`);
     const upNone = await call('POST', `/api/public/org/zz-sec-no-such-${RUN}/upgrade-request`, { headers: upIp, body: upBody });
     ok(upNone.status === 404, `upgrade request unknown group -> ${upNone.status}`);
-    const upBad = await call('POST', `/api/public/org/${orgSlug}/upgrade-request`, { headers: upIp, body: { ...upBody, plan: 'league' } });
+    const upBad = await call('POST', `/api/public/org/${orgSlug}/upgrade-request`, { headers: upIp, body: { ...upBody, plan: 'group_free' } });
     ok(upBad.status === 400, `upgrade request bad plan -> ${upBad.status}`);
     const upPaid = await call('POST', `/api/public/org/${A.org.slug}/upgrade-request`, { headers: upIp, body: { ...upBody, scorer_token: undefined } });
     ok(upPaid.status === 400, `upgrade request from a paid group -> ${upPaid.status}`);
@@ -1464,6 +1464,66 @@ async function main() {
     ok(cs.status === 201, `FL-57 Course Season charity scramble -> ${cs.status} ${JSON.stringify(cs.data).slice(0, 120)}`);
     keep(cs);
     await setPlanA('full');
+    for (const id of made.reverse()) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
+
+  // FL-58: every gate offers the plan that unlocks it. Organizer A.
+  {
+    const setPlanA = (id) => must('PATCH', `/api/admin/orgs/${A.org.id}/season`, { body: { group_plan: id } });
+    const asA = { as: ORG_A_USER };
+    const made = [];
+    const mk = async (tag, who = {}) => {
+      const r = await call('POST', `/api/admin/orgs/${A.org.id}/events`, { ...who, body: { name: `zz-sec up ${tag}`, slug: `zz-sec-up-${tag}-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play'], format_preset: 'best_ball', team_size: 2, balls_counted: 1 } });
+      const id = r.data?.id || r.data?.event?.id; if (id) made.push(id); return { r, id };
+    };
+    // League adds a sponsor: book an Outing.
+    await setPlanA('league');
+    const { id: lgId } = await mk('lg');
+    if (lgId) {
+      const sp = await call('POST', `/api/admin/events/${lgId}/sponsors`, { ...asA, body: { name: 'zz-sec sp', logo_url: 'https://example.com/zz.png', hole_number: 1 } });
+      ok(sp.status === 403 && sp.data?.book_plan === 'outing' && /Outing plan/.test(sp.data?.error || '') && !/Full access/.test(sp.data?.error || ''), `FL-58 League sponsor -> ${sp.status} ${JSON.stringify(sp.data).slice(0, 160)}`);
+    }
+    // Foursome goes past 4 players: ask for Crew.
+    await setPlanA('foursome');
+    if (lgId) {
+      await call('POST', `/api/admin/events/${lgId}/teams`, { ...asA, body: { team_name: 'zz-sec up1', players: ['U1', 'U2'] } });
+      await call('POST', `/api/admin/events/${lgId}/teams`, { ...asA, body: { team_name: 'zz-sec up2', players: ['U3', 'U4'] } });
+      const over = await call('POST', `/api/admin/events/${lgId}/teams`, { ...asA, body: { team_name: 'zz-sec up3', players: ['U5', 'U6'] } });
+      ok(over.status === 403 && over.data?.upgrade === 'crew' && over.data?.current_plan === 'foursome', `FL-58 Foursome 5th player -> ${over.status} ${JSON.stringify(over.data).slice(0, 160)}`);
+    }
+    // The organizer asks to move up from the admin; org B can't for A.
+    const upBody = { plan: 'crew', name: 'zz-sec mover', email: `zz-sec-mover-${RUN}@example.com`, note: 'zz-sec' };
+    const upB = await call('POST', `/api/admin/orgs/${A.org.id}/upgrade-request`, { as: ORG_B_USER, body: upBody });
+    ok([401, 403, 404].includes(upB.status), `FL-58 org B move-up request for A -> ${upB.status}`);
+    const upLow = await call('POST', `/api/admin/orgs/${A.org.id}/upgrade-request`, { ...asA, body: { ...upBody, plan: 'foursome' } });
+    ok(upLow.status === 400, `FL-58 move up to the same plan -> ${upLow.status}`);
+    const upX = await call('POST', `/api/admin/orgs/${A.org.id}/upgrade-request`, { ...asA, headers: { Origin: 'https://evil.example' }, body: upBody });
+    ok(upX.status === 403, `FL-58 cross-site move-up request -> ${upX.status}`);
+    const upA = await call('POST', `/api/admin/orgs/${A.org.id}/upgrade-request`, { ...asA, body: upBody });
+    ok(upA.status === 201, `FL-58 organizer move-up request -> ${upA.status} ${JSON.stringify(upA.data).slice(0, 120)}`);
+    const leads58 = await must('GET', '/api/admin/leads', {});
+    const lead58 = (Array.isArray(leads58) ? leads58 : leads58.leads || []).find((l) => l.email === upBody.email);
+    ok(lead58 && lead58.source === 'admin_upgrade' && lead58.package === 'Group: Crew', `FL-58 move-up lead ${JSON.stringify(lead58).slice(0, 200)}`);
+    if (lead58?.id) {
+      const appr = await call('POST', `/api/admin/leads/${lead58.id}/approve`, { body: {} });
+      ok(appr.status === 409, `FL-58 move-up lead can't be approved as a new customer -> ${appr.status}`);
+      await call('DELETE', '/api/admin/leads', { body: { id: lead58.id } });
+    }
+    // League is the top of the ladder; a Full org has no group ladder.
+    await setPlanA('league');
+    const top = await call('POST', `/api/admin/orgs/${A.org.id}/upgrade-request`, { ...asA, body: { ...upBody, plan: 'league' } });
+    ok(top.status === 400, `FL-58 League move-up request -> ${top.status}`);
+    // Outing at its one event: the Course Season line comes with the note.
+    await setPlanA('outing');
+    await mk('o1'); await mk('o2');
+    const { r: third } = await mk('o3', asA);
+    ok(third.status === 403 && third.data?.season_link === true && third.data?.book_plan === 'outing', `FL-58 Outing over its limit -> ${third.status} ${JSON.stringify(third.data).slice(0, 160)}`);
+    await setPlanA('full');
+    const full = await call('POST', `/api/admin/orgs/${A.org.id}/upgrade-request`, { ...asA, body: upBody });
+    ok(full.status === 400, `FL-58 Full org move-up request -> ${full.status}`);
     for (const id of made.reverse()) {
       await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
       await call('DELETE', `/api/admin/events/${id}`);

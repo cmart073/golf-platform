@@ -268,7 +268,7 @@ export default function EventWizard() {
               : ' Score links start to work when you open scoring from the event page.'}
           </p>
           {partialError && !limit && <div className="wiz-issues err">The event was created, but this step failed: {partialError}. Finish it from the event page.</div>}
-          {limit && <PlanLimitNote error={limit} />}
+          {limit && <PlanLimitNote error={limit} orgId={data.orgId || null} orgName={data.orgName || ''} />}
           <div className="wiz-success-actions">
             <Link to={`/admin/event/${event.id}`} className="btn btn-primary">Open event page →</Link>
             <Link to={`/admin/event/${event.id}/qr-pack`} className="btn btn-secondary">🖨 QR codes</Link>
@@ -324,7 +324,7 @@ export default function EventWizard() {
         </div>
       )}
       {error && <div className="wiz-issues err" role="alert">{error}</div>}
-      <PlanLimitNote error={limitError} />
+      <PlanLimitNote error={limitError} orgId={data.orgId || null} orgName={data.orgName || ''} />
 
       {step > 0 && isLast && <AgreeLine className="wiz-agree muted" />}
 
