@@ -47,6 +47,14 @@ export function planInfo(groupPlan) {
   return { ...plan, features };
 }
 
+// FL-62: may this group start a rematch from its scorer link? Paid group
+// plans always; Free only while an open upgrade request holds the group
+// (FL-36), so its next round sits in the group the upgrade will cover.
+export function rematchAllowed(plan, heldUntil) {
+  if (plan?.features?.rematch) return true;
+  return plan?.id === 'group_free' && !!heldUntil;
+}
+
 export function featureNote(planName, feature) {
   return `${FEATURE_LABEL[feature]} come with the ${FIRST_PLAN[feature]} plan. You're on ${planName}.`;
 }

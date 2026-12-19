@@ -198,6 +198,9 @@ export async function onRequestGet(context) {
     // FL-18: every group plan runs its own rounds from this link; paid
     // group plans can also rematch. Only the plan id goes out.
     group_round: !!planInfo(event.org_group_plan).group,
+    // FL-62: a held Free group (open upgrade request) plays its next round
+    // here, so the hold and the upgrade cover it. Main link only.
+    can_play_next: !!(free.free && free.held && event.status === 'completed' && !group),
     plan: { id: planInfo(event.org_group_plan).id, rematch: !!planInfo(event.org_group_plan).features.rematch },
     links: event.org_slug ? {
       leaderboard_url: event.leaderboard_visible ? `/o/${event.org_slug}/e/${event.slug}` : null,

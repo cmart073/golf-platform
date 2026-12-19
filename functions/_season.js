@@ -69,7 +69,7 @@ export function defaultSeason(now = new Date()) {
   const thisYear = ct.getUTCFullYear();
   if (ct.getUTCMonth() === 11) {
     const next = thisYear + 1;
-    return { name: `${next} Season`, starts_on: `${thisYear}-12-01`, ends_on: `${next}-12-31` };
+    return { name: `${thisYear}-${String(next).slice(2)} Season`, starts_on: `${thisYear}-12-01`, ends_on: `${next}-12-31` };
   }
   return { name: `${thisYear} Season`, starts_on: `${thisYear}-01-01`, ends_on: `${thisYear}-12-31` };
 }

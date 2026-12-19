@@ -57,7 +57,7 @@ t('group slugs are random and url safe', () => {
 
 t('a season made in December counts December rounds', () => {
   const dec = defaultSeason(new Date('2026-12-17T15:00:00Z'));
-  assert.deepEqual(dec, { name: '2027 Season', starts_on: '2026-12-01', ends_on: '2027-12-31' });
+  assert.deepEqual(dec, { name: '2026-27 Season', starts_on: '2026-12-01', ends_on: '2027-12-31' });
   assert.equal(inSeason('2026-12-22', dec), true);
   assert.equal(inSeason('2027-06-01', dec), true);
   const jun = defaultSeason(new Date('2027-06-10T15:00:00Z'));

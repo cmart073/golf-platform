@@ -12,7 +12,9 @@
 //                         with the same players, pars and games as a
 //                         finished round of this group (this round, or the
 //                         one named by source_slug). Answers its links.
-//                         Free gets 403 with upgrade: true.
+//                         Free gets 403 with upgrade: true, except while
+//                         an upgrade request holds the group (FL-62):
+//                         then this round only, same 2-player cap.
 import { json, err, now } from '../../../../_shared.js';
 import { hit, clientIp, readJson } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
@@ -20,9 +22,9 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, eventFormat, largestTeam } from '../../../../_plan_limits.js';
+import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, eventFormat, largestTeam, rematchAllowed } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
-import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { freeExpiredReply, goneOrNotFound, holdUntil } from '../../../../_free_retention.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
@@ -55,7 +57,12 @@ export async function onRequestPost(context) {
   const plan = planInfo(event.group_plan);
   if (!plan.group) return err('Your organizer starts and finishes this round.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
-  if (action === 'rematch' && !plan.features.rematch) return upgradeNeeded(featureNote(plan.name, 'rematch'));
+  if (action === 'rematch' && !plan.features.rematch) {
+    // FL-62: a held Free group plays its next round inside the same group.
+    const held = plan.id === 'group_free' ? await holdUntil(db, event.org_id) : null;
+    if (!rematchAllowed(plan, held)) return upgradeNeeded(featureNote(plan.name, 'rematch'));
+    if (body.source_slug != null && body.source_slug !== event.slug) return upgradeNeeded(featureNote(plan.name, 'rematch'));
+  }
 
   const ip = clientIp(request);
   const limit = await hit(db, `round:${ip}`, 30, 600);

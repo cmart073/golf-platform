@@ -410,6 +410,9 @@ export default function MatchScorer() {
   const inGroup = !!ctx.group;
   const groupRound = (selfServe || !!ctx.group_round) && !inGroup;
   const canRematch = !!ctx.plan?.rematch;
+  // FL-62: a Free group held by an open upgrade request plays its next
+  // round inside the same group (the server decides).
+  const canPlayNext = !canRematch && !!ctx.can_play_next;
   const links = ctx.links || {};
   const orgSlug = orgSlugFromLinks(links);
   // FL-14: the group code that gets a group back to its round (FL-52: any
@@ -1000,7 +1003,13 @@ export default function MatchScorer() {
               <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Rematch</button>
             </>
           )}
-          {event.status === 'completed' && !canRematch && (
+          {event.status === 'completed' && canPlayNext && (
+            <>
+              <p>Your upgrade request is in, so this group is kept. Play your next round here and it's kept too.</p>
+              <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Play the next round</button>
+            </>
+          )}
+          {event.status === 'completed' && !canRematch && !canPlayNext && (
             <>
               <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
               <div className="ms-round-actions">

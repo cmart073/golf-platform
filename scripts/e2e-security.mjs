@@ -646,6 +646,12 @@ async function main() {
     ok(season.status === 200 && season.data.player_count === 2 && season.data.rounds.length === 1, `free season table ${JSON.stringify(season.data).slice(0, 200)}`);
     // FL-33: course stats are a paid extra; Free gets the locked flag only.
     ok(season.data.course_stats_locked === true && !('course_stats' in season.data), `free season course stats locked -> ${JSON.stringify({ l: season.data.course_stats_locked, c: season.data.course_stats })}`);
+    // FL-62: no open upgrade request yet, so a finished Free round still
+    // can't rematch and the scorer offers no "next round here".
+    const reUnheld = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
+    ok(reUnheld.status === 403 && reUnheld.data?.upgrade === true && !reUnheld.data.scorer_url, `free rematch after finish, no request -> ${reUnheld.status}`);
+    const ctxUnheld = await call('GET', `/api/score/match/${fTok}/context`);
+    ok(ctxUnheld.status === 200 && ctxUnheld.data.can_play_next === false, `free unheld can_play_next ${ctxUnheld.data?.can_play_next}`);
     // FL-15: upgrade request from the Free group's season page.
     const upIp = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200)}` };
     const upBody = { plan: 'crew', name: 'zz-sec upgrader', email: `zz-sec-up-${RUN}@example.com`, note: 'zz-sec', scorer_token: fTok };
@@ -668,9 +674,34 @@ async function main() {
     ok(upLim.slice(0, 2).every((x) => x === 201) && upLim[2] === 429, `upgrade request rate limit ${upLim}`);
     const lbf = await call('GET', `/api/public${fs.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard`);
     ok(lbf.status === 200, `free leaderboard -> ${lbf.status}`);
+    // FL-62: the open request holds the group, so its next round is made
+    // inside the same group (2 players, same org), from this round only.
+    const ctxHeld = await call('GET', `/api/score/match/${fTok}/context`);
+    ok(ctxHeld.status === 200 && ctxHeld.data.can_play_next === true && !!ctxHeld.data.free_held_until, `free held can_play_next ${ctxHeld.data?.can_play_next}`);
+    const reOther = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch', source_slug: `zz-sec-other-${RUN}` } });
+    ok(reOther.status === 403 && reOther.data?.upgrade === true, `held free rematch of another round -> ${reOther.status}`);
     const re = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
-    ok(re.status === 403 && re.data?.upgrade === true && !re.data.scorer_url, `free rematch after finish -> ${re.status} ${JSON.stringify(re.data).slice(0, 160)}`);
+    ok(re.status === 201 && !!re.data?.scorer_url, `held free rematch -> ${re.status} ${JSON.stringify(re.data).slice(0, 160)}`);
     freeEventIds.push(fctx.data.event.id);
+    if (re.status === 201) {
+      const nTok = re.data.scorer_url.split('/').pop();
+      const nctx = await call('GET', `/api/score/match/${nTok}/context`);
+      ok(nctx.status === 200 && nctx.data.event.status === 'live' && nctx.data.teams.length === 2 && re.data.season_url === fs.data.season_url, `held free next round ${nctx.data?.event?.status} ${nctx.data?.teams?.length} ${re.data.season_url}`);
+      ok(!!nctx.data.free_held_until && nctx.data.can_play_next === false, `held free next round is held, not finished ${nctx.data?.free_held_until}`);
+      if (nctx.data?.event?.id) freeEventIds.push(nctx.data.event.id);
+    }
+    // Request closed: the hold ends and the Free rematch is paid again.
+    for (const l of (Array.isArray(upLeads) ? upLeads : upLeads.leads || []).filter((x) => x.source === 'season_upgrade' && x.organization === `zz-sec free ${RUN}`)) {
+      await call('PATCH', '/api/admin/leads', { body: { id: l.id, status: 'closed' } });
+    }
+    const upLeads2 = await must('GET', '/api/admin/leads', {});
+    for (const l of (Array.isArray(upLeads2) ? upLeads2 : upLeads2.leads || []).filter((x) => x.source === 'season_upgrade' && x.organization === `zz-sec free ${RUN}` && x.status !== 'closed')) {
+      await call('PATCH', '/api/admin/leads', { body: { id: l.id, status: 'closed' } });
+    }
+    const reClosed = await call('POST', `/api/score/match/${fTok}/round`, { body: { action: 'rematch' } });
+    ok(reClosed.status === 403 && reClosed.data?.upgrade === true, `free rematch after request closed -> ${reClosed.status}`);
+    const ctxClosed = await call('GET', `/api/score/match/${fTok}/context`);
+    ok(ctxClosed.status === 200 && ctxClosed.data.can_play_next === false, `free closed can_play_next ${ctxClosed.data?.can_play_next}`);
   }
   // An organizer's event: the scorer link cannot start or finish it.
   const orgEv = await must('POST', `/api/admin/orgs/${B.org.id}/events`, {
