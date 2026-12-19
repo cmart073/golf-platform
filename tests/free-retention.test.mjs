@@ -379,9 +379,31 @@ await t('FL-36: migration 0031 ties earlier upgrade requests to their group by t
   lead.run('a', 'Upgrade request for existing group /o/tue/season\nNot sent', 'season_upgrade');
   lead.run('b', 'Upgrade request for existing group /o/tue-2/season', 'season_upgrade');
   lead.run('c', 'Upgrade request for existing group /o/tue/season', 'landing');
+  // FL-59: long slugs (D1 refused the old built LIKE pattern over 50 bytes).
+  const s20 = 'g-abcdefghijklmnopqr';
+  const s40 = 'g-abcdefghijklmnopqrstuvwxyz0123456789ab';
+  assert.equal(s20.length, 20); assert.equal(s40.length, 40);
+  db.prepare(`INSERT INTO organizations (id, slug, name, created_at, group_plan) VALUES ('o3', '${s20}', 'G3', '2026-01-01', 'group_free')`).run();
+  db.prepare(`INSERT INTO organizations (id, slug, name, created_at, group_plan) VALUES ('o4', '${s40}', 'G4', '2026-01-01', 'group_free')`).run();
+  lead.run('d', `Upgrade request for existing group /o/${s20}/season\nNot sent`, 'season_upgrade');
+  lead.run('e', `Upgrade request for existing group /o/${s40}/season\nNot sent`, 'season_upgrade');
+  lead.run('f', 'Upgrade request for existing group /o/g-nobody-has-this-slug-at-all/season', 'season_upgrade');
+  lead.run('g', null, 'season_upgrade');
+  lead.run('h', 'Upgrade request for existing group /o/t_e/season', 'season_upgrade'); // no wildcards
   db.exec(readFileSync(join(dir, files.find(f => f.startsWith('0031'))), 'utf8'));
   const got = Object.fromEntries(db.prepare('SELECT id, org_id FROM leads ORDER BY id').all().map(r => [r.id, r.org_id]));
-  assert.deepEqual(got, { a: 'o1', b: 'o2', c: null });
+  assert.deepEqual(got, { a: 'o1', b: 'o2', c: null, d: 'o3', e: 'o4', f: null, g: null, h: null });
+});
+
+await t('FL-59: no migration builds a LIKE pattern with || or over 50 bytes (D1 limit)', () => {
+  const dir = join(root, 'migrations');
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.sql'))) {
+    const sql = readFileSync(join(dir, f), 'utf8').replace(/--[^\n]*/g, '');
+    assert.ok(!/\bLIKE\s+'[^']*'\s*\|\|/i.test(sql), `${f}: LIKE pattern built with ||`);
+    for (const m of sql.matchAll(/\bLIKE\s+'((?:[^']|'')*)'/gi)) {
+      assert.ok(Buffer.byteLength(m[1]) <= 50, `${f}: LIKE pattern over 50 bytes`);
+    }
+  }
 });
 
 // Guard: every score route and every public read of a round checks expiry.

@@ -119,6 +119,7 @@ npx wrangler d1 time-travel restore golf-db --timestamp=2026-12-20T15:04:00Z
 
 1. Download the copy: `npx wrangler kv key get --namespace-id=<FAIRWAYS_BACKUPS id> "backup/2026-12-21.json.gz" --remote > backup.json.gz`
 2. Try it on a scratch copy first: `node scripts/restore-backup.mjs --file backup.json.gz --target local --persist-to /tmp/scratch --event <event id>` (build the scratch with each migration first: `npx wrangler d1 execute golf-db --local --persist-to /tmp/scratch --file migrations/NNNN_x.sql`). Check the rows.
+   0031's backfill uses a prefix compare (FL-59), so scratch builds that hold upgrade requests work.
 3. With Chris's OK: `node scripts/restore-backup.mjs --file backup.json.gz --target golf-db --event <event id> --i-have-chris-ok` (prints the plan, waits for `y`).
 
 The tool only adds missing rows (`INSERT OR IGNORE`). It never deletes or overwrites, so a row that still exists keeps its current values.
