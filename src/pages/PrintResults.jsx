@@ -249,7 +249,7 @@ export default function PrintResults() {
         <>
           <h2>Match Play</h2>
           <table>
-            <thead><tr><th>Team</th><th className="num">Points</th></tr></thead>
+            <thead><tr><th>Team</th><th className="num">Holes won</th></tr></thead>
             <tbody>
               {results.match_play.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.points}</td></tr>)}
             </tbody>

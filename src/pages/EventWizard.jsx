@@ -126,7 +126,7 @@ export default function EventWizard() {
   }).length > 0;
   const checks = useMemo(() => {
     if (formatGate) {
-      const gated = { ...baseChecks, errors: [...baseChecks.errors, { step: 'roster', message: outingNote(plan.name) }] };
+      const gated = { ...baseChecks, errors: [...baseChecks.errors, { step: 'roster', message: outingNote(plan) }] };
       if (!overPlan) return gated;
       return { ...gated, errors: [...gated.errors, { step: 'roster', message: `${rosterPlayers} players. ${playersNote(plan)}` }] };
     }
@@ -147,7 +147,7 @@ export default function EventWizard() {
   const presetLocked = (p) => !owner && plan.group && OUTING_PRESETS.includes(p.id);
   const pickPreset = (p) => {
     if (presetLocked(p)) {
-      setPresetLimit({ message: outingNote(plan.name), bookPlan: 'outing', groupPlan: true, planLimit: true });
+      setPresetLimit({ message: outingNote(plan), bookPlan: 'outing', groupPlan: true, planLimit: true });
       return;
     }
     setPresetLimit(null);

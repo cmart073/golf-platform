@@ -349,9 +349,27 @@ export function formatCheck(plan, format = {}) {
   return formatReasons(plan, format)[0] || null;
 }
 
-export function outingNote(planName) {
+// Second sentence of the outing refusal, worded for the plan the group is on
+// (FL-63): a foursome doesn't run "league rounds". Takes a plan object, a plan
+// id or a plan name.
+const OUTING_PLAN_LINES = {
+  group_free: 'Free covers one round for two players.',
+  foursome: 'Your Foursome plan covers weekly rounds, group games and teams of up to 2.',
+  crew: 'Your Crew plan covers weekly rounds, group games and teams of up to 2.',
+  league: 'Your League plan covers league rounds, group games and teams of up to 2.',
+};
+const OUTING_PLAN_NAMES = { free: 'group_free', foursome: 'foursome', crew: 'crew', league: 'league' };
+
+export function outingNote(plan) {
   const price = GROUP_PLANS.outing.price;
-  return `Charity scrambles and shotgun outings come with the Outing plan, $${price} for one event. Your ${planName} plan covers league rounds, group games and teams of up to 2.`;
+  let id = '';
+  let name = '';
+  if (plan && typeof plan === 'object') { id = String(plan.id || ''); name = String(plan.name || ''); }
+  else { name = String(plan || ''); }
+  if (!OUTING_PLAN_LINES[id]) id = OUTING_PLAN_LINES[name] ? name : (OUTING_PLAN_NAMES[name.toLowerCase()] || id);
+  const line = OUTING_PLAN_LINES[id]
+    || `Your ${name || 'group'} plan covers group rounds, group games and teams of up to 2.`;
+  return `Charity scrambles and shotgun outings come with the Outing plan, $${price} for one event. ${line}`;
 }
 
 export const FREE_MULTI_DAY_NOTE = 'Rounds over more than one day come with a paid plan. Free covers one round.';
@@ -360,7 +378,7 @@ export function denyFormat(plan, reason) {
   const p = planOf(plan);
   const body = reason === 'multi_day'
     ? { error: FREE_MULTI_DAY_NOTE, plan_limit: true, upgrade: 'foursome' }
-    : { error: outingNote(p.name), plan_limit: true, book_plan: 'outing', group_plan: true };
+    : { error: outingNote(p), plan_limit: true, book_plan: 'outing', group_plan: true };
   return new Response(JSON.stringify(body), { status: 403, headers: { 'Content-Type': 'application/json' } });
 }
 

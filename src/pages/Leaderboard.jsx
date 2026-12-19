@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import PoweredBy from '../components/PoweredBy';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
-import { fmtToPar } from '../lib/format';
+import { fmtToPar, matchPlayText } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
@@ -81,7 +81,7 @@ function gameStat(game, row) {
     const hcp = Number(row.handicap_strokes) || 0;
     return hcp ? `${fmtPar(row.net_to_par)} net (${fmtPar(row.gross_to_par)} gross)` : fmtPar(row.net_to_par);
   }
-  if (game === 'match_play') return `${row.points} pts`;
+  if (game === 'match_play') return matchPlayText(row.points);
   if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
   if (game === 'stableford' || game === 'nine_points' || game === 'nassau' || game === 'wolf') return `${row.points} pts`;
   if (game === 'bingo_bango_bongo') return `${row.points} pts`;

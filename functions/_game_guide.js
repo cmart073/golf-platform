@@ -134,9 +134,9 @@ export const GAME_GUIDE = {
       'Write the score for each side on each hole.',
     ],
     scoring: [
-      'The side with the lowest net score on a hole gets 1 point.',
-      'If two or more sides have the same low score, they share the point.',
-      'The side with the most points at the end is first.',
+      'The side with the lowest net score on a hole wins that hole.',
+      'If two or more sides have the same low score, they share the hole. A halved hole counts half.',
+      'The side with the most holes won at the end is first.',
     ],
     notes: ['The app gives handicap strokes as a difference from the lowest handicap.'],
   },

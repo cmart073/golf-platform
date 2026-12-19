@@ -14,6 +14,7 @@ import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeReten
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { matchPlayText } from '../lib/format';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -182,14 +183,14 @@ function Standings({ teams, holes, enabledGames, bbbByHole, skinsCarryover = tru
       .sort((a, b) => b.points - a.points);
   }
 
-  const StandingBlock = ({ title, rows, valKey = 'points', suffix = 'pts' }) => (
+  const StandingBlock = ({ title, rows, valKey = 'points', suffix = 'pts', render }) => (
     <div className="ms-standing-block">
       <div className="ms-standing-title">{title}</div>
       {rows.map((r, i) => (
         <div key={r.team_id} className="ms-standing-row">
           <span className="ms-standing-pos">{i + 1}</span>
           <span className="ms-standing-name">{r.team_name}</span>
-          <span className="ms-standing-val even">{r[valKey]} {suffix}</span>
+          <span className="ms-standing-val even">{render ? render(r[valKey]) : `${r[valKey]} ${suffix}`}</span>
         </div>
       ))}
     </div>
@@ -212,7 +213,7 @@ function Standings({ teams, holes, enabledGames, bbbByHole, skinsCarryover = tru
         </div>
       )}
 
-      {matchPlay && <StandingBlock title="🥊 Match Play" rows={matchPlay} />}
+      {matchPlay && <StandingBlock title="🥊 Match Play" rows={matchPlay} render={matchPlayText} />}
       {skins && <StandingBlock title="🏆 Skins" rows={skins} valKey="skins" suffix="🏆" />}
 
       {hasNassau && nassauFront && (

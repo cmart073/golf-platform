@@ -1,4 +1,5 @@
 import React from 'react';
+import { matchPlayText } from '../../lib/format';
 
 /* Shared helpers for the event admin screen (moved from pages/EventDetail.jsx, FL-11). */
 export function StatusBadge({ status }) {
@@ -31,7 +32,8 @@ export function gameStat(game, row) {
     if (row.net_to_par == null) return `${row.net_strokes} strokes`;
     return `${fmtPar(row.net_to_par)} thru ${row.holes_scored}`;
   }
-  if (game === 'match_play' || game === 'nine_points' || game === 'jeff_martin' || game === 'stableford') return `${row.points} pts`;
+  if (game === 'match_play') return matchPlayText(row.points);
+  if (game === 'nine_points' || game === 'jeff_martin' || game === 'stableford') return `${row.points} pts`;
   if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
   if (game === 'bingo_bango_bongo') return `${row.points} pts`;
   return row.net_strokes ?? row.points ?? row.skins_won;

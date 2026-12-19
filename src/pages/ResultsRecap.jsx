@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { formatEventDate } from '../lib/leaderboard';
-import { fmtToPar } from '../lib/format';
+import { fmtToPar, matchPlayText } from '../lib/format';
 import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
@@ -35,6 +35,7 @@ function scoreText(team, rankBy) {
 
 function gameScoreText(game, score) {
   if (game === 'skins' || game === 'net_skins') return `${score} skin${score === 1 ? '' : 's'}`;
+  if (game === 'match_play') return matchPlayText(score);
   return `${score} pts`;
 }
 
