@@ -54,7 +54,7 @@ const body = await res.json();
 assert.equal(body.plan_limit, true);
 assert.equal(body.book_plan, 'outing');
 assert.equal(body.group_plan, true);
-assert.match(body.error, /Outing plan, \$249 for one event/);
+assert.match(body.error, /Outing plan, \$299 for one event/);
 assert.match(body.error, /Your League plan/);
 assert.equal(checkFormat(owner, league, scramble), null);
 assert.equal(checkFormat(org, league, scramble, scramble), null, 'a saved outing event keeps working');

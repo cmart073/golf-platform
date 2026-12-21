@@ -11,16 +11,17 @@ until this page matches (tests/onboarding.test.mjs).
 
 | Plan | Price | What it covers |
 | --- | --- | --- |
-| Outing ($249) | one event | Live scoring, leaderboard, TV mode, results |
-| Outing + On-site ($399) | one event | Outing plus Chris there on the day (travel area agreed in writing) |
-| Course Season ($1,500) | April 1 to October 31 | Every event the course runs that season |
+| Outing ($299) | one event | Live scoring, leaderboard, TV mode, results |
+| Outing + On-site ($499) | one event | Outing plus Chris there on the day (travel area agreed in writing) |
+| Course Season ($1,500) | April 1 to October 31 | Every event the course runs that season, plus 1 on-site event day (extra days $250 each) |
 | Founding Course Season ($995) | 2027 season only | Course Season booked by March 1, 2027 |
 | Foursome ($29) | group plan | Up to 4 players, past seasons, rivals and partners |
 | Crew ($79) | group plan | Up to 16 players |
 | League ($149) | a season | 17 players and up |
 | Free | no steps | 2 players, rounds deleted 72 hours after the last score |
 
-Nonprofit discount: 20% for a 501(c) or a park district (ask for the EIN).
+Nonprofit price for a 501(c) or a park district (ask for the EIN): Outing $249,
+Outing + On-site $449, standard Course Season $1,200 (20% off).
 Not combined with the founding rate or the group plans.
 
 Steps for every paid plan (the checklist on the booking request). Press

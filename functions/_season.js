@@ -51,8 +51,8 @@ export const GROUP_PLANS = {
   league:     { id: 'league',     name: 'League',      players: null, price: 149,  extras: true,  group: true },
   // FL-56: the outing and course plans. An Outing covers one event; a Course
   // Season ends on its plan_ends_on date and then goes read-only until renewed.
-  outing:        { id: 'outing',        name: 'Outing',           players: null, price: 249,  extras: true, group: false, event_limit: 1 },
-  outing_onsite: { id: 'outing_onsite', name: 'Outing + On-site', players: null, price: 399,  extras: true, group: false, event_limit: 1 },
+  outing:        { id: 'outing',        name: 'Outing',           players: null, price: 299,  extras: true, group: false, event_limit: 1 },
+  outing_onsite: { id: 'outing_onsite', name: 'Outing + On-site', players: null, price: 499,  extras: true, group: false, event_limit: 1 },
   course_season: { id: 'course_season', name: 'Course Season',    players: null, price: 1500, extras: true, group: false, season_end: true },
 };
 export function planFor(id) { return GROUP_PLANS[id] || GROUP_PLANS.full; }

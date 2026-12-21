@@ -98,7 +98,7 @@ await t('approve makes the org, organizer login and books the lead in one go', a
   assert.deepEqual(m.map(x => [x.email, x.role]), [['tara@example.test', 'organizer']]);
   const lead = db.raw.prepare('SELECT status, org_id FROM leads WHERE id = ?').get('lead_1');
   assert.deepEqual({ ...lead }, { status: 'booked', org_id: r.org.id });
-  assert.equal(r.invoice, 249);
+  assert.equal(r.invoice, 299);
   assert.equal(r.welcome.sent, true);
   assert.equal(r.access.automatic, true);
   // FL-42: Approve ticks the steps it did; login test and invoice stay open.
@@ -211,10 +211,15 @@ await t('welcome text: plain, sign-in steps, invoice line, no other customer dat
 await t('plan and invoice table follows the pricing section', () => {
   assert.equal(packageInfo('Group: League').plan, 'league');
   assert.equal(packageInfo('Not sure yet').plan, 'full');
-  assert.equal(invoiceAmount('Outing + On-site'), 399);
+  assert.equal(invoiceAmount('Outing + On-site'), 499);
   assert.equal(invoiceAmount('Course Season'), 1500);
   assert.equal(invoiceAmount('Course Season', { founding: true }), 995);
-  assert.equal(invoiceAmount('Outing', { nonprofit: true }), 199);
+  assert.equal(invoiceAmount('Outing'), 299);
+  assert.equal(invoiceAmount('Outing', { nonprofit: true }), 249);
+  assert.equal(invoiceAmount('Outing + On-site', { nonprofit: true }), 449);
+  assert.equal(invoiceAmount('Course Season', { nonprofit: true }), 1200);
+  assert.equal(invoiceAmount('Course Season', { nonprofit: true, founding: true }), 995, 'nonprofit never stacks with founding');
+  assert.equal(invoiceAmount('Group: Foursome', { nonprofit: true }), 29, 'no nonprofit price on group plans');
   assert.equal(invoiceAmount('Not sure yet'), null);
   assert.ok(foundingEligible({ created_at: '2027-02-28T12:00:00Z' }));
   assert.ok(!foundingEligible({ created_at: '2027-03-03T12:00:00Z' }));

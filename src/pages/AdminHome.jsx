@@ -190,8 +190,8 @@ export default function AdminHome() {
               <option value="foursome">Golf group: Foursome, up to 4 players, $29 a season</option>
               <option value="crew">Golf group: Crew, up to 16 players, $79 a season</option>
               <option value="league">Golf group: League, 17+ players, $149 a season</option>
-              <option value="outing">Outing, one event, $249</option>
-              <option value="outing_onsite">Outing + On-site, one event, $399</option>
+              <option value="outing">Outing, one event, $299</option>
+              <option value="outing_onsite">Outing + On-site, one event, $499</option>
               <option value="course_season">Course Season, April 1 to October 31, $1,500</option>
             </select>
           </div>

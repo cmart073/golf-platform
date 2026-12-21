@@ -1,8 +1,10 @@
 // FL-56: pricing rules the product holds itself to, shared by the server
 // (functions/) and the pages (src/). Pure: no database, no fetch.
 //
-// Prices are unchanged. What a buyer reads on the plan cards matches what the
-// app does and what the invoice will say:
+// What a buyer reads on the plan cards matches what the app does and what the
+// invoice will say (prices from the Dec 19, 2026 CFO review, live Dec 20):
+//   - Outing $299 (nonprofit $249), Outing + On-site $499 (nonprofit $449)
+//   - a Course Season includes 1 on-site event day; extra days are $250 each
 //   - an Outing is one event (one course, one date; a multi-day event is one)
 //   - a Course Season runs April 1 to October 31, then goes read-only until
 //     it is renewed
@@ -15,6 +17,14 @@ export const FOUNDING_LINE = 'Founding course rate: $995 for the 2027 season whe
 export const ONSITE_LINE = 'On-site for local events; farther away by arrangement when you book.';
 export const OUTING_INCLUDES = 'One event: one course, one date. A multi-day event counts as one.';
 export const SEASON_INCLUDES = 'Renews at $1,500. Your events and results stay viewable after the season.';
+
+// Course Season on-site days: 1 included, more by arrangement at $250 a day.
+export const SEASON_ONSITE_DAYS = 1;
+export const EXTRA_ONSITE_DAY = 250;
+export const SEASON_ONSITE_LINE = `One on-site event day included, extra days $${EXTRA_ONSITE_DAY} each`;
+
+// The pricing section's nonprofit line.
+export const NONPROFIT_LINE = 'Nonprofits and park districts get $50 off outings and 20% off the standard Course Season.';
 
 // Today's date in Central time as YYYY-MM-DD. Intl handles daylight saving.
 export function ctToday(now = new Date()) {
@@ -31,9 +41,10 @@ export function foundingOpen(now = new Date()) {
   return ctToday(now) <= FOUNDING.bookBy;
 }
 
-// Nonprofit and park district price (20% off) for the plans it applies to.
-// Group plans get none, and it never stacks with the founding rate.
-const NONPROFIT = { outing: 199.2, outing_onsite: 319.2, course_season: 1200 };
+// Nonprofit and park district price for the plans it applies to: a flat $50
+// off each outing plan, 20% off the standard Course Season. Group plans get
+// none, and it never stacks with the founding rate.
+const NONPROFIT = { outing: 249, outing_onsite: 449, course_season: 1200 };
 export function nonprofitPrice(planId) {
   return Object.prototype.hasOwnProperty.call(NONPROFIT, planId) ? NONPROFIT[planId] : null;
 }

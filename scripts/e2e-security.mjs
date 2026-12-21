@@ -1430,7 +1430,7 @@ async function main() {
     await setPlanA('league');
     const scr = await create('scr', { format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' });
     ok(scr.status === 403 && scr.data?.plan_limit === true && scr.data?.book_plan === 'outing' && scr.data?.group_plan === true
-      && /Outing plan, \$249/.test(scr.data?.error || '') && /League/.test(scr.data?.error || ''), `FL-57 League charity scramble -> ${scr.status} ${JSON.stringify(scr.data).slice(0, 160)}`);
+      && /Outing plan, \$299/.test(scr.data?.error || '') && /League/.test(scr.data?.error || ''), `FL-57 League charity scramble -> ${scr.status} ${JSON.stringify(scr.data).slice(0, 160)}`);
     keep(scr);
     const tex = await create('tex', { format_preset: 'texas_scramble', team_size: 2, start_type: 'standard' });
     ok(tex.status === 403, `FL-57 League Texas scramble -> ${tex.status}`);

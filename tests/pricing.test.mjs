@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  FOUNDING, FOUNDING_LINE, ONSITE_LINE, ctToday, foundingOpen, nonprofitPrice, cleanDate,
+  FOUNDING, FOUNDING_LINE, ONSITE_LINE, NONPROFIT_LINE, SEASON_ONSITE_LINE, SEASON_ONSITE_DAYS, EXTRA_ONSITE_DAY, ctToday, foundingOpen, nonprofitPrice, cleanDate,
   defaultSeasonEnd, seasonState, endsWithin, longDate, shortDate, seasonCardNote, seasonOption,
 } from '../functions/_pricing.js';
 import { GROUP_PLANS, planFor } from '../functions/_season.js';
@@ -117,8 +117,8 @@ await t('Central date follows daylight saving', () => {
 });
 
 await t('nonprofit prices and plans', () => {
-  assert.equal(nonprofitPrice('outing'), 199.2);
-  assert.equal(nonprofitPrice('outing_onsite'), 319.2);
+  assert.equal(nonprofitPrice('outing'), 249);
+  assert.equal(nonprofitPrice('outing_onsite'), 449);
   assert.equal(nonprofitPrice('course_season'), 1200);
   for (const id of ['group_free', 'foursome', 'crew', 'league', 'full', 'nope']) assert.equal(nonprofitPrice(id), null);
 });
@@ -133,8 +133,8 @@ await t('new plans are outing and course plans, not group plans', () => {
     assert.deepEqual(PLAN_FEATURES[id], PLAN_FEATURES.full, `${id} has Full access features`);
     assert.equal(settleDefault(id), false, `${id} tally off by default like outings`);
   }
-  assert.equal(GROUP_PLANS.outing.price, 249);
-  assert.equal(GROUP_PLANS.outing_onsite.price, 399);
+  assert.equal(GROUP_PLANS.outing.price, 299);
+  assert.equal(GROUP_PLANS.outing_onsite.price, 499);
   assert.equal(GROUP_PLANS.course_season.price, 1500);
   assert.equal(GROUP_PLANS.outing.event_limit, 1);
   assert.equal(GROUP_PLANS.course_season.season_end, true);
@@ -178,7 +178,13 @@ await t('Landing.jsx: copy comes from the pricing rules, no town, no hard-coded 
   assert.ok(src.includes('note: ONSITE_LINE'), 'on-site line');
   assert.ok(!/Peoria|Edwards|Weaver Ridge|miles/i.test(src), 'no town or distance in public copy');
   assert.ok(!src.includes("'April to October'"), 'season dates are April 1 to October 31');
-  assert.ok(src.includes('Nonprofits and park districts get 20% off outings and the standard Course Season.'));
+  assert.ok(src.includes('{NONPROFIT_LINE}'), 'nonprofit line from the pricing rules');
+  assert.equal(NONPROFIT_LINE, 'Nonprofits and park districts get $50 off outings and 20% off the standard Course Season.');
+  assert.ok(src.includes('SEASON_ONSITE_LINE,'), 'season on-site day line');
+  assert.ok(!/Three on-site/i.test(src), 'old three on-site days gone');
+  assert.equal(SEASON_ONSITE_DAYS, 1);
+  assert.equal(EXTRA_ONSITE_DAY, 250);
+  assert.equal(SEASON_ONSITE_LINE, 'One on-site event day included, extra days $250 each');
   assert.ok(!/Peoria|miles/i.test(ONSITE_LINE + FOUNDING_LINE));
 });
 

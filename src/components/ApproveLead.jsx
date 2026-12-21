@@ -95,7 +95,7 @@ export default function ApproveLead({ lead, onDone }) {
       <label>Organizer email (their sign-in)
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
-      <label><input type="checkbox" checked={nonprofit} onChange={(e) => setNonprofit(e.target.checked)} /> Nonprofit (20% off)</label>
+      <label><input type="checkbox" checked={nonprofit} onChange={(e) => setNonprofit(e.target.checked)} /> Nonprofit price ($50 off an outing, 20% off a standard Course Season)</label>
       {info.kind === 'season' && (
         <label><input type="checkbox" checked={founding} onChange={(e) => setFounding(e.target.checked)} /> Founding course rate ($995, booked by March 1, 2027)</label>
       )}

@@ -204,7 +204,7 @@ console.log('All hardening tests passed');
   };
 
   // FL-46: the home page shows no dollar amount next to a game word. Plan
-  // prices ('$249', 'From $249.', 'Founding course rate $995 ...') carry no
+  // prices ('$299', 'From $299.', 'Founding course rate $995 ...') carry no
   // game word, so they pass.
   const DOLLAR = /\$\s?\d/;
   const GAME = /\b(skins?|pot|carr(y|ies|ied)|nassau|wolf|press|stakes?|bet|winnings?)\b/i;

@@ -7,6 +7,7 @@ import FreeStart from '../components/FreeStart';
 import AgreeLine from '../components/AgreeLine.jsx';
 import {
   foundingOpen, seasonCardNote, seasonOption, FOUNDING_LINE, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
+  SEASON_ONSITE_LINE, NONPROFIT_LINE, nonprofitPrice,
 } from '../../functions/_pricing.js';
 import '../styles/season.css';
 
@@ -14,7 +15,7 @@ const PACKAGES = [
   {
     id: 'outing',
     name: 'Outing',
-    price: '$249',
+    price: '$299',
     per: 'per event',
     includes: OUTING_INCLUDES,
     blurb: 'Everything a charity scramble or club event needs, set up for you.',
@@ -30,7 +31,7 @@ const PACKAGES = [
   {
     id: 'outing_onsite',
     name: 'Outing + On-site',
-    price: '$399',
+    price: '$499',
     per: 'per event',
     featured: true,
     includes: OUTING_INCLUDES,
@@ -55,7 +56,7 @@ const PACKAGES = [
       'Unlimited club-run events at one course',
       'Your logo and colors on every board',
       'Weekly leagues, skins and match play',
-      'Three on-site event days included',
+      SEASON_ONSITE_LINE,
     ],
     // FL-56: the founding line shows only while booking is open (seasonCardNote).
     seasonNote: true,
@@ -135,8 +136,8 @@ const PLAN_OPTIONS = [
   { id: 'foursome', label: 'Group: Foursome', name: 'Foursome', price: '$29', sub: 'Up to 4 players' },
   { id: 'crew', label: 'Group: Crew', name: 'Crew', price: '$79', sub: 'Up to 16 players' },
   { id: 'league', label: 'Group: League', name: 'League', price: '$149', sub: '17 players and up' },
-  { id: 'outing', label: 'Outing', name: 'Outing', price: '$249', sub: 'One event' },
-  { id: 'outing_onsite', label: 'Outing + On-site', name: 'Outing + On-site', price: '$399', sub: 'One event, I am there' },
+  { id: 'outing', label: 'Outing', name: 'Outing', price: '$299', sub: 'One event' },
+  { id: 'outing_onsite', label: 'Outing + On-site', name: 'Outing + On-site', price: '$499', sub: 'One event, I am there' },
   // FL-54: price and line come from seasonOption() (founding $995 until March 1, 2027).
   { id: 'season', label: 'Course Season', name: 'Course Season', price: '$1,500', sub: 'April 1 to October 31', season: true },
   { id: 'unsure', label: 'Not sure yet', name: 'Not sure yet', price: '', sub: 'Ask me anything' },
@@ -162,6 +163,13 @@ const PLAN_FIELDS = {
 const GROUP_IDS = ['free', 'foursome', 'crew', 'league'];
 // FL-54: the plans a nonprofit or park district can say so on.
 const NONPROFIT_IDS = ['outing', 'outing_onsite', 'season'];
+// The nonprofit price for the plan picked, e.g. "$249 instead of $299".
+function nonprofitNote(planId) {
+  const pricingId = planId === 'season' ? 'course_season' : planId;
+  const price = nonprofitPrice(pricingId);
+  const list = PLAN_OPTIONS.find((p) => p.id === planId)?.price;
+  return price != null && list ? `$${price.toLocaleString('en-US')} instead of ${list}` : 'nonprofit price';
+}
 
 function fieldLabel(key, planId) {
   const group = GROUP_IDS.includes(planId);
@@ -324,7 +332,7 @@ function BookingForm() {
               <label className="lp-book-check">
                 <input type="checkbox" checked={form.nonprofit}
                   onChange={(e) => setForm((f) => ({ ...f, nonprofit: e.target.checked }))} />
-                We're a nonprofit or park district (20% off)
+                We're a nonprofit or park district ({nonprofitNote(plan)})
               </label>
               {form.nonprofit && (
                 <>
@@ -401,7 +409,7 @@ export default function Landing() {
             <div className="lp-audience">
               <a href="#pricing" className="lp-aud">
                 <strong>Outings and tournaments</strong>
-                <span>Charity, company and club events. From $249.</span>
+                <span>Charity, company and club events. From $299.</span>
               </a>
               <a href="#pricing" className="lp-aud">
                 <strong>Golf courses</strong>
@@ -641,7 +649,7 @@ export default function Landing() {
           <div className="lp-section-head lp-section-head-center">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> For outings and courses</div>
             <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
-            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. Nonprofits and park districts get 20% off outings and the standard Course Season. You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
+            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. {NONPROFIT_LINE} You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
           </div>
           <div className="lp-price-grid">
             {PACKAGES.map((p) => (

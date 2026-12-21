@@ -128,7 +128,7 @@ await t('Landing.jsx never sends founding, keeps the one-business-day line', () 
   const src = readFileSync(join(root, 'src/pages/Landing.jsx'), 'utf8');
   assert.ok(!/body\.founding/.test(src), 'form must not send founding');
   assert.ok(src.includes("I'll email you within one business day"), 'FL-55 decides that line; left alone');
-  assert.ok(src.includes("We're a nonprofit or park district (20% off)"));
+  assert.ok(src.includes("We're a nonprofit or park district ({nonprofitNote(plan)})"));
   assert.ok(src.includes('Your founding rate of $995 for the 2027 season is noted.'));
   assert.ok(src.includes("'Course name, town'"));
 });

@@ -32,9 +32,9 @@ const PACKAGES = {
   'Group: Foursome': { plan: 'foursome', price: 29, kind: 'group', name: 'Foursome' },
   'Group: Crew': { plan: 'crew', price: 79, kind: 'group', name: 'Crew' },
   'Group: League': { plan: 'league', price: 149, kind: 'group', name: 'League' },
-  'Outing': { plan: 'full', price: 249, kind: 'outing', name: 'Outing' },
-  'Outing + On-site': { plan: 'full', price: 399, kind: 'outing', name: 'Outing + On-site' },
-  'Course Season': { plan: 'full', price: 1500, founding: 995, kind: 'season', name: 'Course Season' },
+  'Outing': { plan: 'full', price: 299, nonprofit: 249, kind: 'outing', name: 'Outing' },
+  'Outing + On-site': { plan: 'full', price: 499, nonprofit: 449, kind: 'outing', name: 'Outing + On-site' },
+  'Course Season': { plan: 'full', price: 1500, founding: 995, nonprofit: 1200, kind: 'season', name: 'Course Season' },
 };
 export const FOUNDING_UNTIL = '2027-03-01';
 
@@ -53,13 +53,15 @@ export function foundingEligible(lead) {
 }
 
 // Invoice amount for the panel (Chris still sends the invoice by hand).
-// Nonprofits get 20% off, as the pricing section says.
+// Nonprofits pay the nonprofit price the pricing section shows ($50 off an
+// outing, 20% off the standard Course Season). It never stacks with the
+// founding rate, and group plans have none.
 export function invoiceAmount(pkg, { nonprofit = false, founding = false } = {}) {
   const info = packageInfo(pkg);
   if (info.price == null) return null;
-  let amount = founding && info.founding ? info.founding : info.price;
-  if (nonprofit) amount = Math.round(amount * 0.8);
-  return amount;
+  if (founding && info.founding) return info.founding;
+  if (nonprofit && info.nonprofit) return info.nonprofit;
+  return info.price;
 }
 
 function oneLine(v, max = 120) {

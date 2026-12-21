@@ -7,16 +7,16 @@ Plan ids in `functions/_season.js` (`GROUP_PLANS`); dates and founding rules in 
 
 | Plan id | Plan | Price | What it is |
 | --- | --- | --- | --- |
-| `outing` | Outing | $249 | One event: one course, one date. A multi-day event counts as one |
-| `outing_onsite` | Outing + On-site | $399 | Same, with Chris there in person (on-site for local events; farther away by arrangement) |
-| `course_season` | Course Season | $1,500 | A course's events April 1 to October 31; renews at $1,500 |
+| `outing` | Outing | $299 | One event: one course, one date. A multi-day event counts as one |
+| `outing_onsite` | Outing + On-site | $499 | Same, with Chris there in person (on-site for local events; farther away by arrangement) |
+| `course_season` | Course Season | $1,500 | A course's events April 1 to October 31, with 1 on-site event day included (extra days $250 each); renews at $1,500 |
 | `full` | Full access | invoice | Anything else Chris set up; no limits |
 
 Rules the app holds an organizer to (the owner is never blocked):
 - **Outing, Outing + On-site:** one top-level event plus one test draft. Round 2 and later of a multi-day event don't count. A third event, a clone or a rematch gets a 403 with `book_plan` and a "Book another outing" link to the booking form. The test draft can't go live while the event is live or completed.
 - **Course Season:** `organizations.plan_ends_on` (YYYY-MM-DD). When the owner picks Course Season with no date, it is set to October 31 of this Central-time year (next year's after Oct 31). The day after the end date no new events are made and nothing goes live (403 with `renew: true`); every event and result stays viewable and exportable. The org page shows "Season ends Oct 31" from 61 days before, and "Season ended" after. AdminHome lists seasons ending in the next 30 days (owner only).
 - **Founding rate:** $995 for the 2027 season when booked by March 1, 2027 (Central time). The home page hides the founding line after that day. `organizations.plan_founding` marks a founding course (owner only). A booking request's `leads.founding` is set by the server's clock, never by the form.
-- **Nonprofits and park districts:** 20% off outings and the standard Course Season (Outing $199.20, Outing + On-site $319.20, Course Season $1,200). It doesn't stack with the founding rate. The booking form saves `leads.nonprofit` and an optional EIN (`leads.ein`, NN-NNNNNNN); otherwise they send their determination letter.
+- **Nonprofits and park districts:** $50 off outings and 20% off the standard Course Season (Outing $249, Outing + On-site $449, Course Season $1,200). It doesn't stack with the founding rate. The booking form saves `leads.nonprofit` and an optional EIN (`leads.ein`, NN-NNNNNNN); otherwise they send their determination letter.
 - Existing organizations keep their plan. Nothing changes until the owner picks a new plan.
 - Refunds, nonprofit proof, travel and moving a date are in the runbook and invoice template (FL-42), not in code.
 
