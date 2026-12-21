@@ -95,7 +95,8 @@ export async function onRequestPost(context) {
   }
 
   const orgId = newId('org_');
-  const isGroup = !!GROUP_PLANS[plan]?.group;
+  // FL-69: a Trip pass has no season table.
+  const isGroup = !!GROUP_PLANS[plan]?.group && !GROUP_PLANS[plan]?.trip;
   try {
     const results = await db.batch([
       db.prepare('INSERT INTO organizations (id, slug, name, group_plan, season_tracking, created_at) VALUES (?, ?, ?, ?, ?, ?)')

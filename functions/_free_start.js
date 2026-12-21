@@ -208,8 +208,8 @@ export async function createFreeGroup(db, start, held = null) {
   const stmts = [
     held
       ? db.prepare(
-        'INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking, plan_pending, plan_hold_until) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
-      ).bind(orgId, slug, start.group, now(), held.plan, held.plan, held.until)
+        'INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking, plan_pending, plan_hold_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(orgId, slug, start.group, now(), held.plan, held.plan === 'trip' ? 0 : 1, held.plan, held.until)
       : db.prepare(
         "INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking) VALUES (?, ?, ?, ?, 'group_free', 1)"
       ).bind(orgId, slug, start.group, now()),

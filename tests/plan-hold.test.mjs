@@ -8,7 +8,7 @@ const t = (name, fn) => { fn(); console.log('PASS', name); };
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 t('Foursome and Crew start on the spot; League and outings do not', () => {
-  assert.deepEqual(Object.values(STARTABLE).sort(), ['crew', 'foursome']);
+  assert.deepEqual(Object.values(STARTABLE).sort(), ['crew', 'foursome', 'trip']);
   assert.ok(!('Group: League' in STARTABLE));
   assert.equal(HOLD_DAYS, 14);
   assert.equal(SITE_DAILY_CAP, 20);
@@ -27,7 +27,7 @@ t('hold state: held, then locked after the date; none without a pending plan', (
 
 t('a held group is never a Free group, so the 72-hour sweep skips it', () => {
   const fs = read('functions/_free_start.js');
-  assert.match(fs, /plan_pending, plan_hold_until\) VALUES \(\?, \?, \?, \?, \?, 1, \?, \?\)'\n\s+\)\.bind\(orgId, slug, start\.group, now\(\), held\.plan, held\.plan, held\.until\)/);
+  assert.match(fs, /plan_pending, plan_hold_until\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?\)'\n\s+\)\.bind\(orgId, slug, start\.group, now\(\), held\.plan, held\.plan === 'trip' \? 0 : 1, held\.plan, held\.until\)/);
   for (const p of Object.values(STARTABLE)) assert.equal(isFreeOrg({ group_plan: p }), false);
   // Every delete in the sweep re-checks the Free plan in SQL.
   const sweep = read('functions/_free_retention.js');

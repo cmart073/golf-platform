@@ -2022,3 +2022,9 @@ html {
   .lp-buddy-features { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 640px) { .lp-buddy-features { grid-template-columns: 1fr; } }
+/* FL-69: golf trips block */
+.lp-trip-block { display: flex; gap: 1.25rem; align-items: center; justify-content: space-between; margin: 2rem auto 0; max-width: 900px; padding: 1.25rem 1.5rem; border: 1px solid rgba(246, 241, 231, 0.25); border-radius: 16px; color: var(--lp-cream); }
+.lp-trip-block p { margin: 0.35rem 0 0; opacity: 0.9; }
+.lp-trip-block .lp-trip-fine { font-size: 0.85rem; opacity: 0.75; }
+.lp-trip-block .lp-btn-trip { color: var(--lp-cream); border-color: rgba(246, 241, 231, 0.5); white-space: nowrap; }
+@media (max-width: 640px) { .lp-trip-block { flex-direction: column; align-items: stretch; } }

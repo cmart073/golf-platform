@@ -18,7 +18,8 @@ export const HOLD_DAYS = 14;
 export const SITE_DAILY_CAP = 20;
 export const PER_DAYS = 30;
 // Booking package label -> plan id for the plans that may start on the spot.
-export const STARTABLE = { 'Group: Foursome': 'foursome', 'Group: Crew': 'crew' };
+export const STARTABLE = { 'Group: Foursome': 'foursome', 'Group: Crew': 'crew', 'Trip pass': 'trip' };
+export const TRIP_OVER_MESSAGE = 'This trip ended more than 30 days ago, so its rounds are read-only now. Everything is still here to look at.';
 export const LOCKED_MESSAGE = 'This group is locked until Chris approves its invoice. Your rounds and pages are still here.';
 
 export function holdUntilIso(nowMs = Date.now()) {
@@ -47,8 +48,25 @@ export async function orgHold(db, orgId, nowMs = Date.now()) {
 export async function lockedWriteReply(db, event, nowMs = Date.now()) {
   try {
     const s = await orgHold(db, event?.org_id, nowMs);
-    return s && s.locked ? json({ error: LOCKED_MESSAGE, locked: true }, 423, { 'Cache-Control': 'no-store' }) : null;
+    if (s && s.locked) return json({ error: LOCKED_MESSAGE, locked: true }, 423, { 'Cache-Control': 'no-store' });
+    if (await tripOver(db, event?.org_id, nowMs)) return json({ error: TRIP_OVER_MESSAGE, locked: true, trip_over: true }, 423, { 'Cache-Control': 'no-store' });
+    return null;
   } catch { return null; }
+}
+
+// FL-69: a Trip pass is kept KEEP_DAYS after its last day, then read-only.
+// Nothing is deleted.
+export function tripOverAt(lastDay, nowMs = Date.now(), keepDays = 30) {
+  const t = Date.parse(`${lastDay}T23:59:59-06:00`);
+  return Number.isFinite(t) && nowMs > t + keepDays * 86400000;
+}
+
+async function tripOver(db, orgId, nowMs) {
+  if (!orgId) return false;
+  const row = await db.prepare(
+    "SELECT o.group_plan, MAX(COALESCE(e.date, substr(e.created_at, 1, 10))) AS last_day FROM organizations o LEFT JOIN events e ON e.org_id = o.id WHERE o.id = ? GROUP BY o.id"
+  ).bind(orgId).first();
+  return row?.group_plan === 'trip' && !!row.last_day && tripOverAt(row.last_day, nowMs);
 }
 
 async function sha(text) {

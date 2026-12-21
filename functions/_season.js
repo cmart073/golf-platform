@@ -49,6 +49,11 @@ export const GROUP_PLANS = {
   foursome:   { id: 'foursome',   name: 'Foursome',    players: 4,    price: 29,   extras: true,  group: true },
   crew:       { id: 'crew',       name: 'Crew',        players: 16,   price: 79,   extras: true,  group: true },
   league:     { id: 'league',     name: 'League',      players: null, price: 149,  extras: true,  group: true },
+  // FL-69: one trip (bachelor party, buddies trip, member-guest weekend):
+  // up to 24 players, up to 4 days within one week, team formats and
+  // shotgun allowed, no sponsors, kept 30 days after the last day then
+  // read-only. No nonprofit price. Not on the season ladder.
+  trip:       { id: 'trip',       name: 'Trip pass',   players: 24,   price: 99,   extras: false, group: true, event_limit: 1, trip: true, trip_days: 4, trip_window_days: 7, keep_days: 30 },
   // FL-56: the outing and course plans. An Outing covers one event; a Course
   // Season ends on its plan_ends_on date and then goes read-only until renewed.
   outing:        { id: 'outing',        name: 'Outing',           players: null, price: 299,  extras: true, group: false, event_limit: 1 },

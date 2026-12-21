@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { captureReferral, readReferral } from '../lib/referral';
 import { compareColumns, compareRows } from '../lib/groupCompare';
 import { perPlayerLine } from '../lib/plans';
+import { GROUP_PLANS as PLAN_LIST } from '../../functions/_season.js';
+
+const TRIP = PLAN_LIST.trip;
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -139,6 +142,8 @@ const PLAN_OPTIONS = [
   { id: 'foursome', label: 'Group: Foursome', name: 'Foursome', price: '$29', sub: 'Up to 4 players' },
   { id: 'crew', label: 'Group: Crew', name: 'Crew', price: '$79', sub: 'Up to 16 players' },
   { id: 'league', label: 'Group: League', name: 'League', price: '$149', sub: '17 players and up' },
+  // FL-69: one trip, up to 24 players.
+  { id: 'trip', label: 'Trip pass', name: 'Trip pass', price: `$${TRIP.price}`, sub: `One trip, up to ${TRIP.players} players` },
   { id: 'outing', label: 'Outing', name: 'Outing', price: '$299', sub: 'One event' },
   { id: 'outing_onsite', label: 'Outing + On-site', name: 'Outing + On-site', price: '$499', sub: 'One event, I am there' },
   // FL-54: price and line come from seasonOption() (founding $995 until March 1, 2027).
@@ -157,6 +162,7 @@ const PLAN_FIELDS = {
   foursome: GROUP_FIELDS,
   crew: GROUP_FIELDS,
   league: GROUP_FIELDS,
+  trip: { fields: ['name', 'email', 'organization', 'event_date', 'notes'], req: ['name', 'email', 'organization'] },
   outing: OUTING_FIELDS,
   outing_onsite: ONSITE_FIELDS,
   season: { fields: ['name', 'email', 'phone', 'course', 'notes'], req: ['name', 'email', 'phone', 'course'] },
@@ -745,8 +751,17 @@ export default function Landing() {
           <p className="lp-lede lp-lede-sm lp-group-trust" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
             No ads. Free rounds are deleted 72 hours after the last score. I'm Chris, a golfer and software engineer, and I built this for my own group.
           </p>
+          {/* FL-69: golf trips */}
+          <div className="lp-trip-block" id="trips">
+            <div>
+              <strong>Golf trips</strong>
+              <p>Bachelor party, buddies trip, member-guest weekend: one leaderboard for the whole trip. ${TRIP.price}.</p>
+              <p className="lp-trip-fine">Up to {TRIP.players} players and up to {TRIP.trip_days} days within one week. Scrambles, teams and shotgun starts are in. Kept {TRIP.keep_days} days after your last day.</p>
+            </div>
+            <a href="?plan=trip#book" onClick={(e) => pickPlan(e, 'trip')} className="lp-btn lp-btn-ghost lp-btn-trip">Get a Trip pass</a>
+          </div>
           <p className="lp-lede lp-lede-sm lp-group-outing-note" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
-            Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan.
+            Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan. A buddies trip with a scramble day fits the Trip pass.
           </p>
         </div>
       </section>

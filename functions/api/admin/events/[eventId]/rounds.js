@@ -9,7 +9,7 @@ import {
   eventRowForRound, teamRowForRound, insertSql,
 } from '../../../../_multiday.js';
 import { newId, newToken, json, err } from '../../../../_shared.js';
-import { eventPlan, checkFormat } from '../../../../_plan_limits.js';
+import { eventPlan, checkFormat, checkTripDates } from '../../../../_plan_limits.js';
 
 async function loadGroup(db, eventId) {
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').bind(eventId).first();
@@ -52,6 +52,9 @@ export async function onRequestPost(context) {
     if (rounds.length >= MAX_ROUNDS) return err(`An event can have ${MAX_ROUNDS} rounds at most.`);
     const date = body.date == null || body.date === '' ? null : String(body.date);
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Use a date like 2027-06-12.');
+    // FL-69: a Trip pass has up to 4 days, all within one week.
+    const tripRefused = await checkTripDates(context, db, root.id, { addDate: date, addRound: true });
+    if (tripRefused) return tripRefused;
 
     const n = Math.max(...rounds.map((r) => r.round_number)) + 1;
     const { results: slugRows } = await db.prepare('SELECT slug FROM events WHERE org_id = ?').bind(root.org_id).all();

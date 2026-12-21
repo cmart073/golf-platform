@@ -32,6 +32,7 @@ const PACKAGES = {
   'Group: Foursome': { plan: 'foursome', price: 29, kind: 'group', name: 'Foursome' },
   'Group: Crew': { plan: 'crew', price: 79, kind: 'group', name: 'Crew' },
   'Group: League': { plan: 'league', price: 149, kind: 'group', name: 'League' },
+  'Trip pass': { plan: 'trip', price: 99, kind: 'group', name: 'Trip pass' },
   'Outing': { plan: 'full', price: 299, nonprofit: 249, kind: 'outing', name: 'Outing' },
   'Outing + On-site': { plan: 'full', price: 499, nonprofit: 449, kind: 'outing', name: 'Outing + On-site' },
   'Course Season': { plan: 'full', price: 1500, founding: 995, nonprofit: 1200, kind: 'season', name: 'Course Season' },
@@ -78,7 +79,11 @@ export function welcomeEmail({ name, email, orgName, plan }) {
   const p = GROUP_PLANS[plan] || GROUP_PLANS.full;
   const org = oneLine(orgName, 100) || 'your group';
   const hi = firstName(name);
-  const next = p.group
+  const next = p.trip
+    ? [
+        `Your Trip pass for ${org} is ready. Sign in, add your players and your trip's rounds (up to 4 days within one week), and the leaderboard covers the whole trip.`,
+      ]
+    : p.group
     ? [
         `Your ${p.name} group is ready. Sign in, open ${org}, and start your first round. Your season standings fill in as you play.`,
       ]

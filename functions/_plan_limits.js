@@ -16,6 +16,8 @@ export const PLAN_FEATURES = {
   foursome:   { branding: false, sponsors: false, double_points: true,  best_rounds: false, custom_points: false, rematch: true,  leagues: false, play_groups: false },
   crew:       { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: false, rematch: true,  leagues: false, play_groups: true },
   league:     { branding: true,  sponsors: false, double_points: true,  best_rounds: true,  custom_points: true,  rematch: true,  leagues: true, play_groups: true },
+  // FL-69: Trip pass. Play groups for a big trip; no sponsors or logos.
+  trip:       { branding: false, sponsors: false, double_points: false, best_rounds: false, custom_points: false, rematch: false, leagues: false, play_groups: true },
   // FL-56: the outing and course plans have everything Full access has.
   outing:        { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true, leagues: true, play_groups: true },
   outing_onsite: { branding: true, sponsors: true, double_points: true, best_rounds: true, custom_points: true, rematch: true, leagues: true, play_groups: true },
@@ -288,6 +290,33 @@ export async function checkEventLimit(context, orgId, action, eventId = null, no
 
 // FL-56: the Course Season end date and founding flag. Before the migration
 // runs the columns don't exist: no end date, not founding.
+// ── FL-69: a trip's days must fall within one week ───────────────────
+export const TRIP_WINDOW_NOTE = 'A Trip pass covers up to 4 days, all within one week of the first day.';
+
+// dates: every round's date (YYYY-MM-DD or null). Returns null or a reason.
+export function tripDatesProblem(plan, dates, roundCount) {
+  const p = planOf(plan);
+  if (!p.trip) return null;
+  if (roundCount > p.trip_days) return 'days';
+  const ds = (dates || []).filter(Boolean).map((d) => Date.parse(`${d}T12:00:00Z`)).filter(Number.isFinite);
+  if (ds.length < 2) return null;
+  const span = (Math.max(...ds) - Math.min(...ds)) / 86400000;
+  return span > p.trip_window_days - 1 ? 'window' : null;
+}
+
+// For the round routes: a 403 when a trip's rounds would break the window.
+export async function checkTripDates(context, db, rootId, { addDate, addRound = false, changeId = null, changeDate } = {}) {
+  if (isOwner(context)) return null;
+  const plan = await eventPlan(db, rootId);
+  if (!plan.trip) return null;
+  const { results } = await db.prepare('SELECT id, date FROM events WHERE id = ? OR parent_event_id = ?').bind(rootId, rootId).all();
+  const rows = results || [];
+  const dates = rows.map((r) => (changeId && r.id === changeId ? changeDate : r.date));
+  if (addRound) dates.push(addDate || null);
+  const problem = tripDatesProblem(plan, dates, rows.length + (addRound ? 1 : 0));
+  return problem ? denyBody({ error: TRIP_WINDOW_NOTE, plan_limit: true }) : null;
+}
+
 export async function loadPlanTerms(db, orgId) {
   try {
     const row = await db.prepare('SELECT plan_ends_on, plan_founding FROM organizations WHERE id = ?').bind(orgId).first();
@@ -310,6 +339,7 @@ export async function loadPlanTerms(db, orgId) {
 export const OUTING_PRESETS = ['charity_scramble', 'texas_scramble', 'shamble'];
 export const GROUP_TEAM_CAP = 2;
 export const JEFF_MARTIN_TEAM_CAP = 4;
+export const TRIP_TEAM_CAP = 4;
 
 function planOf(plan) {
   return plan && typeof plan === 'object' ? plan : planFor(plan);
@@ -326,6 +356,7 @@ function isJeffMartin(format) {
 export function teamCapFor(plan, format = {}) {
   const p = planOf(plan);
   if (!p.group) return null;
+  if (p.trip) return TRIP_TEAM_CAP;
   if (p.id !== 'group_free' && isJeffMartin(format)) return JEFF_MARTIN_TEAM_CAP;
   return GROUP_TEAM_CAP;
 }
@@ -336,6 +367,11 @@ export function formatReasons(plan, format = {}) {
   const p = planOf(plan);
   if (!p.group || !format) return [];
   const out = [];
+  // FL-69: the Trip pass runs scrambles, teams of 3-4, shotgun and multi-day.
+  if (p.trip) {
+    const n = Number(format.team_size);
+    return Number.isFinite(n) && n > TRIP_TEAM_CAP ? ['team_size'] : [];
+  }
   if (OUTING_PRESETS.includes(format.format_preset)) out.push('outing_preset');
   const size = Number(format.team_size);
   const cap = teamCapFor(p, format);

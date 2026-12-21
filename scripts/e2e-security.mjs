@@ -577,6 +577,32 @@ async function main() {
       const ap2 = await call('POST', `/api/admin/leads/${lead2?.id}/approve`, { body: { plan: 'crew', email: m2, send_email: false } });
       ok(ap2.status === 409, `FL-70 second approve refused -> ${ap2.status}`);
     }
+    // FL-69: Trip pass as an organizer: team formats, 24-player cap, no
+    // sponsors, days within one week.
+    {
+      const T = await seedOrg('t');
+      const TU = `zz-sec-t-${RUN}@example.com`;
+      await must('POST', '/api/admin/members', { body: { org_id: T.org.id, email: TU } });
+      await must('PATCH', `/api/admin/orgs/${T.org.id}/season`, { body: { group_plan: 'trip' } });
+      const asT = { as: TU };
+      const scr = await call('POST', `/api/admin/orgs/${T.org.id}/events`, { ...asT, body: { name: 'zz-sec trip scramble', slug: `zz-sec-trip-scr-${RUN}`, holes: 18, course_id: T.courseId, enabled_games: ['stroke_play'], format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' } });
+      ok(scr.status === 201 || scr.status === 200, `FL-69 trip allows a 4-man shotgun scramble -> ${scr.status} ${JSON.stringify(scr.data).slice(0, 160)}`);
+      const four = await call('POST', `/api/admin/events/${T.ev.id}/teams`, { ...asT, body: { team_name: 'zz-sec trip four', players: ['T1', 'T2', 'T3', 'T4'] } });
+      ok(four.status === 201, `FL-69 trip team of 4 -> ${four.status} ${JSON.stringify(four.data).slice(0, 120)}`);
+      const many = Array.from({ length: 19 }, (_, i) => `TT${i}`);
+      const over = await call('POST', `/api/admin/events/${T.ev.id}/teams/import`, { ...asT, body: { teams: Array.from({ length: 5 }, (_, i) => ({ team_name: `zz-sec trip x${i}`, players: many.slice(i * 4, i * 4 + 4) })) } });
+      ok(over.status === 403 && over.data?.plan_limit, `FL-69 trip 25th player refused -> ${over.status} ${JSON.stringify(over.data).slice(0, 120)}`);
+      const sp = await call('POST', `/api/admin/events/${T.ev.id}/sponsors`, { ...asT, body: { logo_url: 'https://example.com/t.png' } });
+      ok(sp.status === 403 && sp.data?.book_plan === 'outing', `FL-69 trip sponsor refused -> ${sp.status}`);
+      const d1 = await call('PATCH', `/api/admin/events/${T.ev.id}`, { ...asT, body: { date: '2027-06-10' } });
+      ok(d1.status === 200, `FL-69 trip first day -> ${d1.status}`);
+      const r2 = await call('POST', `/api/admin/events/${T.ev.id}/rounds`, { ...asT, body: { date: '2027-06-12' } });
+      ok(r2.status === 201 || r2.status === 200, `FL-69 trip day 2 inside the week -> ${r2.status} ${JSON.stringify(r2.data).slice(0, 120)}`);
+      const r3 = await call('POST', `/api/admin/events/${T.ev.id}/rounds`, { ...asT, body: { date: '2027-06-20' } });
+      ok(r3.status === 403 && /within one week/.test(r3.data?.error || ''), `FL-69 trip day outside the week refused -> ${r3.status}`);
+      const mv = await call('PATCH', `/api/admin/events/${T.ev.id}`, { ...asT, body: { date: '2027-05-01' } });
+      ok(mv.status === 403, `FL-69 moving day 1 out of the week refused -> ${mv.status}`);
+    }
     for (const id of heldEvents.filter(Boolean)) {
       await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
       await call('DELETE', `/api/admin/events/${id}`);

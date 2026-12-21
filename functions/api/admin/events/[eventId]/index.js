@@ -1,6 +1,6 @@
 import { cleanTime } from '../../../../_dayof.js';
 import { json, err, cleanSlug } from '../../../../_shared.js';
-import { planInfo, eventPlan, requireFeature, isOwner, countPlayers } from '../../../../_plan_limits.js';
+import { planInfo, eventPlan, requireFeature, isOwner, countPlayers, checkTripDates } from '../../../../_plan_limits.js';
 import { playGroupsReady } from '../../../../_scorer.js';
 
 // PATCH /api/admin/events/:eventId — partial edit of event metadata.
@@ -16,10 +16,15 @@ export async function onRequestPatch(context) {
   const eventId = context.params.eventId;
   const body = await context.request.json().catch(() => ({}));
 
-  const event = await db.prepare('SELECT id FROM events WHERE id = ?').bind(eventId).first();
+  const event = await db.prepare('SELECT id, parent_event_id FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
   const updates = {};
+  // FL-69: a Trip pass's days stay within one week.
+  if (body.date !== undefined && body.date) {
+    const tripRefused = await checkTripDates(context, db, event.parent_event_id || event.id, { changeId: event.id, changeDate: String(body.date) });
+    if (tripRefused) return tripRefused;
+  }
 
   if (typeof body.name === 'string') {
     if (!body.name.trim()) return err('name cannot be empty');
