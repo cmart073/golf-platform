@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { captureReferral, readReferral } from '../lib/referral';
+import { compareColumns, compareRows } from '../lib/groupCompare';
+import { perPlayerLine } from '../lib/plans';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -218,6 +220,15 @@ function pickPlan(e, id) {
   window.dispatchEvent(new CustomEvent('fl-plan', { detail: id }));
   document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
 }
+
+// FL-65: what a group gets on the course. Points, never money (FL-29).
+const BUDDY_FEATURES = [
+  { title: 'Match status as you go', text: '"2 UP thru 11" after every hole, skins that carry, Nassau presses and wolf picks.' },
+  { title: 'Works with spotty signal', text: 'Scores wait on the phone and send when signal comes back.' },
+  { title: 'No app, no account', text: 'Nobody downloads anything or signs up. The link is the scorecard.' },
+  { title: 'Points tally', text: "Who's up in points at the end of the round. Points only, never money.", paid: true },
+];
+const GROUP_PLAN_KEY = { free: 'group_free', foursome: 'foursome', crew: 'crew', league: 'league' };
 
 // FL-64: every buddy entry point opens the booking form with Free picked.
 export const FREE_LINK = '/?plan=free#book';
@@ -659,6 +670,74 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ═══ GOLF GROUPS ═══ */}
+      <section id="groups" className="lp-section lp-section-dark">
+        <div className="lp-section-inner">
+          <div className="lp-section-head lp-section-head-center">
+            <div className="lp-eyebrow"><span className="lp-dot"></span> For golf groups</div>
+            <h2 className="lp-h2">Your golf group's clubhouse. <em>One link, your games, your season.</em></h2>
+            <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)' }}>
+              Two buddies every Tuesday, a Saturday foursome, a 2v2 scramble one week and stroke play the next. On a paid plan, every round you play goes on one season table, whatever the game.
+            </p>
+          </div>
+          {/* FL-65: how it works for a group */}
+          <ol className="lp-buddy-steps">
+            <li><strong>Type your names</strong><span>Up to four on Free. No app, no account for anyone.</span></li>
+            <li><strong>Text your buddies the leaderboard link</strong><span>It opens on any phone.</span></li>
+            <li><strong>Scores, skins and who's up, live on every phone</strong><span>Enter each hole as you play.</span></li>
+          </ol>
+          <div className="lp-group-points">
+            <div className="lp-group-point"><strong>Points after every round</strong><p>Beat the field, score points. Win and you get the most, last place gets nothing. Or set your own, like 5, 3, 2, 1.</p></div>
+            <div className="lp-group-point"><strong>Any game counts</strong><p>Stroke play, best ball, 2-person scrambles, skins, Nassau, wolf, bingo bango bongo. You pick which game decides the round.</p></div>
+            <div className="lp-group-point"><strong>Bragging rights on record</strong><p>Head-to-head records, your best partner, form and every past season, all on one page your group can open.</p></div>
+          </div>
+          <div className="lp-buddy-features">
+            {BUDDY_FEATURES.map((f) => (
+              <div key={f.title} className="lp-buddy-feature">
+                <strong>{f.title}</strong>{f.paid && <span className="lp-paid-tag">Foursome and up</span>}
+                <p>{f.text}</p>
+              </div>
+            ))}
+          </div>
+          <div className="lp-group-grid">
+            {GROUP_PLANS.map((p) => (
+              <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
+                <h3>{p.name}</h3>
+                <div className="lp-group-who">{p.who}</div>
+                <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
+                {perPlayerLine(GROUP_PLAN_KEY[p.id]) && <div className="lp-per-player">{perPlayerLine(GROUP_PLAN_KEY[p.id])}</div>}
+                <ul className="lp-feat-list">
+                  {p.items.map((i) => <li key={i}>{i}</li>)}
+                </ul>
+                <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
+                  className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>
+                  {p.price === '$0' ? 'Start free' : `Get ${p.name}`}
+                </a>
+              </div>
+            ))}
+          </div>
+          <div className="lp-compare-wrap" role="region" aria-label="Compare golf group plans" tabIndex={0}>
+            <table className="lp-compare">
+              <thead><tr><th scope="col"></th>{compareColumns().map((c) => <th key={c.id} scope="col">{c.name}</th>)}</tr></thead>
+              <tbody>
+                {compareRows().map((row) => (
+                  <tr key={row.label}><th scope="row">{row.label}</th>{row.cells.map((c, n) => <td key={n}>{c}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
+            Free starts right here in a minute, with no email or card. A season runs Jan 1 to Dec 31. Start in December and the rest of December is free. No card on the site: Chris sends one invoice for the season.
+          </p>
+          <p className="lp-lede lp-lede-sm lp-group-trust" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
+            No ads. Free rounds are deleted 72 hours after the last score. I'm Chris, a golfer and software engineer, and I built this for my own group.
+          </p>
+          <p className="lp-lede lp-lede-sm lp-group-outing-note" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
+            Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan.
+          </p>
+        </div>
+      </section>
+
       {/* ═══ PRICING ═══ */}
       <section id="pricing" className="lp-section">
         <div className="lp-section-inner">
@@ -685,49 +764,6 @@ export default function Landing() {
               </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* ═══ GOLF GROUPS ═══ */}
-      <section id="groups" className="lp-section lp-section-dark">
-        <div className="lp-section-inner">
-          <div className="lp-section-head lp-section-head-center">
-            <div className="lp-eyebrow"><span className="lp-dot"></span> For golf groups</div>
-            <h2 className="lp-h2">Your golf group's clubhouse. <em>One link, your games, your season.</em></h2>
-            <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)' }}>
-              Two buddies every Tuesday, a Saturday foursome, a 2v2 scramble one week and stroke play the next. On a paid plan, every round you play goes on one season table, whatever the game.
-            </p>
-          </div>
-          <div className="lp-group-points">
-            <div className="lp-group-point"><strong>Points after every round</strong><p>Beat the field, score points. Win and you get the most, last place gets nothing. Or set your own, like 5, 3, 2, 1.</p></div>
-            <div className="lp-group-point"><strong>Any game counts</strong><p>Stroke play, best ball, 2-person scrambles, skins, Nassau, wolf, bingo bango bongo. You pick which game decides the round.</p></div>
-            <div className="lp-group-point"><strong>Bragging rights on record</strong><p>Head-to-head records, your best partner, form and every past season, all on one page your group can open.</p></div>
-          </div>
-          <div className="lp-group-grid">
-            {GROUP_PLANS.map((p) => (
-              <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
-                <h3>{p.name}</h3>
-                <div className="lp-group-who">{p.who}</div>
-                <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
-                <ul className="lp-feat-list">
-                  {p.items.map((i) => <li key={i}>{i}</li>)}
-                </ul>
-                <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
-                  className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>
-                  {p.price === '$0' ? 'Start free' : `Get ${p.name}`}
-                </a>
-              </div>
-            ))}
-          </div>
-          <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Free starts right here in a minute, with no email or card. Paid plans are invoiced once a season.
-          </p>
-          <p className="lp-lede lp-lede-sm lp-group-trust" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
-            No ads. Free rounds are deleted 72 hours after the last score. I'm Chris, a golfer and software engineer, and I built this for my own group.
-          </p>
-          <p className="lp-lede lp-lede-sm lp-group-outing-note" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
-            Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan.
-          </p>
         </div>
       </section>
 
