@@ -1,3 +1,4 @@
+import BuddyPage from './pages/BuddyPage.jsx';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import AdminHome from './pages/AdminHome';
@@ -79,6 +80,10 @@ export default function App() {
         <Route path="/o/:orgSlug/e/:eventSlug/leaderboard" element={<><PublicBar home /><Leaderboard /></>} />
 
         {/* Legal */}
+        {/* FL-71: pages for buddy searches */}
+        {['/golf-groups', '/skins', '/match-play', '/nassau', '/golf-trips'].map((p) => (
+          <Route key={p} path={p} element={<><PublicBar home /><BuddyPage /></>} />
+        ))}
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
 

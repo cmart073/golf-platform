@@ -692,6 +692,14 @@ async function main() {
   const fs = await call('POST', '/api/public/start-round', { headers: freeIp, body: { player1: 'zz-sec Mike', player2: 'zz-sec Dave', holes: 9, group: `zz-sec free ${RUN}`, skins: true } });
   ok(fs.status === 201 && /^\/match\/[A-Za-z0-9]{32}$/.test(fs.data?.scorer_url || ''), `free start -> ${fs.status} ${JSON.stringify(fs.data).slice(0, 160)}`);
   const freeEventIds = [];
+  // FL-71: search pages serve their own title and description, indexable.
+  for (const [path, title] of [['/skins', 'Golf skins scoring app'], ['/golf-trips', 'Golf trip leaderboard'], ['/match-play', 'Match play scorecard']]) {
+    const r = await fetch(BASE + path);
+    const h = await r.text();
+    ok(r.status === 200 && h.includes(`<title>${title} · Fairways Live</title>`) && h.includes(`<link rel="canonical" href="https://fairwayslive.com${path}"`) && !/noindex/.test(r.headers.get('x-robots-tag') || ''), `FL-71 ${path} ${r.status}`);
+  }
+  const sm = await (await fetch(BASE + '/sitemap.xml')).text();
+  ok(sm.includes('https://fairwayslive.com/golf-trips'), 'FL-71 sitemap');
   // FL-64: the home page meta leads with a free round for groups.
   {
     const home = await fetch(BASE + '/');

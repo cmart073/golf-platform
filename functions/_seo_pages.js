@@ -1,0 +1,52 @@
+// FL-71: pages people search for (golf groups, skins, match play, nassau,
+// golf trips). One list feeds the React pages and the Pages Function that
+// puts each page's own title and description into the served HTML.
+// Game rules come from _game_guide.js; nothing new is written here.
+import { GROUP_PLANS } from './_season.js';
+
+const TRIP = GROUP_PLANS.trip;
+
+export const SEO_PAGES = {
+  '/golf-groups': {
+    title: 'Live scoring for golf groups',
+    description: 'Live scorecard and leaderboard for your golf group: match play, skins and Nassau on every phone. Free for up to 4 players, no app.',
+    heading: 'Live scoring for your golf group',
+    intro: 'Type your names, text your buddies the leaderboard link, and everyone sees the scores, skins and who is up as you play. Free for up to four players, with no app and no account.',
+    games: ['match_play', 'skins', 'nassau', 'wolf'],
+    cta: 'free',
+  },
+  '/skins': {
+    title: 'Golf skins scoring app',
+    description: 'Score golf skins live on your phone: carryovers worked out for you, skins on a live leaderboard. Start a free round, no app.',
+    heading: 'Golf skins, scored live',
+    intro: 'Each hole is worth a skin. Enter scores as you play and the app works out who wins each skin and when skins carry over.',
+    games: ['skins'],
+    cta: 'free',
+  },
+  '/match-play': {
+    title: 'Match play scorecard',
+    description: 'A live match play scorecard: holes won, match status as you go and net strokes for your group. Start a free round, no app.',
+    heading: 'Match play, hole by hole',
+    intro: 'Each hole is its own contest. The app keeps the holes won for each side as you go, with strokes for net if you give them.',
+    games: ['match_play'],
+    cta: 'free',
+  },
+  '/nassau': {
+    title: 'Nassau scoring',
+    description: 'Score a Nassau live: front 9, back 9 and overall match, with presses. On every phone in your group, no app.',
+    heading: 'Nassau, front, back and overall',
+    intro: 'Three match play games in one round. The app keeps all three, and each press you add, as you play.',
+    games: ['nassau'],
+    cta: 'free',
+  },
+  '/golf-trips': {
+    title: 'Golf trip leaderboard',
+    description: `One leaderboard for your whole golf trip: up to ${TRIP.players} players, up to ${TRIP.trip_days} days, scrambles and team games. Trip pass $${TRIP.price}.`,
+    heading: 'One leaderboard for the whole trip',
+    intro: `Bachelor party, buddies trip, member-guest weekend: the Trip pass covers up to ${TRIP.players} players and up to ${TRIP.trip_days} days within one week, with scrambles, teams and shotgun starts. $${TRIP.price} for the trip.`,
+    games: ['scramble', 'skins', 'match_play'],
+    cta: 'trip',
+  },
+};
+
+export const SEO_PATHS = Object.keys(SEO_PAGES);

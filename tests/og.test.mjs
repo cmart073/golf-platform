@@ -43,7 +43,8 @@ t('titles are plain one-line text, capped, and escaping is available', () => {
 
 t('the og function only covers the two public pages', () => {
   const routes = JSON.parse(readFileSync(new URL('../public/_routes.json', import.meta.url), 'utf8'));
-  assert.deepEqual(routes.include, ['/api/*', '/o/*']);
+  assert.ok(routes.include.includes('/api/*') && routes.include.includes('/o/*'));
+  assert.ok(!routes.include.includes('/*'), 'functions must not run on every page');
   const lb = readFileSync(new URL('../functions/o/[orgSlug]/e/[eventSlug]/index.js', import.meta.url), 'utf8');
   assert.match(lb, /export const onRequestGet/);
   const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');

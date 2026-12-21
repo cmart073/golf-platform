@@ -227,6 +227,17 @@ function pickPlan(e, id) {
   document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
 }
 
+// FL-71: plain answers for golf groups. Points, never money (FL-29).
+const FAQ = [
+  { q: 'Do my buddies need an app or an account?', a: 'No. Everyone opens the same link in their phone\u2019s browser. Nobody downloads anything or signs up.' },
+  { q: 'Is Free really free? What\u2019s the catch?', a: 'Free covers a round for up to four players and costs nothing. Free rounds are deleted 72 hours after the last score. Upgrade if you want to keep them.' },
+  { q: 'Does it work with bad signal?', a: 'Yes. Scores wait on the phone and send when signal comes back.' },
+  { q: 'Can we play net?', a: 'Yes. When you start, give one player strokes and the round is scored as net, with strokes on the hardest holes when the course card has them.' },
+  { q: 'Do you handle money?', a: 'No. Fairways Live keeps scores and points only. It never holds, collects or pays out money.' },
+  { q: 'How do I get our round on another phone?', a: 'Use your group code on Log in. You get the code when you start, and it brings you back to your round from any phone.' },
+  { q: 'What happens when we upgrade?', a: 'Your group and its rounds are kept all season, with a season table, head-to-head records and one-tap rematch. Chris sends one invoice for the season.' },
+];
+
 // FL-65: what a group gets on the course. Points, never money (FL-29).
 const BUDDY_FEATURES = [
   { title: 'Match status as you go', text: '"2 UP thru 11" after every hole, skins that carry, Nassau presses and wolf picks.' },
@@ -792,6 +803,23 @@ export default function Landing() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ═══ FAQ (FL-71) ═══ */}
+      <section id="faq" className="lp-section lp-faq-section">
+        <div className="lp-section-inner lp-faq">
+          <div className="lp-section-head">
+            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Questions from golf groups</div>
+            <h2 className="lp-h2">Before your first round</h2>
+          </div>
+          {FAQ.map((f) => (
+            <details key={f.q} className="lp-faq-item">
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+          <p className="lp-faq-more">More on the games: <a href="/skins">skins</a>, <a href="/match-play">match play</a>, <a href="/nassau">Nassau</a>, <a href="/golf-trips">golf trips</a>.</p>
         </div>
       </section>
 

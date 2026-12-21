@@ -1675,8 +1675,9 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   .lp-nav-links { gap: 1rem; }
   .lp-nav-links a:not(.lp-nav-cta):not(.lp-nav-keep) { display: none; }
   .lp-nav-links { gap: 0.75rem; }
-  .lp-nav-links .lp-nav-keep { font-size: 0.9rem; white-space: nowrap; }
-  .lp-nav-links .lp-nav-cta { white-space: nowrap; }
+  .lp-nav-links .lp-nav-keep { font-size: 0.78rem; letter-spacing: 0.02em; white-space: nowrap; }
+  .lp-nav-links .lp-nav-cta { white-space: nowrap; padding: 0.5rem 0.8rem; font-size: 0.78rem; }
+  .lp-nav-links { gap: 0.6rem; }
   .lp-feature-grid { grid-template-columns: 1fr; }
   .lp-feature-lg { grid-column: span 1; }
   .lp-trust { gap: 0.85rem; }
@@ -2028,3 +2029,16 @@ html {
 .lp-trip-block .lp-trip-fine { font-size: 0.85rem; opacity: 0.75; }
 .lp-trip-block .lp-btn-trip { color: var(--lp-cream); border-color: rgba(246, 241, 231, 0.5); white-space: nowrap; }
 @media (max-width: 640px) { .lp-trip-block { flex-direction: column; align-items: stretch; } }
+
+/* FL-71: FAQ and search pages */
+.lp-faq { max-width: 780px; }
+.lp-faq-item { border-bottom: 1px solid var(--lp-line-strong, rgba(12,31,22,0.15)); padding: 0.85rem 0; }
+.lp-faq-item summary { cursor: pointer; font-weight: 600; }
+.lp-faq-item p { margin: 0.5rem 0 0; color: var(--lp-ink-soft, #3b4a42); }
+.lp-faq-more { margin-top: 1.25rem; font-size: 0.92rem; }
+.buddy-page { max-width: 760px; }
+.buddy-page h1 { font-family: var(--font-display, serif); margin: 1.5rem 0 0.5rem; }
+.buddy-intro { font-size: 1.05rem; }
+.buddy-cta { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 1rem 0; }
+.buddy-game { margin: 1rem 0; }
+.buddy-more { margin-top: 1.5rem; font-size: 0.92rem; }

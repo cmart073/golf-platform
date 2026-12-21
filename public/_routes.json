@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/*", "/o/*"],
+  "include": ["/api/*", "/o/*", "/golf-groups", "/skins", "/match-play", "/nassau", "/golf-trips"],
   "exclude": []
 }
