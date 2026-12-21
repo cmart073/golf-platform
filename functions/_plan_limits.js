@@ -353,7 +353,7 @@ export function formatCheck(plan, format = {}) {
 // (FL-63): a foursome doesn't run "league rounds". Takes a plan object, a plan
 // id or a plan name.
 const OUTING_PLAN_LINES = {
-  group_free: 'Free covers one round for two players.',
+  group_free: 'Free covers one round for up to four players.',
   foursome: 'Your Foursome plan covers weekly rounds, group games and teams of up to 2.',
   crew: 'Your Crew plan covers weekly rounds, group games and teams of up to 2.',
   league: 'Your League plan covers league rounds, group games and teams of up to 2.',

@@ -61,7 +61,7 @@ export async function onRequestPost(context) {
   // answering it. A page loaded before that change still posts here: tell it
   // to refresh instead of saving a request that promises a reply.
   if (lead.package === 'Group: Free') {
-    return err('Free groups now start their round right on the page. Refresh the page, tap Start free and enter your two names.', 409);
+    return err('Free groups now start their round right on the page. Refresh the page, tap Start free and enter your names (up to four players).', 409);
   }
   if (!lead.name) return err('Please add your name');
   if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return err('Please add a valid email');

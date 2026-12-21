@@ -1,6 +1,6 @@
 // Self-serve Free group rounds (no login, no email, no help needed).
 //
-// Two friends start a round from the home page. We make a Group Free
+// Two to four friends start a round from the home page (FL-68). We make a Group Free
 // organization with season tracking on, a course with their pars, a live
 // single-scorer event and one entry per player, then hand back the match
 // scorer link. That link is their only key, exactly like the scorer links
@@ -8,10 +8,10 @@
 //
 // From the scorer link a Free group can also start a draft round, finish a
 // round (so it counts in the season table) and start the next round with
-// the same two players. Every public write is rate limited in rate_limits.
+// the same players. Every public write is rate limited in rate_limits.
 
 import { newId, newToken, now } from './_shared.js';
-import { defaultSeason, normalizeName } from './_season.js';
+import { defaultSeason, normalizeName, GROUP_PLANS } from './_season.js';
 import { setSkinsCarryover } from './_game_scoring.js';
 
 // A plain par-72 card (and its front nine for 9 holes) when they don't
@@ -19,6 +19,15 @@ import { setSkinsCarryover } from './_game_scoring.js';
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 
 export const FREE_GAMES = ['match_play', 'stroke_play'];
+
+// FL-68: most buddy groups are four, so Free takes up to four players.
+export const FREE_MAX_PLAYERS = GROUP_PLANS.group_free.players;
+
+// "Mike & Dave", "Mike, Dave & Tom".
+export function defaultGroupName(players) {
+  if (players.length <= 2) return players.join(' & ');
+  return `${players.slice(0, -1).join(', ')} & ${players[players.length - 1]}`;
+}
 
 // One line of plain text: no control characters, single spaces, capped.
 export function cleanText(v, max) {
@@ -37,6 +46,16 @@ export function cleanStart(body) {
   const p2 = cleanText(body.player2, 40);
   if (!p1 || !p2) return { error: 'Add both players\u2019 names' };
   if (normalizeName(p1) === normalizeName(p2)) return { error: 'The two players need different names' };
+  // FL-68: Free takes up to 4 players. Players 3 and 4 are optional; a
+  // fifth name (or a list) is refused, and every name must be different.
+  if (body.player5 != null && cleanText(body.player5, 40)) return { error: `Free covers up to ${FREE_MAX_PLAYERS} players` };
+  const players = [p1, p2];
+  for (const k of ['player3', 'player4']) {
+    const v = cleanText(body[k], 40);
+    if (!v) continue;
+    if (players.some((x) => normalizeName(x) === normalizeName(v))) return { error: 'Each player needs a different name' };
+    players.push(v);
+  }
 
   const holes = Number(body.holes) === 9 ? 9 : 18;
   let pars = STANDARD_PARS.slice(0, holes);
@@ -54,12 +73,12 @@ export function cleanStart(body) {
   const skinsCarryover = !(body.skins && body.skins_carryover === false);
 
   return {
-    players: [p1, p2],
+    players,
     holes,
     pars,
     games,
     skinsCarryover,
-    group: cleanText(body.group, 60) || `${p1} & ${p2}`,
+    group: cleanText(body.group, 60) || cleanText(defaultGroupName(players), 60),
     course: cleanText(body.course, 80) || 'Our course',
   };
 }
@@ -131,7 +150,7 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
   return { eventId, slug, scorerToken };
 }
 
-// The Free two-player start: one entry per name.
+// The Free start (2 to 4 players): one entry per name.
 export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true }) {
   const entries = players.map((p) => ({ team_name: p, players: [p], handicap_strokes: 0 }));
   return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover });

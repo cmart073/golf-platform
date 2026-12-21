@@ -210,17 +210,21 @@ async function main() {
   ok(sum.data?.usage?.largest_event_players === 2, `summary player count ${sum.data?.usage?.largest_event_players}`);
   const evA = await call('GET', `/api/admin/events/${A.ev.id}`, asA);
   ok(evA.data?.plan?.id === 'group_free' && evA.data?.owner === false && evA.data?.player_count === 2, 'event page plan info');
-  const add3 = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { ...asA, body: { team_name: 'zz-sec over', players: ['P3'] } });
-  ok(add3.status === 403 && add3.data?.plan_limit, `organizer went past 2 players -> ${add3.status}`);
-  const imp = await call('POST', `/api/admin/events/${A.ev.id}/teams/import`, { ...asA, body: { teams: [{ team_name: 'zz-sec i1', players: ['Q1'] }] } });
+  const add3 = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { ...asA, body: { team_name: 'zz-sec over', players: ['P3', 'P4', 'P5'] } });
+  ok(add3.status === 403 && add3.data?.plan_limit, `organizer went past 4 players on Free -> ${add3.status}`);
+  // FL-68: Free takes up to 4 players.
+  const add34 = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { ...asA, body: { team_name: 'zz-sec free 3-4', players: ['P3', 'P4'] } });
+  ok(add34.status === 201, `organizer could not reach 4 players on Free -> ${add34.status}`);
+  if (add34.data?.id) await call('DELETE', `/api/admin/events/${A.ev.id}/teams/${add34.data.id}/delete`);
+  const imp = await call('POST', `/api/admin/events/${A.ev.id}/teams/import`, { ...asA, body: { teams: [{ team_name: 'zz-sec i1', players: ['Q1', 'Q2', 'Q3'] }] } });
   ok(imp.status === 403, `organizer import past limit -> ${imp.status}`);
-  const bulk = await call('POST', `/api/admin/events/${A.ev.id}/teams/bulk`, { ...asA, body: { rows: 'zz-sec b1, R1, R2' } });
+  const bulk = await call('POST', `/api/admin/events/${A.ev.id}/teams/bulk`, { ...asA, body: { rows: 'zz-sec b1, R1, R2, R3' } });
   ok(bulk.status === 403, `organizer bulk past limit -> ${bulk.status}`);
-  const grow = await call('PATCH', `/api/admin/events/${A.ev.id}/teams/${A.team.id}`, { ...asA, body: { players: ['P1', 'P2', 'P9'] } });
+  const grow = await call('PATCH', `/api/admin/events/${A.ev.id}/teams/${A.team.id}`, { ...asA, body: { players: ['P1', 'P2', 'P9', 'P10', 'P11'] } });
   ok(grow.status === 403, `organizer grew a team past limit -> ${grow.status}`);
   const rename = await call('PATCH', `/api/admin/events/${A.ev.id}/teams/${A.team.id}`, { ...asA, body: { players: ['P1', 'P2b'] } });
   ok(rename.status === 200, `organizer fixing a name was blocked -> ${rename.status}`);
-  const ownerAdd = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { body: { team_name: 'zz-sec owner extra', players: ['P3'] } });
+  const ownerAdd = await call('POST', `/api/admin/events/${A.ev.id}/teams`, { body: { team_name: 'zz-sec owner extra', players: ['P3', 'P4', 'P5'] } });
   ok(ownerAdd.status === 201, `owner could not go past the plan -> ${ownerAdd.status}`);
   const overSum = await call('GET', `/api/admin/orgs/${A.org.id}/summary`, asA);
   ok(overSum.data?.over_limit === true, 'summary did not flag over limit');
@@ -568,6 +572,26 @@ async function main() {
   const fs = await call('POST', '/api/public/start-round', { headers: freeIp, body: { player1: 'zz-sec Mike', player2: 'zz-sec Dave', holes: 9, group: `zz-sec free ${RUN}`, skins: true } });
   ok(fs.status === 201 && /^\/match\/[A-Za-z0-9]{32}$/.test(fs.data?.scorer_url || ''), `free start -> ${fs.status} ${JSON.stringify(fs.data).slice(0, 160)}`);
   const freeEventIds = [];
+  // FL-68: Free takes up to 4 players; a fifth is refused.
+  {
+    const ip68 = { 'CF-Connecting-IP': `198.18.0.${Math.floor(Math.random() * 200)}` };
+    const five = await call('POST', '/api/public/start-round', { headers: ip68, body: { player1: 'zz-sec A1', player2: 'zz-sec B1', player3: 'zz-sec C1', player4: 'zz-sec D1', player5: 'zz-sec E1' } });
+    ok(five.status === 400, `FL-68 free start with 5 players -> ${five.status}`);
+    const four = await call('POST', '/api/public/start-round', { headers: ip68, body: { player1: 'zz-sec Ann', player2: 'zz-sec Bo', player3: 'zz-sec Cy', player4: 'zz-sec Di', holes: 9, group: `zz-sec four ${RUN}`, skins: true } });
+    ok(four.status === 201 && four.data?.players?.length === 4, `FL-68 free start with 4 players -> ${four.status} ${JSON.stringify(four.data).slice(0, 160)}`);
+    if (four.status === 201) {
+      const tok4 = four.data.scorer_url.split('/').pop();
+      const c4 = await call('GET', `/api/score/match/${tok4}/context`);
+      ok(c4.status === 200 && c4.data.teams.length === 4, `FL-68 four teams ${c4.data?.teams?.length}`);
+      const sc4 = await call('POST', `/api/score/match/${tok4}/hole`, { body: { hole_number: 1, scores: c4.data.teams.map((t, i) => ({ team_id: t.id, strokes: 4 + i })) } });
+      ok(sc4.status === 200, `FL-68 four-player hole saved -> ${sc4.status}`);
+      const [, orgSlug4, , evSlug4] = four.data.leaderboard_url.split('/').filter(Boolean);
+      const lb4 = await call('GET', `/api/public/org/${orgSlug4}/event/${evSlug4}/leaderboard?nocache=1`);
+      const rows4 = lb4.data?.leaderboard || lb4.data?.teams || lb4.data?.rows || [];
+      ok(lb4.status === 200 && rows4.length === 4, `FL-68 four players on the board -> ${lb4.status} ${rows4.length}`);
+      if (c4.data?.event?.id) freeEventIds.push(c4.data.event.id);
+    }
+  }
   if (fs.status === 201) {
     const fTok = fs.data.scorer_url.split('/').pop();
     const fctx = await call('GET', `/api/score/match/${fTok}/context`);

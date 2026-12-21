@@ -31,7 +31,8 @@ assert.deepEqual(featureUpgrade('crew', 'custom_points'), { upgrade: 'league', c
 assert.deepEqual(featureUpgrade('crew', 'leagues'), { upgrade: 'league', current_plan: 'crew' });
 assert.deepEqual(featureUpgrade('full', 'branding'), {});
 // Player caps: the first plan with room.
-assert.deepEqual(playersUpgrade(planInfo('group_free')), { upgrade: 'foursome', current_plan: 'group_free' });
+// FL-68: Free takes 4, so a 5th player needs Crew.
+assert.deepEqual(playersUpgrade(planInfo('group_free')), { upgrade: 'crew', current_plan: 'group_free' });
 assert.deepEqual(playersUpgrade(planInfo('foursome')), { upgrade: 'crew', current_plan: 'foursome' });
 assert.deepEqual(playersUpgrade(planInfo('crew')), { upgrade: 'league', current_plan: 'crew' });
 assert.deepEqual(playersUpgrade(planInfo('league')), {});

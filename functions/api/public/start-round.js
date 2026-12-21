@@ -1,4 +1,4 @@
-// POST /api/public/start-round — a Free group (2 players) starts a live
+// POST /api/public/start-round — a Free group (2 to 4 players) starts a live
 // round on its own from the home page. No login, no email, no account.
 // Answers with the scorer link (their key), the public leaderboard and the
 // season table. See _free_start.js.

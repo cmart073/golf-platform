@@ -45,7 +45,7 @@ const AUTO_ORDER = ['jeff_martin', 'stableford', 'stroke_play', 'match_play', 'n
 // the free group tier is 'group_free'.
 export const GROUP_PLANS = {
   full:       { id: 'full',       name: 'Full access', players: null, price: null, extras: true,  group: false },
-  group_free: { id: 'group_free', name: 'Group Free',  players: 2,    price: 0,    extras: false, group: true },
+  group_free: { id: 'group_free', name: 'Group Free',  players: 4,    price: 0,    extras: false, group: true },
   foursome:   { id: 'foursome',   name: 'Foursome',    players: 4,    price: 29,   extras: true,  group: true },
   crew:       { id: 'crew',       name: 'Crew',        players: 16,   price: 79,   extras: true,  group: true },
   league:     { id: 'league',     name: 'League',      players: null, price: 149,  extras: true,  group: true },

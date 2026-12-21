@@ -71,10 +71,10 @@ const GROUP_PLANS = [
     label: 'Group: Free',
     price: '$0',
     per: 'no card',
-    who: 'You and one buddy',
+    who: 'You and up to 3 buddies',
     // FL-35: since FL-19 a Free round is kept 72 hours after its last score.
     items: [
-      'Live scorecard and leaderboard for 2 players',
+      'Live scorecard and leaderboard for up to 4 players',
       'Match play or stroke play, skins optional',
       'Kept 72 hours after your last score',
       'Season table and records come with Foursome',
@@ -86,10 +86,10 @@ const GROUP_PLANS = [
     label: 'Group: Foursome',
     price: '$29',
     per: 'per season',
-    who: 'Up to 4 players',
+    who: 'Keep your rounds all season',
     featured: true,
     items: [
-      'Everything in Free',
+      'Everything in Free, for up to 4 players',
       'Rounds kept all season',
       'Head-to-head records for every pair',
       'Best-partner records for team games',
@@ -132,7 +132,7 @@ const GROUP_PLANS = [
 // links. Each plan asks only for what Chris needs to set it up: the more
 // a plan costs, the more it asks.
 const PLAN_OPTIONS = [
-  { id: 'free', label: 'Group: Free', name: 'Free', price: '$0', sub: '2 players' },
+  { id: 'free', label: 'Group: Free', name: 'Free', price: '$0', sub: 'Up to 4 players' },
   { id: 'foursome', label: 'Group: Foursome', name: 'Foursome', price: '$29', sub: 'Up to 4 players' },
   { id: 'crew', label: 'Group: Crew', name: 'Crew', price: '$79', sub: 'Up to 16 players' },
   { id: 'league', label: 'Group: League', name: 'League', price: '$149', sub: '17 players and up' },
@@ -426,7 +426,7 @@ export default function Landing() {
               </a>
               <a href="#groups" className="lp-aud">
                 <strong>Golf groups and buddies</strong>
-                <span>A season points table. Try a round free with a buddy.</span>
+                <span>A season points table. Try a round free with your foursome.</span>
               </a>
             </div>
             <div className="lp-cta-row">
@@ -729,7 +729,7 @@ export default function Landing() {
           <div className="lp-section-head">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Get started</div>
             <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. Free starts right here: pick Free and enter your two names. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. Free starts right here: pick Free and enter your names, up to four players. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
           </div>
           <BookingForm />
         </div>

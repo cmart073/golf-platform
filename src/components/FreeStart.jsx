@@ -3,7 +3,7 @@ import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 import AgreeLine from './AgreeLine.jsx';
 
-// Free group start: two names and go. The round is made on the spot and
+// Free group start: two to four names and go (FL-68). The round is made on the spot and
 // the scorecard link is their key, so we keep it on this device too.
 const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 // The saved round helpers live in src/lib/freeRound.js (shared with /login).
@@ -61,12 +61,12 @@ export function FreeRoundReady({ round, onAnother }) {
       <p>{round.players?.join(' vs ')}. Your round is live now. Open the scorecard and enter each hole as you play.</p>
       <p><a className="lp-btn lp-btn-primary" href={round.scorer_url}>Open the scorecard</a></p>
       <CopyLink path={round.scorer_url} label="Scorecard link. Keep it: it's your key, and anyone with it can enter scores." />
-      <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddy (view only)" />
+      <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddies (view only)" />
       {round.group_code && <GroupCode code={round.group_code} />}
       <p className="lp-book-fine">
         When you're done, tap Finish round to lock the scores.
         Next time, start a new free round, or upgrade to keep your group and its season.
-        {onAnother && <> Not you two? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
+        {onAnother && <> Not your group? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>
       <p className="lp-book-fine fs-retention">This Free round disappears 72 hours after the last score. Upgrade to keep it.</p>
     </div>
@@ -78,13 +78,15 @@ export default function FreeStart() {
   // back with ?again=1: the names come from this phone only, nothing from
   // the server, so a Free round's data still ends with that round.
   const [form, setForm] = useState(() => {
-    const blank = { player1: '', player2: '', holes: '18', game: 'match_play', skins: false, skins_carryover: true, course: '', group: '', website: '' };
+    const blank = { player1: '', player2: '', player3: '', player4: '', holes: '18', game: 'match_play', skins: false, skins_carryover: true, course: '', group: '', website: '' };
     try {
       if (new URLSearchParams(window.location.search).get('again') !== '1') return blank;
       const names = savedFreeRound()?.players;
-      return Array.isArray(names) && names.length === 2
-        ? { ...blank, player1: String(names[0]).slice(0, 40), player2: String(names[1]).slice(0, 40) }
-        : blank;
+      // FL-68: up to four names come back from this phone.
+      if (!Array.isArray(names) || names.length < 2 || names.length > 4) return blank;
+      const out = { ...blank };
+      names.forEach((n, i) => { out[`player${i + 1}`] = String(n).slice(0, 40); });
+      return out;
     } catch { return blank; }
   });
   const [editPars, setEditPars] = useState(false);
@@ -104,7 +106,10 @@ export default function FreeStart() {
     setError('');
     try {
       const body = {
-        player1: form.player1, player2: form.player2, holes, game: form.game, skins: form.skins,
+        player1: form.player1, player2: form.player2,
+        ...(form.player3.trim() ? { player3: form.player3 } : {}),
+        ...(form.player4.trim() ? { player4: form.player4 } : {}),
+        holes, game: form.game, skins: form.skins,
         ...(form.skins && !form.skins_carryover ? { skins_carryover: false } : {}),
         course: form.course, group: form.group, website: form.website,
       };
@@ -136,6 +141,8 @@ export default function FreeStart() {
         <div className="lp-book-grid">
           <label>You *<input value={form.player1} onChange={set('player1')} required maxLength={40} autoComplete="given-name" placeholder="Mike" /></label>
           <label>Your buddy *<input value={form.player2} onChange={set('player2')} required maxLength={40} autoComplete="off" placeholder="Dave" /></label>
+          <label>Third player (optional)<input value={form.player3} onChange={set('player3')} maxLength={40} autoComplete="off" placeholder="Tom" /></label>
+          <label>Fourth player (optional)<input value={form.player4} onChange={set('player4')} maxLength={40} autoComplete="off" placeholder="Joe" /></label>
           <label>Game
             <select value={form.game} onChange={set('game')}>
               <option value="match_play">Match play</option>
@@ -178,7 +185,7 @@ export default function FreeStart() {
       </button>
       <AgreeLine />
       <p className="lp-book-fine">
-        Free for 2 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
+        Free for up to 4 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
         only people with the link can find.
       </p>
       <p className="lp-book-fine fs-retention">Free rounds disappear 72 hours after the last score. Upgrade to keep them.</p>

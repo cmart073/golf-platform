@@ -20,7 +20,7 @@ t('Foursome and Crew notes say weekly rounds, not league rounds', () => {
 
 t('League keeps league rounds; Free says one round', () => {
   assert.ok(outingNote(planInfo('league')).includes('league rounds'));
-  assert.ok(outingNote(planInfo('group_free')).includes('one round for two players'));
+  assert.ok(outingNote(planInfo('group_free')).includes('one round for up to four players'));
   assert.ok(outingNote(planInfo('group_free')).includes(price));
 });
 

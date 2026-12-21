@@ -136,7 +136,7 @@ test('plans: orgs get full access unless set to a golf group tier', () => {
   assert.equal(planFor('full').extras, true);
   assert.equal(planFor('full').players, null);
   assert.equal(planFor('group_free').extras, false);
-  assert.equal(planFor('group_free').players, 2);
+  assert.equal(planFor('group_free').players, 4);
   assert.equal(planFor('foursome').players, 4);
   assert.equal(planFor('crew').players, 16);
   assert.equal(planFor('league').players, null);

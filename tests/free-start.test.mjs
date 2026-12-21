@@ -1,7 +1,7 @@
 // Free group self-serve start: input checks and season dates.
 // Run: node tests/free-start.test.mjs
 import assert from 'node:assert/strict';
-import { cleanStart, cleanText, STANDARD_PARS, todayCT, groupSlug } from '../functions/_free_start.js';
+import { cleanStart, cleanText, STANDARD_PARS, todayCT, groupSlug, FREE_MAX_PLAYERS } from '../functions/_free_start.js';
 import { defaultSeason, inSeason } from '../functions/_season.js';
 
 const t = (name, fn) => { fn(); console.log('PASS', name); };
@@ -15,6 +15,22 @@ t('two different names are required', () => {
   assert.deepEqual(s.players, ['Mike', 'Dave']);
   assert.equal(s.group, 'Mike & Dave');
   assert.equal(s.course, 'Our course');
+});
+
+t('FL-68: Free takes 3 or 4 players, refuses a 5th and duplicate names', () => {
+  const three = cleanStart({ player1: 'Mike', player2: 'Dave', player3: 'Tom' });
+  assert.deepEqual(three.players, ['Mike', 'Dave', 'Tom']);
+  assert.equal(three.group, 'Mike, Dave & Tom');
+  const four = cleanStart({ player1: 'Mike', player2: 'Dave', player3: 'Tom', player4: 'Joe' });
+  assert.deepEqual(four.players, ['Mike', 'Dave', 'Tom', 'Joe']);
+  assert.equal(FREE_MAX_PLAYERS, 4);
+  assert.ok(cleanStart({ player1: 'Mike', player2: 'Dave', player3: 'Tom', player4: 'Joe', player5: 'Al' }).error);
+  assert.ok(cleanStart({ player1: 'Mike', player2: 'Dave', player3: ' dave ' }).error);
+  assert.ok(cleanStart({ player1: 'Mike', player2: 'Dave', player3: 'Tom', player4: 'TOM' }).error);
+  // Blank optional boxes are ignored; player 4 without 3 still counts.
+  assert.deepEqual(cleanStart({ player1: 'Mike', player2: 'Dave', player3: '  ', player4: 'Joe' }).players, ['Mike', 'Dave', 'Joe']);
+  // The two-player start is unchanged.
+  assert.deepEqual(cleanStart({ player1: 'Mike', player2: 'Dave', player3: '', player4: '' }).players, ['Mike', 'Dave']);
 });
 
 t('defaults: 18 holes, match play, standard par 72', () => {

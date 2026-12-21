@@ -186,7 +186,7 @@ export default function AdminHome() {
             <label>What they paid for</label>
             <select value={orgPlan} onChange={(e) => setOrgPlan(e.target.value)}>
               <option value="full">Full access: other paid setups, no limits</option>
-              <option value="group_free">Golf group: Free, 2 players</option>
+              <option value="group_free">Golf group: Free, up to 4 players</option>
               <option value="foursome">Golf group: Foursome, up to 4 players, $29 a season</option>
               <option value="crew">Golf group: Crew, up to 16 players, $79 a season</option>
               <option value="league">Golf group: League, 17+ players, $149 a season</option>
