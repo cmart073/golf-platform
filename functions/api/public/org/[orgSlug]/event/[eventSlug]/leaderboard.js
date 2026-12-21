@@ -10,6 +10,7 @@ import { holeSponsorMap } from '../../../../../../_sponsors.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
 import { freeStatus, expiredReply, goneOrNotFound, maybeSweep } from '../../../../../../_free_retention.js';
 import { cachedGet } from '../../../../../../_edge_cache.js';
+import { GROUP_PLAN_IDS } from '../../../../../../_season.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
@@ -259,7 +260,7 @@ async function buildLeaderboard(context) {
     return json({
       event: { name: event.name, date: event.date, free_expires_at: freeExp, free_held_until: freeHeld, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true },
       totals: { total_par: totalPar },
-      org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
+      org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color, group: GROUP_PLAN_IDS.includes(org.group_plan) },
     branding,
       teams: [],
       hidden: false,
@@ -270,7 +271,7 @@ async function buildLeaderboard(context) {
   const { teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats } = board;
   return json({
     event: { name: event.name, date: event.date, free_expires_at: freeExp, free_held_until: freeHeld, holes: event.holes, status: event.status, announcement: publicAnnouncement(event), leaderboard_visible: true, event_type: event.event_type, enabled_games: enabledGames, format_preset: event.format_preset || null, rank_by: rankBy, use_handicaps: useNet, show_side_games: event.leaderboard_show_side_games !== 0, skins_carryover: readSkinsCarryover(event) },
-    org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color },
+    org: { name: org.name, slug: org.slug, logo_url: org.logo_url, brand_color: org.brand_color, group: GROUP_PLAN_IDS.includes(org.group_plan) },
     branding,
     totals: { total_par: totalPar },
     teams: leaderboard,

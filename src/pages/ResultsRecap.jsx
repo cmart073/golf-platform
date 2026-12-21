@@ -9,6 +9,7 @@ import { formatEventDate } from '../lib/leaderboard';
 import { fmtToPar, matchPlayText } from '../lib/format';
 import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
+import StartFreeLine from '../components/StartFreeLine.jsx';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
 import HoleStats from '../components/HoleStats';
 import { referralHref } from '../lib/referral';
@@ -106,7 +107,7 @@ export default function ResultsRecap() {
           <p>Results will be posted when the round is finished.</p>
           {!hidden && <p><Link to={lbPath}>See the live leaderboard</Link></p>}
         </div>
-        <RecapFooter orgSlug={orgSlug} />
+        <RecapFooter orgSlug={orgSlug} group={!!data?.org?.group} />
       </div>
     );
   }
@@ -218,15 +219,16 @@ export default function ResultsRecap() {
         </section>
       )}
 
-      <RecapFooter orgSlug={orgSlug} />
+      <RecapFooter orgSlug={orgSlug} group={!!data?.org?.group} />
     </div>
   );
 }
 
-function RecapFooter({ orgSlug }) {
+function RecapFooter({ orgSlug, group = false }) {
   return (
     <div className="rr-footer">
-      <a href={referralHref(orgSlug, 'recap')}>Live scoring by Fairways Live</a>
+      <StartFreeLine show={group} />
+      <a href={referralHref(orgSlug, group ? 'grp' : 'recap')}>Live scoring by Fairways Live</a>
       <LegalLinks />
       <div className="rr-takedown">Organizer: want this event taken down? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a></div>
     </div>

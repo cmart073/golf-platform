@@ -4,7 +4,8 @@
 // removes it from the address bar and sends it with a booking request.
 // Pure helpers so tests can run them without a browser.
 
-export const VIA = ['lb', 'tv', 'recap', 'embed'];
+// FL-66: 'grp' is a group board's link; it opens the Free start form.
+export const VIA = ['lb', 'tv', 'recap', 'embed', 'grp'];
 export const REF_KEY = 'fl-ref';
 export const REF_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -24,6 +25,7 @@ export function referralHref(orgSlug, via, base = '') {
   const ref = cleanRef(orgSlug);
   const v = cleanVia(via);
   if (!ref || !v) return `${base}/`;
+  if (v === 'grp') return `${base}/?ref=${encodeURIComponent(ref)}&via=grp&plan=free#book`;
   return `${base}/?ref=${encodeURIComponent(ref)}&via=${v}`;
 }
 

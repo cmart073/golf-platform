@@ -12,7 +12,7 @@ import ApproveLead, { ResendWelcome } from '../components/ApproveLead.jsx';
 
 // FL-34: which outing's "Live scoring by Fairways Live" link sent this
 // visitor. Anyone can type a ref, so this is a hint, not proof.
-const VIA_LABEL = { lb: 'leaderboard', tv: 'TV', recap: 'results page', embed: 'website embed' };
+const VIA_LABEL = { lb: 'leaderboard', tv: 'TV', recap: 'results page', embed: 'website embed', grp: 'group board' };
 // FL-56: where a Course Season stands, for the org row. Nothing for other plans.
 function seasonLine(org) {
   if (org.group_plan !== 'course_season' || !org.plan_ends_on) return null;
@@ -33,6 +33,7 @@ function leadChips(l) {
 function refLine(l) {
   const who = l.ref_org_name || l.ref_org;
   const where = VIA_LABEL[l.ref_via];
+  if (l.ref_via === 'grp') return `Came from ${who} (group board)`;
   return `Came from ${who}'s outing${where ? ` (${where})` : ''}`;
 }
 

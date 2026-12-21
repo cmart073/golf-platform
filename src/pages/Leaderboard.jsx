@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import PoweredBy from '../components/PoweredBy';
+import StartFreeLine from '../components/StartFreeLine.jsx';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { fmtToPar, matchPlayText } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
@@ -461,7 +462,8 @@ export default function Leaderboard() {
         </div>
       )}
 
-      <PoweredBy orgSlug={orgSlug} via="lb" />
+      <StartFreeLine show={!!data?.org?.group} />
+      <PoweredBy orgSlug={orgSlug} via={data?.org?.group ? 'grp' : 'lb'} />
     </div>
   );
 }

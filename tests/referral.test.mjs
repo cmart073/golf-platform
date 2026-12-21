@@ -41,6 +41,12 @@ await t('links carry the org slug, embed points at the live site', () => {
   assert.equal(referralHref('weaverridge', 'embed', 'https://fairwayslive.com'), 'https://fairwayslive.com/?ref=weaverridge&via=embed');
   assert.equal(referralHref('../evil', 'lb'), '/');
   assert.equal(referralHref('ok', 'bad'), '/');
+  // FL-66: a group board's link opens the Free start form.
+  assert.equal(referralHref('g-abc', 'grp'), '/?ref=g-abc&via=grp&plan=free#book');
+  assert.equal(cleanVia('grp'), 'grp');
+  const p = parseReferral('?ref=g-abc&via=grp&plan=free');
+  assert.deepEqual(p.saved, { ref: 'g-abc', via: 'grp' });
+  assert.equal(p.rest, '?plan=free');
 });
 
 await t('capture saves for this tab, strips ref/via, keeps plan and hash', () => {
@@ -87,8 +93,9 @@ await t('server saves the slug only for an organization that exists', async () =
 });
 
 await t('pages use the referral links and the lead route keeps a fallback insert', () => {
-  assert.match(read('src/pages/Leaderboard.jsx'), /<PoweredBy orgSlug=\{orgSlug\} via="lb" \/>/);
-  assert.match(read('src/pages/ResultsRecap.jsx'), /referralHref\(orgSlug, 'recap'\)/);
+  // FL-66: group boards send 'grp' (opens the Free form); others keep lb/recap.
+  assert.match(read('src/pages/Leaderboard.jsx'), /<PoweredBy orgSlug=\{orgSlug\} via=\{data\?\.org\?\.group \? 'grp' : 'lb'\} \/>/);
+  assert.match(read('src/pages/ResultsRecap.jsx'), /referralHref\(orgSlug, group \? 'grp' : 'recap'\)/);
   const emb = read('src/pages/EmbedLeaderboard.jsx');
   assert.match(emb, /referralHref\(orgSlug, 'embed', 'https:\/\/fairwayslive\.com'\)/);
   assert.doesNotMatch(emb, /\?ref=embed"/);

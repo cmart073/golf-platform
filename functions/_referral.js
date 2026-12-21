@@ -2,7 +2,7 @@
 // visitor). Untrusted: shape-checked here and the org must exist before it is
 // saved. Same rules as src/lib/referral.js.
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
-export const REF_VIA = ['lb', 'tv', 'recap', 'embed'];
+export const REF_VIA = ['lb', 'tv', 'recap', 'embed', 'grp'];
 
 export function cleanReferral(ref, via) {
   if (typeof ref !== 'string' || typeof via !== 'string') return null;

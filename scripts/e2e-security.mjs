@@ -309,6 +309,19 @@ async function main() {
   const rrText = await rr.text();
   ok(rr.status === 200 && /text\/html/.test(rr.headers.get('content-type') || '') && rrText.includes('id="root"'), `results page -> ${rr.status}`);
   ok(!rrText.includes(A.team.access_token || '@@'), 'results page leaks a scoring token');
+  // FL-66: a non-group board previews with the event name only, and its
+  // API reply says it is not a group board (no Start free line).
+  {
+    const evName = (await call('GET', `/api/admin/events/${A.ev.id}`)).data?.event?.name || (await call('GET', `/api/admin/events/${A.ev.id}`)).data?.name;
+    const pg = await fetch(`${BASE}/o/${A.org.slug}/e/zz-sec-ev-a`);
+    const pgText = await pg.text();
+    const ogt = (/<meta property="og:title" content="([^"]*)"/.exec(pgText) || [])[1] || '';
+    ok(pg.status === 200 && ogt.startsWith(String(evName).replace(/"/g, '&quot;')) && !ogt.includes('zz-sec team a'), `FL-66 outing og:title ${ogt} (event ${evName})`);
+    ok(lb.data?.org?.group === false, `FL-66 outing board flagged group ${lb.data?.org?.group}`);
+    const missing = await fetch(`${BASE}/o/zz-nobody-${RUN}/e/x`);
+    const missText = await missing.text();
+    ok(missing.status === 200 && /og:title" content="Fairways Live: live scoring for golf outings"/.test(missText), 'FL-66 unknown board keeps the default preview');
+  }
   // FL-20: only /embed/* may be framed by other sites; every other page
   // and the API keep their no-framing headers.
   const emb = await fetch(`${BASE}/embed/o/${A.org.slug}/e/zz-sec-ev-a`);
@@ -473,6 +486,8 @@ async function main() {
     const refMail = `zz-sec-ref-${RUN}@example.com`;
     const junkMail = `zz-sec-refjunk-${RUN}@example.com`;
     const goneMail = `zz-sec-refgone-${RUN}@example.com`;
+    const rg = await call('POST', '/api/public/lead', { headers: refIp, body: { name: 'zz ref grp', email: `zz-sec-refgrp-${RUN}@example.com`, package: 'Group: Crew', organization: 'zz-sec grp', ref: A.org.slug, via: 'grp' } });
+    ok(rg.status === 201, `FL-66 booking with grp ref -> ${rg.status} ${JSON.stringify(rg.data).slice(0, 120)}`);
     const r1 = await call('POST', '/api/public/lead', { headers: refIp, body: { name: 'zz ref', email: refMail, package: 'Outing', ref: A.org.slug, via: 'lb' } });
     ok(r1.status === 201, `booking with ref -> ${r1.status}`);
     const r2 = await call('POST', '/api/public/lead', { headers: refIp, body: { name: 'zz ref junk', email: junkMail, package: 'Outing', ref: '<b>x</b>', via: 'evil' } });
@@ -482,6 +497,8 @@ async function main() {
     const listed = await must('GET', '/api/admin/leads', {});
     const arr = Array.isArray(listed) ? listed : [];
     const L1 = arr.find((l) => l.email === refMail);
+    const LG = arr.find((l) => l.email === `zz-sec-refgrp-${RUN}@example.com`);
+    ok(LG && LG.ref_via === 'grp', `FL-66 grp ref saved -> ${JSON.stringify(LG && LG.ref_via)}`);
     ok(L1 && L1.ref_org === A.org.slug && L1.ref_via === 'lb' && L1.ref_org_name === A.org.name, `lead ref saved -> ${JSON.stringify(L1 && { ref_org: L1.ref_org, ref_via: L1.ref_via, ref_org_name: L1.ref_org_name })}`);
     for (const m of [junkMail, goneMail]) {
       const L = arr.find((l) => l.email === m);
@@ -595,6 +612,17 @@ async function main() {
       const lb4 = await call('GET', `/api/public/org/${orgSlug4}/event/${evSlug4}/leaderboard?nocache=1`);
       const rows4 = lb4.data?.leaderboard || lb4.data?.teams || lb4.data?.rows || [];
       ok(lb4.status === 200 && rows4.length === 4, `FL-68 four players on the board -> ${lb4.status} ${rows4.length}`);
+      // FL-66: link preview and the group flag on a Free board.
+      ok(lb4.data?.org?.group === true, 'FL-66 Free board flagged as a group board');
+      const page4 = await fetch(BASE + four.data.leaderboard_url);
+      const html4 = await page4.text();
+      const ogt = (/<meta property="og:title" content="([^"]*)"/.exec(html4) || [])[1] || '';
+      ok(page4.status === 200 && ogt === 'zz-sec A. vs zz-sec B. vs zz-sec C. vs zz-sec D., live', `FL-66 Free og:title ${page4.status} ${ogt}`);
+      ok(/<meta property="og:description" content="Live scores on Fairways Live"/.test(html4) && !/Ann|Bo\b|Cy\b|Di\b/.test(ogt), 'FL-66 Free og description / no full names');
+      ok(/noindex/.test(page4.headers.get('x-robots-tag') || ''), `FL-66 Free page keeps noindex ${page4.headers.get('x-robots-tag')}`);
+      const res4 = await fetch(BASE + four.data.leaderboard_url + '/results');
+      const rhtml4 = await res4.text();
+      ok(res4.status === 200 && /og:title" content="[^"]*: results"/.test(rhtml4), 'FL-66 results og:title');
       if (c4.data?.event?.id) freeEventIds.push(c4.data.event.id);
     }
   }

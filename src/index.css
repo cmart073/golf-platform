@@ -1986,3 +1986,8 @@ html {
 .plan-limit-wrap .plan-limit-note { padding-right: 2.2rem; }
 .plan-limit-close { position: absolute; top: 0.35rem; right: 0.4rem; background: none; border: none; color: var(--red-700, #b91c1c); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 0.25rem; }
 .sponsor-error { color: var(--red-700, #b91c1c); font-size: 0.85rem; margin: 0 0 0.75rem; }
+
+/* FL-66: invite on group boards */
+.start-free-line { text-align: center; font-size: 0.95rem; margin: 1.5rem 0 0.25rem; color: var(--slate-700, #334155); }
+.start-free-line a { font-weight: 600; color: var(--green-700, #15803d); }
+.ms-share-result { margin-top: 0.75rem; }

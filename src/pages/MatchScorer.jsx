@@ -1,3 +1,4 @@
+import { resultLine, shareText } from '../lib/shareResult';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -415,6 +416,19 @@ export default function MatchScorer() {
   // round inside the same group (the server decides).
   const canPlayNext = !canRematch && !!ctx.can_play_next;
   const links = ctx.links || {};
+  // FL-66: send the finished round to the group chat. The phone's share
+  // sheet when there is one, else copy. Built from what this page shows.
+  const shareResult = async () => {
+    const parByHole = Object.fromEntries(holes.map((h) => [h.hole_number, h.par]));
+    const st = computeLiveStandings(teams, holes.length, enabledGames, parByHole);
+    const short = ctx.plan?.id === 'group_free' || event.name_display === 'short';
+    const url = `${window.location.origin}${links.leaderboard_url}/results`;
+    const text = shareText(resultLine({ matchPlay: st.matchPlay, strokePlay: st.strokePlay, short }), url);
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch (e) { if (e?.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); showToast('Result copied'); } catch { showToast(text); }
+  };
   const orgSlug = orgSlugFromLinks(links);
   // FL-14: the group code that gets a group back to its round (FL-52: any
   // group plan, not only Free). Shown
@@ -1020,6 +1034,11 @@ export default function MatchScorer() {
                 )}
               </div>
             </>
+          )}
+          {event.status === 'completed' && links.leaderboard_url && (
+            <div className="ms-share-result">
+              <button type="button" className="btn btn-secondary" onClick={shareResult}>Share the result</button>
+            </div>
           )}
           {upgrading && orgSlug && <UpgradeRequest orgSlug={orgSlug} groupName="your group" onClose={() => setUpgrading(false)} />}
           {groupRound && <div className="ms-group-code">
