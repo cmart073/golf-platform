@@ -22,6 +22,7 @@ export const FREE_GAMES = ['match_play', 'stroke_play'];
 
 // FL-68: most buddy groups are four, so Free takes up to four players.
 export const FREE_MAX_PLAYERS = GROUP_PLANS.group_free.players;
+export const MAX_STROKES = 36;
 
 // "Mike & Dave", "Mike, Dave & Tom".
 export function defaultGroupName(players) {
@@ -66,6 +67,20 @@ export function cleanStart(body) {
     pars = n;
   }
 
+  // FL-72: optional strokes for net. One player gets N strokes (0-36);
+  // strokes_to is that player's place on the form (1 to 4).
+  const handicaps = players.map(() => 0);
+  const count = body.strokes_count == null || body.strokes_count === '' ? 0 : Number(body.strokes_count);
+  if (!Number.isInteger(count) || count < 0 || count > MAX_STROKES) return { error: `Strokes must be a whole number from 0 to ${MAX_STROKES}` };
+  if (count > 0) {
+    const to = Number(body.strokes_to);
+    if (!Number.isInteger(to) || to < 1 || to > players.length) return { error: 'Pick who gets the strokes' };
+    handicaps[to - 1] = count;
+  }
+  // FL-72: a saved course (picked from our own list). The server reads its
+  // pars; anything the phone sent for pars is ignored then.
+  const courseId = typeof body.course_id === 'string' && /^crs_[A-Za-z0-9_-]{4,40}$/.test(body.course_id) ? body.course_id : null;
+
   const game = FREE_GAMES.includes(body.game) ? body.game : 'match_play';
   const games = body.skins ? [game, 'skins'] : [game];
   // FL-26: ties carry over unless they untick it. Only a plain false turns
@@ -74,12 +89,15 @@ export function cleanStart(body) {
 
   return {
     players,
+    handicaps,
+    courseId,
     holes,
     pars,
     games,
     skinsCarryover,
     group: cleanText(body.group, 60) || cleanText(defaultGroupName(players), 60),
     course: cleanText(body.course, 80) || 'Our course',
+    courseTyped: !!cleanText(body.course, 80),
   };
 }
 
@@ -104,7 +122,7 @@ export function groupSlug() {
 // Group plans (Free, Foursome, Crew, League) use this for every new round.
 // skinsCarryover false stores the no-carry rule (FL-26); true stores nothing.
 // tally (FL-21): { values, unit } copied from a rematch's source round.
-export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null }) {
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -136,10 +154,15 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
       .bind(JSON.stringify(cfg), eventId));
   }
   pars.slice(0, holes).forEach((par, i) => {
+    const si = Array.isArray(hcpIndex) && Number.isInteger(hcpIndex[i]) ? hcpIndex[i] : null;
     stmts.push(db.prepare(
-      'INSERT INTO event_holes (id, event_id, hole_number, par) VALUES (?, ?, ?, ?)'
-    ).bind(newId('eh_'), eventId, i + 1, par));
+      'INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)'
+    ).bind(newId('eh_'), eventId, i + 1, par, si));
   });
+  // FL-72: strokes given at the start turn net scoring on.
+  if (entries.some((e) => Number(e.handicap_strokes) > 0)) {
+    stmts.push(db.prepare('UPDATE events SET use_handicaps = 1 WHERE id = ?').bind(eventId));
+  }
   entries.forEach((e) => {
     const hcp = Number.isInteger(Number(e.handicap_strokes)) ? Number(e.handicap_strokes) : 0;
     stmts.push(db.prepare(
@@ -151,9 +174,9 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
 }
 
 // The Free start (2 to 4 players): one entry per name.
-export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true }) {
-  const entries = players.map((p) => ({ team_name: p, players: [p], handicap_strokes: 0 }));
-  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover });
+export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null }) {
+  const entries = players.map((p, i) => ({ team_name: p, players: [p], handicap_strokes: Number(handicaps?.[i]) || 0 }));
+  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex });
 }
 
 // Turns a finished round's teams into entries for the next round: same
@@ -189,11 +212,12 @@ export async function createFreeGroup(db, start) {
       .bind(newId('sea_'), orgId, season.name, season.starts_on, season.ends_on),
   ];
   start.pars.forEach((par, i) => {
-    stmts.push(db.prepare('INSERT INTO course_holes (id, course_id, hole_number, par) VALUES (?, ?, ?, ?)')
-      .bind(newId('ch_'), courseId, i + 1, par));
+    const si = Array.isArray(start.hcpIndex) && Number.isInteger(start.hcpIndex[i]) ? start.hcpIndex[i] : null;
+    stmts.push(db.prepare('INSERT INTO course_holes (id, course_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)')
+      .bind(newId('ch_'), courseId, i + 1, par, si));
   });
   await db.batch(stmts);
-  const round = await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover });
+  const round = await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex });
   return { orgId, orgSlug: slug, ...round };
 }
 
@@ -203,4 +227,59 @@ export function roundLinks(orgSlug, eventSlug, scorerToken) {
     leaderboard_url: `/o/${orgSlug}/e/${eventSlug}`,
     season_url: `/o/${orgSlug}/season`,
   };
+}
+
+// ── FL-72: saved courses for Free starts ─────────────────────────────
+// Only courses an organizer saved (never one a Free group typed, which can
+// be a private name) with a full card. Our own table only: a public route
+// never calls the course data services (their key and daily cap are the
+// admin's).
+const SAVED_COURSE_SQL = `
+  SELECT c.id, c.name, c.city, c.state
+    FROM courses c JOIN organizations o ON o.id = c.org_id
+   WHERE COALESCE(o.group_plan, '') <> 'group_free'`;
+
+export function cleanCourseQuery(q) {
+  const s = cleanText(q, 60).replace(/[%_\\]/g, ' ').trim();
+  return s.length >= 3 ? s : null;
+}
+
+export async function searchSavedCourses(db, q, limit = 10) {
+  const term = cleanCourseQuery(q);
+  if (!term) return [];
+  const { results } = await db.prepare(
+    `${SAVED_COURSE_SQL} AND c.name LIKE ?
+       AND (SELECT COUNT(*) FROM course_holes h WHERE h.course_id = c.id) IN (9, 18)
+     ORDER BY c.name LIMIT ?`
+  ).bind(`%${term}%`, Math.min(10, limit)).all();
+  const out = [];
+  for (const c of results || []) {
+    const card = await savedCourseCard(db, c.id);
+    if (card) out.push({ id: c.id, name: c.name, city: c.city || null, state: c.state || null, holes: card.pars.length, par: card.pars.reduce((a, b) => a + b, 0) });
+  }
+  return out;
+}
+
+// { name, pars, hcp } for a saved course, or null.
+export async function savedCourseCard(db, courseId) {
+  if (!courseId) return null;
+  const c = await db.prepare(`${SAVED_COURSE_SQL} AND c.id = ?`).bind(courseId).first();
+  if (!c) return null;
+  const { results } = await db.prepare('SELECT hole_number, par, hcp_index FROM course_holes WHERE course_id = ? ORDER BY hole_number').bind(courseId).all();
+  const rows = results || [];
+  if (rows.length !== 9 && rows.length !== 18) return null;
+  if (!rows.every((h, i) => h.hole_number === i + 1 && Number.isInteger(h.par) && h.par >= 3 && h.par <= 6)) return null;
+  const hcp = rows.map((h) => (Number.isInteger(h.hcp_index) ? h.hcp_index : null));
+  return { name: c.name, pars: rows.map((h) => h.par), hcp: hcp.every((x) => x != null) ? hcp : null };
+}
+
+// Puts a saved course's card on a clean start (from cleanStart).
+export function applySavedCourse(start, card) {
+  if (!card) return { error: 'That course isn\u2019t on our list anymore. Pick another or use the standard card.' };
+  const holes = Math.min(start.holes, card.pars.length);
+  // Strokes by hole handicap only when the card has a full, distinct set
+  // for the holes played; otherwise they spread evenly.
+  let hcp = card.hcp ? card.hcp.slice(0, holes) : null;
+  if (hcp && new Set(hcp).size !== hcp.length) hcp = null;
+  return { ...start, holes, pars: card.pars.slice(0, holes), hcpIndex: hcp, course: start.courseTyped ? start.course : card.name };
 }

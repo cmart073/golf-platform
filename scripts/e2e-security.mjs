@@ -625,6 +625,42 @@ async function main() {
       ok(res4.status === 200 && /og:title" content="[^"]*: results"/.test(rhtml4), 'FL-66 results og:title');
       if (c4.data?.event?.id) freeEventIds.push(c4.data.event.id);
     }
+    // FL-72: strokes for net, saved-course pars, course search, manifest.
+    const st = await call('POST', '/api/public/start-round', { headers: ip68, body: { player1: 'zz-sec Gi', player2: 'zz-sec Ro', strokes_to: 2, strokes_count: 6, holes: 9, group: `zz-sec strokes ${RUN}`, course: `zz-sec freecourse ${RUN}` } });
+    ok(st.status === 201, `FL-72 start with strokes -> ${st.status} ${JSON.stringify(st.data).slice(0, 120)}`);
+    if (st.status === 201) {
+      const cs = await call('GET', `/api/score/match/${st.data.scorer_url.split('/').pop()}/context`);
+      const hs = (cs.data?.teams || []).map((t) => Number(t.handicap_strokes));
+      ok(hs[0] === 0 && hs[1] === 6, `FL-72 strokes saved ${JSON.stringify(hs)}`);
+      const evRow = await call('GET', `/api/admin/events/${cs.data?.event?.id}`);
+      const evObj = evRow.data?.event || evRow.data || {};
+      ok(Number(evObj.use_handicaps) === 1, `FL-72 net turned on ${evObj.use_handicaps}`);
+      if (cs.data?.event?.id) freeEventIds.push(cs.data.event.id);
+    }
+    const badStrokes = await call('POST', '/api/public/start-round', { headers: ip68, body: { player1: 'zz-sec Gi', player2: 'zz-sec Ro', strokes_to: 3, strokes_count: 6 } });
+    ok(badStrokes.status === 400, `FL-72 strokes to a missing player -> ${badStrokes.status}`);
+    const csIp = { 'CF-Connecting-IP': `198.18.1.${Math.floor(Math.random() * 200)}` };
+    const aCourse = await must('GET', `/api/admin/courses/${A.courseId}`, {});
+    const aCourseName = aCourse?.name || aCourse?.course?.name;
+    const aPars = (aCourse?.holes || aCourse?.course?.holes || []).map((h) => h.par);
+    const srch = await call('GET', `/api/public/courses?q=${encodeURIComponent(String(aCourseName))}`, { headers: csIp });
+    const hit = (srch.data?.courses || []).find((c) => c.id === A.courseId);
+    ok(srch.status === 200 && hit && hit.holes === 18 && hit.par === aPars.reduce((x, y) => x + y, 0) && !('org_id' in hit) && !('org_name' in hit), `FL-72 course search ${srch.status} ${JSON.stringify(srch.data).slice(0, 200)}`);
+    const freeSrch = await call('GET', `/api/public/courses?q=${encodeURIComponent(`zz-sec freecourse ${RUN}`)}`, { headers: csIp });
+    ok(freeSrch.status === 200 && (freeSrch.data?.courses || []).length === 0, `FL-72 Free group's typed course is not listed ${JSON.stringify(freeSrch.data)}`);
+    const shortQ = await call('GET', '/api/public/courses?q=ab', { headers: csIp });
+    ok(shortQ.status === 200 && (shortQ.data?.courses || []).length === 0, 'FL-72 short course query returns nothing');
+    const cr = await call('POST', '/api/public/start-round', { headers: ip68, body: { player1: 'zz-sec Ka', player2: 'zz-sec Lu', course_id: A.courseId, holes: 9, pars: [3, 3, 3, 3, 3, 3, 3, 3, 3], group: `zz-sec course ${RUN}` } });
+    ok(cr.status === 201, `FL-72 start on a saved course -> ${cr.status} ${JSON.stringify(cr.data).slice(0, 120)}`);
+    if (cr.status === 201) {
+      const cc = await call('GET', `/api/score/match/${cr.data.scorer_url.split('/').pop()}/context`);
+      const pars = (cc.data?.holes || []).map((h) => h.par);
+      ok(pars.length === 9 && JSON.stringify(pars) === JSON.stringify(aPars.slice(0, 9)), `FL-72 saved course pars used ${JSON.stringify(pars)} vs ${JSON.stringify(aPars)}`);
+      if (cc.data?.event?.id) freeEventIds.push(cc.data.event.id);
+    }
+    const man = await fetch(BASE + '/manifest.webmanifest');
+    const manJson = await man.json().catch(() => null);
+    ok(man.status === 200 && manJson?.short_name === 'Fairways Live' && manJson?.display === 'standalone', `FL-72 manifest ${man.status}`);
   }
   if (fs.status === 201) {
     const fTok = fs.data.scorer_url.split('/').pop();

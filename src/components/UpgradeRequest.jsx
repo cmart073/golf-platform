@@ -62,8 +62,8 @@ export default function UpgradeRequest({ orgSlug, orgId = null, groupName, onClo
             {options.map(p => (
               <label key={p.id} className={`ss-upgrade-plan ${plan === p.id ? 'active' : ''}`}>
                 <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} />
-                <strong>{p.name}</strong> <span>{p.price} a season</span>
-                <small>{p.sub}</small>
+                <strong>{p.name}</strong> <span>{p.price} a season{p.perPlayer ? `, ${p.perPlayer}` : ''}</span>
+                <ul className="ss-upgrade-adds">{(p.adds || []).map((a) => <li key={a}>{a}</li>)}</ul>
               </label>
             ))}
           </fieldset>

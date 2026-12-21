@@ -1,5 +1,6 @@
 // FL-19: Free rounds are cleared 72 hours after the last score.
 import { Link } from 'react-router-dom';
+import { hoursLeft, keepLine } from '../lib/freeKeep.js';
 
 export const FREE_TTL_HOURS = 72;
 
@@ -18,6 +19,15 @@ export function formatKeptUntil(iso) {
 export function FreeKeptLine({ expiresAt, onUpgrade, style }) {
   const when = formatKeptUntil(expiresAt);
   if (!when) return null;
+  const soon = hoursLeft(expiresAt);
+  if (soon && onUpgrade) {
+    return (
+      <p className="free-kept free-soon" style={{ fontSize: '0.85rem', margin: '0.5rem 0', textAlign: 'center', ...style }}>
+        {keepLine(soon)}{' '}
+        <button type="button" className="link-btn" onClick={onUpgrade} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>Keep them</button>
+      </p>
+    );
+  }
   return (
     <p className="free-kept" style={{ fontSize: '0.8rem', opacity: 0.75, margin: '0.5rem 0', textAlign: 'center', ...style }}>
       {onUpgrade

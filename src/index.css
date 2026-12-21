@@ -1675,7 +1675,8 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   .lp-nav-links { gap: 1rem; }
   .lp-nav-links a:not(.lp-nav-cta):not(.lp-nav-keep) { display: none; }
   .lp-nav-links { gap: 0.75rem; }
-  .lp-nav-links .lp-nav-keep { font-size: 0.9rem; }
+  .lp-nav-links .lp-nav-keep { font-size: 0.9rem; white-space: nowrap; }
+  .lp-nav-links .lp-nav-cta { white-space: nowrap; }
   .lp-feature-grid { grid-template-columns: 1fr; }
   .lp-feature-lg { grid-column: span 1; }
   .lp-trust { gap: 0.85rem; }
@@ -1991,3 +1992,14 @@ html {
 .start-free-line { text-align: center; font-size: 0.95rem; margin: 1.5rem 0 0.25rem; color: var(--slate-700, #334155); }
 .start-free-line a { font-weight: 600; color: var(--green-700, #15803d); }
 .ms-share-result { margin-top: 0.75rem; }
+/* FL-72 */
+.ss-upgrade-adds { margin: 0.25rem 0 0 1.1rem; padding: 0; font-size: 0.82rem; }
+.ss-upgrade-adds li { margin: 0.1rem 0; }
+.ms-upgrade-moment { font-size: 0.88rem; opacity: 0.85; }
+.fs-ready-actions { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.75rem 0; }
+.fs-ready-actions .lp-btn { justify-content: center; }
+.fs-more { margin: 0.5rem 0; }
+.fs-more summary { cursor: pointer; font-weight: 600; }
+.fs-course-hits { list-style: none; margin: 0.25rem 0; padding: 0; }
+.fs-course-hits li button { background: none; border: 0; padding: 0.3rem 0; text-align: left; cursor: pointer; font: inherit; text-decoration: underline; }
+.fs-strokes { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: end; margin-top: 0.5rem; }

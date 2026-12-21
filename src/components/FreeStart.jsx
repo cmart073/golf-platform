@@ -54,15 +54,39 @@ export function GroupCode({ code }) {
   );
 }
 
+// FL-72: the ready screen leads with two things (open the scorecard, send
+// the leaderboard); the copy boxes and the group code sit under More.
+function ShareBoard({ path }) {
+  const [done, setDone] = useState('');
+  const url = absolute(path);
+  const send = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Our round on Fairways Live', url }); return; }
+    } catch (e) { if (e?.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(url); setDone('Link copied'); setTimeout(() => setDone(''), 2000); } catch {}
+  };
+  return (
+    <button type="button" className="lp-btn lp-btn-ghost" onClick={send}>{done || 'Send your buddies the leaderboard'}</button>
+  );
+}
+
 export function FreeRoundReady({ round, onAnother }) {
   return (
     <div className="lp-book-done">
       <h3>You're on the tee.</h3>
       <p>{round.players?.join(' vs ')}. Your round is live now. Open the scorecard and enter each hole as you play.</p>
-      <p><a className="lp-btn lp-btn-primary" href={round.scorer_url}>Open the scorecard</a></p>
-      <CopyLink path={round.scorer_url} label="Scorecard link. Keep it: it's your key, and anyone with it can enter scores." />
-      <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddies (view only)" />
-      {round.group_code && <GroupCode code={round.group_code} />}
+      <div className="fs-ready-actions">
+        <a className="lp-btn lp-btn-primary" href={round.scorer_url}>Open the scorecard</a>
+        <ShareBoard path={round.leaderboard_url} />
+      </div>
+      <p className="lp-book-fine">The scorecard link is your key: anyone with it can enter scores, so keep it in your group.</p>
+      <p className="lp-book-fine">Add this to your home screen so next week is one tap.</p>
+      <details className="fs-more">
+        <summary>More</summary>
+        <CopyLink path={round.scorer_url} label="Scorecard link. Keep it: it's your key, and anyone with it can enter scores." />
+        <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddies (view only)" />
+        {round.group_code && <GroupCode code={round.group_code} />}
+      </details>
       <p className="lp-book-fine">
         When you're done, tap Finish round to lock the scores.
         Next time, start a new free round, or upgrade to keep your group and its season.
@@ -73,12 +97,57 @@ export function FreeRoundReady({ round, onAnother }) {
   );
 }
 
+// FL-72: pick a saved course so the pars are real. Our own list only.
+function CoursePicker({ picked, onPick }) {
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState([]);
+  const [msg, setMsg] = useState('');
+  const search = async () => {
+    setMsg('');
+    if (q.trim().length < 3) { setMsg('Type at least 3 letters of the course name.'); return; }
+    try {
+      const r = await api.searchCourses(q.trim());
+      setHits(r.courses || []);
+      if (!(r.courses || []).length) setMsg('No saved course matches. Use the standard card or enter your pars.');
+    } catch (e) { setMsg(e.message || 'Search failed. Try again.'); }
+  };
+  if (picked) {
+    return (
+      <div className="fs-pars">
+        <span>Course: <strong>{picked.name}</strong>, par {picked.par}, {picked.holes} holes.</span>{' '}
+        <button type="button" className="fs-textbtn" onClick={() => onPick(null)}>Use a different card</button>
+      </div>
+    );
+  }
+  return (
+    <div className="fs-pars">
+      <label>Find your course (optional)
+        <span className="fs-link-row">
+          <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} placeholder="Course name"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
+          <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={search}>Search</button>
+        </span>
+      </label>
+      {msg && <small>{msg}</small>}
+      {hits.length > 0 && (
+        <ul className="fs-course-hits">
+          {hits.map((c) => (
+            <li key={c.id}><button type="button" onClick={() => { onPick(c); setHits([]); }}>
+              {c.name}{c.city ? `, ${c.city}` : ''}{c.state ? ` ${c.state}` : ''} (par {c.par}, {c.holes} holes)
+            </button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function FreeStart() {
   // "Start a new free round" from a finished Free scorecard (FL-18) comes
   // back with ?again=1: the names come from this phone only, nothing from
   // the server, so a Free round's data still ends with that round.
   const [form, setForm] = useState(() => {
-    const blank = { player1: '', player2: '', player3: '', player4: '', holes: '18', game: 'match_play', skins: false, skins_carryover: true, course: '', group: '', website: '' };
+    const blank = { player1: '', player2: '', player3: '', player4: '', strokes_to: '2', strokes_count: '0', holes: '18', game: 'match_play', skins: false, skins_carryover: true, course: '', group: '', website: '' };
     try {
       if (new URLSearchParams(window.location.search).get('again') !== '1') return blank;
       const names = savedFreeRound()?.players;
@@ -90,6 +159,7 @@ export default function FreeStart() {
     } catch { return blank; }
   });
   const [editPars, setEditPars] = useState(false);
+  const [savedCourse, setSavedCourse] = useState(null);
   const [pars, setPars] = useState(STANDARD_PARS);
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');
@@ -113,7 +183,11 @@ export default function FreeStart() {
         ...(form.skins && !form.skins_carryover ? { skins_carryover: false } : {}),
         course: form.course, group: form.group, website: form.website,
       };
-      if (editPars) body.pars = shownPars;
+      if (savedCourse) body.course_id = savedCourse.id;
+      else if (editPars) body.pars = shownPars;
+      if (Number(form.strokes_count) > 0) { body.strokes_count = Number(form.strokes_count); // Blank optional boxes are skipped on the server, so send the place among the filled names.
+        const filled = [1, 2, 3, 4].filter((i) => i <= 2 || form[`player${i}`].trim());
+        body.strokes_to = filled.indexOf(Number(form.strokes_to)) + 1; }
       const r = await api.startFreeRound(body);
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       saveFreeRound(r);
@@ -162,7 +236,26 @@ export default function FreeStart() {
         {form.skins && (
           <label className="fs-check"><input type="checkbox" checked={form.skins_carryover} onChange={set('skins_carryover')} /> Ties carry over to the next hole</label>
         )}
-        <div className="fs-pars">
+        {/* FL-72: strokes for net */}
+        <div className="fs-strokes">
+          <label>Give strokes (optional)
+            <select value={form.strokes_count} onChange={set('strokes_count')}>
+              {Array.from({ length: 37 }, (_, n) => <option key={n} value={String(n)}>{n === 0 ? 'None' : n}</option>)}
+            </select>
+          </label>
+          {Number(form.strokes_count) > 0 && (
+            <label>to
+              <select value={form.strokes_to} onChange={set('strokes_to')}>
+                {[1, 2, 3, 4].filter((i) => i <= 2 || form[`player${i}`].trim()).map((i) => (
+                  <option key={i} value={String(i)}>{form[`player${i}`].trim() || `Player ${i}`}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {Number(form.strokes_count) > 0 && <small>Scored as net. Strokes go on the hardest holes when the course card has them, else spread evenly.</small>}
+        </div>
+        <CoursePicker picked={savedCourse} onPick={setSavedCourse} />
+        {!savedCourse && <div className="fs-pars">
           <span>Pars: par {totalPar} card{editPars ? '' : ' (a standard layout)'}.</span>{' '}
           <button type="button" className="fs-textbtn" onClick={() => setEditPars((v) => !v)}>{editPars ? 'Use the standard card' : 'Enter your course\u2019s pars'}</button>
           {editPars && (
@@ -176,7 +269,7 @@ export default function FreeStart() {
               ))}
             </div>
           )}
-        </div>
+        </div>}
       </fieldset>
       <input className="lp-hp" tabIndex="-1" autoComplete="off" value={form.website} onChange={set('website')} aria-hidden="true" />
       {error && <div className="lp-book-error">{error}</div>}

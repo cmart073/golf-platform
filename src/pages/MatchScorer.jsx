@@ -1027,6 +1027,7 @@ export default function MatchScorer() {
           {event.status === 'completed' && !canRematch && !canPlayNext && (
             <>
               <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
+              <p className="ms-upgrade-moment">On Foursome, this round would be on your season table.</p>
               <div className="ms-round-actions">
                 <a className="btn btn-primary" href="/?plan=free&again=1#book">Start a new free round</a>
                 {orgSlug && (
