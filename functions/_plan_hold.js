@@ -1,0 +1,98 @@
+// FL-70: paid groups play now, invoice after.
+//
+// A Foursome or Crew booking request gets a one-time start link. The group
+// it starts is made on the paid plan at once (so the FL-19 Free sweep, which
+// only ever touches group_free, never sees it) and held for HOLD_DAYS while
+// Chris approves and invoices it. If he declines, or the days pass with no
+// approval, the group locks: pages stay open, but no new rounds or scores.
+// Nothing here deletes anything.
+//
+// Abuse limits: one held start per email and per network every 30 days, and
+// at most SITE_DAILY_CAP a day site-wide. Over a limit, the request is
+// saved as before with no instant group.
+
+import { json, newToken } from './_shared.js';
+import { hit } from './_rate_limit.js';
+
+export const HOLD_DAYS = 14;
+export const SITE_DAILY_CAP = 20;
+export const PER_DAYS = 30;
+// Booking package label -> plan id for the plans that may start on the spot.
+export const STARTABLE = { 'Group: Foursome': 'foursome', 'Group: Crew': 'crew' };
+export const LOCKED_MESSAGE = 'This group is locked until Chris approves its invoice. Your rounds and pages are still here.';
+
+export function holdUntilIso(nowMs = Date.now()) {
+  return new Date(nowMs + HOLD_DAYS * 86400000).toISOString();
+}
+
+// { held, locked, until } for an organization row, or null when not held.
+export function holdState(org, nowMs = Date.now()) {
+  if (!org || !org.plan_pending || !org.plan_hold_until) return null;
+  const until = Date.parse(org.plan_hold_until);
+  if (!Number.isFinite(until)) return null;
+  const locked = until <= nowMs;
+  return { held: !locked, locked, until: org.plan_hold_until, plan: org.plan_pending };
+}
+
+export async function orgHold(db, orgId, nowMs = Date.now()) {
+  if (!orgId) return null;
+  try {
+    const org = await db.prepare('SELECT plan_pending, plan_hold_until FROM organizations WHERE id = ?').bind(orgId).first();
+    return holdState(org, nowMs);
+  } catch { return null; } // before migration 0038
+}
+
+// For score and round writes: a 423 when the event's group is locked.
+// Never throws (a database hiccup must not block scoring).
+export async function lockedWriteReply(db, event, nowMs = Date.now()) {
+  try {
+    const s = await orgHold(db, event?.org_id, nowMs);
+    return s && s.locked ? json({ error: LOCKED_MESSAGE, locked: true }, 423, { 'Cache-Control': 'no-store' }) : null;
+  } catch { return null; }
+}
+
+async function sha(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+export const tokenHash = sha;
+
+// May this booking start on the spot? Checks the limits; counts this one
+// when it may. Returns { ok, reason }.
+export async function mayStartNow(db, { pkg, email, ip, nowMs = Date.now() }) {
+  if (!STARTABLE[pkg]) return { ok: false, reason: 'plan' };
+  const since = new Date(nowMs - PER_DAYS * 86400000).toISOString();
+  try {
+    const prior = await db.prepare(
+      `SELECT COUNT(*) AS n FROM leads WHERE lower(email) = lower(?) AND created_at >= ?
+         AND (start_token_hash IS NOT NULL OR org_id IN (SELECT id FROM organizations WHERE plan_pending IS NOT NULL))`
+    ).bind(email, since).first();
+    if (Number(prior?.n) > 0) return { ok: false, reason: 'email' };
+  } catch { return { ok: false, reason: 'not ready' }; } // before migration 0038
+  const net = await hit(db, `held:ip:${ip}`, 1, PER_DAYS * 86400);
+  if (!net.allowed) return { ok: false, reason: 'network' };
+  const site = await hit(db, 'held:all', SITE_DAILY_CAP, 86400);
+  if (!site.allowed) return { ok: false, reason: 'site' };
+  return { ok: true };
+}
+
+// Gives a lead its one-time start link token. Returns the token or null.
+export async function issueStartToken(db, leadId) {
+  const token = newToken(32);
+  try {
+    const r = await db.prepare('UPDATE leads SET start_token_hash = ? WHERE id = ? AND org_id IS NULL').bind(await sha(token), leadId).run();
+    return Number(r?.meta?.changes) ? token : null;
+  } catch { return null; }
+}
+
+// The lead a start token belongs to (unused, under 30 days old), or null.
+export async function leadForToken(db, token, nowMs = Date.now()) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9]{32}$/.test(token)) return null;
+  try {
+    const lead = await db.prepare('SELECT id, package, organization, email, created_at FROM leads WHERE start_token_hash = ? AND org_id IS NULL')
+      .bind(await sha(token)).first();
+    if (!lead || !STARTABLE[lead.package]) return null;
+    if (Date.parse(lead.created_at) < nowMs - PER_DAYS * 86400000) return null;
+    return { ...lead, plan: STARTABLE[lead.package] };
+  } catch { return null; }
+}

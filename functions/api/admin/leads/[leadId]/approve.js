@@ -19,6 +19,36 @@ import {
 } from '../../../../_welcome.js';
 import { tickApproved } from '../../../../_onboarding.js';
 
+async function approveHeld(context, lead, org, body) {
+  const { env } = context;
+  const db = env.DB;
+  const plan = String(body.plan || org.plan_pending);
+  if (!APPROVE_PLANS.includes(plan) || !GROUP_PLANS[plan]?.group) return err('Pick a group plan.');
+  const email = normEmail(body.email || lead.email);
+  if (!email) return err('Enter a valid organizer email.');
+  const sendTo = normEmail(lead.email);
+  await db.batch([
+    db.prepare('UPDATE organizations SET group_plan = ?, plan_pending = NULL, plan_hold_until = NULL WHERE id = ?').bind(plan, org.id),
+    db.prepare("INSERT INTO org_members (id, org_id, email, role) SELECT ?, ?, ?, 'organizer' WHERE NOT EXISTS (SELECT 1 FROM org_members WHERE org_id = ? AND email = ?)")
+      .bind(newId('om_'), org.id, email, org.id, email),
+    db.prepare("UPDATE leads SET status = 'booked' WHERE id = ?").bind(lead.id),
+  ]);
+  const access = await addToOrganizersGroup(env, email);
+  const mail = welcomeEmail({ name: lead.name, email, orgName: org.name, plan });
+  const welcome = body.send_email === false || !sendTo ? { skipped: 'not sent' } : await sendWelcome(context, { to: sendTo, ...mail });
+  const onboarding = await tickApproved(db, lead.id, { access, welcome });
+  return json({
+    org: { id: org.id, slug: org.slug, name: org.name, plan },
+    organizer: email,
+    held_approved: true,
+    access,
+    welcome,
+    mailto: sendTo ? mailtoLink(sendTo, mail) : null,
+    invoice: invoiceAmount(lead.package, { nonprofit: false, founding: false }),
+    onboarding,
+  }, 201);
+}
+
 export async function onRequestPost(context) {
   const { request, env, params } = context;
   if (!isOwner(context)) return err('Only the owner can approve bookings.', 403);
@@ -29,7 +59,14 @@ export async function onRequestPost(context) {
 
   const lead = await db.prepare('SELECT * FROM leads WHERE id = ?').bind(String(params.leadId || '')).first();
   if (!lead) return err('Booking request not found', 404);
-  if (lead.org_id) return err('This booking is already set up.', 409);
+  // FL-70: a group that started on its booking's link is already playing,
+  // held for this approval. Approving keeps it (same links), ends the hold,
+  // adds the organizer login and sends the welcome, as for any booking.
+  if (lead.org_id) {
+    const heldOrg = await db.prepare('SELECT id, slug, name, group_plan, plan_pending FROM organizations WHERE id = ?').bind(lead.org_id).first().catch(() => null);
+    if (!heldOrg || !heldOrg.plan_pending) return err('This booking is already set up.', 409);
+    return approveHeld(context, lead, heldOrg, body);
+  }
   if (lead.source === 'season_upgrade' || lead.source === 'admin_upgrade') return err('This is an upgrade for a group that already exists. Change its plan on the group page.', 409);
 
   const name = String(body.name || '').trim().slice(0, 120);

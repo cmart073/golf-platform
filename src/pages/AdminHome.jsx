@@ -30,6 +30,15 @@ function leadChips(l) {
   return chips;
 }
 
+// FL-70: a paid group already playing before its invoice.
+function heldLine(l) {
+  const until = l.held_until ? new Date(l.held_until) : null;
+  if (!until || Number.isNaN(until.getTime())) return 'Group already playing, waiting on your approval';
+  return until.getTime() > Date.now()
+    ? `Group already playing: approve by ${until.toLocaleDateString()} or it locks (nothing is deleted)`
+    : 'Group locked: not approved in time (approve to unlock)';
+}
+
 function refLine(l) {
   const who = l.ref_org_name || l.ref_org;
   const where = VIA_LABEL[l.ref_via];
@@ -119,7 +128,8 @@ export default function AdminHome() {
   };
 
   // FL-55: a paid booking that isn't set up yet can be approved in one press.
-  const canApprove = (l) => !l.org_id && l.source !== 'season_upgrade' && l.source !== 'admin_upgrade' && l.status !== 'closed' && l.package !== 'Group: Free';
+  // FL-70: a group that started on its booking link waits here for approval too.
+  const canApprove = (l) => (!l.org_id || !!l.held_plan) && l.source !== 'season_upgrade' && l.source !== 'admin_upgrade' && l.status !== 'closed' && l.package !== 'Group: Free';
   const [justApproved, setJustApproved] = useState([]);
   const approved = (l) => {
     setJustApproved(prev => [...prev, l.id]);
@@ -217,6 +227,7 @@ export default function AdminHome() {
                       {leadChips(l).map((c) => <span key={c} className="plan-chip">{c}</span>)}
                     </div>
                   )}
+                  {l.held_plan && <div style={{ color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>{heldLine(l)}</div>}
                   {holdDaysLeft(l) != null && <div style={{ color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>Upgrade request: rounds kept {holdDaysLeft(l)} more {holdDaysLeft(l) === 1 ? 'day' : 'days'}</div>}
                   <div>{[l.package || 'No plan picked', l.event_name, l.event_date, l.course, l.teams ? `${l.teams} teams` : null].filter(Boolean).join(' · ')}</div>
                   <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>
@@ -225,7 +236,7 @@ export default function AdminHome() {
                   <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>{new Date(l.created_at).toLocaleString()}</div>
                   <OnboardingChecklist lead={l} onToggle={toggleOnboarding} />
                   {(canApprove(l) || justApproved.includes(l.id)) && <ApproveLead lead={l} onDone={approved} />}
-                  {l.org_id && l.source !== 'season_upgrade' && l.source !== 'admin_upgrade' && !justApproved.includes(l.id) && <ResendWelcome lead={l} />}
+                  {l.org_id && !l.held_plan && l.source !== 'season_upgrade' && l.source !== 'admin_upgrade' && !justApproved.includes(l.id) && <ResendWelcome lead={l} />}
                 </div>
                 <select value={l.status} onChange={(e) => updateLead(l.id, e.target.value)} style={{ alignSelf: 'flex-start' }}>
                   {['new', 'contacted', 'booked', 'closed'].map(s => <option key={s} value={s}>{s}</option>)}

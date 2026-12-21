@@ -505,6 +505,83 @@ async function main() {
       ok(L && L.ref_org == null && L.ref_via == null, `junk/unknown ref stored -> ${JSON.stringify(L && { ref_org: L.ref_org, ref_via: L.ref_via })}`);
     }
   }
+  // FL-70: Foursome/Crew bookings can start playing now, held 14 days for
+  // approval; League can't; one per email; closing the request locks the
+  // group (read-only, nothing deleted); approving ends the hold.
+  {
+    const ipA = { 'CF-Connecting-IP': `198.19.0.${Math.floor(Math.random() * 200)}` };
+    const ipB = { 'CF-Connecting-IP': `198.19.1.${Math.floor(Math.random() * 200)}` };
+    const ipC = { 'CF-Connecting-IP': `198.19.2.${Math.floor(Math.random() * 200)}` };
+    const ipD = { 'CF-Connecting-IP': `198.19.3.${Math.floor(Math.random() * 200)}` };
+    const m1 = `zz-sec-held1-${RUN}@example.com`;
+    const m2 = `zz-sec-held2-${RUN}@example.com`;
+    const heldEvents = [];
+    const L1 = await call('POST', '/api/public/lead', { headers: ipA, body: { name: 'zz held one', email: m1, organization: `zz-sec held one ${RUN}`, package: 'Group: Foursome' } });
+    ok(L1.status === 201 && /^[A-Za-z0-9]{32}$/.test(L1.data?.start_token || '') && L1.data?.hold_days === 14, `FL-70 Foursome booking offers a start ${L1.status} ${JSON.stringify(L1.data).slice(0, 120)}`);
+    const again = await call('POST', '/api/public/lead', { headers: ipB, body: { name: 'zz held one', email: m1, organization: 'x', package: 'Group: Crew' } });
+    ok(again.status === 201 && !again.data?.start_token, `FL-70 second start for the same email refused ${JSON.stringify(again.data)}`);
+    const lg = await call('POST', '/api/public/lead', { headers: ipC, body: { name: 'zz held league', email: `zz-sec-heldlg-${RUN}@example.com`, organization: 'x', package: 'Group: League' } });
+    ok(lg.status === 201 && !lg.data?.start_token, 'FL-70 League stays request-only');
+    const listed0 = await must('GET', '/api/admin/leads', {});
+    ok(!JSON.stringify(listed0).includes('start_token_hash'), 'FL-70 admin list carries the start link hash');
+    if (L1.data?.start_token) {
+      const s1 = await call('POST', '/api/public/start-round', { headers: ipA, body: { player1: 'zz-sec Hu', player2: 'zz-sec Iv', player3: 'zz-sec Jo', holes: 9, held_token: L1.data.start_token } });
+      ok(s1.status === 201 && s1.data?.plan === 'foursome' && s1.data?.held_until, `FL-70 held start -> ${s1.status} ${JSON.stringify(s1.data).slice(0, 160)}`);
+      const reuse = await call('POST', '/api/public/start-round', { headers: ipA, body: { player1: 'zz-sec Hu', player2: 'zz-sec Iv', held_token: L1.data.start_token } });
+      ok(reuse.status === 410, `FL-70 start link works once -> ${reuse.status}`);
+      if (s1.status === 201) {
+        const tok = s1.data.scorer_url.split('/').pop();
+        const c1 = await call('GET', `/api/score/match/${tok}/context`);
+        heldEvents.push(c1.data?.event?.id);
+        ok(c1.data?.plan?.id === 'foursome' && c1.data?.plan_hold?.locked === false && !c1.data?.self_serve && !c1.data?.free_expires_at, `FL-70 held context ${JSON.stringify({ plan: c1.data?.plan, hold: c1.data?.plan_hold })}`);
+        const sc = await call('POST', `/api/score/match/${tok}/hole`, { body: { hole_number: 1, scores: c1.data.teams.map((t) => ({ team_id: t.id, strokes: 4 })) } });
+        ok(sc.status === 200, `FL-70 held group scores -> ${sc.status}`);
+        const orgs = await must('GET', '/api/admin/orgs', {});
+        const o1 = (Array.isArray(orgs) ? orgs : orgs.orgs || []).find((o) => o.slug === s1.data.season_url.split('/')[2]);
+        ok(o1 && o1.group_plan === 'foursome', `FL-70 held org is on Foursome, never Free ${o1 && o1.group_plan}`);
+        // Closing the request locks the group: no scores or rounds; pages open.
+        const lead1 = (await must('GET', '/api/admin/leads', {})).find((l) => l.email === m1 && l.org_id);
+        ok(lead1 && lead1.held_plan === 'foursome', `FL-70 admin sees the held group ${JSON.stringify(lead1 && { held_plan: lead1.held_plan })}`);
+        await must('PATCH', '/api/admin/leads', { body: { id: lead1?.id, status: 'closed' } });
+        const sc2 = await call('POST', `/api/score/match/${tok}/hole`, { body: { hole_number: 2, scores: c1.data.teams.map((t) => ({ team_id: t.id, strokes: 4 })) } });
+        ok(sc2.status === 423 && sc2.data?.locked === true, `FL-70 locked group can't score -> ${sc2.status}`);
+        const fin = await call('POST', `/api/score/match/${tok}/round`, { body: { action: 'finish' } });
+        ok(fin.status === 423, `FL-70 locked group can't finish/start rounds -> ${fin.status}`);
+        const c2 = await call('GET', `/api/score/match/${tok}/context`);
+        ok(c2.status === 200 && c2.data?.plan_hold?.locked === true, 'FL-70 locked context still opens');
+        const lbL = await call('GET', `/api/public${s1.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard?nocache=1`);
+        ok(lbL.status === 200 && (lbL.data?.teams || []).length === 3, `FL-70 locked board still public ${lbL.status}`);
+        // The Free sweep never touches it.
+        await call('POST', '/api/admin/free-retention', { body: {} });
+        const c3 = await call('GET', `/api/score/match/${tok}/context`);
+        ok(c3.status === 200, `FL-70 sweep left the held group alone -> ${c3.status}`);
+      }
+    }
+    // Approve a second held group: hold ends, organizer added, scoring works.
+    const L2 = await call('POST', '/api/public/lead', { headers: ipD, body: { name: 'zz held two', email: m2, organization: `zz-sec held two ${RUN}`, package: 'Group: Crew' } });
+    ok(L2.status === 201 && L2.data?.start_token, `FL-70 Crew booking offers a start ${JSON.stringify(L2.data).slice(0, 100)}`);
+    if (L2.data?.start_token) {
+      const s2 = await call('POST', '/api/public/start-round', { headers: ipD, body: { player1: 'zz-sec Ka', player2: 'zz-sec Le', holes: 9, held_token: L2.data.start_token } });
+      ok(s2.status === 201 && s2.data?.plan === 'crew', `FL-70 crew held start ${s2.status}`);
+      const lead2 = (await must('GET', '/api/admin/leads', {})).find((l) => l.email === m2);
+      const ap = await call('POST', `/api/admin/leads/${lead2?.id}/approve`, { body: { plan: 'crew', email: m2, send_email: false } });
+      ok(ap.status === 201 && ap.data?.held_approved === true && ap.data?.org?.plan === 'crew', `FL-70 approve held -> ${ap.status} ${JSON.stringify(ap.data).slice(0, 160)}`);
+      if (s2.status === 201) {
+        const tok2 = s2.data.scorer_url.split('/').pop();
+        const c4 = await call('GET', `/api/score/match/${tok2}/context`);
+        heldEvents.push(c4.data?.event?.id);
+        ok(c4.data?.plan_hold === null && c4.data?.plan?.id === 'crew', `FL-70 approved group has no hold ${JSON.stringify(c4.data?.plan_hold)}`);
+        const sc4 = await call('POST', `/api/score/match/${tok2}/hole`, { body: { hole_number: 1, scores: c4.data.teams.map((t) => ({ team_id: t.id, strokes: 5 })) } });
+        ok(sc4.status === 200, `FL-70 approved group scores -> ${sc4.status}`);
+      }
+      const ap2 = await call('POST', `/api/admin/leads/${lead2?.id}/approve`, { body: { plan: 'crew', email: m2, send_email: false } });
+      ok(ap2.status === 409, `FL-70 second approve refused -> ${ap2.status}`);
+    }
+    for (const id of heldEvents.filter(Boolean)) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
   const leadDel = await call('DELETE', '/api/admin/leads', { body: { id: realLead.data?.id } });
   ok(leadDel.status === 405 || leadDel.status === 404, `leads DELETE should not exist -> ${leadDel.status}`);
 

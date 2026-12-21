@@ -25,6 +25,7 @@ import { cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, eventFormat, largestTeam, rematchAllowed } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound, holdUntil } from '../../../../_free_retention.js';
+import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
@@ -54,6 +55,9 @@ export async function onRequestPost(context) {
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
+  // FL-70: a held group that wasn't approved is read-only.
+  const lockedGone = await lockedWriteReply(db, event);
+  if (lockedGone) return lockedGone;
   const plan = planInfo(event.group_plan);
   if (!plan.group) return err('Your organizer starts and finishes this round.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);

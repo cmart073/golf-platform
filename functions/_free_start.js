@@ -198,15 +198,21 @@ export function rematchEntries(teams) {
 }
 
 // Makes the group (org, course, season) and its first live round.
-export async function createFreeGroup(db, start) {
+// FL-70: held is { plan, until } for a paid group that starts before its
+// invoice; it is made on that plan (never group_free) and held until then.
+export async function createFreeGroup(db, start, held = null) {
   const orgId = newId('org_');
   const courseId = newId('crs_');
   const slug = groupSlug();
   const season = defaultSeason();
   const stmts = [
-    db.prepare(
-      "INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking) VALUES (?, ?, ?, ?, 'group_free', 1)"
-    ).bind(orgId, slug, start.group, now()),
+    held
+      ? db.prepare(
+        'INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking, plan_pending, plan_hold_until) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+      ).bind(orgId, slug, start.group, now(), held.plan, held.plan, held.until)
+      : db.prepare(
+        "INSERT INTO organizations (id, slug, name, created_at, group_plan, season_tracking) VALUES (?, ?, ?, ?, 'group_free', 1)"
+      ).bind(orgId, slug, start.group, now()),
     db.prepare('INSERT INTO courses (id, org_id, name) VALUES (?, ?, ?)').bind(courseId, orgId, start.course),
     db.prepare('INSERT INTO seasons (id, org_id, name, starts_on, ends_on) VALUES (?, ?, ?, ?, ?)')
       .bind(newId('sea_'), orgId, season.name, season.starts_on, season.ends_on),

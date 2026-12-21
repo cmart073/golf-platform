@@ -6,6 +6,7 @@ import { json, err } from '../../../../_shared.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { dayOf } from '../../../../_dayof.js';
 import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { orgHold } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
 
 function safeJsonArray(raw, fallback = []) {
@@ -174,6 +175,7 @@ export async function onRequestGet(context) {
     }
   }
 
+  const hold = await orgHold(db, event.org_id);
   return json({
     event: {
       id: event.id,
@@ -202,6 +204,9 @@ export async function onRequestGet(context) {
     // here, so the hold and the upgrade cover it. Main link only.
     can_play_next: !!(free.free && free.held && event.status === 'completed' && !group),
     plan: { id: planInfo(event.org_group_plan).id, rematch: !!planInfo(event.org_group_plan).features.rematch },
+    // FL-70: a paid group playing before its invoice: when the hold ends,
+    // and whether it has locked (read-only).
+    plan_hold: hold ? { until: hold.until, locked: hold.locked } : null,
     links: event.org_slug ? {
       leaderboard_url: event.leaderboard_visible ? `/o/${event.org_slug}/e/${event.slug}` : null,
       season_url: Number(event.org_season_tracking) === 1 ? `/o/${event.org_slug}/season` : null,

@@ -11,7 +11,7 @@ import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
-import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
+import { FreeExpired, FreeKeptLine, FreeHeldLine, PlanHoldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -1005,6 +1005,7 @@ export default function MatchScorer() {
       {groupRound && (
         <div className="ms-self-serve">
           {ctx.free_held_until && <FreeHeldLine until={ctx.free_held_until} />}
+          {ctx.plan_hold && <PlanHoldLine hold={ctx.plan_hold} />}
           {!ctx.free_held_until && ctx.free_expires_at && <FreeKeptLine expiresAt={ctx.free_expires_at} onUpgrade={orgSlug ? () => setUpgrading(true) : undefined} />}
           {event.status === 'live' && (
             <>

@@ -9,6 +9,7 @@ import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { resolveReferral } from '../../_referral.js';
 import { foundingOpen, cleanEin, NONPROFIT_PACKAGES } from '../../_pricing.js';
+import { mayStartNow, issueStartToken, HOLD_DAYS } from '../../_plan_hold.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -129,6 +130,14 @@ export async function onRequestPost(context) {
     }
   }
 
+  // FL-70: a Foursome or Crew group can start playing now, held for Chris's
+  // approval. Only within the abuse limits; otherwise saved as before.
+  let startToken = null;
+  try {
+    const may = await mayStartNow(env.DB, { pkg: lead.package, email: lead.email, ip: clientIp(request) });
+    if (may.ok) startToken = await issueStartToken(env.DB, id);
+  } catch (e) { console.error('[held-start]', String(e?.message || e).slice(0, 200)); }
+
   emailChris(context, {
     subject: 'New booking request',
     lines: [
@@ -138,11 +147,12 @@ export async function onRequestPost(context) {
       ['Founding rate', extra.founding ? 'yes ($995, 2027 season)' : null],
       ['Nonprofit', extra.nonprofit ? (extra.ein ? `yes, EIN ${extra.ein}` : 'yes, letter to follow') : null],
       ['Format', lead.format],
+      ['Play now', startToken ? `Offered: the group can start playing now, held ${HOLD_DAYS} days for your approval (approve or close it in the admin).` : null],
       ['Note', lead.notes],
       ['', termsLine()],
       ['', 'Open https://fairwayslive.com/admin to answer it.'],
     ],
   });
 
-  return json({ ok: true, id }, 201);
+  return json({ ok: true, id, ...(startToken ? { start_token: startToken, hold_days: HOLD_DAYS } : {}) }, 201);
 }

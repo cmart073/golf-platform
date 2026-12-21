@@ -260,6 +260,7 @@ function BookingForm() {
   const paid = choice && choice.price && choice.price !== '$0';
   const nonprofitOk = NONPROFIT_IDS.includes(plan);
   const [sentFounding, setSentFounding] = useState(false);
+  const [startToken, setStartToken] = useState(null);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -276,7 +277,9 @@ function BookingForm() {
       if (form.nonprofit && form.ein.trim()) body.ein = form.ein.trim();
     }
     try {
-      await api.submitLead(body);
+      const r = await api.submitLead(body);
+      // FL-70: Foursome and Crew can start playing now (held for approval).
+      setStartToken(r && typeof r.start_token === 'string' ? r.start_token : null);
       setSentFounding(plan === 'season' && founding);
       setState('sent');
     } catch (ex) {
@@ -284,6 +287,16 @@ function BookingForm() {
       setState('idle');
     }
   };
+
+  if (state === 'sent' && startToken) {
+    return (
+      <div className="lp-book-done">
+        <h3>You're set. Your group can play now.</h3>
+        <p>Chris will send one invoice for the season. Start your first round below.</p>
+        <FreeStart heldToken={startToken} planName={choice?.name} />
+      </div>
+    );
+  }
 
   if (state === 'sent') {
     return (

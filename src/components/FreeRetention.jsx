@@ -49,6 +49,19 @@ export function FreeHeldLine({ until, style }) {
   );
 }
 
+// FL-70: a paid group playing before its invoice is approved.
+export function PlanHoldLine({ hold, style }) {
+  if (!hold) return null;
+  const when = formatKeptUntil(hold.until);
+  return (
+    <p className="free-kept plan-hold" style={{ fontSize: '0.85rem', margin: '0.5rem 0', textAlign: 'center', ...style }}>
+      {hold.locked
+        ? 'This group is locked until Chris approves its invoice. Your rounds and pages are still here.'
+        : `Waiting on your invoice. If it isn't approved by ${when}, the group locks (nothing is deleted).`}
+    </p>
+  );
+}
+
 // Full screen for a link whose Free round has been cleared.
 export function FreeExpired({ compact = false }) {
   if (compact) {

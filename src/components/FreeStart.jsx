@@ -92,7 +92,9 @@ export function FreeRoundReady({ round, onAnother }) {
         Next time, start a new free round, or upgrade to keep your group and its season.
         {onAnother && <> Not your group? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>
-      <p className="lp-book-fine fs-retention">This Free round disappears 72 hours after the last score. Upgrade to keep it.</p>
+      {round.held_until
+        ? <p className="lp-book-fine fs-retention">Your group is kept. Chris will send one invoice for the season.</p>
+        : <p className="lp-book-fine fs-retention">This Free round disappears 72 hours after the last score. Upgrade to keep it.</p>}
     </div>
   );
 }
@@ -142,7 +144,9 @@ function CoursePicker({ picked, onPick }) {
   );
 }
 
-export default function FreeStart() {
+// FL-70: heldToken starts a paid group (Foursome or Crew) on its booking's
+// one-time link; it plays now and is held for Chris's approval.
+export default function FreeStart({ heldToken = null, planName = null } = {}) {
   // "Start a new free round" from a finished Free scorecard (FL-18) comes
   // back with ?again=1: the names come from this phone only, nothing from
   // the server, so a Free round's data still ends with that round.
@@ -176,6 +180,7 @@ export default function FreeStart() {
     setError('');
     try {
       const body = {
+        ...(heldToken ? { held_token: heldToken } : {}),
         player1: form.player1, player2: form.player2,
         ...(form.player3.trim() ? { player3: form.player3 } : {}),
         ...(form.player4.trim() ? { player4: form.player4 } : {}),
@@ -277,11 +282,17 @@ export default function FreeStart() {
         {state === 'sending' ? 'Starting...' : 'Start our round'}
       </button>
       <AgreeLine />
-      <p className="lp-book-fine">
-        Free for up to 4 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
-        only people with the link can find.
-      </p>
-      <p className="lp-book-fine fs-retention">Free rounds disappear 72 hours after the last score. Upgrade to keep them.</p>
+      {heldToken ? (
+        <p className="lp-book-fine">Your {planName || 'group'} plan: you get a scorecard link and a group code to keep, and your rounds stay all season. Chris will send one invoice for the season.</p>
+      ) : (
+        <>
+          <p className="lp-book-fine">
+            Free for up to 4 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
+            only people with the link can find.
+          </p>
+          <p className="lp-book-fine fs-retention">Free rounds disappear 72 hours after the last score. Upgrade to keep them.</p>
+        </>
+      )}
     </form>
   );
 }

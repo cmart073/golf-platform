@@ -4,6 +4,7 @@ import { newId, json, err, now } from '../../../_shared.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
+import { lockedWriteReply } from '../../../_plan_hold.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.accessToken);
@@ -35,6 +36,9 @@ export async function onRequestPost(context) {
   if (!event) return err('Event not found', 404);
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
+  // FL-70: a held group that wasn't approved is read-only.
+  const lockedGone = await lockedWriteReply(db, event);
+  if (lockedGone) return lockedGone;
 
   // Check EVENT lock
   if (event.locked_at || event.status === 'completed') {

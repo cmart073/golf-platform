@@ -16,6 +16,7 @@ import { TALLY_GAMES, cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { logAudit } from '../../../../_audit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 const UPGRADE_NOTE = 'The points tally comes with Foursome and up.';
@@ -66,6 +67,9 @@ export async function onRequestPut(context) {
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
+  // FL-70: a held group that wasn't approved is read-only.
+  const lockedGone = await lockedWriteReply(db, event);
+  if (lockedGone) return lockedGone;
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
 
   const cfg = safeJsonObj(event.bet_config_json, {});

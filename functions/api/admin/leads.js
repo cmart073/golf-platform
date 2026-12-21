@@ -30,17 +30,29 @@ export async function onRequestGet({ request, env }) {
   let results;
   try {
     ({ results } = await env.DB.prepare(
-      `SELECT leads.*, o.name AS ref_org_name FROM leads
+      `SELECT leads.*, o.name AS ref_org_name, h.plan_pending AS held_plan, h.plan_hold_until AS held_until FROM leads
          LEFT JOIN organizations o ON leads.ref_org IS NOT NULL AND o.slug = leads.ref_org
+         LEFT JOIN organizations h ON h.id = leads.org_id
         ORDER BY leads.created_at DESC LIMIT 200`
     ).all());
   } catch (e) {
     if (!missingColumn(e)) throw e;
+    try {
+      ({ results } = await env.DB.prepare(
+        `SELECT leads.*, o.name AS ref_org_name FROM leads
+           LEFT JOIN organizations o ON leads.ref_org IS NOT NULL AND o.slug = leads.ref_org
+          ORDER BY leads.created_at DESC LIMIT 200`
+      ).all());
+    } catch (e2) {
+      if (!missingColumn(e2)) throw e2;
     ({ results } = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 200').all());
+    }
   }
   // FL-42: onboarding checklist. Rows from before migration 0034 have no
   // onboarding_json key at all; the admin then hides the checklist.
-  return json((results || []).map((l) => {
+  return json((results || []).map((row) => {
+    // FL-70: the start link's hash never leaves the server.
+    const { start_token_hash, ...l } = row;
     if (!('onboarding_json' in l)) return l;
     const { onboarding_json, ...rest } = l;
     return { ...rest, onboarding: parseOnboarding(onboarding_json) };
@@ -68,5 +80,14 @@ export async function onRequestPatch({ request, env }) {
   }
   if (!id || !STATUSES.includes(status)) return err('id and a valid status are required');
   await env.DB.prepare('UPDATE leads SET status = ? WHERE id = ?').bind(status, id).run();
+  // FL-70: closing a request whose group started on the spot ends its hold
+  // now, so the group locks (read-only). Nothing is deleted.
+  if (status === 'closed') {
+    try {
+      await env.DB.prepare(
+        'UPDATE organizations SET plan_hold_until = ? WHERE id = (SELECT org_id FROM leads WHERE id = ?) AND plan_pending IS NOT NULL'
+      ).bind(new Date().toISOString(), id).run();
+    } catch (e) { if (!missingColumn(e)) throw e; }
+  }
   return json({ ok: true });
 }

@@ -4,9 +4,10 @@
 // season table. See _free_start.js.
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
-import { cleanStart, createFreeGroup, roundLinks, savedCourseCard, applySavedCourse } from '../../_free_start.js';
+import { cleanStart, cleanText, createFreeGroup, roundLinks, savedCourseCard, applySavedCourse } from '../../_free_start.js';
 import { assignCode } from '../../_group_code.js';
 import { maybeSweep } from '../../_free_retention.js';
+import { leadForToken, holdUntilIso } from '../../_plan_hold.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -36,7 +37,24 @@ export async function onRequestPost(context) {
   const site = await hit(env.DB, 'start:all', 150, 86400);
   if (!site.allowed) return err('Lots of groups are starting right now. Please try again in a little while.', 429);
 
-  const made = await createFreeGroup(env.DB, start);
+  // FL-70: a Foursome or Crew booking's one-time start link makes the group
+  // on its paid plan, held 14 days for Chris's approval. The link works once.
+  let held = null;
+  let heldLead = null;
+  if (body.held_token != null) {
+    heldLead = await leadForToken(env.DB, body.held_token);
+    if (!heldLead) return err('That start link was already used or has run out. Your booking request is still in; Chris will reach out.', 410);
+    held = { plan: heldLead.plan, until: holdUntilIso() };
+    if (!cleanText(body.group, 60) && heldLead.organization) start = { ...start, group: cleanText(heldLead.organization, 60) };
+  }
+
+  const made = await createFreeGroup(env.DB, start, held);
+  if (heldLead) {
+    // Claim the link; if someone used it a second earlier, this one stays
+    // a plain held group with no lead, which Chris can see in the admin.
+    await env.DB.prepare('UPDATE leads SET start_token_hash = NULL, org_id = ? WHERE id = ? AND org_id IS NULL')
+      .bind(made.orgId, heldLead.id).run();
+  }
   // FL-14: the group code is shown once, here; only its hash is stored.
   const groupCode = await assignCode(env.DB, made.orgId);
   maybeSweep(context);
@@ -44,6 +62,7 @@ export async function onRequestPost(context) {
   return json({
     ok: true,
     group: start.group,
+    ...(held ? { plan: held.plan, held_until: held.until } : {}),
     players: start.players,
     group_code: groupCode,
     ...roundLinks(made.orgSlug, made.slug, made.scorerToken),

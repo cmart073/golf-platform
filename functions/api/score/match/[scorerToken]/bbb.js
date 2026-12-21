@@ -1,6 +1,7 @@
 import { newId, json, err, now } from '../../../../_shared.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
+import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 export async function onRequestPost(context) {
@@ -23,6 +24,9 @@ export async function onRequestPost(context) {
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
+  // FL-70: a held group that wasn't approved is read-only.
+  const lockedGone = await lockedWriteReply(db, event);
+  if (lockedGone) return lockedGone;
   if (event.locked_at || event.status === 'completed') {
     return err('Event is locked — scores cannot be changed', 403);
   }
