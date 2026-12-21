@@ -15,6 +15,9 @@ test('free start, score, 72-hour line, upgrade panel', async ({ page }) => {
   await page.getByLabel('Your buddy *', { exact: true }).fill('zz-smoke Dave');
   await page.getByLabel('Group name (optional)').fill(`zz-smoke free ${RUN}`);
   await page.getByRole('button', { name: 'Start our round' }).click();
+  // FL-72: the ready screen leads with the scorecard; the code is under More.
+  await expect(page.getByRole('link', { name: 'Open the scorecard' })).toBeVisible({ timeout: 15000 });
+  await page.locator('details.fs-more > summary').click();
   const code = page.getByLabel('Your group code');
   await expect(code).toBeVisible({ timeout: 15000 });
   await expect(code).toHaveValue(/^[a-z]+-[a-z]+-[a-z]+-[0-9]{2}$/);

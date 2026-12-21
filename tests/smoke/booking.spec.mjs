@@ -48,6 +48,8 @@ test.describe('booking form', () => {
       }
       await form.getByRole('button', { name: 'Get started' }).click();
       await expect(page.locator('.lp-book-done')).toBeVisible({ timeout: 15000 });
+      // FL-70: Foursome and Crew can start playing now (each test uses its own network and email).
+      if (id === 'foursome' || id === 'crew') await expect(page.getByText('Your group can play now')).toBeVisible();
       errs.check();
     });
   }
