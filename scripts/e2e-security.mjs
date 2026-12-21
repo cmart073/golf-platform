@@ -572,6 +572,12 @@ async function main() {
   const fs = await call('POST', '/api/public/start-round', { headers: freeIp, body: { player1: 'zz-sec Mike', player2: 'zz-sec Dave', holes: 9, group: `zz-sec free ${RUN}`, skins: true } });
   ok(fs.status === 201 && /^\/match\/[A-Za-z0-9]{32}$/.test(fs.data?.scorer_url || ''), `free start -> ${fs.status} ${JSON.stringify(fs.data).slice(0, 160)}`);
   const freeEventIds = [];
+  // FL-64: the home page meta leads with a free round for groups.
+  {
+    const home = await fetch(BASE + '/');
+    const homeHtml = await home.text();
+    ok(home.status === 200 && /Start a free round for your group/.test(homeHtml) && !/Season points tables/.test(homeHtml), 'FL-64 home meta description');
+  }
   // FL-68: Free takes up to 4 players; a fifth is refused.
   {
     const ip68 = { 'CF-Connecting-IP': `198.18.0.${Math.floor(Math.random() * 200)}` };

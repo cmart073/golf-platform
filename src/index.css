@@ -1673,7 +1673,9 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 
 @media (max-width: 640px) {
   .lp-nav-links { gap: 1rem; }
-  .lp-nav-links a:not(.lp-nav-cta) { display: none; }
+  .lp-nav-links a:not(.lp-nav-cta):not(.lp-nav-keep) { display: none; }
+  .lp-nav-links { gap: 0.75rem; }
+  .lp-nav-links .lp-nav-keep { font-size: 0.9rem; }
   .lp-feature-grid { grid-template-columns: 1fr; }
   .lp-feature-lg { grid-column: span 1; }
   .lp-trust { gap: 0.85rem; }

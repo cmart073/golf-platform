@@ -74,6 +74,7 @@ const GROUP_PLANS = [
     who: 'You and up to 3 buddies',
     // FL-35: since FL-19 a Free round is kept 72 hours after its last score.
     items: [
+      'No app, no sign-up, nothing to pay',
       'Live scorecard and leaderboard for up to 4 players',
       'Match play or stroke play, skins optional',
       'Kept 72 hours after your last score',
@@ -217,6 +218,10 @@ function pickPlan(e, id) {
   window.dispatchEvent(new CustomEvent('fl-plan', { detail: id }));
   document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
 }
+
+// FL-64: every buddy entry point opens the booking form with Free picked.
+export const FREE_LINK = '/?plan=free#book';
+function startFree(e) { pickPlan(e, 'free'); }
 
 const EMPTY = { name: '', email: '', phone: '', organization: '', event_date: '', teams: '', course: '', notes: '', website: '', nonprofit: false, ein: '' };
 
@@ -394,7 +399,8 @@ export default function Landing() {
             <a href="#how">How it works</a>
             <a href="#pricing">Pricing</a>
             <a href="#groups">Golf groups</a>
-            <a href="/login">Log in</a>
+            <a href="/login" className="lp-nav-keep">Log in</a>
+            <a href={FREE_LINK} onClick={startFree} className="lp-nav-keep lp-nav-free">Start free</a>
             <a href="#book" className="lp-nav-cta">Get started</a>
           </div>
         </div>
@@ -413,7 +419,7 @@ export default function Landing() {
               <em>beautifully</em> done.
             </h1>
             <p className="lp-lede">
-              Real-time leaderboards and any game you play, for charity and company outings, golf courses, and the friends who tee it up every week.
+              Real-time leaderboards and any game you play. Free for your golf buddies, set up for you for outings, leagues and courses.
             </p>
             <div className="lp-audience">
               <a href="#pricing" className="lp-aud">
@@ -424,9 +430,9 @@ export default function Landing() {
                 <strong>Golf courses</strong>
                 <span>Leagues and member events all season.</span>
               </a>
-              <a href="#groups" className="lp-aud">
+              <a href={FREE_LINK} onClick={startFree} className="lp-aud">
                 <strong>Golf groups and buddies</strong>
-                <span>A season points table. Try a round free with your foursome.</span>
+                <span>Live match play and skins for your group. Free, no app, no sign-up.</span>
               </a>
             </div>
             <div className="lp-cta-row">
@@ -434,6 +440,7 @@ export default function Landing() {
                 Get started
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
               </a>
+              <a href={FREE_LINK} onClick={startFree} className="lp-btn lp-btn-ghost lp-btn-free">Start a free round</a>
             </div>
           </div>
 
@@ -663,7 +670,6 @@ export default function Landing() {
           <div className="lp-price-grid">
             {PACKAGES.map((p) => (
               <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
-                {p.featured && <div className="lp-price-tag">Most booked</div>}
                 <h3>{p.name}</h3>
                 <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
                 {p.includes && <div className="lp-plan-includes">{p.includes}</div>}
@@ -700,7 +706,6 @@ export default function Landing() {
           <div className="lp-group-grid">
             {GROUP_PLANS.map((p) => (
               <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
-                {p.featured && <div className="lp-price-tag">Most groups</div>}
                 <h3>{p.name}</h3>
                 <div className="lp-group-who">{p.who}</div>
                 <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
@@ -715,7 +720,10 @@ export default function Landing() {
             ))}
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Free starts right here in a minute, with no email or card. Free rounds are kept 72 hours. Paid plans are invoiced once a season.
+            Free starts right here in a minute, with no email or card. Paid plans are invoiced once a season.
+          </p>
+          <p className="lp-lede lp-lede-sm lp-group-trust" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
+            No ads. Free rounds are deleted 72 hours after the last score. I'm Chris, a golfer and software engineer, and I built this for my own group.
           </p>
           <p className="lp-lede lp-lede-sm lp-group-outing-note" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
             Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan.
@@ -742,6 +750,7 @@ export default function Landing() {
           <p>Charity outings, course leagues, the Tuesday skins game. If there's a scorecard, there's a case for doing it live.</p>
           <div className="lp-cta-row lp-cta-row-center">
             <a href="#book" className="lp-btn lp-btn-primary">Get started</a>
+            <a href={FREE_LINK} onClick={startFree} className="lp-btn lp-btn-ghost lp-btn-free">Start a free round</a>
           </div>
         </div>
       </section>
