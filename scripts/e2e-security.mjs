@@ -525,7 +525,7 @@ async function main() {
     const listed0 = await must('GET', '/api/admin/leads', {});
     ok(!JSON.stringify(listed0).includes('start_token_hash'), 'FL-70 admin list carries the start link hash');
     if (L1.data?.start_token) {
-      const s1 = await call('POST', '/api/public/start-round', { headers: ipA, body: { player1: 'zz-sec Hu', player2: 'zz-sec Iv', player3: 'zz-sec Jo', holes: 9, held_token: L1.data.start_token } });
+      const s1 = await call('POST', '/api/public/start-round', { headers: ipA, body: { player1: 'zz-sec Hu', player2: 'zz-sec Iv', player3: 'zz-sec Jo', holes: 9, course: `zz-sec heldcourse ${RUN}`, held_token: L1.data.start_token } });
       ok(s1.status === 201 && s1.data?.plan === 'foursome' && s1.data?.held_until, `FL-70 held start -> ${s1.status} ${JSON.stringify(s1.data).slice(0, 160)}`);
       const reuse = await call('POST', '/api/public/start-round', { headers: ipA, body: { player1: 'zz-sec Hu', player2: 'zz-sec Iv', held_token: L1.data.start_token } });
       ok(reuse.status === 410, `FL-70 start link works once -> ${reuse.status}`);
@@ -561,7 +561,10 @@ async function main() {
     const L2 = await call('POST', '/api/public/lead', { headers: ipD, body: { name: 'zz held two', email: m2, organization: `zz-sec held two ${RUN}`, package: 'Group: Crew' } });
     ok(L2.status === 201 && L2.data?.start_token, `FL-70 Crew booking offers a start ${JSON.stringify(L2.data).slice(0, 100)}`);
     if (L2.data?.start_token) {
-      const s2 = await call('POST', '/api/public/start-round', { headers: ipD, body: { player1: 'zz-sec Ka', player2: 'zz-sec Le', holes: 9, held_token: L2.data.start_token } });
+      // Review (Dec 21): the same link sent twice at once starts one group only.
+      const both = await Promise.all([1, 2].map(() => call('POST', '/api/public/start-round', { headers: ipD, body: { player1: 'zz-sec Ka', player2: 'zz-sec Le', holes: 9, held_token: L2.data.start_token } })));
+      const s2 = both.find((r) => r.status === 201) || both[0];
+      ok(both.filter((r) => r.status === 201).length === 1 && both.some((r) => r.status === 410), `FL-70 start link sent twice at once makes one group ${both.map((r) => r.status)}`);
       ok(s2.status === 201 && s2.data?.plan === 'crew', `FL-70 crew held start ${s2.status}`);
       const lead2 = (await must('GET', '/api/admin/leads', {})).find((l) => l.email === m2);
       const ap = await call('POST', `/api/admin/leads/${lead2?.id}/approve`, { body: { plan: 'crew', email: m2, send_email: false } });
@@ -759,6 +762,8 @@ async function main() {
     ok(srch.status === 200 && hit && hit.holes === 18 && hit.par === aPars.reduce((x, y) => x + y, 0) && !('org_id' in hit) && !('org_name' in hit), `FL-72 course search ${srch.status} ${JSON.stringify(srch.data).slice(0, 200)}`);
     const freeSrch = await call('GET', `/api/public/courses?q=${encodeURIComponent(`zz-sec freecourse ${RUN}`)}`, { headers: csIp });
     ok(freeSrch.status === 200 && (freeSrch.data?.courses || []).length === 0, `FL-72 Free group's typed course is not listed ${JSON.stringify(freeSrch.data)}`);
+    const heldSrch = await call('GET', `/api/public/courses?q=${encodeURIComponent(`zz-sec heldcourse ${RUN}`)}`, { headers: csIp });
+    ok(heldSrch.status === 200 && !(heldSrch.data?.courses || []).some((c) => /zz-sec heldcourse/.test(c.name)), `Review: group-plan typed courses are not listed ${JSON.stringify(heldSrch.data).slice(0, 160)}`);
     const shortQ = await call('GET', '/api/public/courses?q=ab', { headers: csIp });
     ok(shortQ.status === 200 && (shortQ.data?.courses || []).length === 0, 'FL-72 short course query returns nothing');
     const cr = await call('POST', '/api/public/start-round', { headers: ip68, body: { player1: 'zz-sec Ka', player2: 'zz-sec Lu', course_id: A.courseId, holes: 9, pars: [3, 3, 3, 3, 3, 3, 3, 3, 3], group: `zz-sec course ${RUN}` } });

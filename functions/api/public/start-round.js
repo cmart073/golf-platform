@@ -7,7 +7,7 @@ import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { cleanStart, cleanText, createFreeGroup, roundLinks, savedCourseCard, applySavedCourse } from '../../_free_start.js';
 import { assignCode } from '../../_group_code.js';
 import { maybeSweep } from '../../_free_retention.js';
-import { leadForToken, holdUntilIso } from '../../_plan_hold.js';
+import { leadForToken, holdUntilIso, tokenHash } from '../../_plan_hold.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -44,15 +44,19 @@ export async function onRequestPost(context) {
   if (body.held_token != null) {
     heldLead = await leadForToken(env.DB, body.held_token);
     if (!heldLead) return err('That start link was already used or has run out. Your booking request is still in; Chris will reach out.', 410);
+    // Review (Dec 21): claim the one-time link before making the group, so
+    // two requests sent at once can't both start a held paid group.
+    const claim = await env.DB.prepare('UPDATE leads SET start_token_hash = NULL WHERE id = ? AND start_token_hash = ? AND org_id IS NULL')
+      .bind(heldLead.id, await tokenHash(body.held_token)).run();
+    if (!Number(claim?.meta?.changes)) return err('That start link was already used or has run out. Your booking request is still in; Chris will reach out.', 410);
     held = { plan: heldLead.plan, until: holdUntilIso() };
     if (!cleanText(body.group, 60) && heldLead.organization) start = { ...start, group: cleanText(heldLead.organization, 60) };
   }
 
   const made = await createFreeGroup(env.DB, start, held);
   if (heldLead) {
-    // Claim the link; if someone used it a second earlier, this one stays
-    // a plain held group with no lead, which Chris can see in the admin.
-    await env.DB.prepare('UPDATE leads SET start_token_hash = NULL, org_id = ? WHERE id = ? AND org_id IS NULL')
+    // The link was claimed above; tie the lead to its group.
+    await env.DB.prepare('UPDATE leads SET org_id = ? WHERE id = ? AND org_id IS NULL')
       .bind(made.orgId, heldLead.id).run();
   }
   // FL-14: the group code is shown once, here; only its hash is stored.

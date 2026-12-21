@@ -79,3 +79,14 @@ t('web manifest is linked and complete', () => {
   assert.ok(m.icons.some((i) => i.sizes === '512x512'));
   assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /<link rel="manifest" href="\/manifest\.webmanifest" \/>/);
 });
+
+// Review (Dec 21): the public course search leaves out every group plan's
+// typed courses (Free, Foursome, Crew, League, Trip, held starts included).
+{
+  const { GROUP_PLAN_IDS } = await import('../functions/_season.js');
+  const src = readFileSync(new URL('../functions/_free_start.js', import.meta.url), 'utf8');
+  const line = src.split('\n').find((l) => l.includes('COALESCE(o.group_plan') && l.includes('NOT IN'));
+  assert.ok(line, 'saved course SQL filters group plans');
+  for (const id of GROUP_PLAN_IDS) assert.ok(line.includes(`'${id}'`), `course search leaves out ${id}`);
+  console.log('PASS public course search leaves out every group plan');
+}
