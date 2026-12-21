@@ -372,6 +372,15 @@ function BookingForm() {
 }
 
 export default function Landing() {
+  // A shared link like /?plan=free#book (Instagram bio, story link sticker)
+  // lands on the start form. The browser's own jump to #book runs before
+  // React has drawn the form, so it lands on the hero; scroll once here.
+  useEffect(() => {
+    if (window.location.hash !== '#book') return;
+    const id = requestAnimationFrame(() => document.getElementById('book')?.scrollIntoView());
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   return (
     <div className="landing">
       {/* ═══ NAV ═══ */}
