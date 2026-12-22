@@ -513,11 +513,18 @@ export default function MatchScorer() {
   const handleSaveHole = async () => {
     // Check every box before sending. A blank box is fine (partial hole); a
     // 0, 21 or typo is shown on its box and nothing is sent.
+    // Send only boxes this phone changed from what it loaded: several carts
+    // share one scorer link (Crew, Trip), and resending a value loaded earlier
+    // would undo another cart's newer correction on this hole.
     const scores = [];
     const errors = {};
+    let filled = 0;
     for (const t of teams) {
       const raw = String(holeScores[t.id] ?? '').trim();
       if (raw === '') continue;
+      filled++;
+      const loaded = t.scores[selectedHole];
+      if (loaded != null && raw === String(loaded)) continue;
       const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
       if (!(n >= 1 && n <= 20)) { errors[t.id] = 'Enter 1 to 20'; continue; }
       scores.push({ team_id: t.id, strokes: n });
@@ -530,7 +537,12 @@ export default function MatchScorer() {
       return;
     }
     setHoleErrors({});
-    if (scores.length === 0) { showToast('Enter at least one score'); return; }
+    if (scores.length === 0) {
+      if (filled === 0) { showToast('Enter at least one score'); return; }
+      showToast(`Hole ${selectedHole} has no changes`);
+      setSelectedHole((selectedHole % holes.length) + 1);
+      return;
+    }
     setSaving(true);
     try {
       const outcome = await submitMatchHoleQueued({ scorerToken, hole_number: selectedHole, scores });
