@@ -1,5 +1,5 @@
 import React from 'react';
-import { PRESETS } from '../../../functions/_game_guide.js';
+import { presetsFor } from '../../../functions/_game_guide.js';
 import { GuideToggle } from '../../components/GameGuide';
 import PlanLimitNote from '../../components/PlanLimitNote.jsx';
 
@@ -9,7 +9,9 @@ const GROUPS = [
   ['custom', 'Something else', ''],
 ];
 
-export default function PresetStep({ selected, onPick, isLocked = () => false, limit = null }) {
+export default function PresetStep({ selected, onPick, isLocked = () => false, limit = null, showPrivate = false }) {
+  // Private games show for the owner only (_game_guide.js PRIVATE_PRESETS).
+  const presets = presetsFor(showPrivate);
   return (
     <section className="wiz-section">
       <header className="wiz-section-head">
@@ -26,7 +28,7 @@ export default function PresetStep({ selected, onPick, isLocked = () => false, l
             {sub && <span>{sub}</span>}
           </div>
           <div className="wiz-preset-grid">
-            {PRESETS.filter((p) => p.group === group).map((p) => (
+            {presets.filter((p) => p.group === group).map((p) => (
               <div
                 key={p.id}
                 role="button"

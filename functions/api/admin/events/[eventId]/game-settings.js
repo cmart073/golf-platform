@@ -1,6 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { newToken, json, err } from '../../../../_shared.js';
 import { readSkinsCarryover, setSkinsCarryover } from '../../../../_game_scoring.js';
+import { checkPrivateGames, eventFormat } from '../../../../_plan_limits.js';
 
 // Builds a SET clause from an object of column→value pairs, returning both
 // the SQL fragment and the bound values in matching order. Caller is
@@ -32,8 +33,11 @@ export async function onRequestPost(context) {
   if (normalized.error) return err(normalized.error);
   const enabledGamesJson = JSON.stringify(normalized.games);
 
-  const event = await db.prepare('SELECT id, scorer_token, bet_config_json FROM events WHERE id = ?').bind(eventId).first();
+  const event = await db.prepare('SELECT id, org_id, format_preset, enabled_games_json, scorer_token, bet_config_json FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
+  // Private games (Jeff Martin): only an event that already has it keeps it.
+  const privateRefused = await checkPrivateGames(context, db, event.org_id, { games: normalized.games }, eventFormat(event));
+  if (privateRefused) return privateRefused;
 
   // Resolve scoring mode: explicit organizer choice wins; otherwise derive
   // from event_type (V1 form) or from the format mix.

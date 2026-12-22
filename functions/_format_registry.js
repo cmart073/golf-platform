@@ -1,4 +1,4 @@
-import { GAME_GUIDE, GAME_SIDES, guideKeyForGame } from './_game_guide.js';
+import { GAME_GUIDE, GAME_SIDES, guideKeyForGame, isPrivateGame } from './_game_guide.js';
 
 // Canonical registry for game formats supported by the platform.
 // Single source of truth for: validation, UI metadata, scoring-mode
@@ -210,8 +210,10 @@ export function canUseDistributed(games) {
 }
 
 // Public-facing list (drop internal-only fields) for the wizard / UI.
-export function listFormatsForUI() {
-  return FORMATS.map((f) => ({
+// showPrivate: only the owner (or an event that already uses a private game)
+// sees private games such as Jeff Martin.
+export function listFormatsForUI({ showPrivate = false } = {}) {
+  return FORMATS.filter((f) => showPrivate || !isPrivateGame(f.id)).map((f) => ({
     guide: GAME_GUIDE[guideKeyForGame(f.id)] || null,
     sides: GAME_SIDES[f.id] || null,
     id: f.id,
@@ -221,6 +223,6 @@ export function listFormatsForUI() {
     default_mode: f.default_mode,
     supports_distributed: f.supports_distributed,
     bbb_member: Boolean(f.bbb_member),
-    conflicts_with: f.conflicts_with,
+    conflicts_with: showPrivate ? f.conflicts_with : f.conflicts_with.filter((c) => !isPrivateGame(c)),
   }));
 }

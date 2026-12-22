@@ -243,7 +243,7 @@ export default function EventDetail() {
         onUpdate={load} showToast={showToast}
         scoringMode={scoringMode} setScoringMode={setScoringMode} scoringModeMeta={scoringModeMeta}
         enabledGames={enabledGames} toggleGame={toggleGame} hasBBB={hasBBB}
-        jmShowMulligans={jmShowMulligans} setJmShowMulligans={setJmShowMulligans}
+        jmShowMulligans={jmShowMulligans} setJmShowMulligans={setJmShowMulligans} owner={owner}
         showSideGamesOnLb={showSideGamesOnLb} setShowSideGamesOnLb={setShowSideGamesOnLb}
         skinsCarryover={skinsCarryover} setSkinsCarryover={setSkinsCarryover}
         saveGameSettings={saveGameSettings} />

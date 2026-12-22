@@ -9,6 +9,7 @@
 
 import { planFor, entryPlayers, GROUP_PLANS } from './_season.js';
 import { ctToday, longDate } from './_pricing.js';
+import { isPrivateGame, isPrivatePreset } from './_game_guide.js';
 
 export const PLAN_FEATURES = {
   full:       { branding: true,  sponsors: true,  double_points: true,  best_rounds: true,  custom_points: true,  rematch: true,  leagues: true, play_groups: true },
@@ -426,6 +427,44 @@ export function checkFormat(context, plan, next, before = null) {
   const was = before ? formatReasons(plan, before) : [];
   const reason = formatReasons(plan, next).find((r) => !was.includes(r));
   return reason ? denyFormat(plan, reason) : null;
+}
+
+// ── Private games (Chris, Dec 21, 2026) ──────────────────────────────
+// Jeff Martin is Chris's own family game. Nobody else can pick it: the
+// owner can, and so can an org he already set it up in (the two family
+// orgs below, or any org that already has an event using it, which only
+// the owner can create). Events that already use it keep working; turning
+// it off is always allowed. The reply never names the game.
+export const PRIVATE_GAME_ORGS = ['org_6f2d74f216eb4c19a262', 'org_91ec711fac944598ac03'];
+export const PRIVATE_GAME_NOTE = 'That game isn\u2019t available.';
+
+export function usesPrivateGame(format) {
+  if (!format) return false;
+  if (format.format_preset && isPrivatePreset(format.format_preset)) return true;
+  const games = Array.isArray(format.games) ? format.games : [];
+  return games.some(isPrivateGame);
+}
+
+export async function privateGamesAllowed(context, db, orgId) {
+  if (isOwner(context)) return true;
+  if (!orgId) return false;
+  if (PRIVATE_GAME_ORGS.includes(orgId)) return true;
+  const row = await db.prepare(
+    "SELECT 1 AS y FROM events WHERE org_id = ? AND (format_preset = 'jeff_martin' OR enabled_games_json LIKE '%\"jeff_martin\"%') LIMIT 1"
+  ).bind(orgId).first();
+  return !!row;
+}
+
+// Returns a 403 Response when the change brings in a private game for an
+// org that can't use it, else null. `before` is the saved format (null for
+// a new event); an event that already had it keeps it.
+export async function checkPrivateGames(context, db, orgId, next, before = null) {
+  if (!usesPrivateGame(next)) return null;
+  if (before && usesPrivateGame(before)) return null;
+  if (await privateGamesAllowed(context, db, orgId)) return null;
+  return new Response(JSON.stringify({ error: PRIVATE_GAME_NOTE }), {
+    status: 403, headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 // The format fields of a saved event row.

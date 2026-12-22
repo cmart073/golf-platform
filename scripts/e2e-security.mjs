@@ -1731,9 +1731,26 @@ async function main() {
     const bb = await create('bb', { format_preset: 'best_ball', team_size: 2, balls_counted: 1 });
     ok(bb.status === 201, `FL-57 League 2-person best ball -> ${bb.status} ${JSON.stringify(bb.data).slice(0, 120)}`);
     const bbId = keep(bb);
+    // Private game (Chris, Dec 21): Jeff Martin is his family game. A
+    // customer can't pick it by preset or game, can't add it later, never
+    // sees it listed, and the refusal never names it.
     const jm = await create('jm', { format_preset: 'jeff_martin', team_size: 4, enabled_games: ['jeff_martin'] });
-    ok(jm.status === 201, `FL-57 League Jeff Martin teams of 4 -> ${jm.status} ${JSON.stringify(jm.data).slice(0, 120)}`);
+    ok(jm.status === 403 && !/jeff|martin/i.test(JSON.stringify(jm.data)), `private game: League Jeff Martin preset -> ${jm.status} ${JSON.stringify(jm.data).slice(0, 120)}`);
     keep(jm);
+    const jmg = await create('jmg', { format_preset: 'custom', team_size: 2, enabled_games: ['jeff_martin'] });
+    ok(jmg.status === 403, `private game: League Jeff Martin game, no preset -> ${jmg.status}`);
+    keep(jmg);
+    const jmp = await create('jmp', { format_preset: 'jeff_martin', team_size: 2, enabled_games: ['stroke_play'] });
+    ok(jmp.status === 403, `private game: Jeff Martin preset under stroke play -> ${jmp.status}`);
+    keep(jmp);
+    const fmts = await call('GET', '/api/admin/formats?games=stroke_play', asA);
+    ok(fmts.status === 200 && !/jeff|martin/i.test(JSON.stringify(fmts.data)), `private game: organizer's game list hides it -> ${fmts.status}`);
+    const ownFmts = await call('GET', '/api/admin/formats');
+    ok(ownFmts.status === 200 && (ownFmts.data?.presets || []).some((p) => p.id === 'jeff_martin'), `private game: owner still has it -> ${ownFmts.status}`);
+    if (bb.data?.id) {
+      const add = await call('POST', `/api/admin/events/${bb.data.id}/game-settings`, { ...asA, body: { enabled_games: ['jeff_martin'] } });
+      ok(add.status === 403, `private game: organizer adds it in game settings -> ${add.status}`);
+    }
     if (bbId) {
       const pair = await call('POST', `/api/admin/events/${bbId}/teams`, { ...asA, body: { team_name: 'zz-sec pair', players: ['Pa', 'Pb'] } });
       ok(pair.status === 201, `FL-57 League pair added -> ${pair.status}`);

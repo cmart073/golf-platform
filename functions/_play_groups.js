@@ -16,7 +16,7 @@ export const GROUPS_OFF = 'Groups aren\u2019t switched on yet.';
 // Games that compare every player against the field, so each group can keep
 // its own card. The rest need everyone on one card.
 export const FIELD_GAMES = ['stroke_play', 'stableford', 'skins', 'net_skins', 'nine_points'];
-export const ONE_CARD_NOTE = 'Wolf, match play, Nassau, bingo bango bongo and Jeff Martin need everyone on one card; turn those off to split into groups';
+export const ONE_CARD_NOTE = 'Wolf, match play, Nassau and bingo bango bongo need everyone on one card; turn those off to split into groups';
 
 export function oneCardGames(enabledGamesJson) {
   const games = safeJsonArray(enabledGamesJson, ['stroke_play']);

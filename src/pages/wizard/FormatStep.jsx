@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { GuideToggle } from '../../components/GameGuide';
-import { guideKeyForGame, GAME_GUIDE } from '../../../functions/_game_guide.js';
+import { guideKeyForGame, GAME_GUIDE, isPrivateGame } from '../../../functions/_game_guide.js';
 import { listFormatsForUI } from '../../../functions/_format_registry.js';
 
 const GAME_TITLE = (k) => (GAME_GUIDE[k]?.title || k).toLowerCase();
@@ -16,10 +16,10 @@ const ICONS = {
   stableford: '⭐', net_skins: '🏆',
 };
 
-export default function FormatStep({ data, setData }) {
+export default function FormatStep({ data, setData, showPrivate = false }) {
   // Start from the bundled registry so the cards show at once (and offline);
   // the API answer replaces it.
-  const [formats, setFormats] = useState(() => listFormatsForUI());
+  const [formats, setFormats] = useState(() => listFormatsForUI({ showPrivate }));
   const [meta, setMeta] = useState({ canUseDistributed: true });
 
   const games = data.enabled_games;
@@ -56,7 +56,8 @@ export default function FormatStep({ data, setData }) {
     });
   };
 
-  const visible = formats.filter((f) => !['bango', 'bongo'].includes(f.id));
+  // Private games (Jeff Martin) only for the owner (the API filters too).
+  const visible = formats.filter((f) => !['bango', 'bongo'].includes(f.id) && (showPrivate || !isPrivateGame(f.id)));
   const main = visible.filter((f) => !f.is_side_game);
   const side = visible.filter((f) => f.is_side_game);
 

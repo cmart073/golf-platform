@@ -14,7 +14,7 @@
 import { extractTemplate, validateTemplate, templateToCreatePayload } from '../../../../_event_template.js';
 import { canUseDistributed } from '../../../../_format_registry.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { eventPlan, isOwner, countPlayers, featureDenyBody, playersDenyBody, checkEventLimit, checkFormat, eventFormat, largestTeam, cloneStartingHole } from '../../../../_plan_limits.js';
+import { eventPlan, isOwner, countPlayers, featureDenyBody, playersDenyBody, checkEventLimit, checkFormat, checkPrivateGames, eventFormat, largestTeam, cloneStartingHole } from '../../../../_plan_limits.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
 
@@ -30,6 +30,11 @@ export async function onRequestPost(context) {
     // FL-56: a clone or rematch is a new event for the plan's event limit.
     const limited = await checkEventLimit(context, sourceEvent.org_id, 'create');
     if (limited) return limited;
+
+    // Private games (Jeff Martin): a clone is a new event, so only an org
+    // that can use the game may copy it.
+    const privateRefused = await checkPrivateGames(context, db, sourceEvent.org_id, eventFormat(sourceEvent));
+    if (privateRefused) return privateRefused;
 
     // FL-57: a clone is a new event, so an outing format carried over from a
     // grandfathered source follows today's plan rule.

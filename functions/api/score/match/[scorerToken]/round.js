@@ -22,7 +22,7 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, eventFormat, largestTeam, rematchAllowed } from '../../../../_plan_limits.js';
+import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, eventFormat, largestTeam, rematchAllowed } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound, holdUntil } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -145,6 +145,9 @@ export async function onRequestPost(context) {
   fmt.team_size = Math.max(Number(fmt.team_size) || 0, largestTeam(teams || []));
   const formatRefused = checkFormat({ data: { access: { owner: false } } }, plan, fmt);
   if (formatRefused) return formatRefused;
+  // Private games (Jeff Martin) stay in the orgs that already use them.
+  const privateRefused = await checkPrivateGames({ data: { access: { owner: false } } }, db, event.org_id, fmt);
+  if (privateRefused) return privateRefused;
   // The plan's player cap holds, so a rematch can't grow a group past it.
   if (plan.players != null && countPlayers(entries.map((e) => ({ team_name: e.team_name, players_json: JSON.stringify(e.players) }))) > plan.players) {
     return json(playersDenyBody(plan), 403);

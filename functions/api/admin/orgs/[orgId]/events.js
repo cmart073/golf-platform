@@ -1,7 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { getPreset } from '../../../../_game_guide.js';
 import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.js';
-import { orgPlan, isOwner, checkEventLimit, checkFormat } from '../../../../_plan_limits.js';
+import { orgPlan, isOwner, checkEventLimit, checkFormat, checkPrivateGames } from '../../../../_plan_limits.js';
 import { setSkinsCarryover } from '../../../../_game_scoring.js';
 import { checkLeague, setEventLeague } from '../../../../_leagues.js';
 
@@ -111,6 +111,12 @@ export async function onRequestPost(context) {
       format_preset: safePreset, team_size: safeTeamSize, start_type: safeStartType, games: normalized.games,
     });
     if (formatRefused) return formatRefused;
+    // Private games (Jeff Martin) are Chris's alone. The raw preset counts
+    // too, so a private preset can't slip in under a valid game list.
+    const privateRefused = await checkPrivateGames(context, db, orgId, {
+      format_preset: typeof format_preset === 'string' ? format_preset : null, games: normalized.games,
+    });
+    if (privateRefused) return privateRefused;
 
     const eventId = newId('evt_');
     const timestamp = now();

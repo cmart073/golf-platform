@@ -306,9 +306,9 @@ export default function EventWizard() {
         ))}
       </ol>
 
-      {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} isLocked={presetLocked} limit={presetLimit} />}
+      {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} isLocked={presetLocked} limit={presetLimit} showPrivate={owner} />}
       {step === 1 && <SetupStep data={data} setData={setData} orgs={orgs} />}
-      {step === 2 && <FormatStep data={data} setData={setData} />}
+      {step === 2 && <FormatStep data={data} setData={setData} showPrivate={owner} />}
       {step === 3 && <RosterStep data={data} setData={setData} plan={plan} players={rosterPlayers} owner={owner} />}
       {step === 4 && <ReviewStep data={data} setData={setData} roster={roster} checks={checks} preset={preset} onJump={jump} />}
 

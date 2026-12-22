@@ -422,6 +422,18 @@ export const PRESETS = [
   },
 ];
 
+// Private games: Chris's own family game. Never listed, offered or
+// explained to customers (Chris, Dec 21, 2026). Events that already use it
+// keep scoring; the server refuses it for everyone else (_plan_limits.js
+// checkPrivateGames).
+export const PRIVATE_GAMES = ['jeff_martin'];
+export const PRIVATE_PRESETS = ['jeff_martin'];
+export function isPrivateGame(id) { return PRIVATE_GAMES.includes(id); }
+export function isPrivatePreset(id) { return PRIVATE_PRESETS.includes(id); }
+// Presets a customer can see in the picker.
+export const PUBLIC_PRESETS = PRESETS.filter((p) => !isPrivatePreset(p.id));
+export function presetsFor(showPrivate = false) { return showPrivate ? PRESETS : PUBLIC_PRESETS; }
+
 export function getPreset(id) {
   return PRESETS.find((p) => p.id === id) || null;
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
+import { isPrivateGame } from '../../../functions/_game_guide.js';
 import GameStandings from './GameStandings.jsx';
 import { TallyView } from '../PointsTally.jsx';
 import '../../styles/season.css';
@@ -10,8 +11,13 @@ export default function GameSettingsCard({
   eventId, event, teams, gameResults, tally = null, onUpdate, showToast,
   scoringMode, setScoringMode, scoringModeMeta, enabledGames, toggleGame, hasBBB,
   jmShowMulligans, setJmShowMulligans, showSideGamesOnLb, setShowSideGamesOnLb, saveGameSettings,
-  skinsCarryover = true, setSkinsCarryover = () => {},
+  skinsCarryover = true, setSkinsCarryover = () => {}, owner = false,
 }) {
+  // Private games (Jeff Martin): the owner sees them; anyone else only on an
+  // event that was already saved with one, so it can be turned off.
+  let savedGames = [];
+  try { savedGames = JSON.parse(event?.enabled_games_json || '[]'); } catch { savedGames = []; }
+  const showPrivate = owner || (Array.isArray(savedGames) && savedGames.some(isPrivateGame));
   const hasSkins = enabledGames.includes('skins') || enabledGames.includes('net_skins');
   const [gamePointTeam, setGamePointTeam] = useState('');
   const [gamePointHole, setGamePointHole] = useState(1);
@@ -102,7 +108,7 @@ export default function GameSettingsCard({
             ['nine_points', '🎯 9 Points (Nines)'],
             ['bingo_bango_bongo', '🎲 Bingo Bango Bongo'],
             ['jeff_martin', '🎖️ Jeff Martin'],
-          ].map(([key, label]) => (
+          ].filter(([key]) => showPrivate || !isPrivateGame(key)).map(([key, label]) => (
             <label key={key} style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
               <input
                 type="checkbox"

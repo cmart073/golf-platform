@@ -81,7 +81,7 @@ await t('hand assignments: names cleaned, every player must be in the round, onc
   assert.equal(cleanLabel('<b>Group</b> 1 and a very very long name here'), 'bGroup/b 1 and a very very lon');
 });
 
-await t('games: field games split; wolf, match play, Nassau, BBB, Jeff Martin need one card', () => {
+await t('games: field games split; wolf, match play, Nassau, BBB and the private game need one card', () => {
   assert.deepEqual(oneCardGames('["stroke_play","skins","stableford","net_skins","nine_points"]'), []);
   assert.deepEqual(oneCardGames('["stroke_play","wolf"]'), ['wolf']);
   for (const g of ['match_play', 'nassau', 'bingo_bango_bongo', 'jeff_martin']) assert.deepEqual(oneCardGames(JSON.stringify([g])), [g]);

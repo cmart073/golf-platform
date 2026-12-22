@@ -18,7 +18,7 @@ The game list lives in `functions/_format_registry.js`, the single source of tru
 | Nassau | Front 9, back 9 and overall, each its own match |
 | Wolf | A rotating wolf picks a partner or goes alone |
 | Nine points | 9 points a hole, split by finishing order |
-| Jeff Martin | A Stableford scramble with "your hole" and mulligans |
+| Jeff Martin | Private: Chris's family game. Hidden from customers; only the owner and orgs he set it up in can use it (Dec 21, 2026) |
 | Stableford | Points on each hole against par; most points wins |
 
 Side-game points (presses, multipliers) are kept per event (`bet_config_json`, `event_bets`). No money is handled. `bet_config_json.settle_enabled` is the per-event switch for the points tally (FL-29): missing means on for Foursome, Crew and League groups and off for outings and Free (`functions/_settle_policy.js`).
