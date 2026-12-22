@@ -27,10 +27,11 @@ Defined in `functions/_season.js` (`GROUP_PLANS`); feature switches in `function
 
 | Plan | Price | Players per event | Your logo and colors | Sponsor logos | Double-points rounds | Count only best rounds | Custom points by place | Rivalries, partner records, past seasons |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Group Free | $0 | 2 | no | no | no | no | no | no |
+| Group Free | $0 | 4 | no | no | no | no | no | no |
 | Foursome | $29 | 4 | no | no | yes | no | no | yes |
 | Crew | $79 | 16 | yes | no | yes | yes | no | yes |
 | League | $149 | no limit | yes | no | yes | yes | yes | yes |
+| Trip pass | $99 | 24 | no | no | no | no | no | no season table |
 | Full access, Outing, Outing + On-site, Course Season | invoice | no limit | yes | yes | yes | yes | yes | yes |
 
 How the limits work:
@@ -39,5 +40,17 @@ How the limits work:
 - Free groups upgrade by sending a request from their season page. It is saved as a lead and Chris gets an email (the `fairways-mail` Worker to his inbox, FL-31). ntfy is for errors only. No payment is taken in the app.
 - While that request is open (new or contacted), the group's Free rounds are kept instead of clearing 72 hours after the last score, for up to 14 days (FL-36). Set the plan, or mark the request booked or closed, to end the hold.
 
+## Trip pass (FAIR-69)
+Plan id `trip`, $99 for one trip (bachelor party, buddies trip, member-guest weekend). One event of up to 4 days, all within one week of the first day; a round or date change outside that week is refused. Up to 24 players. Scrambles, shotgun starts and teams of 3 to 4 are allowed (play groups too). No logos, sponsors, rematch, nonprofit price or season table. The trip stays scoreable 30 days after its last day, then turns read-only (score and round writes get a 423 "read-only" message); nothing is deleted.
+
+## Paid groups play now, invoice after (FAIR-70, FAIR-76/77)
+A Foursome, Crew or Trip pass booking gets a one-time start link on the thanks screen, so the group can play the same day. League stays request-only.
+- The group is made on its paid plan right away and **held 14 days** (`organizations.plan_pending`, `plan_hold_until`, migration 0038) while Chris approves and invoices it. A held group is never Free, so the 72-hour sweep never touches it.
+- The start form takes as many names as the booked plan allows (Crew 16, Trip 24, with optional scramble teams of 2 to 4 for a trip). The cap comes from the booking on the server, never from the form. More than 4 players play stroke play.
+- The start link is kept in that browser tab for 24 hours, so a refresh doesn't lose the form. It is used up once the group starts.
+- Limits: one held start per email and per network every 30 days, 20 a day site-wide. Over a limit, the booking is saved as a normal request with no instant group.
+- A repeat booking from the same email gets no new link; the thanks screen points to the group code, and the admin list marks it as a duplicate. Approve refuses a second group for that email unless the owner ticks "Make a second group anyway". Nothing is merged or deleted.
+- Chris presses Approve as for any booking: the hold ends, the organizer is added, the welcome email goes out, the same links keep working. If he closes the request or the 14 days pass with no approval, the group **locks**: pages stay open, but new scores and rounds get a 423 "locked until Chris approves its invoice". Nothing is deleted. The scorer shows "Waiting on your invoice" with the lock date.
+
 ## Free rounds
-"Start free" on the home page starts a live 2-player round right away: names, game, holes, optional pars. No email, no login. It is rate limited. The players can get a group code (like a few random words and a number) to find the round again from `/login`. Only a one-way hash of the code is stored. Every group plan (Free, Foursome, Crew, League) can get a group code from its scorecard (Get our group code), and a Free group's code keeps working when it moves to a paid plan. The owner or the group's organizer can turn a code off on the org page (Turn off group code); the group then makes a new one. A Free round is kept 72 hours after its last score, then deleted (FL-19; see [operations.md](operations.md)). Upgrading the group before then keeps it.
+"Start free" on the home page starts a live round for 2 to 4 players right away: two names required, two optional, all different, a fifth is refused and pointed at Crew; then game, holes, optional pars. No email, no login. It is rate limited. The players can get a group code (like a few random words and a number) to find the round again from `/login`. Only a one-way hash of the code is stored. Every group plan (Free, Foursome, Crew, League) can get a group code from its scorecard (Get our group code), and a Free group's code keeps working when it moves to a paid plan. The owner or the group's organizer can turn a code off on the org page (Turn off group code); the group then makes a new one. A Free round is kept 72 hours after its last score, then deleted (FL-19; see [operations.md](operations.md)). Upgrading the group before then keeps it.
