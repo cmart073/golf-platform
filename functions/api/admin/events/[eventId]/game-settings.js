@@ -1,7 +1,7 @@
 import { normalizeGames, inferScoringMode, canUseDistributed } from '../../../../_format_registry.js';
 import { newToken, json, err } from '../../../../_shared.js';
 import { readSkinsCarryover, setSkinsCarryover } from '../../../../_game_scoring.js';
-import { checkPrivateGames, eventFormat } from '../../../../_plan_limits.js';
+import { checkPrivateGames, eventFormat, eventPlan, requireFeature } from '../../../../_plan_limits.js';
 
 // Builds a SET clause from an object of column→value pairs, returning both
 // the SQL fragment and the bound values in matching order. Caller is
@@ -82,6 +82,10 @@ export async function onRequestPost(context) {
     : null;
   let brandingOverridesJson = null;
   if (branding_overrides && typeof branding_overrides === 'object') {
+    // Event branding follows the plan (Crew and up), same as the event edit
+    // route. Clearing it is always allowed.
+    const locked = await requireFeature(context, await eventPlan(db, eventId), 'branding');
+    if (locked) return locked;
     brandingOverridesJson = JSON.stringify(branding_overrides);
   }
 

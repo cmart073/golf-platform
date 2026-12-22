@@ -1934,6 +1934,125 @@ async function main() {
     }
   }
 
+  // Triple check (Chris, Dec 21): no group plan (Free, Foursome, Crew,
+  // League, Trip pass) can run an outing or an outing-only feature. Org A's
+  // organizer, one plan at a time, straight at the API.
+  {
+    const setPlanA = (id) => must('PATCH', `/api/admin/orgs/${A.org.id}/season`, { body: { group_plan: id } });
+    const asA = { as: ORG_A_USER };
+    const made = [];
+    const keep = (r) => { const id = r?.data?.id || r?.data?.event?.id; if (id) made.push(id); return id; };
+    const create = (tag, extra, who = asA) => call('POST', `/api/admin/orgs/${A.org.id}/events`, {
+      ...who, body: { name: `zz-sec tc ${tag}`, slug: `zz-sec-tc-${tag}-${RUN}`, holes: 18, course_id: A.courseId, enabled_games: ['stroke_play'], ...extra },
+    });
+    const CAPS = { group_free: 4, foursome: 4, crew: 16, league: null, trip: 24 };
+    const BRANDING = { group_free: false, foursome: false, crew: true, league: true, trip: false };
+    const OUTING_CREATES = [
+      ['scr', { format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' }],
+      ['scr2', { format_preset: 'charity_scramble', team_size: 2, start_type: 'standard' }],
+      ['tex', { format_preset: 'texas_scramble', team_size: 2 }],
+      ['sha', { format_preset: 'shamble', team_size: 2 }],
+      ['gun', { format_preset: 'custom', team_size: 2, start_type: 'shotgun' }],
+      ['t3', { format_preset: 'custom', team_size: 3 }],
+      ['t4', { format_preset: 'custom', team_size: 4 }],
+      ['t8', { format_preset: 'custom', team_size: 8 }],
+    ];
+    for (const plan of ['group_free', 'foursome', 'crew', 'league', 'trip']) {
+      await setPlanA(plan);
+      const trip = plan === 'trip';
+      const tag = plan.replace('_', '');
+      const say = (what, r) => `triple check ${plan}: ${what} -> ${r.status} ${JSON.stringify(r.data).slice(0, 100)}`;
+      // A pairs round the owner sets up (it also uses up the Trip pass's one event).
+      const base = await create(`${tag}-base`, { format_preset: 'best_ball', team_size: 2, balls_counted: 1 }, {});
+      const baseId = keep(base);
+      ok(base.status === 201, say('owner pairs round', base));
+      if (!baseId) continue;
+
+      // 1. Outing formats on a new event.
+      if (!trip) {
+        for (const [k, extra] of OUTING_CREATES) {
+          const r = await create(`${tag}-${k}`, extra); keep(r);
+          ok(r.status === 403 && r.data?.plan_limit === true, say(`create ${k}`, r));
+        }
+      } else {
+        // Trip pass: scrambles of up to 4 are part of the pass (FL-69); a
+        // second event and teams of 5+ are not.
+        const second = await create(`${tag}-2nd`, { format_preset: 'best_ball', team_size: 2, balls_counted: 1 }); keep(second);
+        ok(second.status === 403 && second.data?.plan_limit === true, say('second event', second));
+        const t5 = await create(`${tag}-t5`, { format_preset: 'custom', team_size: 5 }); keep(t5);
+        ok(t5.status === 403, say('teams of 5', t5));
+      }
+
+      // 2. Teams of 3+ on the pairs round.
+      const pair = await call('POST', `/api/admin/events/${baseId}/teams`, { ...asA, body: { team_name: `zz-sec tc ${tag} p`, players: [`${tag}A`, `${tag}B`] } });
+      ok(pair.status === 201, say('pair', pair));
+      let players = 2;
+      const trio = await call('POST', `/api/admin/events/${baseId}/teams`, { ...asA, body: { team_name: `zz-sec tc ${tag} t`, players: [`${tag}C`, `${tag}D`, `${tag}E`] } });
+      if (trip) { ok(trio.status === 201, say('trip team of 3', trio)); if (trio.status === 201) players += 3; }
+      else ok(trio.status === 403 && trio.data?.plan_limit === true, say('team of 3', trio));
+      const five = await call('POST', `/api/admin/events/${baseId}/teams`, { ...asA, body: { team_name: `zz-sec tc ${tag} f`, players: ['F1', 'F2', 'F3', 'F4', 'F5'].map((x) => tag + x) } });
+      ok(five.status === 403, say('team of 5', five));
+      if (pair.data?.id) {
+        const grow = await call('PATCH', `/api/admin/events/${baseId}/teams/${pair.data.id}`, { ...asA, body: { players: [`${tag}A`, `${tag}B`, `${tag}G`, `${tag}H`, `${tag}I`] } });
+        ok(grow.status === 403, say('pair grown to 5', grow));
+        if (!trip) {
+          const grow3 = await call('PATCH', `/api/admin/events/${baseId}/teams/${pair.data.id}`, { ...asA, body: { players: [`${tag}A`, `${tag}B`, `${tag}G`] } });
+          ok(grow3.status === 403, say('pair grown to 3', grow3));
+        }
+        const bulk3 = await call('POST', `/api/admin/events/${baseId}/teams/bulk`, { ...asA, body: { rows: `zz-sec tc ${tag} b, ${tag}K, ${tag}L, ${tag}M, ${tag}N, ${tag}O` } });
+        ok(bulk3.status === 403, say('bulk team of 5', bulk3));
+        // 3. Shotgun by the back door: a team's own starting hole.
+        const hole = await call('PATCH', `/api/admin/events/${baseId}/teams/${pair.data.id}/starting-hole`, { ...asA, body: { starting_hole: 10 } });
+        ok(hole.status === 403 && hole.data?.plan_limit === true, say('starting hole 10', hole));
+      }
+
+      // 4. Sponsors (Outing plans only).
+      const sp = await call('POST', `/api/admin/events/${baseId}/sponsors`, { ...asA, body: { logo_url: 'https://example.com/zz.png' } });
+      ok(sp.status === 403 && sp.data?.plan_limit === true, say('sponsor logo', sp));
+
+      // 5. Branding follows the plan on every route that saves it.
+      const brand = { primary_color: '#123456' };
+      const gsB = await call('POST', `/api/admin/events/${baseId}/game-settings`, { ...asA, body: { enabled_games: ['stroke_play'], branding_overrides: brand } });
+      const edB = await call('PATCH', `/api/admin/events/${baseId}`, { ...asA, body: { branding_overrides: brand } });
+      if (BRANDING[plan]) { ok(gsB.status === 200 && edB.status === 200, say(`branding allowed (${gsB.status}/${edB.status})`, gsB)); }
+      else { ok(gsB.status === 403 && edB.status === 403, say(`branding refused (${gsB.status}/${edB.status})`, gsB)); }
+
+      // 6. The private game can't be added later.
+      const jm = await call('POST', `/api/admin/events/${baseId}/game-settings`, { ...asA, body: { enabled_games: ['jeff_martin'] } });
+      ok(jm.status === 403, say('private game in settings', jm));
+
+      // 7. More players than the plan covers.
+      if (CAPS[plan] != null) {
+        let refusedAt = null;
+        for (let i = 0; i < 14 && refusedAt == null; i++) {
+          const r = await call('POST', `/api/admin/events/${baseId}/teams`, { ...asA, body: { team_name: `zz-sec tc ${tag} c${i}`, players: [`${tag}c${i}a`, `${tag}c${i}b`] } });
+          if (r.status === 201) players += 2; else refusedAt = r;
+        }
+        ok(refusedAt?.status === 403 && players <= CAPS[plan], `triple check ${plan}: player cap ${CAPS[plan]} held at ${players} -> ${refusedAt?.status}`);
+      }
+
+      // 8. Free: no second round. 9. A clone of an owner-made scramble.
+      if (plan === 'group_free') {
+        const r2 = await call('POST', `/api/admin/events/${baseId}/rounds`, { ...asA, body: {} });
+        ok(r2.status === 403, say('round 2', r2));
+      }
+      if (!trip) {
+        const scr = await create(`${tag}-oscr`, { format_preset: 'charity_scramble', team_size: 4, start_type: 'shotgun' }, {});
+        const scrId = keep(scr);
+        if (scrId) {
+          const cl = await call('POST', `/api/admin/events/${scrId}/clone`, { ...asA, body: { slug: `zz-sec-tc-${tag}-cl-${RUN}` } });
+          keep(cl);
+          ok(cl.status === 403, say('clone of a scramble', cl));
+        }
+      }
+    }
+    await setPlanA('full');
+    for (const id of made.reverse()) {
+      await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
+      await call('DELETE', `/api/admin/events/${id}`);
+    }
+  }
+
   // Clean up only what this run made.
   if (memberA?.id) await call('DELETE', `/api/admin/members/${memberA.id}`);
   const all = await must('GET', '/api/admin/members', {});
