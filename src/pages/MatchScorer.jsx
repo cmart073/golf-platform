@@ -11,6 +11,7 @@ import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
+import { matchPlayTitle } from '../../functions/_game_guide.js';
 import { FreeExpired, FreeKeptLine, FreeHeldLine, PlanHoldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
@@ -214,7 +215,7 @@ function Standings({ teams, holes, enabledGames, bbbByHole, skinsCarryover = tru
         </div>
       )}
 
-      {matchPlay && <StandingBlock title="🥊 Match Play" rows={matchPlay} render={matchPlayText} />}
+      {matchPlay && <StandingBlock title={`🥊 ${matchPlayTitle(matchPlay.length)}`} rows={matchPlay} render={matchPlayText} />}
       {skins && <StandingBlock title="🏆 Skins" rows={skins} valKey="skins" suffix="🏆" />}
 
       {hasNassau && nassauFront && (
@@ -1058,7 +1059,7 @@ export default function MatchScorer() {
       )}
 
       <div className="ms-rules">
-        <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={betConfig.skins_carryover !== false} title="How to play" intro="Tap a game to read its rules." />
+        <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={betConfig.skins_carryover !== false} entries={teams.length} title="How to play" intro="Tap a game to read its rules." />
       </div>
 
       {toast && <div className="toast">{toast}</div>}

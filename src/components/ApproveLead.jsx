@@ -40,6 +40,9 @@ export default function ApproveLead({ lead, onDone }) {
   const [nonprofit, setNonprofit] = useState(false);
   const [founding, setFounding] = useState(info.kind === 'season' && foundingEligible(lead));
   const [sendEmail, setSendEmail] = useState(true);
+  // FL-77: a repeat booking whose email already has a group.
+  const [secondAsked, setSecondAsked] = useState(!!lead.dup_has_org && !lead.org_id);
+  const [allowSecond, setAllowSecond] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -49,10 +52,11 @@ export default function ApproveLead({ lead, onDone }) {
   const approve = async () => {
     setBusy(true); setError('');
     try {
-      const r = await api.approveLead(lead.id, { name, slug, plan, email, nonprofit, founding, send_email: sendEmail });
+      const r = await api.approveLead(lead.id, { name, slug, plan, email, nonprofit, founding, send_email: sendEmail, ...(allowSecond ? { allow_second_group: true } : {}) });
       setResult(r);
       onDone?.({ ...lead, status: 'booked', org_id: r.org.id, ...(r.onboarding ? { onboarding: r.onboarding } : {}) });
     } catch (e) {
+      if (e?.data?.second_group) setSecondAsked(true);
       setError(e.message);
     } finally {
       setBusy(false);
@@ -100,6 +104,9 @@ export default function ApproveLead({ lead, onDone }) {
         <label><input type="checkbox" checked={founding} onChange={(e) => setFounding(e.target.checked)} /> Founding course rate ($995, booked by March 1, 2027)</label>
       )}
       <label><input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} /> Email the welcome to {lead.email} now</label>
+      {secondAsked && (
+        <label><input type="checkbox" checked={allowSecond} onChange={(e) => setAllowSecond(e.target.checked)} /> Make a second group anyway (this email already has one)</label>
+      )}
       {invoice != null && <div>Invoice to send: {money(invoice)} ({info.name})</div>}
       <div style={{ display: 'flex', gap: '0.5rem' }}>
         <button className="btn btn-primary btn-sm" onClick={approve} disabled={busy}>{busy ? 'Setting up...' : 'Approve'}</button>

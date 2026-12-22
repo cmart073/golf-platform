@@ -40,13 +40,13 @@ export function GuideToggle({ guideKey, label = 'How to play', defaultOpen = fal
 }
 
 // A list of rules cards, one per key (event page, player rules page).
-export function GuideList({ keys, skinsCarryover = true }) {
+export function GuideList({ keys, skinsCarryover = true, entries = null }) {
   return (
     <div className="guide-list">
       {keys.map((k) => GAME_GUIDE[k] && (
         <details key={k} className="guide-card">
           <summary>{GAME_GUIDE[k].title}</summary>
-          <GuideBody guide={guideFor(k, { skinsCarryover })} />
+          <GuideBody guide={guideFor(k, { skinsCarryover, entries })} />
         </details>
       ))}
     </div>
@@ -56,14 +56,14 @@ export function GuideList({ keys, skinsCarryover = true }) {
 // "How to play" block for one event: the format rules (from its preset)
 // plus every game it uses. Used on score pages, the leaderboard and admin.
 // skinsCarryover false shows the no-carry skins rules (FL-26).
-export function EventRules({ enabledGames = [], presetId = null, title = 'How to play', intro, skinsCarryover = true }) {
+export function EventRules({ enabledGames = [], presetId = null, title = 'How to play', intro, skinsCarryover = true, entries = null }) {
   const keys = guideKeysForEvent(enabledGames, presetId);
   if (keys.length === 0) return null;
   return (
     <section className="event-rules">
       <h2>{title}</h2>
       {intro && <p className="event-rules-intro">{intro}</p>}
-      <GuideList keys={keys} skinsCarryover={skinsCarryover} />
+      <GuideList keys={keys} skinsCarryover={skinsCarryover} entries={entries} />
     </section>
   );
 }

@@ -83,6 +83,13 @@ function OnboardingChecklist({ lead, onToggle }) {
   );
 }
 
+// FL-77: a repeat request from the same email (30 days).
+export function dupLine(l) {
+  const when = l.dup_of_at ? new Date(l.dup_of_at).toLocaleDateString() : '';
+  const who = [l.dup_of_name, when].filter(Boolean).join(', ');
+  return `Same email as an earlier request${who ? ` (${who})` : ''}.${l.dup_has_org ? ' Group already made.' : ''}`;
+}
+
 export default function AdminHome() {
   const [orgs, setOrgs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -228,6 +235,7 @@ export default function AdminHome() {
                     </div>
                   )}
                   {l.held_plan && <div style={{ color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>{heldLine(l)}</div>}
+                  {l.dup_of && <div style={{ color: 'var(--amber-700, #b45309)' }}>{dupLine(l)}</div>}
                   {holdDaysLeft(l) != null && <div style={{ color: 'var(--amber-700, #b45309)', fontWeight: 600 }}>Upgrade request: rounds kept {holdDaysLeft(l)} more {holdDaysLeft(l) === 1 ? 'day' : 'days'}</div>}
                   <div>{[l.package || 'No plan picked', l.event_name, l.event_date, l.course, l.teams ? `${l.teams} teams` : null].filter(Boolean).join(' · ')}</div>
                   <div><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}</div>

@@ -9,7 +9,7 @@ import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { resolveReferral } from '../../_referral.js';
 import { foundingOpen, cleanEin, NONPROFIT_PACKAGES } from '../../_pricing.js';
-import { mayStartNow, issueStartToken, HOLD_DAYS } from '../../_plan_hold.js';
+import { mayStartNow, issueStartToken, HOLD_DAYS, STARTABLE } from '../../_plan_hold.js';
 
 const MAX = { name: 120, email: 160, phone: 40, organization: 160, event_name: 160, event_date: 40, course: 160, format: 80, package: 40, notes: 2000 };
 
@@ -132,10 +132,15 @@ export async function onRequestPost(context) {
 
   // FL-70: a Foursome or Crew group can start playing now, held for Chris's
   // approval. Only within the abuse limits; otherwise saved as before.
+  // FL-77: a repeat booking from the same email (30 days) gets no new link;
+  // its thanks screen says how to get back to a group already started. The
+  // reply is the same whether or not a group exists.
   let startToken = null;
+  let startNote = null;
   try {
     const may = await mayStartNow(env.DB, { pkg: lead.package, email: lead.email, ip: clientIp(request) });
     if (may.ok) startToken = await issueStartToken(env.DB, id);
+    else if (may.reason === 'email' && STARTABLE[lead.package]) startNote = 'repeat';
   } catch (e) { console.error('[held-start]', String(e?.message || e).slice(0, 200)); }
 
   emailChris(context, {
@@ -154,5 +159,10 @@ export async function onRequestPost(context) {
     ],
   });
 
-  return json({ ok: true, id, ...(startToken ? { start_token: startToken, hold_days: HOLD_DAYS } : {}) }, 201);
+  // FL-76: plan tells the start form its player cap (the server checks it again).
+  return json({
+    ok: true, id,
+    ...(startToken ? { start_token: startToken, hold_days: HOLD_DAYS, plan: STARTABLE[lead.package] } : {}),
+    ...(startNote ? { start_note: startNote } : {}),
+  }, 201);
 }

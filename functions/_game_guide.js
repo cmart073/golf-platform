@@ -457,8 +457,26 @@ const NO_CARRY_SCORING = {
   ],
 };
 
-export function guideFor(key, { skinsCarryover = true } = {}) {
+// FL-78: match play among more than two sides is "most holes won outright".
+// entries is the number of sides on the scorecard (players or teams).
+export function matchPlayManyScoring(entries) {
+  return [
+    `With ${entries} players, each hole goes to the lowest net score.`,
+    'If two or more players have the same low score, they share the hole. A shared hole counts as a part of one hole.',
+    `Match play (most holes won, all ${entries} players): the player with the most holes won at the end is first.`,
+  ];
+}
+
+export function guideFor(key, { skinsCarryover = true, entries = null } = {}) {
   const g = GAME_GUIDE[key];
+  if (g && key === 'match_play' && Number.isInteger(entries) && entries > 2) {
+    return { ...g, scoring: matchPlayManyScoring(entries) };
+  }
   if (!g || skinsCarryover !== false || !NO_CARRY_SCORING[key]) return g;
   return { ...g, scoring: NO_CARRY_SCORING[key] };
+}
+
+// FL-78: the standings title for match play on a scorecard with N sides.
+export function matchPlayTitle(entries) {
+  return Number.isInteger(entries) && entries > 2 ? `Match play (most holes won, all ${entries} players)` : 'Match Play';
 }

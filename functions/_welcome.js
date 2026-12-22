@@ -75,11 +75,22 @@ export function firstName(name) {
 }
 
 // The welcome email. Plain text, no tracking, no links but the sign-in page.
-export function welcomeEmail({ name, email, orgName, plan }) {
+// FL-78: held is true for a group that started playing on its booking's
+// play-now link (FL-70) and is now approved: it already has a scorecard
+// link and a group code, so the email says to keep using them.
+export function welcomeEmail({ name, email, orgName, plan, held = false }) {
   const p = GROUP_PLANS[plan] || GROUP_PLANS.full;
   const org = oneLine(orgName, 100) || 'your group';
   const hi = firstName(name);
-  const next = p.trip
+  const next = held && p.trip
+    ? [
+        `Your Trip pass for ${org} is approved. Keep using your scorecard link or group code. Sign in below to add rounds (up to 4 days within one week) and players.`,
+      ]
+    : held && p.group
+    ? [
+        `Your ${p.name} group ${org} is approved. Keep using your scorecard link or group code to play. Sign in below for team games, players and settings.`,
+      ]
+    : p.trip
     ? [
         `Your Trip pass for ${org} is ready. Sign in, add your players and your trip's rounds (up to 4 days within one week), and the leaderboard covers the whole trip.`,
       ]
@@ -90,7 +101,7 @@ export function welcomeEmail({ name, email, orgName, plan }) {
     : [
         `Your account for ${org} is ready. Sign in to set up your event: the course, the format and your teams. If you'd like me to do the setup for you, just reply with the details.`,
       ];
-  const subject = 'Your Fairways Live account is ready';
+  const subject = held && p.group ? 'Your Fairways Live group is approved' : 'Your Fairways Live account is ready';
   const text = [
     hi ? `Hi ${hi},` : 'Hi,',
     '',

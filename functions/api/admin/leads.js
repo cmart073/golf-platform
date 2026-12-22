@@ -50,13 +50,49 @@ export async function onRequestGet({ request, env }) {
   }
   // FL-42: onboarding checklist. Rows from before migration 0034 have no
   // onboarding_json key at all; the admin then hides the checklist.
+  // FL-77: same-email requests are marked (dup_of) so a repeat booking isn't
+  // approved into a second group by mistake. Nothing is merged or deleted.
+  const dups = markDuplicates(results || []);
   return json((results || []).map((row) => {
     // FL-70: the start link's hash never leaves the server.
     const { start_token_hash, ...l } = row;
+    Object.assign(l, dups.get(row.id) || {});
     if (!('onboarding_json' in l)) return l;
     const { onboarding_json, ...rest } = l;
     return { ...rest, onboarding: parseOnboarding(onboarding_json) };
   }));
+}
+
+// FL-77: { id -> { dup_of, dup_of_name, dup_of_at, dup_has_org } } for each
+// request whose email matches an earlier request in the 30 days before it.
+export const DUP_DAYS = 30;
+export function markDuplicates(rows) {
+  const out = new Map();
+  const byEmail = new Map();
+  for (const r of rows) {
+    const e = String(r.email || '').trim().toLowerCase();
+    if (!e) continue;
+    if (!byEmail.has(e)) byEmail.set(e, []);
+    byEmail.get(e).push(r);
+  }
+  for (const list of byEmail.values()) {
+    if (list.length < 2) continue;
+    const sorted = [...list].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    sorted.forEach((r, i) => {
+      if (i === 0) return;
+      const t = Date.parse(r.created_at);
+      const earlier = sorted.slice(0, i).filter((x) => Number.isFinite(t) && t - Date.parse(x.created_at) <= DUP_DAYS * 86400000);
+      if (!earlier.length) return;
+      const first = earlier[0];
+      out.set(r.id, {
+        dup_of: first.id,
+        dup_of_name: first.name || null,
+        dup_of_at: first.created_at || null,
+        dup_has_org: earlier.some((x) => !!x.org_id),
+      });
+    });
+  }
+  return out;
 }
 
 export async function onRequestPatch({ request, env }) {

@@ -9,6 +9,7 @@ import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import FreeStart from '../components/FreeStart';
+import { saveHeldStart, readHeldStart } from '../lib/heldStart';
 import AgreeLine from '../components/AgreeLine.jsx';
 import {
   foundingOpen, seasonCardNote, seasonOption, FOUNDING_LINE, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
@@ -258,10 +259,22 @@ function planChoices(now = new Date()) {
   return PLAN_OPTIONS.map((p) => (p.season ? { ...p, ...seasonOption(now) } : p));
 }
 
+// FL-77: a play-now link this tab already got (kept through a refresh).
+function initialHeld() {
+  return typeof window === 'undefined' ? null : readHeldStart();
+}
+
+// FL-78: the plans that play right after booking (one invoice later).
+export const PLAY_NOW_IDS = ['foursome', 'crew', 'trip'];
+export const PLAY_NOW_FINE = 'No payment now. Start playing right after this; Chris sends one invoice for the season. ';
+export const PLAY_NOW_FINE_TRIP = 'No payment now. Start playing right after this; Chris sends one invoice for the trip. ';
+export const REPEAT_NOTE = 'Already started your group? Use your group code on Log in, or open your saved scorecard. Otherwise Chris will reach out.';
+
 function BookingForm() {
-  const [plan, setPlan] = useState(initialPlan);
+  const [held0] = useState(initialHeld);
+  const [plan, setPlan] = useState(() => held0?.plan || initialPlan());
   const [form, setForm] = useState(EMPTY);
-  const [state, setState] = useState('idle');
+  const [state, setState] = useState(held0 ? 'sent' : 'idle');
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   useEffect(() => {
@@ -277,7 +290,9 @@ function BookingForm() {
   const paid = choice && choice.price && choice.price !== '$0';
   const nonprofitOk = NONPROFIT_IDS.includes(plan);
   const [sentFounding, setSentFounding] = useState(false);
-  const [startToken, setStartToken] = useState(null);
+  const [startToken, setStartToken] = useState(held0?.token || null);
+  const [heldPlan, setHeldPlan] = useState(held0?.plan || null);
+  const [startNote, setStartNote] = useState(null);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -296,7 +311,14 @@ function BookingForm() {
     try {
       const r = await api.submitLead(body);
       // FL-70: Foursome and Crew can start playing now (held for approval).
-      setStartToken(r && typeof r.start_token === 'string' ? r.start_token : null);
+      // FL-76: plan is the booked plan id (sets the start form's player cap).
+      // FL-77: kept in this tab so a refresh doesn't lose the link.
+      const token = r && typeof r.start_token === 'string' ? r.start_token : null;
+      const bookedPlan = r && ['foursome', 'crew', 'trip'].includes(r.plan) ? r.plan : (PLAY_NOW_IDS.includes(plan) ? plan : null);
+      setStartToken(token);
+      setHeldPlan(bookedPlan);
+      setStartNote(!token && r?.start_note === 'repeat' ? 'repeat' : null);
+      if (token) saveHeldStart({ token, plan: bookedPlan, name: choice?.name });
       setSentFounding(plan === 'season' && founding);
       setState('sent');
     } catch (ex) {
@@ -309,8 +331,8 @@ function BookingForm() {
     return (
       <div className="lp-book-done">
         <h3>You're set. Your group can play now.</h3>
-        <p>Chris will send one invoice for the season. Start your first round below.</p>
-        <FreeStart heldToken={startToken} planName={choice?.name} />
+        <p>{heldPlan === 'trip' ? 'Chris will send one invoice for the trip.' : 'Chris will send one invoice for the season.'} Start your first round below.</p>
+        <FreeStart heldToken={startToken} planName={choice?.name || held0?.name} heldPlan={heldPlan} />
       </div>
     );
   }
@@ -319,7 +341,7 @@ function BookingForm() {
     return (
       <div className="lp-book-done">
         <h3>Thanks, you're in.</h3>
-        <p>{paid
+        <p>{startNote === 'repeat' ? REPEAT_NOTE : paid
           ? "I'll email you within one business day to get what I need, set you up and send the invoice."
           : "I'll email you within one business day with everything you need to get going."}</p>
         {sentFounding && <p>Your founding rate of $995 for the 2027 season is noted.</p>}
@@ -410,7 +432,10 @@ function BookingForm() {
       )}
       {spec && <AgreeLine />}
       <p className="lp-book-fine">
-        {!spec ? 'Pick a plan and I will only ask what that plan needs. ' : paid ? "No payment now. I'll email you, set you up and send an invoice once you're happy. " : "Free, no card needed. "}
+        {!spec ? 'Pick a plan and I will only ask what that plan needs. '
+          : plan === 'trip' ? PLAY_NOW_FINE_TRIP
+          : PLAY_NOW_IDS.includes(plan) ? PLAY_NOW_FINE
+          : paid ? "No payment now. I'll email you, set you up and send an invoice once you're happy. " : "Free, no card needed. "}
         Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.
       </p>
     </form>

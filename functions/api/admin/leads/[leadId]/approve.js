@@ -34,7 +34,7 @@ async function approveHeld(context, lead, org, body) {
     db.prepare("UPDATE leads SET status = 'booked' WHERE id = ?").bind(lead.id),
   ]);
   const access = await addToOrganizersGroup(env, email);
-  const mail = welcomeEmail({ name: lead.name, email, orgName: org.name, plan });
+  const mail = welcomeEmail({ name: lead.name, email, orgName: org.name, plan, held: true });
   const welcome = body.send_email === false || !sendTo ? { skipped: 'not sent' } : await sendWelcome(context, { to: sendTo, ...mail });
   const onboarding = await tickApproved(db, lead.id, { access, welcome });
   return json({
@@ -68,6 +68,20 @@ export async function onRequestPost(context) {
     return approveHeld(context, lead, heldOrg, body);
   }
   if (lead.source === 'season_upgrade' || lead.source === 'admin_upgrade') return err('This is an upgrade for a group that already exists. Change its plan on the group page.', 409);
+  // FL-77: a repeat booking from the same email within 30 days of a request
+  // that already has a group isn't made into a second group unless the owner
+  // ticks "Make a second group anyway". Nothing is merged or deleted.
+  if (body.allow_second_group !== true) {
+    const t = Date.parse(lead.created_at);
+    if (Number.isFinite(t) && lead.email) {
+      const other = await db.prepare(
+        'SELECT id FROM leads WHERE lower(email) = lower(?) AND id != ? AND org_id IS NOT NULL AND created_at >= ? AND created_at <= ? LIMIT 1'
+      ).bind(lead.email, lead.id, new Date(t - 30 * 86400000).toISOString(), new Date(t + 30 * 86400000).toISOString()).first();
+      if (other) {
+        return json({ error: 'This email already has a group from another booking in the last 30 days. Tick "Make a second group anyway" to make one more.', second_group: true }, 409);
+      }
+    }
+  }
 
   const name = String(body.name || '').trim().slice(0, 120);
   const slug = cleanSlug(body.slug || body.name);

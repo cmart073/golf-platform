@@ -606,6 +606,83 @@ async function main() {
       const mv = await call('PATCH', `/api/admin/events/${T.ev.id}`, { ...asT, body: { date: '2027-05-01' } });
       ok(mv.status === 403, `FL-69 moving day 1 out of the week refused -> ${mv.status}`);
     }
+    // FL-76: the held start takes the booked plan's player cap (Crew 16,
+    // Trip pass 24 with scramble teams); a refused form doesn't use the link.
+    {
+      const ipOf = (n) => ({ 'CF-Connecting-IP': `198.19.${10 + n}.${Math.floor(Math.random() * 200) + 1}` });
+      const names = (n, p) => Array.from({ length: n }, (_, i) => `zz-sec ${p}${i + 1}`);
+      const CL = await call('POST', '/api/public/lead', { headers: ipOf(0), body: { name: 'zz crew76', email: `zz-sec-crew76-${RUN}@example.com`, organization: `zz-sec crew76 ${RUN}`, package: 'Group: Crew' } });
+      ok(CL.status === 201 && CL.data?.start_token && CL.data?.plan === 'crew', `FL-76 Crew booking answers its plan ${JSON.stringify(CL.data).slice(0, 120)}`);
+      if (CL.data?.start_token) {
+        const c17 = await call('POST', '/api/public/start-round', { headers: ipOf(0), body: { players: names(17, 'C'), holes: 9, held_token: CL.data.start_token } });
+        ok(c17.status === 400 && c17.data?.error === 'Your Crew covers up to 16 players', `FL-76 Crew 17 names refused -> ${c17.status} ${JSON.stringify(c17.data)}`);
+        const c12 = await call('POST', '/api/public/start-round', { headers: ipOf(0), body: { players: names(12, 'C'), holes: 9, game: 'match_play', held_token: CL.data.start_token } });
+        ok(c12.status === 201 && c12.data?.plan === 'crew' && c12.data?.players?.length === 12, `FL-76 Crew 12 names start (link kept after the refusal) -> ${c12.status} ${JSON.stringify(c12.data).slice(0, 160)}`);
+        if (c12.status === 201) {
+          const ctx = await call('GET', `/api/score/match/${c12.data.scorer_url.split('/').pop()}/context`);
+          heldEvents.push(ctx.data?.event?.id);
+          ok((ctx.data?.teams || []).length === 12 && ctx.data?.plan?.id === 'crew', `FL-76 Crew round has 12 entries ${(ctx.data?.teams || []).length}`);
+          const g = ctx.data?.event?.enabled_games_json || ctx.data?.event?.enabled_games;
+          ok(JSON.stringify(g || '').includes('stroke_play') && !JSON.stringify(g || '').includes('match_play'), `FL-76 more than 4 play stroke play ${JSON.stringify(g)}`);
+        }
+      }
+      const TL = await call('POST', '/api/public/lead', { headers: ipOf(1), body: { name: 'zz trip76', email: `zz-sec-trip76-${RUN}@example.com`, organization: `zz-sec trip76 ${RUN}`, package: 'Trip pass' } });
+      ok(TL.status === 201 && TL.data?.start_token && TL.data?.plan === 'trip', `FL-76 Trip booking answers its plan ${JSON.stringify(TL.data).slice(0, 120)}`);
+      if (TL.data?.start_token) {
+        const t5 = await call('POST', '/api/public/start-round', { headers: ipOf(1), body: { players: names(10, 'T'), team_size: 5, held_token: TL.data.start_token } });
+        ok(t5.status === 400, `FL-76 Trip team of 5 refused -> ${t5.status}`);
+        const t8 = await call('POST', '/api/public/start-round', { headers: ipOf(1), body: { players: names(8, 'T'), team_size: 2, holes: 9, held_token: TL.data.start_token } });
+        ok(t8.status === 201 && t8.data?.plan === 'trip' && t8.data?.teams?.length === 4, `FL-76 Trip 8 players in teams of 2 -> ${t8.status} ${JSON.stringify(t8.data).slice(0, 160)}`);
+        if (t8.status === 201) {
+          const ctx = await call('GET', `/api/score/match/${t8.data.scorer_url.split('/').pop()}/context`);
+          heldEvents.push(ctx.data?.event?.id);
+          const teams = ctx.data?.teams || [];
+          const sizes = teams.map((tm) => (Array.isArray(tm.players) ? tm.players : JSON.parse(tm.players_json || '[]')).length);
+          ok(teams.length === 4 && sizes.every((n) => n === 2), `FL-76 Trip round has 4 teams of 2 ${JSON.stringify(sizes)}`);
+        }
+      }
+      const free5 = await call('POST', '/api/public/start-round', { headers: ipOf(2), body: { players: names(5, 'F') } });
+      ok(free5.status === 400 && free5.data?.error === 'Free covers up to 4 players', `FL-76 Free with 5 names still refused -> ${free5.status} ${JSON.stringify(free5.data)}`);
+      const free24 = await call('POST', '/api/public/start-round', { headers: ipOf(2), body: { players: names(24, 'F'), team_size: 2 } });
+      ok(free24.status === 400 && free24.data?.error === 'Free covers up to 4 players', `FL-76 Free can't claim a bigger cap -> ${free24.status}`);
+      const FL = await call('POST', '/api/public/lead', { headers: ipOf(3), body: { name: 'zz four76', email: `zz-sec-four76-${RUN}@example.com`, organization: 'x', package: 'Group: Foursome' } });
+      if (FL.data?.start_token) {
+        const f5 = await call('POST', '/api/public/start-round', { headers: ipOf(3), body: { players: names(5, 'G'), held_token: FL.data.start_token } });
+        ok(f5.status === 400 && f5.data?.error === 'Your Foursome covers up to 4 players', `FL-76 Foursome link with 5 names refused -> ${f5.status} ${JSON.stringify(f5.data)}`);
+      } else ok(false, `FL-76 Foursome booking offers a start ${JSON.stringify(FL.data)}`);
+    }
+    // FL-77: a repeat booking from the same email gets no new link and a
+    // "repeat" note; the admin marks it; approving it into a second group
+    // needs the owner's tick.
+    {
+      const ipOf = (n) => ({ 'CF-Connecting-IP': `198.19.${20 + n}.${Math.floor(Math.random() * 200) + 1}` });
+      const dm = `zz-sec-dup77-${RUN}@example.com`;
+      const A1 = await call('POST', '/api/public/lead', { headers: ipOf(0), body: { name: 'zz dup one', email: dm, organization: `zz-sec dup77 ${RUN}`, package: 'Group: Foursome' } });
+      ok(A1.status === 201 && A1.data?.start_token && !A1.data?.start_note, `FL-77 first booking gets the link ${JSON.stringify(A1.data).slice(0, 100)}`);
+      const B1 = await call('POST', '/api/public/lead', { headers: ipOf(1), body: { name: 'zz dup two', email: dm.toUpperCase(), organization: 'x', package: 'Group: Foursome' } });
+      ok(B1.status === 201 && !B1.data?.start_token && B1.data?.start_note === 'repeat', `FL-77 repeat booking: no link, repeat note ${JSON.stringify(B1.data)}`);
+      const O1 = await call('POST', '/api/public/lead', { headers: ipOf(2), body: { name: 'zz other', email: `zz-sec-other77-${RUN}@example.com`, organization: 'x', package: 'Group: Foursome' } });
+      ok(O1.status === 201 && O1.data?.start_token && !O1.data?.start_note, 'FL-77 another email still gets a link');
+      const list = await must('GET', '/api/admin/leads', {});
+      const la = list.find((l) => l.id === A1.data?.id);
+      const lb = list.find((l) => l.id === B1.data?.id);
+      ok(lb && lb.dup_of === la?.id && !la?.dup_of, `FL-77 admin marks the repeat ${JSON.stringify(lb && { dup_of: lb.dup_of, has: lb.dup_has_org })}`);
+      if (A1.data?.start_token) {
+        const s = await call('POST', '/api/public/start-round', { headers: ipOf(0), body: { players: ['zz-sec Du', 'zz-sec Ok'], holes: 9, held_token: A1.data.start_token } });
+        ok(s.status === 201, `FL-77 first group starts -> ${s.status}`);
+        if (s.status === 201) {
+          const ctx = await call('GET', `/api/score/match/${s.data.scorer_url.split('/').pop()}/context`);
+          heldEvents.push(ctx.data?.event?.id);
+        }
+        const lb2 = (await must('GET', '/api/admin/leads', {})).find((l) => l.id === B1.data?.id);
+        ok(lb2?.dup_has_org === true, 'FL-77 admin shows the group already made');
+        const body = { name: `zz-sec dup77b ${RUN}`, slug: `zz-sec-dup77b-${RUN}`, plan: 'foursome', email: dm, send_email: false };
+        const ap = await call('POST', `/api/admin/leads/${B1.data?.id}/approve`, { body });
+        ok(ap.status === 409 && ap.data?.second_group === true, `FL-77 second group refused -> ${ap.status} ${JSON.stringify(ap.data).slice(0, 120)}`);
+        const ap2 = await call('POST', `/api/admin/leads/${B1.data?.id}/approve`, { body: { ...body, allow_second_group: true } });
+        ok(ap2.status === 201, `FL-77 second group with the tick -> ${ap2.status} ${JSON.stringify(ap2.data).slice(0, 120)}`);
+      }
+    }
     for (const id of heldEvents.filter(Boolean)) {
       await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
       await call('DELETE', `/api/admin/events/${id}`);
