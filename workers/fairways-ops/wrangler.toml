@@ -26,12 +26,15 @@ service = "fairways-mail"
 # outages only, never personal details). FREE_RETENTION_ENABLED matches the
 # site: "1" = the hourly sweep really deletes expired Free rounds.
 # MONITOR_BOARD is one public paid leaderboard that should always answer;
-# change it here if that event goes away.
+# change it here if that event goes away. Empty = board check off (reports
+# "off: no event set", never pushes). Empty since Dec 21, 2026, when the
+# WeaverRidge and test events were removed; set it to the first real paid
+# outing's leaderboard path once one exists.
 [vars]
 ALERT_NTFY_TOPIC = "fairwayslive-alerts-2zuoh415dgobhlgrzyen"
 FREE_RETENTION_ENABLED = "1"
 SITE = "https://fairwayslive.com"
-MONITOR_BOARD = "/api/public/org/weaverridge/event/red-white-blue/leaderboard"
+MONITOR_BOARD = ""
 
 # FL-40 weekly backups (backup.js). Private namespace, no public route.
 [[kv_namespaces]]

@@ -101,12 +101,14 @@ export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toIS
   const board = String(env.MONITOR_BOARD || '');
   const [home, lb, admin] = await Promise.all([
     get(fetcher, site + '/'),
-    board ? get(fetcher, site + board) : Promise.resolve({ res: null, error: 'MONITOR_BOARD not set' }),
+    board ? get(fetcher, site + board) : Promise.resolve(null),
     get(fetcher, site + '/admin', { redirect: 'manual' }),
   ]);
   const results = {
     home: orFail(home, () => checkHome(home.res, home.text)),
-    board: orFail(lb, () => checkBoard(lb.res, lb.text)),
+    // No MONITOR_BOARD = no live event to watch yet (Dec 21, 2026: test and
+    // WeaverRidge events removed). The board check reports "off", never down.
+    board: lb ? orFail(lb, () => checkBoard(lb.res, lb.text)) : { ok: true, detail: 'off: no event set' },
     admin: orFail(admin, () => checkAdmin(admin.res)),
   };
   const out = {};

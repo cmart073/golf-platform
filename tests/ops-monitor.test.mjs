@@ -187,6 +187,17 @@ await test('runChecks: board down twice pushes one ntfy with no URL or body', as
   assert.equal(db.rows.get('board').status, 'ok');
 });
 
+await test('runChecks: empty MONITOR_BOARD turns the board check off, no fetch, no push', async () => {
+  _resetMemory();
+  const db = fakeDb();
+  const f = fakeFetch(healthy);
+  for (const t of [T0, T5, T10]) await runChecks(env(db, { MONITOR_BOARD: '' }), { fetcher: f, nowIso: t });
+  assert.equal(db.rows.get('board').status, 'ok');
+  assert.equal(db.rows.get('board').last_detail, 'off: no event set');
+  assert.ok(!f.calls.some((c) => c.url.includes('/leaderboard')), 'board fetched with no MONITOR_BOARD');
+  assert.equal(f.calls.filter((c) => c.url.includes('ntfy')).length, 0);
+});
+
 await test('runChecks: timeouts and network errors count as failures', async () => {
   _resetMemory();
   const db = fakeDb();
