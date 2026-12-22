@@ -548,6 +548,16 @@ export default function MatchScorer() {
       const outcome = await submitMatchHoleQueued({ scorerToken, hole_number: selectedHole, scores });
       if (outcome.queued) {
         showToast(`Hole ${selectedHole} saved locally — will sync when online`);
+        // No reload offline: record what this phone queued as its new baseline,
+        // so changing a box back to its old value later still gets sent.
+        const sent = Object.fromEntries(scores.map(s => [s.team_id, s.strokes]));
+        const hole = selectedHole;
+        setCtx(prev => prev && ({
+          ...prev,
+          teams: prev.teams.map(t => (t.id in sent
+            ? { ...t, scores: { ...t.scores, [hole]: sent[t.id] } }
+            : t)),
+        }));
       } else {
         showToast(`Hole ${selectedHole} saved ✓`);
         await load();
