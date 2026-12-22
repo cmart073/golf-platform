@@ -131,6 +131,12 @@ The tool only adds missing rows (`INSERT OR IGNORE`). It never deletes or overwr
 - Dec 18, 2026 (build guy, local only): a test copy with a paid and a Free group restored into a fresh local scratch database built from all migrations. Rows matched (2 organizations, 1 event, 2 teams, 2 scores; the Free group's rows were not in the copy). The restore itself took a few seconds; building the scratch database from 33 migrations took about a minute. `tests/backup.test.mjs` repeats this on every `npm test`.
 - Still to do: review guy restores the first real Monday copy into a scratch D1 `golf-db-drill`, compares row counts, records the minutes here, then deletes the scratch database. Never `golf-db`.
 
+## Test data and WeaverRidge removed (Dec 21, 2026)
+
+- On Chris's word ("Nope it all goes", Dec 21 10:24 PM CT) these were deleted from golf-db: the WeaverRidge, Dry Run (test), Testers, zz-load test 12190012, Demo Course and Matches groups; their 4 events with teams, scores, holes, view counts and log rows; 100 log rows of events deleted earlier; 6 courses (both WeaverRidge copies, Kellogg, Mount Hawley, Dry Run Course, zz-load course) with their holes; the Testers organizer login; 4 test or blank leads. 1,279 rows. Jeff Martin Memorial Outing and Martin Outing were kept.
+- Copy first: KV `FAIRWAYS_BACKUPS` key `backup/pre-delete-2026-12-21.json.gz` (1,281 rows, kept until deleted by hand; `.b64` twin for reading through the API). Time Travel bookmark just before the delete: `0000055b-00000000-00005149-da2448e4aa94c876f5bffb1403ef7492` (2026-12-22 04:29 UTC). Restore one group with `scripts/restore-backup.mjs` from that copy; rewind only on Chris's word.
+- The uptime board check is off (`MONITOR_BOARD` empty) until a real paid outing exists.
+
 ## Monitoring (FL-38)
 
 - A separate Worker, `fairways-ops` (`workers/fairways-ops/`), runs on cron triggers only. It has no workers.dev address and no routes; its fetch handler answers 404.
