@@ -13,6 +13,7 @@ import {
   welcomeEmail, mailtoLink, packageInfo, invoiceAmount, foundingEligible, addToOrganizersGroup, sendWelcome, APPROVE_PLANS,
 } from '../functions/_welcome.js';
 import { routeScope, checkScope } from '../functions/_org_access.js';
+import { defaultSeasonEnd } from '../functions/_pricing.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let passed = 0;
@@ -248,6 +249,62 @@ await t('Access step: automatic without a token; adds one email and keeps the re
   const r = await addToOrganizersGroup(env, 'a@b.co', bad);
   assert.match(r.error, /403/);
   assert.ok(!JSON.stringify(r).includes('tok'));
+});
+
+// FL-82: the booked package picks the plan, so FL-56's one-event rule and the
+// Course Season end date apply without Chris changing the select by hand.
+await t('FL-82: outing and season packages start on their own plan ids', async () => {
+  assert.equal(packageInfo('Outing').plan, 'outing');
+  assert.equal(packageInfo('Outing + On-site').plan, 'outing_onsite');
+  assert.equal(packageInfo('Course Season').plan, 'course_season');
+  assert.equal(packageInfo('Not sure yet').plan, 'full');
+  assert.equal(packageInfo('').plan, 'full');
+  for (const p of ['outing', 'outing_onsite', 'course_season', 'full']) assert.ok(APPROVE_PLANS.includes(p), p);
+});
+
+await t('FL-82: approving an Outing with no plan sent makes an Outing org (no end date)', async () => {
+  const db = d1(); seedLead(db, 'lead_1');
+  const { plan, ...noPlan } = good;
+  const res = await approve(ctx(db, 'lead_1', noPlan));
+  assert.equal(res.status, 201);
+  const r = await res.json();
+  assert.equal(r.org.plan, 'outing');
+  assert.equal(r.org.plan_ends_on, null);
+  const org = db.raw.prepare('SELECT group_plan, season_tracking, plan_ends_on, plan_founding FROM organizations WHERE id = ?').get(r.org.id);
+  assert.deepEqual({ ...org }, { group_plan: 'outing', season_tracking: 0, plan_ends_on: null, plan_founding: 0 });
+});
+
+await t('FL-82: Outing + On-site with no plan sent gets outing_onsite', async () => {
+  const db = d1(); seedLead(db, 'lead_1', { package: 'Outing + On-site' });
+  const { plan, ...noPlan } = good;
+  const r = await (await approve(ctx(db, 'lead_1', noPlan))).json();
+  assert.equal(db.raw.prepare('SELECT group_plan FROM organizations WHERE id = ?').get(r.org.id).group_plan, 'outing_onsite');
+});
+
+await t('FL-82: Course Season gets its Oct 31 end and the founding flag only from a true box', async () => {
+  const db = d1(); seedLead(db, 'lead_1', { package: 'Course Season', organization: 'Weaver Ridge' });
+  const base = { name: 'Weaver Ridge', slug: 'weaver-ridge', email: 'tara@example.test', send_email: false };
+  const r = await (await approve(ctx(db, 'lead_1', { ...base, founding: true }))).json();
+  const org = db.raw.prepare('SELECT group_plan, plan_ends_on, plan_founding FROM organizations WHERE id = ?').get(r.org.id);
+  assert.equal(org.group_plan, 'course_season');
+  assert.match(org.plan_ends_on, /^\d{4}-10-31$/);
+  assert.equal(org.plan_ends_on, defaultSeasonEnd());
+  assert.equal(r.org.plan_ends_on, org.plan_ends_on);
+  assert.equal(org.plan_founding, 1);
+  assert.equal(r.invoice, 995);
+
+  seedLead(db, 'lead_2', { package: 'Course Season', email: 'b@example.test' });
+  const r2 = await (await approve(ctx(db, 'lead_2', { ...base, slug: 'cs-2', email: 'b@example.test', founding: 'yes', plan_ends_on: '2099-01-01' }))).json();
+  const o2 = db.raw.prepare('SELECT plan_ends_on, plan_founding FROM organizations WHERE id = ?').get(r2.org.id);
+  assert.equal(o2.plan_founding, 0);
+  assert.equal(o2.plan_ends_on, defaultSeasonEnd());
+});
+
+await t('FL-82: Chris can still pick Full access by hand for a season booking', async () => {
+  const db = d1(); seedLead(db, 'lead_1', { package: 'Course Season' });
+  const r = await (await approve(ctx(db, 'lead_1', { ...good, plan: 'full', founding: true, send_email: false }))).json();
+  const org = db.raw.prepare('SELECT group_plan, plan_ends_on, plan_founding FROM organizations WHERE id = ?').get(r.org.id);
+  assert.deepEqual({ ...org }, { group_plan: 'full', plan_ends_on: null, plan_founding: 0 });
 });
 
 console.log(`\n${passed} passed`);

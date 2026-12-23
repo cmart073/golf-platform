@@ -34,7 +34,7 @@ the booking's own address, and it ticks those steps for you.
 
 1. **Organization made:** done by Approve and set up. By hand: admin home, Create Organization with the club or event name.
 2. **Organizer added:** done by Approve and set up. By hand: organization page, Organizers, add the email from the request.
-3. **Plan set:** done by Approve and set up. By hand: organization page, Plan card.
+3. **Plan set:** done by Approve and set up. The plan select starts on the booked package (Outing, Outing + On-site, Course Season; FL-82); a Course Season also gets its Oct 31 end date and the founding flag when that box is ticked. Pick Full access only for a special client. By hand: organization page, Plan card.
 4. **Access allowed:** automatic; see section 2.
 5. **Login tested:** see section 2.
 6. **Welcome sent:** ticked when Approve sent it. If it didn't send, use Send welcome again, or the email link the panel offers.

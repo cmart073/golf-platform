@@ -18,6 +18,7 @@ import {
   APPROVE_PLANS, welcomeEmail, mailtoLink, sendWelcome, addToOrganizersGroup, invoiceAmount, packageInfo,
 } from '../../../../_welcome.js';
 import { tickApproved } from '../../../../_onboarding.js';
+import { defaultSeasonEnd } from '../../../../_pricing.js';
 
 async function approveHeld(context, lead, org, body) {
   const { env } = context;
@@ -109,12 +110,16 @@ export async function onRequestPost(context) {
   }
 
   const orgId = newId('org_');
+  // FL-82: a Course Season ends Oct 31 (worked out here, never taken from the
+  // body) and keeps the founding flag; other plans have neither.
+  const planEndsOn = plan === 'course_season' ? defaultSeasonEnd() : null;
+  const planFounding = plan === 'course_season' && body.founding === true ? 1 : 0;
   // FL-69: a Trip pass has no season table.
   const isGroup = !!GROUP_PLANS[plan]?.group && !GROUP_PLANS[plan]?.trip;
   try {
     const results = await db.batch([
-      db.prepare('INSERT INTO organizations (id, slug, name, group_plan, season_tracking, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(orgId, slug, name, plan, isGroup ? 1 : 0, now()),
+      db.prepare('INSERT INTO organizations (id, slug, name, group_plan, season_tracking, plan_ends_on, plan_founding, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(orgId, slug, name, plan, isGroup ? 1 : 0, planEndsOn, planFounding, now()),
       db.prepare("INSERT INTO org_members (id, org_id, email, role) VALUES (?, ?, ?, 'organizer')")
         .bind(newId('om_'), orgId, email),
       db.prepare("UPDATE leads SET status = 'booked', org_id = ? WHERE id = ? AND org_id IS NULL")
@@ -142,7 +147,7 @@ export async function onRequestPost(context) {
   const onboarding = await tickApproved(db, lead.id, { access, welcome });
 
   return json({
-    org: { id: orgId, slug, name, plan },
+    org: { id: orgId, slug, name, plan, plan_ends_on: planEndsOn },
     organizer: email,
     access,
     welcome,

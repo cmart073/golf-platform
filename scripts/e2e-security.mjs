@@ -713,6 +713,16 @@ async function main() {
     ok(rs.status === 200 && rs.data?.welcome?.skipped === 'not the live site', `FL-55 send again -> ${rs.status}`);
   }
 
+  // FL-82: a Course Season booking approved with no plan sent lands on
+  // course_season with its Oct 31 end, not Full access.
+  {
+    const csMail = `zz-sec-cs-${RUN}@example.com`;
+    const cs = await call('POST', '/api/public/lead', { headers: { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` }, body: { name: 'zz cs', email: csMail, package: 'Course Season' } });
+    ok(cs.status === 201 && cs.data?.id, `FL-82 season booking -> ${cs.status}`);
+    const ap = await call('POST', `/api/admin/leads/${cs.data?.id}/approve`, { body: { name: `zz-sec fl82 ${RUN}`, slug: `zz-sec-fl82-${RUN}`, email: csMail, send_email: false } });
+    ok(ap.status === 201 && ap.data?.org?.plan === 'course_season' && /^\d{4}-10-31$/.test(ap.data?.org?.plan_ends_on || ''), `FL-82 approve picks booked plan -> ${ap.status} ${JSON.stringify(ap.data?.org)}`);
+  }
+
   // 7. Garbage bodies never produce a 500 or a stack trace.
   for (const p of [`/api/score/${token}/hole`, '/api/public/lead', '/api/public/client-error']) {
     const r = await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"' });

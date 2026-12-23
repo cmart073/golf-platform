@@ -33,9 +33,9 @@ const PACKAGES = {
   'Group: Crew': { plan: 'crew', price: 79, kind: 'group', name: 'Crew' },
   'Group: League': { plan: 'league', price: 149, kind: 'group', name: 'League' },
   'Trip pass': { plan: 'trip', price: 99, kind: 'group', name: 'Trip pass' },
-  'Outing': { plan: 'full', price: 299, nonprofit: 249, kind: 'outing', name: 'Outing' },
-  'Outing + On-site': { plan: 'full', price: 499, nonprofit: 449, kind: 'outing', name: 'Outing + On-site' },
-  'Course Season': { plan: 'full', price: 1500, founding: 995, nonprofit: 1200, kind: 'season', name: 'Course Season' },
+  'Outing': { plan: 'outing', price: 299, nonprofit: 249, kind: 'outing', name: 'Outing' },
+  'Outing + On-site': { plan: 'outing_onsite', price: 499, nonprofit: 449, kind: 'outing', name: 'Outing + On-site' },
+  'Course Season': { plan: 'course_season', price: 1500, founding: 995, nonprofit: 1200, kind: 'season', name: 'Course Season' },
 };
 export const FOUNDING_UNTIL = '2027-03-01';
 
