@@ -51,6 +51,13 @@ export async function startRelay() {
       if (act === 'lose-reply') { r.resume(); r.on('end', () => req.socket.destroy()); return; }
       const h = { ...r.headers, connection: 'close' };
       delete h['keep-alive'];
+      // The live site is https. This test server is plain http, where the
+      // site's "always use https" rule breaks the /index.html redirect and so
+      // the service worker's install. Drop only that rule, so the page can
+      // keep its copy for no signal here as it does on the live site.
+      if (h['content-security-policy']) {
+        h['content-security-policy'] = String(h['content-security-policy']).replace(/;?\s*upgrade-insecure-requests/g, '');
+      }
       res.writeHead(r.statusCode, h);
       r.pipe(res);
     });
