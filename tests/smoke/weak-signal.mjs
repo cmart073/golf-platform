@@ -149,10 +149,27 @@ export class Phone {
   // the site had its chance to keep a copy for opening with no signal.
   async openSeenBefore() {
     await this.open();
-    await this.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await this.savedCopyReady();
     await this.page.reload();
     await expect(this.page.locator('.hole-selector')).toBeVisible({ timeout: 20000 });
     await sleep(500);
+  }
+
+  // The site's service worker is in charge of this page (polled from here,
+  // because the site's own rules block code that polls inside the page).
+  async savedCopyReady() {
+    let last = '';
+    for (let i = 0; i < 40; i++) {
+      last = await this.page.evaluate(async () => {
+        const c = navigator.serviceWorker?.controller;
+        if (c) return 'ready';
+        const r = await navigator.serviceWorker?.getRegistration();
+        return `installing=${r?.installing?.state} waiting=${r?.waiting?.state} active=${r?.active?.state}`;
+      });
+      if (last === 'ready') return;
+      await sleep(500);
+    }
+    throw new Error(`the site never got ready to open with no signal: ${last}`);
   }
 
   async noSignal() { this.air.bad(); await this.ctx.setOffline(true); }
@@ -161,7 +178,10 @@ export class Phone {
   weak() { this.air.bad(); }
   weakOver() { this.air.good(); }
 
-  async pick(h) { await this.page.locator('.hole-selector .hole-btn').nth(h - 1).click(); }
+  async pick(h) {
+    await this.page.locator('.hole-selector .hole-btn').nth(h - 1).click();
+    await sleep(150); // the box fills in just after the hole changes
+  }
 
   async type(h, v, who = 0) {
     await this.pick(h);

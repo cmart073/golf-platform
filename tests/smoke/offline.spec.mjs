@@ -291,8 +291,7 @@ for (const kind of ALL) {
     test(`6d ${kind}: first time on this link, then closed and reopened with no signal`, async ({ phones }) => {
       const p = await phones(await seedCard(kind));
       await p.open();
-      await p.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
-      await sleep(1000);
+      await p.savedCopyReady(); await sleep(1000);
       await p.noSignal(); await p.save(1, 5); await p.page.close();
       await p.open({ wait: false }); await sleep(3000);
       const text = (await p.page.locator('body').innerText().catch(() => '')).trim().slice(0, 120);
@@ -374,7 +373,7 @@ for (const kind of ALL) {
       } else {
         await p.page.getByRole('button', { name: /Submit Final Scores/ }).click();
         await p.page.getByRole('button', { name: /Confirm & Submit/ }).click();
-        await expect(p.page.getByText('Scores Submitted')).toBeVisible({ timeout: 10000 });
+        await expect(p.page.locator('.submit-complete-title')).toBeVisible({ timeout: 10000 });
       }
       await p.settle();
       note(`card shows ${await p.shown(1)}, waiting on the phone: ${(await p.waiting()).map((e) => e.status).join() || 'nothing'}`);
