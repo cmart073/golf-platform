@@ -403,6 +403,7 @@ for (const kind of ALL) {
       p.air.rule((r) => r.path === p.g.path, 'new-version');
       p.air.rule((r) => /NEWVERSION/.test(r.path), 'cut');
       await p.open(); await sleep(500);
+      expect(p.air.log.some((l) => /NEWVERSION/.test(l[2])), 'the phone did ask for the new version').toBe(true);
       expect(await p.shown(1), 'the card still opens').toBe('5');
       await p.save(2, 6); await p.settle();
       expect(await p.server(2)).toBe(6);
@@ -417,6 +418,7 @@ for (const kind of ALL) {
       for (const visit of ['first', 'second']) {
         await p.open(); await sleep(500);
         expect(await p.page.locator('script[src*="NEWVERSION"]').count(), `${visit} visit shows the live version`).toBe(1);
+        expect(await p.kept('/assets/index-NEWVERSION.js'), 'there was no room to keep it').toBe(false);
         expect(await p.shown(1)).toBe('5');
       }
     });
@@ -502,7 +504,7 @@ for (const kind of ALL) {
       await p.signalBack(); await p.settle();
       await expect(p.card.saveBtn(p.page), 'the card says the round is over').toHaveCount(0, { timeout: 10000 });
       await setStatus(g.eventId, 'live');
-      await expect.poll(() => p.server(1), { message: 'it goes in by itself', timeout: 45000 }).toBe(5);
+      await expect.poll(() => p.server(1), { message: 'it goes in by itself', timeout: 25000 }).toBe(5);
       await p.save(2, 4);
       expect(await p.server(2), 'and scoring goes on').toBe(4);
     });

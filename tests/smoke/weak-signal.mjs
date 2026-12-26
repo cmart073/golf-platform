@@ -66,7 +66,9 @@ export async function startRelay() {
     }
     if (site && act === 'pass' && fromFolder(req, res, site)) return;
     const headers = { ...req.headers, host: target.host };
-    if (act === 'new-version') delete headers['accept-encoding'];
+    // The whole page, not "304, you have it": else the browser shows its own
+    // copy of the version from before.
+    if (act === 'new-version') for (const h of ['accept-encoding', 'if-none-match', 'if-modified-since']) delete headers[h];
     if (headers.origin) headers.origin = target.origin;
     const path = act === 'new-file' ? realJs : req.url;
     const up = http.request({ host: target.hostname, port: target.port, method: req.method, path, headers, agent: false }, (r) => {
@@ -86,7 +88,7 @@ export async function startRelay() {
         const parts = [];
         r.on('data', (c) => parts.push(c));
         r.on('end', () => {
-          delete h['content-length'];
+          delete h['content-length']; delete h.etag; delete h['last-modified'];
           res.writeHead(r.statusCode, h);
           res.end(Buffer.concat(parts).toString('utf8').replace(/\/assets\/index-[^"]+\.js/g, (m) => { realJs = m; return '/assets/index-NEWVERSION.js'; }));
         });
@@ -283,11 +285,15 @@ export class Phone {
     }, on);
   }
 
-  // No room left for the site's own files either (Chromium's own limit).
+  // No room left for the site's own files either. Chromium's own switch for
+  // this does nothing here, so storing fails the way a full phone's does.
   async noRoomForSite() {
-    const cdp = await this.ctx.newCDPSession(this.page);
-    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(this.air.url).origin, quotaSize: 1 });
+    for (const w of this.ctx.serviceWorkers()) {
+      await w.evaluate(() => { Cache.prototype.put = async () => { throw new DOMException('no room', 'QuotaExceededError'); }; });
+    }
   }
+  // Is a file kept on this phone for opening with no signal?
+  async kept(path) { return this.page.evaluate(async (p) => !!(await caches.match(p)), path); }
 
   // The scorer looks at another app and comes back.
   async lookAgain() { await this.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); }

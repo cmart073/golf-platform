@@ -14,7 +14,7 @@ import { withWaiting, withAnswer, overruled, isOver, offCard, boxInWords } from 
 
 const SAVED_AFTER_MS = 1500; // slow signal: show the phone's copy meanwhile
 const RETRY_MS = 5000;
-const REOPENED_MS = 30_000;
+const REOPENED_MS = 15_000;
 const CATCH_UP_MS = 120_000; // see what other phones entered
 export const NEWS_MS = 6000; // how long news from other phones stays on screen
 

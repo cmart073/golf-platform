@@ -69,9 +69,17 @@ let onDisk = []; // as last read, for when even reading fails
 let lastId = 1e12;
 const newRowId = (rows) => { lastId = Math.max(lastId, ...rows.map((r) => r.id)) + 1 + Math.floor(Math.random() * 1e6); return lastId; };
 
+// A row is only "loose" to the scorer when its scores aren't on the phone.
+// When it was last tried, or why it was refused, is no loss.
+const holds = (r) => JSON.stringify([r?.cells, r?.body]);
 function merged(disk) {
   const all = new Map(disk.map((r) => [r.id, r]));
-  for (const [id, row] of loose) if (row) all.set(id, { ...copy(row), loose: true }); else all.delete(id);
+  for (const [id, row] of loose) {
+    if (!row) { all.delete(id); continue; }
+    const safe = holds(all.get(id)) === holds(row);
+    all.set(id, copy(row));
+    if (safe) delete all.get(id).loose; else all.get(id).loose = true;
+  }
   return [...all.values()].sort(byId);
 }
 
@@ -109,7 +117,7 @@ export async function listRows() {
 }
 
 // Is anything here only as long as this page is open?
-export const anyLoose = () => [...loose.values()].some(Boolean);
+export const anyLoose = () => merged(onDisk).some((r) => r.loose);
 
 // Read and change the rows in one step, so two tabs or a save during a send
 // can't overwrite each other. change(rows) must answer straight away with

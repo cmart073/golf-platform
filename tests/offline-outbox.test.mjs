@@ -299,7 +299,8 @@ await t('no room on the phone: says so, still sends, and keeps the scores alread
     assert.equal(disk().length, 0, 'sent scores leave the phone');
     phone.full = false; answer = noSignal; await save(1, 5); await save(2, 5); phone.full = true;
     assert.equal((await save(4, 6)).loose, true);
-    assert.deepEqual((await store.listRows()).map((r) => r.hole), [1, 2, 4], 'holes stored before stay on the card');
+    await box.drain({ now: true }); await sleep(30); // tried again, no signal: 1 and 2 are still on the phone
+    assert.deepEqual((await store.listRows()).map((r) => [r.hole, !!r.loose]), [[1, false], [2, false], [4, true]], 'holes stored before stay on the card, and only 4 is not on the phone');
     calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
     assert.deepEqual(calls.map((c) => c.body.hole_number).sort(), [1, 2, 4]);
     assert.equal(disk().length, 0, 'and do not come back after a reload');
