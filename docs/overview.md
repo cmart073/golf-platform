@@ -10,7 +10,8 @@ No app to install: it is a website that works on a phone, and it keeps working o
 - **Organizer:** runs events for one organization (a charity outing, a course, a league). Signs in through the admin lock and sees only their own organizations (`org_members`).
 - **Scorer / player:** gets a scorecard link (or scans a QR code). No account. The link itself is the key.
 - **Spectator:** opens the public leaderboard, TV screen or results page. Read only.
-- **Free group:** two friends who start a round themselves from the home page. No account; they get a scorecard link and can get a group code to come back later.
+- **Free group:** 2 to 4 friends who start a round themselves from the home page. No account; they get a scorecard link and can get a group code to come back later. A Free round is deleted 72 hours after its last score.
+- **Team captain:** on outings, gets a roster link from the organizer to type in player names before the day. Names only, no scoring.
 
 ## The screens
 
@@ -25,6 +26,9 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | `/o/<org>/e/<event>/tv` | Big-screen leaderboard for the clubhouse | Clubhouse TV |
 | `/o/<org>/e/<event>/results` | Results recap after the round: podium, standings, side-game winners, sponsor thank-yous, print to PDF | Organizer shares it |
 | `/o/<org>/season` | Season standings for a group; upgrade request panel for Free groups | Groups, leagues |
+| `/roster/<link key>` | Team roster fill-in: names only, closes once the team posts its first score (FL-6) | Team captains |
+| `/embed/o/<org>/e/<event>` | Small read-only leaderboard for the organizer's own website; the only page allowed inside another site's frame (FL-20) | Visitors to the organizer's site |
+| `/golf-groups`, `/skins`, `/match-play`, `/nassau`, `/golf-trips` | Plain pages for people searching for those games, with the same rules text the scorecard shows (FL-71) | Search visitors |
 | `/privacy`, `/terms` | Legal pages (final text FL-27/28, Dec 18, 2026, not yet reviewed by a lawyer). Forms that send a request carry an agree line, and scorer, leaderboard, TV and results pages link both | Everyone |
 
 ### Admin (behind Cloudflare Access)
@@ -37,6 +41,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | `/admin/event/<id>/qr-pack` | Printable QR sheets: cart signs per team and a clubhouse leaderboard sign |
 | `/admin/event/<id>/audit` | Who changed what in this event |
 | `/admin/event/<id>/print` | Printable results for the organizer |
+| `/admin/event/<id>/sponsor-report` | Printable page-opens report, one page per sponsor (FL-32) |
 
 ## How an event goes, start to finish
 

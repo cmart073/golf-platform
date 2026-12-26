@@ -48,3 +48,12 @@ From `functions/_season.js`. Any completed round of any game can count toward a 
 - Players are matched by name; the organizer can add aliases ("chris m" = "Chris Martin").
 - A season started in December belongs to next year but starts Dec 1, so a December round counts.
 - Leagues (FL-51): a season with `picked_only = 1` counts only completed rounds whose `events.season_id` is that season (its dates still apply if set). A plain date season leaves out rounds put in a league, so no round counts in two tables. All time counts every round. Deleting a league frees its rounds; no scores change.
+
+## No signal on the course
+From `src/offline/`. A score is always tried live first.
+- If the phone has no signal (or the server answers 5xx, 408, 425 or 429), the score is saved on the phone (IndexedDB) and the screen says "saved locally". It survives closing the tab.
+- The phone retries on its own: when signal comes back, after any good save, and every 30 seconds. Waits grow from 2 seconds up to 1 minute between tries.
+- One saved entry per scorecard and hole: a second offline save of the same hole replaces the first one in the queue.
+- A real refusal (any other 4xx, like a locked card or a round that isn't live), or 8 failed tries, marks the entry failed. The bar shows "N didn't sync, tap to retry".
+- Team card best ball (FL-50): each player's score is saved the same way; the server works out the team score when it syncs.
+- Group card: after an offline save the phone treats what it saved as its new starting point, so changing a box back later still gets sent.
