@@ -93,7 +93,13 @@ async function shot(p, name) {
 }
 
 // ── Known failures ── [case, cards, complaint, why]
-const KNOWN = [];
+const KNOWN = [
+  ['R1', ALL, /7 was typed last/, 'a score that lost is sent again as if nobody had changed the hole'],
+  ['R6', ['bestball', 'group'], /the 5 was saved last/, 'saving the number already on screen is not sent'],
+  ['V3', ALL, /must not bring back the older 5/, 'the update sends again what the old version gave up on'],
+  ['E1', ALL, /the waiting 5 is in the final score/, 'the new link does not wait for scores held for the old one'],
+  ['E5', ['group'], /the round can be finished/, 'a score for a removed player blocks Finish round'],
+];
 // First run only: write down every failure, stay green.
 const LOOKING = true;
 const knownFor = (title) => {
@@ -261,7 +267,8 @@ for (const kind of ALL) {
       note(`3 seconds after opening: server ${await p.server(1)}, on screen ${await p.shown(1)}, waiting ${(await p.waiting()).length}`);
       await end(p); await sleep(1500);
       note(`ended: ${await ended(p).isVisible()}`);
-      await p.settle(4000);
+      await p.settle(4000); await sleep(1000);
+      note(`afterwards the bar says: ${await p.page.locator('.sync-pill').innerText().catch(() => 'nothing')}`);
       expect(await p.server(1), 'the waiting 5 is in the final score').toBe(5);
     });
 
@@ -302,8 +309,9 @@ for (const kind of ALL) {
       const g = await seedCard(kind, planFor(kind)); for (let h = 1; h <= 9; h++) await already(g, h, 4);
       const p = await phones(g); await p.open(); await p.noSignal();
       for (const h of [1, 2, 3]) await p.save(h, 5);
-      const cdp = await p.ctx.newCDPSession(p.page);
-      await cdp.send('Storage.overrideQuotaForOrigin', { origin: p.air.url, quotaSize: 1 });
+      // Chromium's own quota switch did nothing here, so storing fails the way
+      // a full phone's does.
+      await p.page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); }; });
       note(`full: ${await p.save(4, 6)}`);
       note(`on screen 1-4: ${[await p.shown(1), await p.shown(2), await p.shown(3), await p.shown(4)]}; bar: ${await p.page.locator('.sync-pill').innerText().catch(() => 'none')}; kept on disk: ${(await p.waiting()).length}`);
       await shot(p, `full-${kind}`);
@@ -344,6 +352,15 @@ for (const kind of ALL) {
       expect(await p.server(1)).toBe(5);
     });
 
+    test(`W3 ${kind}: every send hangs for good, then the signal is fine`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind)); await p.open();
+      const hang = p.air.rule((r) => r.method === 'POST', 'hold');
+      for (let h = 1; h <= 6; h++) await quick(p, h, 5);
+      await hang.arrived(); await sleep(1000); hang.off(); const t = Date.now();
+      await expect.poll(async () => { let k = 0; for (let h = 1; h <= 6; h++) if ((await p.server(h)) === 5) k++; return k; }, { timeout: 60000, intervals: [1000] }).toBe(6);
+      note(`all six in after ${Math.round((Date.now() - t) / 1000)} seconds`);
+    });
+
     // ── T. Two tabs ──
     test(`T1 ${kind}: two tabs with no signal, different holes and the same hole`, async ({ phones }) => {
       const p = await phones(await seedCard(kind));
@@ -369,7 +386,52 @@ for (const kind of ALL) {
   });
 }
 
+// Opening the page again right after the update: is there ever a blank screen?
+for (const [name, first] of [['after today\'s version', TODAY], ['new version only', null]]) {
+  for (let i = 1; i <= 10; i++) {
+    test(`V4.${first ? 'today' : 'new'}.${i} group: opened twice, ${name}`, async ({ phones }) => {
+      const p = await phones(await seedCard('group')); p.air.site(first);
+      await p.openSeenBefore(); await p.save(4, 4);
+      await p.page.close(); p.air.site(null); await p.open(); await sleep(800);
+      const seen = [];
+      p.page.on('console', (m) => seen.push(`${m.type()}: ${m.text().slice(0, 200)}`));
+      p.page.on('pageerror', (e) => seen.push(`error: ${e.message.slice(0, 200)}`));
+      p.page.on('requestfailed', (r) => seen.push(`failed: ${r.url().slice(-60)} ${r.failure()?.errorText}`));
+      const from = p.air.log.length; const t = Date.now();
+      await p.page.reload(); const loaded = Date.now() - t;
+      const ok = await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 4000 }).then(() => true, () => false);
+      const shown = Date.now() - t;
+      if (!ok) {
+        await shot(p, `blank-${first ? 'today' : 'new'}-${i}`);
+        const what = await p.page.evaluate(() => ({ root: document.getElementById('root')?.innerHTML.length, state: document.readyState, js: [...document.scripts].map((x) => x.src), sw: navigator.serviceWorker.controller?.state, res: performance.getEntriesByType('resource').map((r) => `${r.name.slice(-45)} ${Math.round(r.startTime)}+${Math.round(r.duration)} ${r.transferSize}`) })).catch((e) => e.message);
+        note(`BLANK loaded ${loaded}ms ${JSON.stringify(what)}`); note(`SAID ${JSON.stringify(seen)}`);
+        note(`AIR ${JSON.stringify(p.air.log.slice(from).map((l) => [l[0] - t, ...l.slice(1)]))}`);
+        const later = await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 30000 }).then(() => Date.now() - t, () => 'never');
+        note(`the card came after: ${later}`);
+        if (later === 'never') { await p.page.reload(); note(`one more reload: ${await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 }).then(() => 'card', () => 'still blank')}`); }
+      } else note(`loaded ${loaded}ms, card ${shown}ms`);
+      expect(ok, 'the card opens').toBe(true);
+    });
+  }
+}
+
 test.describe('one card only', () => {
+  test('L1 group: a foursome\'s own link, no signal, then a new link from the organizer', async ({ phones }) => {
+    const g = await seedCard('group', { teams: ['Ann', 'Bob', 'Cat', 'Dan'].map((x) => ({ team_name: x, players: [x] })) });
+    const { groups } = await must('POST', `/api/admin/events/${g.eventId}/play-groups`, { body: { mode: 'auto', size: 2 } });
+    const mine = groups[1]; const main = g.token;
+    const use = (url) => { g.path = url; g.token = url.split('/').pop(); };
+    use(mine.scorer_url);
+    const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5); await p.save(2, 6);
+    const r = await must('POST', `/api/admin/events/${g.eventId}/play-groups/${mine.id}/regen`, { body: {} });
+    await p.signalBack(); await untilRefused(p); await p.page.close();
+    use(r.scorer_url); await p.open(); await p.settle(); await sleep(800);
+    const c = await must('GET', `/api/score/match/${main}/context`);
+    const first = mine.team_ids.map((id) => c.teams.find((t) => t.id === id)).filter((t) => t.scores[1] === 5 && t.scores[2] === 6);
+    expect(first, 'both holes in, for one player of this group').toHaveLength(1);
+    expect(c.teams.filter((t) => Object.keys(t.scores).length), 'nobody else got a score').toHaveLength(1);
+  });
+
   test('R7 team: the phone\'s clock is put right while it has no signal', async ({ phones }) => {
     const g = await seedCard('team'); const a = await phones(g, { clock: 3 * HOUR }); const b = await phones(g);
     await a.open(); await b.open(); await a.noSignal();
@@ -427,10 +489,11 @@ test.describe('one card only', () => {
   test('J3 group: Jeff Martin on the shared card with no signal', async ({ phones }) => {
     const g = await seedCard('group', { games: ['jeff_martin'], teams: [{ team_name: 'Reds', players: ['Ann', 'Bob'] }, { team_name: 'Blues', players: ['Cat', 'Dan'] }] });
     const p = await phones(g); await p.openSeenBefore(); await p.noSignal();
-    await p.save(1, 4); await p.pick(1);
-    await p.page.getByRole('button', { name: 'Bob' }).click(); await sleep(300);
-    await p.page.locator('summary', { hasText: 'Mulligans' }).first().click();
-    await p.page.locator('details[open] button', { hasText: '+' }).first().click(); await sleep(300);
+    const reds = p.page.locator('.ms-score-row', { hasText: 'Reds' });
+    await p.pick(1); await reds.locator('input').fill('4'); await p.card.saveBtn(p.page).click(); await sleep(500); await p.pick(1);
+    await reds.getByRole('button', { name: 'Bob' }).click(); await sleep(300);
+    await reds.locator('summary').click();
+    await reds.locator('details[open] button', { hasText: '+' }).first().click(); await sleep(300);
     await p.page.close(); await p.open(); await p.signalBack(); await p.settle();
     const c = await context(g); const t = c.teams.find((x) => x.id === g.teamIds[0]);
     expect([t.scores[1], t.your_holes[1], t.mulligans[0].used_count]).toEqual([4, 1, 1]);

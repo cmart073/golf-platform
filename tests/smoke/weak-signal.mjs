@@ -21,6 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function startRelay() {
   const rules = [];
   let mode = 'good'; // 'good' | 'bad' (every new request is cut off)
+  const log = []; // [ms, method, path, what the phone got]
   let site = null; // a folder with another build of the site: the pages come from there
 
   const server = http.createServer((req, res) => {
@@ -35,6 +36,10 @@ export async function startRelay() {
     try { data = JSON.parse(body.toString('utf8')); } catch { /* not JSON */ }
     const seen = { method: req.method, path: req.url, body: data };
     const rule = rules.find((r) => r.match(seen));
+    const line = [Date.now(), req.method, req.url.slice(0, 60), '...'];
+    log.push(line);
+    res.on('finish', () => { line[3] = `${res.statusCode} ${res.getHeader('content-type') || ''} ${Date.now() - line[0]}ms`; });
+    res.on('close', () => { if (line[3] === '...') line[3] = `closed ${Date.now() - line[0]}ms`; });
     let act = rule ? rule.act : (mode === 'bad' ? 'cut' : 'pass');
     if (act === 'hold') {
       rule.hit();
@@ -108,6 +113,7 @@ export async function startRelay() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    log,
     good() { mode = 'good'; },
     bad() { mode = 'bad'; },
     site(dir) { site = dir; },
