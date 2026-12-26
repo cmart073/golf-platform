@@ -91,18 +91,20 @@ Run these against a deployment with migrations 0001–0010 applied.
 
 ## 8. Offline scoring
 
-- [ ] As a scorer, open `/score/<token>` (or `/match/<token>`).
-- [ ] Throttle network to offline.
-- [ ] Enter strokes for hole 3 and tap save. Confirm the toast says
-      "Saved locally — will sync when online" and the score appears
-      with a pending state.
-- [ ] Edit hole 3 again — confirm only one queued entry exists
-      (coalescing by hole works).
-- [ ] Re-enable the network. Confirm the SyncStatusPill flips through
-      "Syncing N…" → "✓ All synced", and a fresh fetch shows the score.
-- [ ] Send a deliberately bad request (e.g. via DevTools alter the
-      payload to strokes=999). Confirm the entry moves to "failed" and
-      tapping the pill clears it.
+`tests/smoke/offline.spec.mjs` runs these and about 100 more in a real
+browser on every push. By hand, on a real phone:
+
+- [ ] Open `/score/<token>` (or `/match/<token>`) with signal, then turn on
+      airplane mode.
+- [ ] Save holes 1 and 2, then change hole 1. Confirm each says "Saved on
+      this phone", both show with a dotted underline, and the bar counts 2.
+- [ ] Close the page and open the link again, still in airplane mode.
+      Confirm the card opens and shows both.
+- [ ] Turn airplane mode off. Confirm the bar goes through "Sending" to
+      "All synced" and the leaderboard has both.
+- [ ] Save a hole in airplane mode, close the round in the admin, turn
+      airplane mode off. Confirm "1 didn't sync. Tap to retry". Reopen the
+      round, tap it, and confirm the score arrives.
 
 ## 9. CSV export
 

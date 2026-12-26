@@ -50,10 +50,28 @@ From `functions/_season.js`. Any completed round of any game can count toward a 
 - Leagues (FL-51): a season with `picked_only = 1` counts only completed rounds whose `events.season_id` is that season (its dates still apply if set). A plain date season leaves out rounds put in a league, so no round counts in two tables. All time counts every round. Deleting a league frees its rounds; no scores change.
 
 ## No signal on the course
-From `src/offline/`. A score is always tried live first.
-- If the phone has no signal (or the server answers 5xx, 408, 425 or 429), the score is saved on the phone (IndexedDB) and the screen says "saved locally". It survives closing the tab.
-- The phone retries on its own: when signal comes back, after any good save, and every 30 seconds. Waits grow from 2 seconds up to 1 minute between tries.
-- One saved entry per scorecard and hole: a second offline save of the same hole replaces the first one in the queue.
-- A real refusal (any other 4xx, like a locked card or a round that isn't live), or 8 failed tries, marks the entry failed. The bar shows "N didn't sync, tap to retry".
-- Team card best ball (FL-50): each player's score is saved the same way; the server works out the team score when it syncs.
-- Group card: after an offline save the phone treats what it saved as its new starting point, so changing a box back later still gets sent.
+Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `functions/_typed.js` on the server.
+
+**On the phone**
+- Every tap (scores, Bingo Bango Bongo, Wolf, Press, your hole, mulligans) is stored on the phone first (IndexedDB) and then sent. Closing the page, a dead spot or a slow server doesn't lose it. The screen says "Saved" once the server has it, or "Saved on this phone" after 3 seconds without an answer.
+- One waiting entry per card and hole, with one value per box. Changing a box again replaces that value only. Only boxes this phone changed are sent, never blank or unchanged ones, so two phones can each enter a player on the same hole.
+- Up to four holes send at the same time, each with a time limit (15 to 45 seconds), so a stuck one doesn't hold up the rest. A box changed while it's being sent goes again with the new number.
+- No signal, 5xx, 408, 425, 429 and a wifi sign-in page are tried again for as long as it takes: when signal comes back, when the page is looked at again, after any save that gets through, and on a timer (2 to 30 seconds).
+- A refusal from the server (round closed, link replaced) stays on the phone with its reason and is tried again now and then. The bar says "N didn't sync. Tap to retry". Only "Remove" in the list that opens takes a score off the phone.
+- If the organizer makes a new link, opening it on the same phone moves over what the old link refused for that card.
+- Scores only send while a page of the site is open. What's left goes out the next time any page of the site is opened on that phone.
+
+**On screen**
+- The card is the server's card plus what still waits on the phone (dotted underline). The phone keeps its own copy of the last card, so it opens with no signal and shows every saved score.
+- A number typed but not saved stays in its box, also after a look at another hole.
+- "Invalid link" only appears when the server says so. With no signal the page says that, and opens by itself later.
+- Submit final and Finish round first send everything on that phone, and don't lock the round while something waits. They can't know about scores waiting on another phone.
+- The site's page and its files are kept as a set (`public/sw.js`), from the first visit. A new version replaces the set only once all of it has arrived.
+
+**Two phones, one box: typed last wins** (Chris, Dec 26, 2026)
+- Each save carries the time the box was typed, in the server's time. The phone works out how far off its own clock is from the `X-Server-Time` header on every scorecard answer.
+- The server keeps the winning time per box in `score_stamps` and leaves an older one out, in the same database step as the write. The phone then shows what counts and says someone entered it later.
+- If nobody else changed the box since this phone last saw it, the change goes in whatever the clocks say. A time in the future counts as now.
+- An organizer's fix in the admin counts as typed at that moment, so an older score from a phone can't undo it.
+- A save without a time (a page loaded before FL-84, a script) counts as typed when it arrives.
+- Presses and mulligans are added, not replaced, so each tap has its own id and a resend counts once.

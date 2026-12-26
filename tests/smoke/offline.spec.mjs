@@ -37,7 +37,7 @@ async function seedCard(kind, { games = ['stroke_play'], plan = false } = {}) {
   await setStatus(ev.id, 'live');
   const token = kind === 'group' ? ev.scorer_token : teams[0].access_token;
   expect(token).toBeTruthy();
-  return { kind, token, path: kind === 'group' ? `/match/${token}` : `/score/${token}`, eventId: ev.id };
+  return { kind, token, path: kind === 'group' ? `/match/${token}` : `/score/${token}`, eventId: ev.id, teamIds: teams.map((t) => t.id) };
 }
 
 // Scores already on the server before the test starts.
@@ -49,34 +49,12 @@ async function already(g, h, v) {
 }
 
 // ── Known failures ──
-// Confirmed in GitHub runs 52005955292 (code live on Dec 26, 2026) and still
-// open. Each entry: case, cards, and the exact complaint the test must fail
+// Cases that fail today and wait for a fix. Each entry: case, cards, and the exact complaint the test must fail
 // with. The run stays green while a case fails in this known way. It turns
 // red when a listed case starts passing (remove its entry as the fix lands),
 // when it fails any other way, or when an unlisted case fails.
 const KNOWN = [
-  ['2b', ['team', 'bestball'], /must not be undone by the older 5/, 'an older waiting score is sent after the newer one'],
-  ['4a', ALL, /must not be undone by the slower 5/, 'a slow older send lands after the newer one'],
-  ['4b', ['team', 'bestball'], /hole 2: the fix \(6\) must win/, 'an older waiting score is sent after the newer one'],
-  ['4c', ALL, /typed 4, then 5, then 6/, 'two waiting copies of one hole go out in the wrong order'],
-  ['4d', ALL, /after 45 seconds of good signal/, 'one stuck send blocks every other waiting hole'],
-  ['4e', ALL, /the scorer typed is still in the box/, 'a number typed during Saving is thrown away'],
-  ['4f', ALL, /hole 2 is still typed in/, 'the next hole typed during Saving is wiped'],
-  ['5c', ['bestball'], /Bob's score from the other phone/, 'a phone sends every player box, empty ones too'],
-  ['5d', ['bestball'], /Bob's fix must not go back to 4/, 'a phone resends player boxes it did not change'],
-  ['6a', ALL, /what the scorer sees for hole 1/, 'waiting scores are not shown after a reopen'],
-  ['6c', ALL, /what the scorer sees for hole 1/, 'the card is read before the waiting score is sent'],
-  ['6d', ALL, /the card opens with no signal/, 'a link opened once does not open again with no signal'],
-  ['6e', ['group'], /typed 5, reopened, typed 4/, 'after a reopen the card calls it no change'],
-  ['6g', ALL, /the scorer tapped Save on/, 'a score is only kept on the phone after a send fails'],
-  ['7a', ALL, /after "tap to retry"/, 'tap to retry deletes the scores'],
-  ['7b', ALL, /tries again by itself/, 'a refused score is never tried again'],
-  ['8', ALL, /final score for hole 1/, 'the round locks while a score is still waiting'],
-  ['9', ALL, /after everything was sent/, 'waiting holes vanish from the card after another save'],
-  ['10', ALL, /good link is called invalid/, 'no signal on open is shown as an invalid link'],
-  ['12a', ['group'], /the card stays on screen/, 'a failed refresh replaces the card with Invalid Link'],
-  ['12b', ['group'], /the hole just saved/, 'a failed refresh shows the card from before the save'],
-  ['14', ['group'], /bingo on hole 1/, 'Bingo, Wolf and Press taps are not kept with no signal'],
+  // FL-84: none left.
 ];
 const knownFor = (title) => {
   const [id, card] = title.split(':')[0].split(' ');
@@ -88,7 +66,7 @@ const test = base.extend({
     const known = knownFor(info.title);
     if (known) info.fail(true, known[3]);
     const made = [];
-    await use(async (g) => { const p = await Phone.start(browser, g); made.push(p); return p; });
+    await use(async (g, how) => { const p = await Phone.start(browser, g, how); made.push(p); return p; });
     for (const p of made) await p.end();
     const failed = info.errors.length > 0;
     if (known && failed && !info.errors.some((e) => known[2].test(String(e.message)))) {
@@ -265,9 +243,10 @@ for (const kind of ALL) {
       await a.open(); await b.open(); await a.noSignal();
       await a.save(1, 5); await b.save(1, 6);
       await a.signalBack(); await a.settle();
-      const s = await a.server(1);
-      note(`first typed 5 (offline phone), later 6 (other phone). Server ${s}; offline phone shows ${await a.shown(1)}, other phone shows ${await b.shown(1)}`);
-      expect(s === 5 || s === 6).toBe(true); // who should win is Chris's call
+      // Chris, Dec 26, 2026: typed last wins.
+      expect(await a.server(1), 'typed last wins, even when the older one arrives later').toBe(6);
+      await expect.poll(() => a.shown(1), { message: 'the offline phone shows what counts' }).toBe('6');
+      expect(await b.shown(1), 'and so does the other phone').toBe('6');
     });
 
     test(`5b ${kind}: offline phone typed last, it wins`, async ({ phones }) => {
@@ -275,8 +254,42 @@ for (const kind of ALL) {
       await a.open(); await b.open(); await a.noSignal();
       await b.save(1, 6); await a.save(1, 5);
       await a.signalBack(); await a.settle();
-      note(`server ${await a.server(1)}; offline phone shows ${await a.shown(1)}, other phone shows ${await b.shown(1)}`);
       expect(await a.server(1)).toBe(5);
+      expect(await a.shown(1)).toBe('5');
+      await b.lookAgain();
+      await expect.poll(() => b.shown(1), { message: 'the other phone catches up' }).toBe('5');
+    });
+
+    test(`5e ${kind}: both phones have a wrong clock, typed last still wins`, async ({ phones }) => {
+      const g = await seedCard(kind);
+      const a = await phones(g, { clock: 600_000 }); const b = await phones(g, { clock: -600_000 });
+      await a.open(); await b.open(); await a.noSignal();
+      await a.save(1, 5); await b.save(1, 6); // b typed last
+      await b.save(2, 3); await a.save(2, 4); // a typed last
+      await a.signalBack(); await a.settle();
+      expect(await a.server(1), 'hole 1').toBe(6);
+      expect(await a.server(2), 'hole 2').toBe(4);
+    });
+
+    test(`5f ${kind}: a resend after a lost answer does not undo the other phone's fix`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
+      await a.open(); await b.open();
+      const lost = a.air.rule(a.sends(1), 'lose-reply');
+      await a.save(1, 5);
+      expect(await a.server(1), 'it did get there').toBe(5);
+      await b.save(1, 6);
+      lost.off(); await a.settle();
+      expect(await a.server(1)).toBe(6);
+      await expect.poll(() => a.shown(1)).toBe('6');
+    });
+
+    test(`5g ${kind}: the organizer fixed the hole while the phone was offline`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g);
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: 1, strokes: 7 } });
+      await p.signalBack(); await p.settle();
+      const c = await must('GET', `/api/score/${kind === 'group' ? 'match/' : ''}${g.token}/context`);
+      expect(kind === 'group' ? c.teams[0].scores[1] : c.scores[1].strokes, 'the later fix stays').toBe(7);
     });
 
     if (kind !== 'team') {
@@ -375,6 +388,49 @@ for (const kind of ALL) {
       expect(await p.server(1), 'the score the scorer tapped Save on').toBe(5);
     });
 
+    test(`6h ${kind}: saved with signal, then closed and reopened with no signal`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      await p.openSeenBefore();
+      await p.save(1, 5); await sleep(800);
+      await p.noSignal(); await p.page.close();
+      await p.open(); await sleep(1000);
+      expect(await p.shown(1), 'what the scorer sees for hole 1').toBe('5');
+    });
+
+    test(`6i ${kind}: a new version goes live mid-round and only half of it gets through`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      await p.openSeenBefore(); await p.save(1, 5); await sleep(800); await p.page.close();
+      p.air.rule((r) => r.path === p.g.path, 'new-version');
+      p.air.rule((r) => /NEWVERSION/.test(r.path), 'cut');
+      await p.open(); await sleep(500);
+      expect(await p.shown(1), 'the card still opens').toBe('5');
+      await p.save(2, 6); await p.settle();
+      expect(await p.server(2)).toBe(6);
+    });
+
+    test(`6j ${kind}: scores left on the phone by the page from before this`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g);
+      await p.open();
+      const c = await must('GET', `/api/score/${kind === 'group' ? 'match/' : ''}${g.token}/context`);
+      const old = {
+        team: { type: 'team_hole', payload: { accessToken: g.token, hole_number: 1, strokes: 5 } },
+        bestball: { type: 'players_hole', payload: { accessToken: g.token, hole_number: 1, strokes: [5, null] } },
+        group: { type: 'match_hole', payload: { scorerToken: g.token, hole_number: 1, scores: [{ team_id: c.teams?.[0].id, strokes: 5 }] } },
+      }[kind];
+      await p.page.evaluate((row) => new Promise((ok, no) => {
+        const r = indexedDB.open('golf-platform-offline');
+        r.onerror = () => no(r.error);
+        r.onsuccess = () => {
+          const tx = r.result.transaction('submissions', 'readwrite');
+          tx.objectStore('submissions').add({ ...row, dedup_key: 'old', status: 'failed', attempts: 1, last_error: 'x', created_at: Date.now(), updated_at: Date.now() });
+          tx.oncomplete = () => { r.result.close(); ok(); };
+        };
+      }), old);
+      await p.page.reload(); await p.settle(); await sleep(800);
+      expect(await p.server(1)).toBe(5);
+      expect(await p.shown(1)).toBe('5');
+    });
+
     // ── 7. The server says no for a while (round closed by mistake) ──
     test(`7a ${kind}: refused score, round reopened, scorer taps retry`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g);
@@ -416,6 +472,36 @@ for (const kind of ALL) {
       expect(await p.server(1), 'the newer 6 stays').toBe(6);
     });
 
+    test(`7d ${kind}: organizer made a new link while the phone was offline`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g);
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      const made = kind === 'group'
+        ? await must('POST', `/api/admin/events/${g.eventId}/regen-scorer-token`, { body: {} })
+        : await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
+      await p.signalBack(); await p.settle();
+      await expect(p.page.getByText('still on this phone')).toBeVisible({ timeout: 10000 });
+      await p.page.close();
+      g.token = made.scorer_token || made.access_token;
+      g.path = kind === 'group' ? `/match/${g.token}` : `/score/${g.token}`;
+      await p.open(); await p.settle(); await sleep(800);
+      expect(await p.server(1), 'the score goes in on the new link').toBe(5);
+      expect(await p.shown(1)).toBe('5');
+    });
+
+    test(`7e ${kind}: still refused after a retry: kept, with the reason, until removed`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g);
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      await setStatus(g.eventId, 'completed');
+      await p.signalBack(); await p.settle();
+      await p.page.getByRole('button', { name: /didn't sync/ }).click();
+      const sheet = p.page.getByRole('dialog', { name: /didn't sync/ });
+      await expect(sheet).toContainText('locked');
+      expect(await p.waiting(), 'nothing is thrown away').toHaveLength(1);
+      await sheet.getByRole('button', { name: 'Remove' }).click();
+      await expect(sheet).toHaveCount(0);
+      expect(await p.waiting()).toHaveLength(0);
+    });
+
     // ── 8. Ending the round while a change is still waiting ──
     test(`8 ${kind}: ${kind === 'group' ? 'Finish round' : 'Submit final'} while a change is still waiting`, async ({ phones }) => {
       const g = await seedCard(kind, { plan: kind === 'group', games: kind === 'group' ? ['match_play'] : ['stroke_play'] });
@@ -433,6 +519,25 @@ for (const kind of ALL) {
       await p.settle();
       note(`card shows ${await p.shown(1)}, waiting on the phone: ${(await p.waiting()).map((e) => e.status).join() || 'nothing'}`);
       expect(await p.server(1), 'final score for hole 1').toBe(5);
+    });
+
+    test(`8b ${kind}: ending the round with no signal leaves it open, then it ends right`, async ({ phones }) => {
+      const g = await seedCard(kind, { plan: kind === 'group', games: kind === 'group' ? ['match_play'] : ['stroke_play'] });
+      for (let h = 1; h <= 9; h++) await already(g, h, 4);
+      const p = await phones(g);
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      const end = async () => {
+        if (kind === 'group') { await p.page.getByRole('button', { name: 'Finish round' }).click(); return; }
+        const sure = p.page.getByRole('button', { name: /Confirm & Submit/ });
+        if (!(await sure.isVisible())) await p.page.getByRole('button', { name: /Submit Final Scores/ }).click();
+        await sure.click();
+      };
+      await end();
+      await expect(p.page.locator('.toast')).toContainText('still on this phone', { timeout: 10000 });
+      expect(await p.shown(1)).toBe('5');
+      await p.signalBack(); await p.settle(); await end();
+      await expect(kind === 'group' ? p.page.getByText('scores are final') : p.page.locator('.submit-complete-title')).toBeVisible({ timeout: 10000 });
+      expect(await p.server(1)).toBe(5);
     });
 
     // ── 9. Waiting scores stay on screen ──
@@ -455,6 +560,14 @@ for (const kind of ALL) {
       p.air.rule((r) => /\/context$/.test(r.path), 'cut');
       await p.open({ wait: false }); await sleep(3000);
       expect(await p.page.locator('body').innerText(), 'a good link is called invalid').not.toMatch(/not valid|Invalid Link/);
+    });
+
+    test(`10b ${kind}: opened with weak signal, the card appears by itself`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      const cut = p.air.rule((r) => /\/context$/.test(r.path), 'cut');
+      await p.open({ wait: false }); await expect(p.page.getByText('No signal yet')).toBeVisible({ timeout: 10000 });
+      cut.off();
+      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 });
     });
 
     // ── 11. The same card open twice on one phone ──
@@ -509,5 +622,39 @@ test.describe('group card only', () => {
     note(`the phone said "${toast}"`);
     const c = await must('GET', `/api/score/match/${g.token}/context`);
     expect(c.bbb?.[1]?.bingo ?? null, 'bingo on hole 1').toBeTruthy();
+  });
+
+  test('14b group: Wolf and Press tapped with no signal are kept, and pressed once', async ({ phones }) => {
+    const g = await seedCard('group', { games: ['wolf', 'match_play'] });
+    const p = await phones(g);
+    await p.openSeenBefore(); await p.noSignal();
+    await p.page.getByRole('button', { name: /LONE WOLF/ }).click();
+    await p.page.getByRole('button', { name: 'Press Match Play' }).click();
+    await expect(p.page.getByText('Active presses')).toBeVisible();
+    await p.page.close(); await p.open();
+    await expect(p.page.getByText('Active presses'), 'still there after a reopen').toBeVisible();
+    const lost = p.air.rule((r) => r.method === 'POST' && /\/press$/.test(r.path), 'lose-reply');
+    await p.signalBack(); await sleep(1500); lost.off();
+    await p.settle();
+    const c = await must('GET', `/api/score/match/${g.token}/context`);
+    expect(c.wolf_picks).toHaveLength(1);
+    expect(c.wolf_picks[0].partner_team_id).toBe(null);
+    expect(c.presses, 'a press whose answer got lost counts once').toHaveLength(1);
+  });
+});
+
+test.describe('side games on the team card', () => {
+  test('14c team: your hole and mulligans tapped with no signal are kept', async ({ phones }) => {
+    const g = await seedCard('team', { games: ['jeff_martin'] });
+    const p = await phones(g);
+    await p.open(); await p.save(1, 4); await p.noSignal();
+    await p.pick(1);
+    await p.page.locator('.jm-yh-opt', { hasText: 'Bob' }).click();
+    const add = p.page.getByLabel(/Log mulligan for Ann/);
+    await add.click(); await add.click();
+    await p.signalBack(); await p.settle();
+    const c = await must('GET', `/api/score/${g.token}/context`);
+    expect(c.your_holes[1]).toBe(1);
+    expect(c.mulligans[0].used_count).toBe(2);
   });
 });

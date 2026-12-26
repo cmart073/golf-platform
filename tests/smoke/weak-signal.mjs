@@ -46,6 +46,7 @@ export async function startRelay() {
       return;
     }
     const headers = { ...req.headers, host: target.host };
+    if (act === 'new-version') delete headers['accept-encoding'];
     if (headers.origin) headers.origin = target.origin;
     const up = http.request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers, agent: false }, (r) => {
       if (act === 'lose-reply') { r.resume(); r.on('end', () => req.socket.destroy()); return; }
@@ -57,6 +58,18 @@ export async function startRelay() {
       // keep its copy for no signal here as it does on the live site.
       if (h['content-security-policy']) {
         h['content-security-policy'] = String(h['content-security-policy']).replace(/;?\s*upgrade-insecure-requests/g, '');
+      }
+      // A new version of the site went live: the page asks for a file with
+      // another name.
+      if (act === 'new-version') {
+        const parts = [];
+        r.on('data', (c) => parts.push(c));
+        r.on('end', () => {
+          delete h['content-length'];
+          res.writeHead(r.statusCode, h);
+          res.end(Buffer.concat(parts).toString('utf8').replace(/\/assets\/index-[^"]+\.js/g, '/assets/index-NEWVERSION.js'));
+        });
+        return;
       }
       res.writeHead(r.statusCode, h);
       r.pipe(res);
@@ -135,12 +148,14 @@ async function teamCell(page, h) {
 
 export class Phone {
   // g: { kind, token, path } from seedCard
-  static async start(browser, g) {
+  // clock: how far off this phone's own clock is, in milliseconds.
+  static async start(browser, g, { clock = 0 } = {}) {
     const p = new Phone();
     p.g = g;
     p.card = CARDS[g.kind];
     p.air = await startRelay();
     p.ctx = await browser.newContext({ ...devices['Pixel 7'], baseURL: p.air.url });
+    if (clock) await p.ctx.addInitScript((off) => { const real = Date.now.bind(Date); Date.now = () => real() + off; }, clock);
     return p;
   }
 
@@ -223,7 +238,10 @@ export class Phone {
     }));
   }
 
-  // The page retries by itself every 30 seconds; this brings that forward.
+  // The scorer looks at another app and comes back.
+  async lookAgain() { await this.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); }
+
+  // The page retries by itself after a while; this brings that forward.
   async nudge() { await this.page.evaluate(() => { window.dispatchEvent(new Event('online')); }); }
 
   // Give the phone every chance to finish sending.

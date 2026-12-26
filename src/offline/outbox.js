@@ -87,7 +87,7 @@ export async function add({ card, api: route, body, lane }) {
   const op = newId();
   const row = await editRows(() => {
     const r = fresh({
-      v: 2, dedup_key: `op:${op}`, lane: `${route}:${card.token}:${lane || op}`, api: route, token: card.token, group: !!card.group,
+      v: 2, dedup_key: `op:${op}`, lane: `${route}:${card.token}:${lane ?? op}`, api: route, token: card.token, group: !!card.group,
       card: { event_id: card.event_id, team_id: card.team_id || null }, body: { ...body, op_id: op }, created_at: Date.now(),
     });
     return { put: [r], out: r };

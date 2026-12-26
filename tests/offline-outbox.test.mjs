@@ -170,9 +170,12 @@ await t('a mulligan is sent with one id however often it is tried, in order', as
   await clean(); answer = noSignal;
   const m = (delta) => box.add({ card, api: 'mulligan', lane: 0, body: { player_index: 0, hole_number: 1, delta } });
   await m(1); await m(1); await m(-1);
-  calls.length = 0; answer = () => ({ body: { mulligans: {} } });
+  calls.length = 0;
+  let out = 0; let most = 0;
+  answer = async () => { out += 1; most = Math.max(most, out); await sleep(5); out -= 1; return { body: { mulligans: {} } }; };
   await box.flush('tok');
   assert.deepEqual(calls.map((c) => c.body.delta), [1, 1, -1]);
+  assert.equal(most, 1, 'one at a time, for one player');
   assert.equal(new Set(calls.map((c) => c.body.op_id)).size, 3);
   answer = () => no(400, 'No mulligans to remove');
   assert.deepEqual(await m(-1), { dropped: 'No mulligans to remove' });
