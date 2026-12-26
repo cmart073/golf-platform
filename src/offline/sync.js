@@ -41,9 +41,14 @@ export function syncOnce() {
       }
       const handler = handlers.get(entry.type);
       if (!handler) continue;
-      await markStatus(entry.id, 'syncing');
+      // FL-83 review: send the row as it is now, not the copy read at the
+      // start of this drain. A group-card save can merge into a pending row
+      // while earlier rows are still sending; the stale copy would drop the
+      // merged boxes and then the row would be removed.
+      const fresh = await markStatus(entry.id, 'syncing');
+      if (!fresh) continue;
       try {
-        await handler(entry.payload);
+        await handler(fresh.payload);
         await remove(entry.id);
         notify();
       } catch (e) {

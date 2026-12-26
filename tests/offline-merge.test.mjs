@@ -46,4 +46,7 @@ const enq = queue.slice(queue.indexOf('export async function enqueue'), queue.in
 assert.match(enq, /entry\.merge/, 'enqueue uses the merge function');
 const seed = enq.slice(enq.indexOf('const seed'), enq.indexOf('};', enq.indexOf('const seed')));
 assert.doesNotMatch(seed, /merge/, 'merge function is never stored in IndexedDB');
+const sync = readFileSync(new URL('../src/offline/sync.js', import.meta.url), 'utf8');
+assert.match(sync, /const fresh = await markStatus\(entry\.id, 'syncing'\)/, 'drain re-reads the row when it marks it syncing');
+assert.match(sync, /handler\(fresh\.payload\)/, 'drain sends the fresh payload, not the stale snapshot');
 console.log('PASS offline queue merges partial group-card saves');
