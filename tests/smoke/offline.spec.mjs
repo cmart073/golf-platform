@@ -73,7 +73,7 @@ const KNOWN = [
   ['7b', ALL, /tries again by itself/, 'a refused score is never tried again'],
   ['8', ALL, /final score for hole 1/, 'the round locks while a score is still waiting'],
   ['9', ALL, /after everything was sent/, 'waiting holes vanish from the card after another save'],
-  ['10', ALL, /not\.toMatch/, 'no signal on open is shown as an invalid link'],
+  ['10', ALL, /good link is called invalid/, 'no signal on open is shown as an invalid link'],
   ['12a', ['group'], /the card stays on screen/, 'a failed refresh replaces the card with Invalid Link'],
   ['12b', ['group'], /the hole just saved/, 'a failed refresh shows the card from before the save'],
   ['14', ['group'], /bingo on hole 1/, 'Bingo, Wolf and Press taps are not kept with no signal'],
@@ -454,7 +454,7 @@ for (const kind of ALL) {
       const p = await phones(await seedCard(kind));
       p.air.rule((r) => /\/context$/.test(r.path), 'cut');
       await p.open({ wait: false }); await sleep(3000);
-      expect(await p.page.locator('body').innerText()).not.toMatch(/not valid|Invalid Link/);
+      expect(await p.page.locator('body').innerText(), 'a good link is called invalid').not.toMatch(/not valid|Invalid Link/);
     });
 
     // ── 11. The same card open twice on one phone ──
