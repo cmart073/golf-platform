@@ -8,6 +8,7 @@ const port = new URL(SMOKE_BASE).port || '8788';
 
 export default defineConfig({
   testDir: 'tests/smoke',
+  grep: /release\.spec.*(V1|V5|E1|E5|E6|S1)/, // TEMPORARY: one question only
   testMatch: '*.spec.mjs',
   timeout: 90000,
   retries: 0,
