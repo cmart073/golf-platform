@@ -11,7 +11,7 @@ export default defineConfig({
   testMatch: '*.spec.mjs',
   timeout: 90000,
   retries: 0,
-  workers: 1,
+  workers: 3, // the offline tests run side by side; the rest one at a time
   reporter: [['list']],
   outputDir: 'test-results',
   use: {
@@ -20,8 +20,10 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs'] },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: ['league.spec.mjs', 'guard.spec.mjs'] },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'offline.spec.mjs'], workers: 1 },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: ['league.spec.mjs', 'guard.spec.mjs'], workers: 1 },
+    // FL-84: scoring with no signal. Every test makes its own round.
+    { name: 'offline', use: { ...devices['Pixel 7'] }, testMatch: ['offline.spec.mjs'], fullyParallel: true },
   ],
   webServer: {
     command: `npm run migrate:local && npm run build && npx wrangler pages dev dist --port ${port}`,

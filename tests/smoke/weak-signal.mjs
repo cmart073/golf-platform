@@ -1,0 +1,219 @@
+// FL-84: a phone with bad signal, for the offline scoring tests.
+//
+// Each phone is its own browser context and talks to the local test server
+// through its own small relay on this machine. The relay is the phone's
+// signal: it can pass requests, cut them off, hold one in the air, or lose
+// the answer on the way back. "Signal off" also switches the browser itself
+// offline (context.setOffline), so navigator.onLine and the page's
+// offline/online events behave like a real phone's.
+//
+// Only ever relays to SMOKE_BASE, which refuses any host but this machine.
+import http from 'node:http';
+import { devices, expect } from '@playwright/test';
+import { SMOKE_BASE } from './base.mjs';
+import { must } from './helpers.mjs';
+
+const target = new URL(SMOKE_BASE);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function startRelay() {
+  const rules = [];
+  let mode = 'good'; // 'good' | 'bad' (every new request is cut off)
+
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('error', () => {});
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => handle(req, res, Buffer.concat(chunks)).catch(() => req.socket.destroy()));
+  });
+
+  async function handle(req, res, body) {
+    let data = null;
+    try { data = JSON.parse(body.toString('utf8')); } catch { /* not JSON */ }
+    const seen = { method: req.method, path: req.url, body: data };
+    const rule = rules.find((r) => r.match(seen));
+    let act = rule ? rule.act : (mode === 'bad' ? 'cut' : 'pass');
+    if (act === 'hold') {
+      rule.hit();
+      act = await rule.released; // 'pass' or 'cut'
+    }
+    // The page was closed while the request was in the air: it never arrived.
+    if (req.socket.destroyed) return;
+    if (act === 'cut') { req.socket.destroy(); return; }
+    if (act === 'busy') {
+      res.writeHead(503, { 'Content-Type': 'application/json', Connection: 'close' });
+      res.end('{"error":"busy"}');
+      return;
+    }
+    const headers = { ...req.headers, host: target.host };
+    if (headers.origin) headers.origin = target.origin;
+    const up = http.request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers, agent: false }, (r) => {
+      if (act === 'lose-reply') { r.resume(); r.on('end', () => req.socket.destroy()); return; }
+      const h = { ...r.headers, connection: 'close' };
+      delete h['keep-alive'];
+      res.writeHead(r.statusCode, h);
+      r.pipe(res);
+    });
+    up.on('error', () => req.socket.destroy());
+    up.end(body);
+  }
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    good() { mode = 'good'; },
+    bad() { mode = 'bad'; },
+    rule(match, act) {
+      const r = { match, act };
+      r.arrived = new Promise((ok) => { r.hit = ok; });
+      r.released = new Promise((ok) => { r.release = ok; });
+      rules.push(r);
+      return {
+        // resolves once the held request has left the phone
+        arrived: () => Promise.race([r.arrived, sleep(20000).then(() => { throw new Error('the phone never sent the request this test waits for'); })]),
+        // let it through ('pass') or lose it ('cut'); later requests are not held
+        release: (how = 'pass') => { rules.splice(rules.indexOf(r), 1); r.release(how); },
+        off: () => { const i = rules.indexOf(r); if (i >= 0) rules.splice(i, 1); },
+      };
+    },
+    close() { rules.length = 0; server.closeAllConnections(); server.close(); },
+  };
+}
+
+// ── The three scorecards, driven only through what a scorer taps ──
+
+const isPost = (r) => r.method === 'POST';
+
+export const CARDS = {
+  // One score per team, on the team's own link.
+  team: {
+    boxOf: (page, h) => page.getByLabel(`Strokes on hole ${h}`),
+    saveBtn: (page) => page.locator('.save-row button'),
+    sends: (h, v) => (r) => isPost(r) && /\/api\/score\/[^/]+\/hole$/.test(r.path) && r.body?.hole_number === h && (v === undefined || r.body.strokes === v),
+    shown: async (page, h) => teamCell(page, h),
+    server: async (g, h) => (await must('GET', `/api/score/${g.token}/context`)).scores[h]?.strokes ?? null,
+  },
+  // Best ball: the team's own link, one box per player, lowest counts.
+  bestball: {
+    boxOf: (page, h, who = 0) => page.locator('.bb-entry input').nth(who),
+    saveBtn: (page) => page.locator('.save-row button'),
+    sends: (h, v, who = 0) => (r) => isPost(r) && /\/players-hole$/.test(r.path) && r.body?.hole_number === h && (v === undefined || r.body.strokes?.[who] === v),
+    shown: async (page, h) => teamCell(page, h),
+    server: async (g, h, who = 0) => (await must('GET', `/api/score/${g.token}/context`)).player_scores[h]?.[who] ?? null,
+  },
+  // The shared card: one link, a box for every player in the group.
+  group: {
+    boxOf: (page, h, who = 0) => page.locator('.ms-score-grid input').nth(who),
+    saveBtn: (page) => page.locator('.ms-score-card > button.btn-primary'),
+    sends: (h, v, who = 0) => (r) => isPost(r) && /\/api\/score\/match\/[^/]+\/hole$/.test(r.path) && r.body?.hole_number === h
+      && (v === undefined || (r.body.scores || []).some((s) => s.strokes === v)),
+    shown: async (page, h, who = 0) => {
+      const row = page.locator('.ms-scorecard-table tbody tr').nth(who);
+      if (!(await row.count())) return 'no card on screen';
+      return (await row.locator('td').nth(h).innerText()).trim();
+    },
+    server: async (g, h, who = 0) => {
+      const c = await must('GET', `/api/score/match/${g.token}/context`);
+      return c.teams[who].scores[h] ?? null;
+    },
+  },
+};
+
+async function teamCell(page, h) {
+  if (!(await page.locator('.hole-selector, .score-header').first().isVisible().catch(() => false))) return 'no card on screen';
+  const row = page.locator('.scores-summary tbody tr').nth(h - 1);
+  if (!(await row.count())) return '—';
+  return (await row.locator('td').nth(2).innerText()).trim();
+}
+
+export class Phone {
+  // g: { kind, token, path } from seedCard
+  static async start(browser, g) {
+    const p = new Phone();
+    p.g = g;
+    p.card = CARDS[g.kind];
+    p.air = await startRelay();
+    p.ctx = await browser.newContext({ ...devices['Pixel 7'], baseURL: p.air.url });
+    return p;
+  }
+
+  async open({ wait = true } = {}) {
+    this.page = await this.ctx.newPage();
+    this.page.on('dialog', (d) => d.accept());
+    await this.page.goto(this.g.path).catch((e) => { this.openError = e.message; });
+    if (wait) await expect(this.page.locator('.hole-selector')).toBeVisible({ timeout: 20000 });
+    return this.page;
+  }
+
+  // A second visit: the phone has had the page open before with signal, so
+  // the site had its chance to keep a copy for opening with no signal.
+  async openSeenBefore() {
+    await this.open();
+    await this.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await this.page.reload();
+    await expect(this.page.locator('.hole-selector')).toBeVisible({ timeout: 20000 });
+    await sleep(500);
+  }
+
+  async noSignal() { this.air.bad(); await this.ctx.setOffline(true); }
+  async signalBack() { this.air.good(); await this.ctx.setOffline(false); }
+  // Bars on the phone, but nothing gets through. The browser does not know.
+  weak() { this.air.bad(); }
+  weakOver() { this.air.good(); }
+
+  async pick(h) { await this.page.locator('.hole-selector .hole-btn').nth(h - 1).click(); }
+
+  async type(h, v, who = 0) {
+    await this.pick(h);
+    await this.card.boxOf(this.page, h, who).fill(String(v));
+  }
+
+  // Type a score and tap Save. Waits for the page's answer unless told not to.
+  async save(h, v, { who = 0, wait = true } = {}) {
+    const toast = this.page.locator('.toast');
+    await expect(toast).toHaveCount(0, { timeout: 8000 });
+    await this.type(h, v, who);
+    await this.card.saveBtn(this.page).click();
+    if (!wait) return null;
+    await expect(toast).toBeVisible({ timeout: 15000 });
+    const text = await toast.innerText();
+    await expect(this.card.saveBtn(this.page)).not.toHaveText('Saving...', { timeout: 15000 });
+    return text;
+  }
+
+  // What waits on this phone. Used to time a test, never as the result.
+  async waiting() {
+    return this.page.evaluate(() => new Promise((ok) => {
+      const r = indexedDB.open('golf-platform-offline');
+      r.onerror = () => ok([]);
+      r.onsuccess = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('submissions')) { db.close(); ok([]); return; }
+        const q = db.transaction('submissions').objectStore('submissions').getAll();
+        q.onsuccess = () => { db.close(); ok(q.result.map((e) => ({ id: e.id, status: e.status, payload: e.payload }))); };
+        q.onerror = () => { db.close(); ok([]); };
+      };
+    }));
+  }
+
+  // The page retries by itself every 30 seconds; this brings that forward.
+  async nudge() { await this.page.evaluate(() => { window.dispatchEvent(new Event('online')); }); }
+
+  // Give the phone every chance to finish sending.
+  async settle(ms = 12000) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (!(await this.waiting()).some((e) => e.status !== 'failed')) break;
+      await this.nudge();
+      await sleep(400);
+    }
+    await sleep(700);
+  }
+
+  server(h, who = 0) { return this.card.server(this.g, h, who); }
+  shown(h, who = 0) { return this.card.shown(this.page, h, who); }
+  async box(h, who = 0) { await this.pick(h); return this.card.boxOf(this.page, h, who).inputValue(); }
+  sends(h, v, who) { return this.card.sends(h, v, who); }
+
+  async end() { this.air.close(); await this.ctx.close().catch(() => {}); }
+}
