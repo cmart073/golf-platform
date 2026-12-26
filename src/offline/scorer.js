@@ -10,7 +10,8 @@
 // queued entries get a chance to drain on the same network blip.
 
 import { api } from '../api';
-import { enqueue, notify } from './queue.js';
+import { enqueue, notify, findPending, findById } from './queue.js';
+import { mergeMatchPayload } from './merge.js';
 import { registerSyncHandler, syncOnce } from './sync.js';
 
 registerSyncHandler('team_hole', async (payload) => {
@@ -66,6 +67,23 @@ export async function submitTeamHole({ accessToken, hole_number, strokes }) {
 }
 
 export async function submitMatchHole({ scorerToken, hole_number, scores }) {
+  const key = `match_hole:${scorerToken}:${hole_number}`;
+  const payload = { scorerToken, hole_number, scores };
+  // FL-83: a save of this hole is still queued from a moment with no signal.
+  // Join this save into it and send them as one request, so the queued
+  // boxes aren't lost and the old entry can't replay over this newer save.
+  const pending = await findPending(key).catch(() => null);
+  if (pending) {
+    const row = await enqueue({ type: 'match_hole', dedup_key: key, payload, merge: mergeMatchPayload });
+    notify();
+    await syncOnce();
+    const left = await findById(row?.id).catch(() => null);
+    if (!left) return { synced: true, response: null };
+    if (left.status === 'failed') {
+      throw new Error(left.last_error || 'Save failed');
+    }
+    return { queued: true };
+  }
   try {
     const res = await api.submitMatchHole(scorerToken, { hole_number, scores });
     syncOnce();
@@ -74,8 +92,9 @@ export async function submitMatchHole({ scorerToken, hole_number, scores }) {
     if (!isNetworkError(err)) throw err;
     await enqueue({
       type: 'match_hole',
-      dedup_key: `match_hole:${scorerToken}:${hole_number}`,
-      payload: { scorerToken, hole_number, scores },
+      dedup_key: key,
+      payload,
+      merge: mergeMatchPayload,
     });
     notify();
     return { queued: true, error: err };

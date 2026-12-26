@@ -67,6 +67,9 @@ function reqToPromise(req) {
 // Coalesce: if there's an existing pending entry with the same dedup_key,
 // update its payload + updated_at instead of inserting a second row. This
 // keeps the queue tight when a scorer rapidly edits the same hole offline.
+// FL-83: entry.merge (optional function, never stored) joins the new payload
+// into the pending one instead of replacing it, for saves that carry only
+// the changed boxes (group card match_hole).
 export async function enqueue(entry) {
   const { store } = await tx('readwrite');
   const now = Date.now();
@@ -82,9 +85,13 @@ export async function enqueue(entry) {
   };
   if (entry.dedup_key) {
     const idx = store.index('dedup_key');
-    const existing = await reqToPromise(idx.get(entry.dedup_key));
-    if (existing && existing.status === 'pending') {
-      existing.payload = seed.payload;
+    // Look past a failed or syncing row with the same key to the pending one.
+    const rows = await reqToPromise(idx.getAll(entry.dedup_key));
+    const existing = (rows || []).find((e) => e.status === 'pending');
+    if (existing) {
+      existing.payload = typeof entry.merge === 'function'
+        ? entry.merge(existing.payload, seed.payload)
+        : seed.payload;
       existing.updated_at = now;
       existing.attempts = 0;
       existing.last_error = null;
@@ -94,6 +101,21 @@ export async function enqueue(entry) {
   }
   const id = await reqToPromise(store.add(seed));
   return { id, ...seed };
+}
+
+// FL-83: the pending (not yet syncing or failed) entry for a dedup key, or null.
+export async function findPending(dedup_key) {
+  if (!dedup_key) return null;
+  const { store } = await tx('readonly');
+  const all = await reqToPromise(store.index('dedup_key').getAll(dedup_key));
+  return (all || []).find((e) => e.status === 'pending') || null;
+}
+
+// FL-83: one entry by id (any status), or null once it has synced and gone.
+export async function findById(id) {
+  if (id == null) return null;
+  const { store } = await tx('readonly');
+  return (await reqToPromise(store.get(id))) || null;
 }
 
 export async function listAll() {
