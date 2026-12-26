@@ -16,6 +16,7 @@ const TODAY = fileURLToPath(new URL('./live-31ceb92', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
 const HOUR = 3_600_000;
+const PICTURES = !!process.env.PICTURES;
 let org; let foursome; const courses = {}; let n = 0;
 
 async function courseFor(o, holes) {
@@ -90,6 +91,7 @@ async function clockTo(p, off) { await p.page.evaluate((o) => { const r = Date.n
 
 // A picture of the phone, written to the run's log in pieces.
 async function shot(p, name) {
+  if (!PICTURES) return;
   const b = (await p.page.screenshot({ type: 'jpeg', quality: 45, scale: 'css' })).toString('base64');
   for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name} ${i / 6000} ${b.slice(i, i + 6000)}`);
 }
@@ -103,8 +105,9 @@ const KNOWN = [
   ['S1', ALL, /every hole stays on the card/, 'when storing fails once, the page forgets what is already on the phone'],
   ['E5', ['group'], /the round can be finished/, 'a score for a removed player blocks Finish round'],
 ];
-// First run only: write down every failure, stay green.
-const LOOKING = true;
+// true: write every failure and a picture to the log and stay green. For a
+// first look only.
+const LOOKING = false;
 const knownFor = (title) => {
   const [id, card] = title.split(':')[0].split(' ');
   return KNOWN.find((k) => k[0] === id && k[1].includes(card));
@@ -117,7 +120,7 @@ const test = base.extend({
     const made = [];
     await use(async (g, how) => { const p = await Phone.start(browser, g, how); made.push(p); return p; });
     const failed = info.errors.length > 0;
-    if (failed && LOOKING) for (const [i, p] of made.entries()) await shot(p, `fail-${info.title.split(':')[0].replace(/ /g, '-')}-${i}`).catch(() => {});
+    if (failed) for (const [i, p] of made.entries()) await shot(p, `fail-${info.title.split(':')[0].replace(/ /g, '-')}-${i}`).catch(() => {});
     for (const p of made) await p.end();
     if (known && failed && !info.errors.some((e) => known[2].test(String(e.message)))) info.expectedStatus = 'passed';
     if (LOOKING && failed) {
@@ -393,8 +396,9 @@ for (const kind of ALL) {
 }
 
 // Run 52016333485: once, the page stayed blank after a reload just after the
-// update. Again and again, to catch why.
-for (const kind of ALL) for (let i = 1; i <= 14; i++) {
+// update. Not seen in 65 tries since (runs 52017578331 and 52019362955). If it
+// comes back, this writes down what the page and the signal were doing.
+for (const kind of ALL) for (let i = 1; i <= 2; i++) {
   test(`V5.${i} ${kind}: scores waiting from today's version, updated, then opened again`, async ({ phones }) => {
     const p = await phones(await seedCard(kind)); p.air.site(TODAY);
     await p.openSeenBefore(); await p.save(4, 4);
@@ -549,7 +553,7 @@ test.describe('one card only', () => {
   });
 
   // ── What a scorer sees ──
-  test('P1 group: pictures', async ({ phones }) => {
+  if (PICTURES) test('P1 group: pictures', async ({ phones }) => {
     const g = await seedCard('group', { plan: true, games: ['match_play'] }); for (let h = 1; h <= 9; h++) if (h > 3) await already(g, h, 4);
     const p = await phones(g); await p.openSeenBefore(); await p.noSignal();
     await p.save(1, 5); await shot(p, 'g1-just-saved'); await p.save(2, 3); await sleep(2700);
@@ -561,7 +565,7 @@ test.describe('one card only', () => {
     await p.page.locator('.sync-pill').click(); await sleep(2500); await shot(p, 'g6-refused-list');
   });
 
-  test('P2 team: pictures', async ({ phones }) => {
+  if (PICTURES) test('P2 team: pictures', async ({ phones }) => {
     const g = await seedCard('team'); for (let h = 1; h <= 9; h++) if (h > 2) await already(g, h, 4);
     const p = await phones(g);
     const cut = p.air.rule((r) => /\/context$/.test(r.path), 'cut');
@@ -572,7 +576,7 @@ test.describe('one card only', () => {
     await p.signalBack(); await p.settle(); await end(p); await expect(ended(p)).toBeVisible(); await sleep(500); await shot(p, 't5-submitted');
   });
 
-  test('P3 team: pictures of a replaced link', async ({ phones }) => {
+  if (PICTURES) test('P3 team: pictures of a replaced link', async ({ phones }) => {
     const g = await seedCard('team'); const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5);
     await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
     await p.signalBack(); await untilRefused(p); await sleep(1500); await shot(p, 'x1-link-replaced');
