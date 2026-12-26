@@ -9,6 +9,8 @@
 //
 // Only ever relays to SMOKE_BASE, which refuses any host but this machine.
 import http from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { devices, expect } from '@playwright/test';
 import { SMOKE_BASE } from './base.mjs';
 import { must } from './helpers.mjs';
@@ -20,6 +22,8 @@ export async function startRelay() {
   const rules = [];
   let realJs = ''; // the site's script, while a test gives it another name
   let mode = 'good'; // 'good' | 'bad' (every new request is cut off)
+  const log = []; // [ms, method, path, what the phone got]
+  let site = null; // a folder with another build of the site: the pages come from there
 
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -33,6 +37,10 @@ export async function startRelay() {
     try { data = JSON.parse(body.toString('utf8')); } catch { /* not JSON */ }
     const seen = { method: req.method, path: req.url, body: data };
     const rule = rules.find((r) => r.match(seen));
+    const line = [Date.now(), req.method, req.url.slice(0, 60), '...'];
+    log.push(line);
+    res.on('finish', () => { line[3] = `${res.statusCode} ${res.getHeader('content-type') || ''} ${Date.now() - line[0]}ms`; });
+    res.on('close', () => { if (line[3] === '...') line[3] = `closed ${Date.now() - line[0]}ms`; });
     let act = rule ? rule.act : (mode === 'bad' ? 'cut' : 'pass');
     if (act === 'hold') {
       rule.hit();
@@ -46,6 +54,17 @@ export async function startRelay() {
       res.end('{"error":"busy"}');
       return;
     }
+    if (act === 'limit') {
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '2', Connection: 'close' });
+      res.end('{"error":"Too many changes at once. Please wait a minute and try again."}');
+      return;
+    }
+    if (act === 'wifi') { // a clubhouse wifi sign-in page answers everything
+      res.writeHead(200, { 'Content-Type': 'text/html', Connection: 'close' });
+      res.end('<!doctype html><title>Wifi</title><h1>Welcome to the clubhouse wifi</h1>');
+      return;
+    }
+    if (site && act === 'pass' && fromFolder(req, res, site)) return;
     const headers = { ...req.headers, host: target.host };
     if (act === 'new-version') delete headers['accept-encoding'];
     if (headers.origin) headers.origin = target.origin;
@@ -80,11 +99,26 @@ export async function startRelay() {
     up.end(body);
   }
 
+  function fromFolder(req, res, dir) {
+    if (req.method !== 'GET') return false;
+    const path = req.url.split('?')[0];
+    const page = path === '/' || /^\/(score|match)\//.test(path);
+    if (!page && path !== '/sw.js' && !path.startsWith('/assets/')) return false;
+    const file = join(dir, page ? 'index.html' : path);
+    if (!existsSync(file)) return false;
+    const type = page ? 'text/html' : /\.css$/.test(path) ? 'text/css' : 'text/javascript';
+    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-cache', Connection: 'close' });
+    res.end(readFileSync(file));
+    return true;
+  }
+
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    log,
     good() { mode = 'good'; },
     bad() { mode = 'bad'; },
+    site(dir) { site = dir; },
     rule(match, act) {
       const r = { match, act };
       r.arrived = new Promise((ok) => { r.hit = ok; });
