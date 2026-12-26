@@ -14,6 +14,7 @@ import { withWaiting, withAnswer, overruled, isOver } from './card.js';
 
 const SAVED_AFTER_MS = 1500; // slow signal: show the phone's copy meanwhile
 const RETRY_MS = 5000;
+const REOPENED_MS = 30_000;
 const CATCH_UP_MS = 120_000; // see what other phones entered
 
 export function useCard({ kind, token, onNews }) {
@@ -117,14 +118,15 @@ export function useCard({ kind, token, onNews }) {
     };
   }, [kind, token]);
 
-  // Can't reach the server, or it refused a score because the round is
-  // closed: keep looking while the page is open.
-  const reach = state === 'nosignal' || stale || (state === 'ready' && !!rows?.some((r) => r.status === 'failed'));
+  // Can't reach the server: keep trying while the page is open. It refused a
+  // score because the round is closed: see now and then if it's open again.
+  const again = state === 'nosignal' || stale ? RETRY_MS
+    : state === 'ready' && rows?.some((r) => r.status === 'failed') ? REOPENED_MS : 0;
   useEffect(() => {
-    if (!reach) return undefined;
-    const t = setInterval(() => go.current?.(), RETRY_MS);
+    if (!again) return undefined;
+    const t = setInterval(() => go.current?.(), again);
     return () => clearInterval(t);
-  }, [reach, token]);
+  }, [again, token]);
 
   const refresh = useCallback(() => go.current?.(), []);
   const patch = useCallback((f) => change.current?.(f), []); // something the server just told the page
@@ -146,8 +148,9 @@ export function useCard({ kind, token, onNews }) {
 // What a Save tells the scorer.
 export function savedNote(answer, done) {
   if (answer.sent && overruled(answer).length) return ''; // onNews says what stayed instead
-  if (answer.refused) return `Not accepted: ${String(answer.refused).replace(/\.$/, '')}. Kept on this phone.`;
+  if (answer.refused) return `Not accepted: ${String(answer.refused).replace(/\.$/, '')}. ${answer.loose ? 'Keep this page open.' : 'Kept on this phone.'}`;
   if (answer.waiting) {
+    if (answer.loose) return "Not sent yet, and this phone has no room to save it. Keep this page open.";
     return typeof navigator !== 'undefined' && navigator.onLine === false
       ? 'No signal. Saved on this phone and will send by itself.'
       : 'Saved on this phone. Still sending.';

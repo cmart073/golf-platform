@@ -33,6 +33,9 @@ export function StaleNote({ show }) {
   return show ? <div className="stale-note" role="status">No signal right now. This is the copy on your phone, and you can keep scoring.</div> : null;
 }
 
-export function WaitingLegend({ show }) {
+export function WaitingLegend({ show, loose = false }) {
+  if (show && loose) {
+    return <p className="waiting-legend"><span className="score-waiting">Dotted scores</span> still have to send, and this phone has no room to save them. If you close this page first, they're gone.</p>;
+  }
   return show ? <p className="waiting-legend"><span className="score-waiting">Dotted scores</span> are saved on this phone and still have to send. Keep this page open until they do.</p> : null;
 }

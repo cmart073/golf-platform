@@ -408,6 +408,42 @@ for (const kind of ALL) {
       expect(await p.server(2)).toBe(6);
     });
 
+    test(`6k ${kind}: no room left on the phone, a new version of the site still opens`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      await p.openSeenBefore(); await p.save(1, 5); await sleep(800);
+      await p.noRoomForSite();
+      p.air.rule((r) => r.path === p.g.path, 'new-version');
+      p.air.rule((r) => /NEWVERSION/.test(r.path), 'new-file');
+      for (const visit of ['first', 'second']) {
+        await p.open(); await sleep(500);
+        expect(await p.page.locator('script[src*="NEWVERSION"]').count(), `${visit} visit shows the live version`).toBe(1);
+        expect(await p.shown(1)).toBe('5');
+      }
+    });
+
+    test(`15 ${kind}: no room left on the phone: says to keep the page open, and the score arrives`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      await p.noRoom();
+      expect(await p.save(2, 6)).toContain('Keep this page open');
+      await expect(p.page.getByRole('button', { name: /1 not sent. Keep this page open/ })).toBeVisible();
+      expect([await p.shown(1), await p.shown(2)]).toEqual(['5', '6']);
+      await p.signalBack();
+      await expect.poll(async () => [await p.server(1), await p.server(2)], { timeout: 15000 }).toEqual([5, 6]);
+      await expect(p.page.getByRole('button', { name: /not sent/ })).toHaveCount(0);
+    });
+
+    test(`15b ${kind}: room again: the score is stored after all, and survives a close`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      await p.openSeenBefore(); await p.noSignal(); await p.noRoom();
+      await p.save(1, 5);
+      await p.noRoom(false); await p.save(2, 6);
+      await p.page.close(); await p.open(); await sleep(1000);
+      expect([await p.shown(1), await p.shown(2)]).toEqual(['5', '6']);
+      await p.signalBack(); await p.settle();
+      expect([await p.server(1), await p.server(2)]).toEqual([5, 6]);
+    });
+
     test(`6j ${kind}: scores left on the phone by the page from before this`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g);
       await p.open();
@@ -466,7 +502,7 @@ for (const kind of ALL) {
       await p.signalBack(); await p.settle();
       await expect(p.card.saveBtn(p.page), 'the card says the round is over').toHaveCount(0, { timeout: 10000 });
       await setStatus(g.eventId, 'live');
-      await expect.poll(() => p.server(1), { message: 'it goes in by itself', timeout: 20000 }).toBe(5);
+      await expect.poll(() => p.server(1), { message: 'it goes in by itself', timeout: 45000 }).toBe(5);
       await p.save(2, 4);
       expect(await p.server(2), 'and scoring goes on').toBe(4);
     });

@@ -43,7 +43,8 @@ export async function stampsReady(db) {
   }
 }
 
-const OPEN = { sql: '1 = 1', binds: [] };
+// For a write with nothing to compare against.
+export const OPEN = { sql: '1 = 1', binds: [] };
 
 // items: [{ cell, typed_at, base, write(guard) -> statements }]. Each write
 // must carry guard.sql in its WHERE and guard.binds in the same place.
@@ -131,7 +132,11 @@ export async function typedMap(db, eventId, teamIds = null) {
     const { results } = teamIds && teamIds.length === 1
       ? await db.prepare('SELECT cell, typed_at FROM score_stamps WHERE event_id = ? AND cell >= ? AND cell < ?')
         .bind(eventId, `t:${teamIds[0]}:`, `t:${teamIds[0]};`).all()
-      : await db.prepare("SELECT cell, typed_at FROM score_stamps WHERE event_id = ? AND cell NOT LIKE 'op:%'").bind(eventId).all();
+      // Every box, stepping over the "op:" rows of presses and mulligans.
+      : await db.prepare(
+        `SELECT cell, typed_at FROM score_stamps WHERE event_id = ?1 AND cell < 'op:'
+         UNION ALL SELECT cell, typed_at FROM score_stamps WHERE event_id = ?1 AND cell >= 'op;'`,
+      ).bind(eventId).all();
     const mine = teamIds ? new Set(teamIds) : null;
     for (const r of results || []) {
       if (mine && r.cell.startsWith('t:') && !mine.has(r.cell.split(':')[1])) continue;
@@ -144,15 +149,18 @@ export async function typedMap(db, eventId, teamIds = null) {
 }
 
 // An organizer's own change counts as typed now, so a phone that has been
-// out of signal can't undo it with something older.
-export async function stampNow(db, eventId, cell) {
+// out of signal can't undo it with something older. stmts (the change, may
+// be empty) and its time go in together or not at all.
+export async function writeAsNow(db, eventId, cell, stmts) {
+  const stamp = db.prepare(
+    `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, 'admin')
+     ON CONFLICT(event_id, cell) DO UPDATE SET typed_at = MAX(excluded.typed_at, score_stamps.typed_at + 1), claim = excluded.claim`,
+  ).bind(eventId, cell, Date.now());
   try {
-    await db.prepare(
-      `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, 'admin')
-       ON CONFLICT(event_id, cell) DO UPDATE SET typed_at = MAX(excluded.typed_at, score_stamps.typed_at + 1), claim = excluded.claim`,
-    ).bind(eventId, cell, Date.now()).run();
+    await db.batch([...stmts, stamp]);
   } catch (e) {
     if (!isMissingTable(e)) throw e;
+    if (stmts.length) await db.batch(stmts);
   }
 }
 

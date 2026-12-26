@@ -1,7 +1,7 @@
 import { logScoreChange } from '../../../../../../_audit.js';
 import { newId, json, err, now } from '../../../../../../_shared.js';
 import { holeCell } from '../../../../../../_cells.js';
-import { stampNow } from '../../../../../../_typed.js';
+import { writeAsNow } from '../../../../../../_typed.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -33,31 +33,22 @@ export async function onRequestPost(context) {
     'SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?'
   ).bind(teamId, holeNum).first();
 
-  if (existing) {
-    if (existing.strokes !== strokesNum) {
-      await db.prepare(
-        'UPDATE hole_scores SET strokes = ?, updated_at = ?, updated_by = ? WHERE id = ?'
-      ).bind(strokesNum, timestamp, 'admin', existing.id).run();
-      await logScoreChange(db, {
-        event_id: eventId,
-        team_id: teamId,
-        hole_number: holeNum,
-        before_strokes: existing.strokes,
-        after_strokes: strokesNum,
-        actor: 'admin',
-        actor_label: team.team_name,
-        action: 'override',
-        reason: reason || null,
-      });
-    }
-  } else {
-    await db.prepare(
+  // FL-84: with its time, so a phone still holding an older score for this
+  // hole can't undo it.
+  const changed = existing?.strokes !== strokesNum;
+  await writeAsNow(db, eventId, holeCell(teamId, holeNum), !changed ? [] : [existing
+    ? db.prepare(
+      'UPDATE hole_scores SET strokes = ?, updated_at = ?, updated_by = ? WHERE id = ?'
+    ).bind(strokesNum, timestamp, 'admin', existing.id)
+    : db.prepare(
       'INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(newId('hs_'), teamId, holeNum, strokesNum, timestamp, 'admin').run();
+    ).bind(newId('hs_'), teamId, holeNum, strokesNum, timestamp, 'admin')]);
+  if (changed) {
     await logScoreChange(db, {
       event_id: eventId,
       team_id: teamId,
       hole_number: holeNum,
+      ...(existing ? { before_strokes: existing.strokes } : {}),
       after_strokes: strokesNum,
       actor: 'admin',
       actor_label: team.team_name,
@@ -65,9 +56,6 @@ export async function onRequestPost(context) {
       reason: reason || null,
     });
   }
-
-  // FL-84: a phone still holding an older score for this hole can't undo it.
-  await stampNow(db, eventId, holeCell(teamId, holeNum));
 
   return json({ success: true, hole_number: holeNum, strokes: strokesNum, updated_by: 'admin' });
 }

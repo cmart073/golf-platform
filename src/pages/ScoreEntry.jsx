@@ -861,7 +861,7 @@ export default function ScoreEntry() {
               </tr>
             </tbody>
           </table>
-          <WaitingLegend show={anyWaiting} />
+          <WaitingLegend show={anyWaiting} loose={card.rows.some((r) => r.loose)} />
         </div>
       )}
 

@@ -2,6 +2,7 @@
 // real code against a pretend server whose signal the test controls.
 // Run: node tests/offline-outbox.test.mjs
 import assert from 'node:assert/strict';
+import { phone, stored } from './fake-idb.mjs';
 
 let passed = 0;
 const t = async (name, fn) => { try { await fn(); passed += 1; } catch (e) { console.error(`FAIL ${name}`); throw e; } };
@@ -223,6 +224,47 @@ await t('scores an older page left on the phone are picked up', async () => {
   assert.equal(by['/api/score/tok/hole'].typed_at, old + 9, 'typed when it was first saved');
   assert.equal(by['/api/score/match/grp/hole'].scores[0].strokes, 5);
   assert.equal(by['/api/score/bb/players-hole'].typed_at[1], null, 'an empty box was not a change');
+});
+
+const disk = () => stored('golf-platform-offline', 'submissions');
+
+await t('waiting scores are on the phone, not just in the page', async () => {
+  await clean(); answer = noSignal; await save(1, 5);
+  assert.deepEqual(disk().map((r) => r.cells[cell(1)].v), [5]);
+  assert.equal(disk()[0].loose, undefined);
+});
+
+await t('no room on the phone: says so, still sends, and keeps the scores already there', async () => {
+  await clean(); answer = noSignal; await save(1, 5);
+  phone.full = true;
+  try {
+    assert.deepEqual(await save(2, 6), { waiting: true, loose: true });
+    assert.equal((await save(1, 4)).loose, true, 'a change to a stored score too');
+    assert.equal(store.anyLoose(), true);
+    let rows = await store.listRows();
+    assert.deepEqual(rows.map((r) => [r.hole, Object.values(r.cells)[0].v, r.loose]), [[1, 4, true], [2, 6, true]]);
+    assert.equal(disk().length, 1, 'the one stored before is still there');
+    phone.full = false; // room again: the next change stores them all
+    await save(3, 3);
+    assert.equal(store.anyLoose(), false);
+    assert.deepEqual(disk().map((r) => Object.values(r.cells)[0].v).sort(), [3, 4, 6]);
+    phone.full = true;
+    calls.length = 0; answer = ok;
+    assert.deepEqual(await box.flush('tok'), { left: [] });
+    assert.deepEqual(calls.map((c) => c.body.strokes).sort(), [3, 4, 6]);
+    assert.equal(disk().length, 0, 'sent scores leave the phone');
+  } finally { phone.full = false; }
+});
+
+await t('the phone stops storing altogether: scores on it and new ones still send', async () => {
+  await clean(); answer = noSignal; await save(1, 5);
+  phone.broken = true; store.dropConnection();
+  try {
+    assert.equal((await save(2, 6)).loose, true);
+    calls.length = 0; answer = ok; await box.flush('tok');
+    assert.deepEqual(calls.map((c) => c.body.strokes).sort(), [5, 6]);
+    assert.deepEqual(await store.listRows(), []);
+  } finally { phone.broken = false; }
 });
 
 // ── The card on screen ──

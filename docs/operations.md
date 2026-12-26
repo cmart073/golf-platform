@@ -20,6 +20,22 @@ node scripts/migrate.mjs --remote
 ```
 The script keeps a `schema_migrations` table and runs only files not yet recorded, so older `ALTER TABLE` files never run twice. A database that has tables but no record needs a one-time `--baseline` (marking the files already applied) before the first plain `--remote` run; until then the script refuses and says so. Production has had its baseline since FL-24 (Dec 18, 2026). Anything that deletes or rewrites data needs Chris's OK first.
 
+### Offline scoring (FL-84): release and undo
+Release it when no round is live, in this order:
+1. The table first. `node scripts/migrate.mjs --remote --dry-run` must list only `0039_score_stamps.sql`. Then run it without `--dry-run`. If the table is made another way, also record the file in `schema_migrations`.
+2. Then the code, as one commit on `main` with its own message. The test branch's messages start with `[CF-Pages-Skip]`, which stops Cloudflare from building, so don't fast-forward the branch.
+3. Check: the Cloudflare build and the browser test on `main` are green, a scorecard answer has an `X-Server-Time` header, and one made-up round saves and shows. `fairways-ops` needs no redeploy.
+
+**To undo it, put back the phone part only. Never use Cloudflare's Rollback button or revert the whole commit.** The new page sends only the boxes that changed. The server from before reads the others as "clear these", so one player's save would wipe the rest of the hole on every phone that still has the new page.
+```
+REL=<the release commit>
+git checkout 31ceb92 -- src public tests package.json playwright.config.mjs
+git checkout $REL -- tests/free-retention.test.mjs
+git diff --name-only --diff-filter=A 31ceb92 $REL -- src public tests | xargs git rm -f
+npm test && npm run build
+```
+Commit that with its own message and push. (If other work has gone live since, undo only the FL-84 files by hand.) Keep `functions/` and the table: this server takes saves from the old and the new page. Scores still waiting on a phone stay there but can't be sent by the old page, and its "tap to retry" deletes refused ones. So while a round is live, fix forward instead.
+
 ## The admin lock (Cloudflare Access)
 - `/admin` and `/api/admin` are behind a Cloudflare Access application. Access signs people in and adds a signed token to every request.
 - The code checks that token too (`functions/api/admin/_middleware.js`), so the admin API stays locked even if the Access policy is edited or someone uses the `*.pages.dev` address. If its settings are missing it refuses everything (fails closed).

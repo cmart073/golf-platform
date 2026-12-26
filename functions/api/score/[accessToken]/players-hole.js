@@ -55,6 +55,8 @@ export async function onRequestPost(context) {
   const ts = new Date().toISOString();
   const typedAt = Array.isArray(body.typed_at) ? body.typed_at : null;
   const base = Array.isArray(body.base) ? body.base : [];
+  // A blank with times beside it is "not changed here"; without times (a
+  // page from before FL-84) it still means "clear this player".
   const changed = strokes.map((_, i) => i).filter((i) => !typedAt || typedAt[i] != null);
   if (changed.length === 0) return err('No player score to save');
 

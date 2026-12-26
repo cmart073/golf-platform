@@ -986,7 +986,7 @@ export default function MatchScorer() {
             </tbody>
           </table>
         </div>
-        <WaitingLegend show={anyWaiting} />
+        <WaitingLegend show={anyWaiting} loose={card.rows.some((r) => r.loose)} />
       </div>
 
       {/* FL-21: points tally (paid groups, FL-29 switch on); Free sees it locked */}

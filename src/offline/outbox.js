@@ -15,7 +15,7 @@
 // A send that arrives twice or late does no harm: each box carries the time
 // it was typed and the server keeps the one typed last (functions/_typed.js).
 import { api } from '../api.js';
-import { listRows, editRows } from './store.js';
+import { listRows, editRows, anyLoose } from './store.js';
 import { serverNow } from './clock.js';
 import { toRequest, sameCard, holeCell } from './card.js';
 
@@ -59,6 +59,7 @@ const fresh = (row) => ({ ...row, status: 'pending', attempts: 0, next_at: 0, la
 //   cells: { [cell]: { v, base } }  base: typed time of what was on screen
 // Answers within a few seconds, never throws:
 //   { sent: true, res } | { waiting: true } | { refused: 'reason' }
+// with loose: true when the phone could not store it (see store.js).
 // (add() can also answer { dropped: 'reason' }: not allowed, and not kept.)
 export async function save({ card, api: route, hole, cells, size }) {
   const key = `${route}:${card.token}:${hole}`;
@@ -77,7 +78,7 @@ export async function save({ card, api: route, hole, cells, size }) {
   });
   tell({ type: 'change' });
   const mine = Object.fromEntries(Object.keys(cells).map((c) => [c, row.cells[c].t]));
-  const answer = answerFor(row.id, mine);
+  const answer = answerFor(row, mine);
   drain();
   return answer;
 }
@@ -93,14 +94,14 @@ export async function add({ card, api: route, body, lane }) {
     return { put: [r], out: r };
   });
   tell({ type: 'change' });
-  const answer = answerFor(row.id, null);
+  const answer = answerFor(row, null);
   drain();
   return answer;
 }
 
-function answerFor(id, mine) {
+function answerFor({ id, loose }, mine) {
   return new Promise((ok) => {
-    const done = (v) => { clearTimeout(t); stop(); ok(v); };
+    const done = (v) => { clearTimeout(t); stop(); ok(loose ? { ...v, loose } : v); };
     const t = setTimeout(() => done({ waiting: true }), WAIT_MS);
     const stop = listen((m) => {
       if (m.row?.id !== id) return;
@@ -323,5 +324,7 @@ export function startOutbox() {
   window.addEventListener('pageshow', (e) => { if (e.persisted) all(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') all(); });
   setInterval(() => drain(), TICK_MS);
+  // Something the phone couldn't store: ask before the page is closed.
+  window.addEventListener('beforeunload', (e) => { if (anyLoose()) { e.preventDefault(); e.returnValue = ''; } });
   tidy().catch((e) => console.error(e)).then(all);
 }

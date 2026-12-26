@@ -6,23 +6,27 @@
 //   cards  the last scorecard this phone saw for each link, so it can open
 //          with no signal.
 //
-// Where the browser gives no IndexedDB (some private windows, or tests in
-// node), both live in memory: nothing survives a reload, but every score is
-// still sent.
+// When the phone can't store something (no room left, some private windows),
+// it stays in this page's memory and is marked "loose": it still sends, but
+// is gone if the page closes first, so the page says to stay open. Every
+// later change tries to get it onto the phone after all.
 const ROWS_DB = 'golf-platform-offline';
 const ROWS = 'submissions';
 const CARDS_DB = 'fairways-cards';
 const CARDS = 'cards';
 const OPEN_MS = 4000;
+const REST_MS = 15_000; // after a failed open, don't make every tap wait for another
 const KEEP_CARDS = 12;
 
 const reqDone = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 function opener(name, setup) {
   let p = null;
+  let restUntil = 0;
   return {
     get() {
       if (p) return p;
+      if (Date.now() < restUntil) return Promise.reject(new Error('IndexedDB did not open'));
       p = new Promise((ok, no) => {
         if (typeof indexedDB === 'undefined') { no(new Error('no IndexedDB')); return; }
         const t = setTimeout(() => no(new Error('IndexedDB did not open')), OPEN_MS);
@@ -36,7 +40,7 @@ function opener(name, setup) {
           ok(r.result);
         };
       });
-      p.catch(() => { p = null; });
+      p.catch(() => { p = null; restUntil = Date.now() + REST_MS; });
       return p;
     },
     reset() { p = null; },
@@ -53,53 +57,88 @@ const cardsDb = opener(CARDS_DB, (db) => {
   if (!db.objectStoreNames.contains(CARDS)) db.createObjectStore(CARDS, { keyPath: 'token' });
 });
 
-let memory = null; // { rows: Map, next } once IndexedDB has let us down
-const inMemory = () => { memory ||= { rows: new Map(), next: 1 }; return memory; };
 const copy = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+const byId = (a, b) => a.id - b.id;
+
+// What the phone could not store, laid over what it did: id -> the row as it
+// is now, or null for one that is gone.
+const loose = new Map();
+let onDisk = []; // as last read, for when even reading fails
+// Ids for rows born in memory: after every stored one, and not the same in
+// two tabs.
+let nextId = 1e12 + Math.floor(Math.random() * 1e9) * 1000;
+
+function merged(disk) {
+  const all = new Map(disk.map((r) => [r.id, r]));
+  for (const [id, row] of loose) if (row) all.set(id, { ...copy(row), loose: true }); else all.delete(id);
+  return [...all.values()].sort(byId);
+}
 
 async function rowsTx(mode, work) {
   for (let i = 0; i < 2; i++) {
     let db;
     try { db = await rowsDb.get(); } catch { break; }
+    let tx = null;
     try {
-      const tx = db.transaction(ROWS, mode);
+      tx = db.transaction(ROWS, mode);
       const done = new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error || new Error('aborted')); });
       done.catch(() => {});
       const out = await work(tx.objectStore(ROWS));
       await done; // on the phone's disk before anyone is told it's saved
       return { out };
-    } catch { rowsDb.reset(); } // the browser dropped the connection: once more
+    } catch {
+      try { tx?.abort(); } catch { /* already over */ }
+      rowsDb.reset(); // the browser may have dropped the connection: once more
+    }
   }
   return null;
 }
 
-const byId = (a, b) => a.id - b.id;
+async function readDisk() {
+  const r = await rowsTx('readonly', (s) => reqDone(s.getAll()));
+  if (r) onDisk = r.out;
+  return onDisk.map(copy);
+}
+
+// For tests: as if the browser closed the database under us.
+export function dropConnection() { rowsDb.reset(); }
 
 export async function listRows() {
-  if (!memory) {
-    const r = await rowsTx('readonly', (s) => reqDone(s.getAll()));
-    if (r) return r.out.sort(byId);
-  }
-  return [...inMemory().rows.values()].map(copy).sort(byId);
+  return merged(await readDisk());
 }
+
+// Is anything here only as long as this page is open?
+export const anyLoose = () => [...loose.values()].some(Boolean);
 
 // Read and change the rows in one step, so two tabs or a save during a send
 // can't overwrite each other. change(rows) must answer straight away with
-// { put: [row, ...], del: [id, ...], out }. A new row (no id) gets its id.
+// { put: [row, ...], del: [id, ...], out }, and may be asked twice. A new
+// row (no id) gets its id. A row that is only in memory has loose: true.
 export async function editRows(change) {
-  if (!memory) {
-    const r = await rowsTx('readwrite', async (s) => {
-      const { put = [], del = [], out } = change((await reqDone(s.getAll())).sort(byId)) || {};
-      for (const id of del) await reqDone(s.delete(id));
-      for (const row of put) row.id = await reqDone(s.put(row));
-      return out;
-    });
-    if (r) return r.out;
+  let taken = []; // what this step puts on the phone from memory
+  const r = await rowsTx('readwrite', async (s) => {
+    const disk = await reqDone(s.getAll());
+    taken = [...loose];
+    const { put = [], del = [], out } = change(merged(disk)) || {};
+    const kept = taken.filter(([id]) => !put.some((x) => x.id === id) && !del.includes(id));
+    for (const id of [...del, ...kept.filter(([, row]) => !row).map(([id]) => id)]) await reqDone(s.delete(id));
+    for (const row of [...kept.filter(([, row]) => row).map(([, row]) => copy(row)), ...put]) {
+      delete row.loose;
+      row.id = await reqDone(s.put(row));
+    }
+    return out;
+  });
+  if (r) {
+    for (const [id, row] of taken) if (loose.get(id) === row) loose.delete(id);
+    return r.out;
   }
-  const m = inMemory();
-  const { put = [], del = [], out } = change([...m.rows.values()].map(copy).sort(byId)) || {};
-  for (const id of del) m.rows.delete(id);
-  for (const row of put) { if (row.id == null) row.id = m.next++; m.rows.set(row.id, copy(row)); }
+  const { put = [], del = [], out } = change(merged(await readDisk())) || {};
+  for (const id of del) loose.set(id, null);
+  for (const row of put) {
+    if (row.id == null) row.id = nextId++;
+    row.loose = true;
+    loose.set(row.id, copy(row));
+  }
   return out;
 }
 

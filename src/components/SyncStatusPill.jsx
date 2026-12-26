@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { flush, discard } from '../offline/outbox.js';
 
 // Small pill on the scorecards (FL-84), for this card's scores only:
+//   • not even stored   → "⚠ 2 not sent. Keep this page open"
 //   • waiting, no signal → "📡 No signal · 2 saved on this phone"
 //   • waiting            → "↻ Sending 2…"
 //   • refused            → "⚠ 2 didn't sync. Tap to retry"
@@ -44,8 +45,11 @@ export default function SyncStatusPill({ token, rows = [] }) {
   const failed = rows.filter((r) => r.status === 'failed');
   const waiting = rows.filter((r) => r.status !== 'failed');
 
+  const loose = rows.filter((r) => r.loose);
+
   let look = null;
-  if (waiting.length && !online) look = [`📡 No signal · ${count(waiting)} saved on this phone`, '#fef3c7', '#92400e'];
+  if (loose.length) look = [`⚠ ${count(loose)} not sent. Keep this page open`, '#fee2e2', '#b91c1c'];
+  else if (waiting.length && !online) look = [`📡 No signal · ${count(waiting)} saved on this phone`, '#fef3c7', '#92400e'];
   else if (failed.length) look = [busy ? '↻ Trying again…' : `⚠ ${count(failed)} didn't sync. Tap to retry`, '#fee2e2', '#b91c1c'];
   else if (waiting.length) look = [`↻ Sending ${count(waiting)}…`, '#dbeafe', '#1e40af'];
   else if (done) look = ['✓ All synced', '#dcfce7', '#166534'];
@@ -65,7 +69,7 @@ export default function SyncStatusPill({ token, rows = [] }) {
     <>
       {sheet && (
         <div className="sync-sheet" role="dialog" aria-label="Scores that didn't sync">
-          <div className="sync-sheet-title">Kept on this phone</div>
+          <div className="sync-sheet-title">{loose.length ? 'Not sent. Keep this page open' : 'Kept on this phone'}</div>
           {failed.map((r) => (
             <div key={r.id} className="sync-sheet-row">
               <div>

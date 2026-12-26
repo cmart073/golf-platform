@@ -16,6 +16,7 @@ export async function onRequestPost(context) {
 
   if (!hole_number || !wolf_team_id) return err('hole_number and wolf_team_id required');
   const holeNum = parseInt(hole_number);
+  if (isNaN(holeNum)) return err('Invalid hole number');
 
   const scorer = await loadScorer(db, scorerToken, (col) => `SELECT id, holes, status, locked_at FROM events WHERE ${col} = ?`);
   const event = scorer?.event || null;

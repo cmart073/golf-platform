@@ -43,8 +43,16 @@ async function savePage(res) {
   await Promise.all(files.map(async (f) => {
     const got = await asset(new Request(f));
     if (!got.ok || isHtml(got)) throw new Error(`missing ${f}`);
-    if (!(await (await caches.open(ASSETS)).match(f))) throw new Error(`could not keep ${f}`);
   }));
+  // Everything arrived. From here on the only trouble is keeping it.
+  try {
+    const kept = await caches.open(ASSETS);
+    for (const f of files) if (!(await kept.match(f))) throw new Error(`could not keep ${f}`);
+    await keepPage(res, html);
+  } catch (e) { e.arrived = true; throw e; }
+}
+
+async function keepPage(res, html) {
   const headers = new Headers(res.headers);
   headers.delete('content-encoding');
   headers.delete('content-length');
@@ -88,7 +96,9 @@ async function playerPage(event) {
     if (!usable(res)) return res;
     const saving = savePage(res.clone());
     event.waitUntil(saving.catch(() => {}));
-    if (saved) await withTimeout(saving, FILES_TIMEOUT_MS);
+    // A phone with no room left can't keep the new page, but it can show it:
+    // only a page whose files didn't arrive gives way to the saved one.
+    if (saved) await withTimeout(saving, FILES_TIMEOUT_MS).catch((e) => { if (!e.arrived) throw e; });
     return res;
   } catch (e) {
     if (saved) return saved;

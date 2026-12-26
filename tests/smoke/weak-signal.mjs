@@ -18,6 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function startRelay() {
   const rules = [];
+  let realJs = ''; // the site's script, while a test gives it another name
   let mode = 'good'; // 'good' | 'bad' (every new request is cut off)
 
   const server = http.createServer((req, res) => {
@@ -48,7 +49,8 @@ export async function startRelay() {
     const headers = { ...req.headers, host: target.host };
     if (act === 'new-version') delete headers['accept-encoding'];
     if (headers.origin) headers.origin = target.origin;
-    const up = http.request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers, agent: false }, (r) => {
+    const path = act === 'new-file' ? realJs : req.url;
+    const up = http.request({ host: target.hostname, port: target.port, method: req.method, path, headers, agent: false }, (r) => {
       if (act === 'lose-reply') { r.resume(); r.on('end', () => req.socket.destroy()); return; }
       const h = { ...r.headers, connection: 'close' };
       delete h['keep-alive'];
@@ -67,7 +69,7 @@ export async function startRelay() {
         r.on('end', () => {
           delete h['content-length'];
           res.writeHead(r.statusCode, h);
-          res.end(Buffer.concat(parts).toString('utf8').replace(/\/assets\/index-[^"]+\.js/g, '/assets/index-NEWVERSION.js'));
+          res.end(Buffer.concat(parts).toString('utf8').replace(/\/assets\/index-[^"]+\.js/g, (m) => { realJs = m; return '/assets/index-NEWVERSION.js'; }));
         });
         return;
       }
@@ -236,6 +238,21 @@ export class Phone {
         q.onerror = () => { db.close(); ok([]); };
       };
     }));
+  }
+
+  // No room left on this phone: it can't store another score.
+  async noRoom(on = true) {
+    await this.page.evaluate((full) => {
+      const real = IDBObjectStore.prototype.realPut || IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.realPut = real;
+      IDBObjectStore.prototype.put = full ? () => { throw new DOMException('no room', 'QuotaExceededError'); } : real;
+    }, on);
+  }
+
+  // No room left for the site's own files either (Chromium's own limit).
+  async noRoomForSite() {
+    const cdp = await this.ctx.newCDPSession(this.page);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(this.air.url).origin, quotaSize: 1 });
   }
 
   // The scorer looks at another app and comes back.

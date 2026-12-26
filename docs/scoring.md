@@ -59,6 +59,7 @@ Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `fu
 - No signal, 5xx, 408, 425, 429 and a wifi sign-in page are tried again for as long as it takes: when signal comes back, when the page is looked at again, after any save that gets through, and on a timer (2 to 30 seconds).
 - A refusal from the server (round closed, link replaced) stays on the phone with its reason and is tried again now and then. The bar says "N didn't sync. Tap to retry". Only "Remove" in the list that opens takes a score off the phone.
 - If the organizer makes a new link, opening it on the same phone moves over what the old link refused for that card.
+- If the phone can't store a score (no room left, some private windows), it still sends, but only while that page stays open. The page says "Keep this page open", asks before it closes, and stores the score as soon as there is room.
 - Scores only send while a page of the site is open. What's left goes out the next time any page of the site is opened on that phone.
 
 **On screen**
