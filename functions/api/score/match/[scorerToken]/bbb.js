@@ -55,7 +55,6 @@ export async function onRequestPost(context) {
   // time were tapped, and typed last wins (functions/_typed.js). Without it
   // (a page loaded before this), all three are set as sent.
   const typedAt = body.typed_at && typeof body.typed_at === 'object' ? body.typed_at : null;
-  const base = body.base && typeof body.base === 'object' ? body.base : {};
   const picks = { bingo, bango, bongo };
   const games = Object.keys(picks).filter((g) => !typedAt || typedAt[g] != null);
   if (games.length === 0) return err('Nothing to save');
@@ -66,7 +65,6 @@ export async function onRequestPost(context) {
   const { stamps } = await writeTyped(db, event.id, games.map((gameType) => ({
     cell: gameCell(holeNum, gameType),
     typed_at: typedAt?.[gameType],
-    base: base[gameType],
     write: (g) => {
       const teamId = picks[gameType];
       const stmts = [db.prepare(

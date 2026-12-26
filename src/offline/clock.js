@@ -26,6 +26,8 @@ export function noteServerTime(sentAt, gotAt, serverAt) {
   try { localStorage.setItem(KEY, JSON.stringify(known)); } catch { /* no storage */ }
 }
 
-export function serverNow() {
-  return Math.round(Date.now() + (known ? known.off : 0));
-}
+export const clockKnown = () => !!known;
+
+// A time on this phone's clock, as the server would have it.
+export const serverTime = (phoneMs) => Math.round(phoneMs + (known ? known.off : 0));
+export const serverNow = () => serverTime(Date.now());

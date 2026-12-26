@@ -6,26 +6,25 @@
 // its own clock is, see src/offline/clock.js), and the server only takes it
 // if nothing typed later is already there.
 //
-// "base" is the typed time of the score the phone was showing when the
-// scorer changed it. If that is still the current one, nobody else touched
-// the box, so the change goes in whatever the clocks say.
+// The phone gives a change to a score it has on screen a later time than that
+// score has (src/offline/outbox.js), so correcting what you see works even
+// on a phone with a wrong clock. The time is all the server goes by.
 //
 // The check and the write are one database batch: each save first claims
 // the box in score_stamps, and its write only runs if that claim stuck.
 //
 // A save with no typed_at (a page loaded before this went live, or a
 // script) counts as typed when it arrives, which is how it always worked.
+//
+// A score saved before this went live has no time in score_stamps. It counts
+// as typed when it was saved ("since"), so an older score still waiting on a
+// phone from then can't undo it.
 import { newId } from './_shared.js';
 
 export function typedTime(v, nowMs = Date.now()) {
   const n = Number(v);
   if (v == null || v === '' || !Number.isFinite(n) || n <= 0) return nowMs;
   return Math.min(Math.floor(n), nowMs); // never later than now
-}
-
-function baseTime(v) {
-  const n = Number(v);
-  return v != null && v !== '' && Number.isFinite(n) && n > 0 ? Math.floor(n) : -1;
 }
 
 export function isMissingTable(e) {
@@ -46,22 +45,37 @@ export async function stampsReady(db) {
 // For a write with nothing to compare against.
 export const OPEN = { sql: '1 = 1', binds: [] };
 
-// items: [{ cell, typed_at, base, write(guard) -> statements }]. Each write
+// Give a box that has no time yet the time its score was saved. from: the
+// rest of a SELECT that finds that score's row, with its binds.
+function sinceSaved(db, eventId, cell, { from, binds }) {
+  return db.prepare(
+    `INSERT INTO score_stamps (event_id, cell, typed_at, claim)
+     SELECT ?, ?, CAST(ROUND((julianday(updated_at) - 2440587.5) * 86400000) AS INTEGER), 'before' FROM ${from} AND julianday(updated_at) IS NOT NULL
+     ON CONFLICT(event_id, cell) DO NOTHING`,
+  ).bind(eventId, cell, ...binds);
+}
+
+export const savedHole = (teamId, hole, more = '') => ({ from: `hole_scores WHERE team_id = ? AND hole_number = ?${more}`, binds: [teamId, hole] });
+export const savedPlayer = (teamId, hole, i) => ({ from: 'player_hole_scores WHERE team_id = ? AND hole_number = ? AND player_index = ?', binds: [teamId, hole, i] });
+
+// items: [{ cell, typed_at, since, write(guard) -> statements }]. Each write
 // must carry guard.sql in its WHERE and guard.binds in the same place.
+// since: where the box's score was saved, for one from before FL-84. An item
+// with no write only gets that time.
 // after(): statements to run in the same batch once every box is decided.
 // Returns { won: Set of cells that took this save, stamps: { cell: typed_at } }.
-export async function writeTyped(db, eventId, items, after = () => []) {
+export async function writeTyped(db, eventId, all, after = () => []) {
+  const items = all.filter((it) => it.write);
   const claim = newId('c_');
   const nowMs = Date.now();
-  const stmts = [];
+  const stmts = all.filter((it) => it.since).map((it) => sinceSaved(db, eventId, it.cell, it.since));
   for (const it of items) {
     stmts.push(db.prepare(
       `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, ?4)
        ON CONFLICT(event_id, cell) DO UPDATE SET
-         typed_at = MAX(excluded.typed_at, score_stamps.typed_at + (excluded.typed_at < score_stamps.typed_at)),
-         claim = excluded.claim
-       WHERE excluded.typed_at >= score_stamps.typed_at OR score_stamps.typed_at = ?5`,
-    ).bind(eventId, it.cell, typedTime(it.typed_at, nowMs), claim, baseTime(it.base)));
+         typed_at = excluded.typed_at, claim = excluded.claim
+       WHERE excluded.typed_at >= score_stamps.typed_at`,
+    ).bind(eventId, it.cell, typedTime(it.typed_at, nowMs), claim));
     stmts.push(...it.write({
       sql: 'EXISTS (SELECT 1 FROM score_stamps WHERE event_id = ? AND cell = ? AND claim = ?)',
       binds: [eventId, it.cell, claim],

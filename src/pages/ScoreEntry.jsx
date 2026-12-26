@@ -6,8 +6,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import DayOfCard from '../components/DayOfCard';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
-import { useCard, useDrafts, useSaving, savedNote, overruledNote } from '../offline/useCard';
-import { flush } from '../offline/outbox.js';
+import { useCard, useDrafts, useSaving, onTyped, savedNote, holdsNote, overruledNote, NEWS_MS } from '../offline/useCard';
 import { holeCell, playerCell, yourHoleCell } from '../offline/card.js';
 import { NoSignal, KeptOnPhone, StaleNote, WaitingLegend } from '../components/CardStates';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
@@ -157,11 +156,11 @@ export default function ScoreEntry() {
   const [hideDayOf, setHideDayOf] = useState(false); // FL-22
 
   const toastTimer = useRef(null);
-  const showToast = (msg) => {
+  const showToast = (msg, ms = 2500) => {
     if (!msg) return;
     clearTimeout(toastTimer.current);
     setToast(msg);
-    toastTimer.current = setTimeout(() => setToast(''), 2500);
+    toastTimer.current = setTimeout(() => setToast(''), ms);
   };
 
   // FL-84: the card is the server's, plus what still waits on this phone.
@@ -169,7 +168,7 @@ export default function ScoreEntry() {
     kind: 'team',
     token: accessToken,
     onNews: (n) => showToast(n.type === 'dropped' ? n.message
-      : overruledNote(n.boxes, (b) => (b.kind === 'player' ? ctxRef.current?.team.players[b.player] : ''))),
+      : overruledNote(n.boxes, (b) => (b.kind === 'player' ? ctxRef.current?.team.players[b.player] : '')), NEWS_MS),
   });
   const { ctx } = card;
   const ctxRef = useRef(ctx);
@@ -281,7 +280,9 @@ export default function ScoreEntry() {
       const n = raw === '' ? null : /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
       if (n !== null && !(n >= 1 && n <= 20)) { showToast('Enter strokes 1–20'); return; }
       after[i] = n;
-      if (n !== (was[i] ?? null)) boxes[playerCell(team.id, hole, i)] = n;
+      // The number already there, typed again, counts: another phone may
+      // still hold an older one.
+      if (n !== null || was[i] != null) boxes[playerCell(team.id, hole, i)] = n;
     }
     if (!Object.keys(boxes).length) {
       drafts.saved(hole, texts);
@@ -305,7 +306,7 @@ export default function ScoreEntry() {
   };
 
   const handleMulligan = async (playerIndex, delta) => {
-    const answer = await card.addOne('mulligan', { player_index: playerIndex, hole_number: selectedHole, delta }, playerIndex);
+    const answer = await card.addOne('mulligan', { player_index: playerIndex, hole_number: selectedHole, delta }, playerIndex, `${team.players[playerIndex] || `player ${playerIndex + 1}`}: mulligan ${delta > 0 ? 'used' : 'taken back'}`);
     if (answer.dropped) return; // the reason is already on screen
     showToast(savedNote(answer, delta > 0 ? 'Mulligan logged ✓' : 'Mulligan removed'));
   };
@@ -331,11 +332,8 @@ export default function ScoreEntry() {
     setSubmitting(true);
     try {
       // Everything on this phone goes in before the card locks (FL-84).
-      const { left } = await flush(accessToken);
-      if (left.length) {
-        showToast('Not submitted yet: a score is still on this phone. Try again with signal.');
-        return;
-      }
+      const { holds } = await card.sendAll();
+      if (holds.length) { showToast(holdsNote(holds, 'submitted'), NEWS_MS); return; }
       let lockedAt = null;
       try {
         lockedAt = (await api.submitFinal(accessToken)).locked_at;
@@ -437,7 +435,7 @@ export default function ScoreEntry() {
 
   return (
     <div className="score-page">
-      <SyncStatusPill token={accessToken} rows={card.rows} />
+      <SyncStatusPill card={card} />
       <StaleNote show={card.stale} />
       <AnnouncementBanner variant="phone" announcement={lbData?.event ? (lbData.event.announcement ?? null) : (event.announcement ?? null)} />
       {/* Header */}
@@ -636,7 +634,7 @@ export default function ScoreEntry() {
                   <label key={i} className="bb-row">
                     <span className="bb-name">{name || `Player ${i + 1}`}</span>
                     <input type="number" min="1" max="20" inputMode="numeric" value={playerTexts[i]}
-                      onChange={(e) => drafts.set(selectedHole, i, e.target.value)}
+                      {...onTyped((v) => drafts.set(selectedHole, i, v))}
                       onKeyDown={(e) => e.key === 'Enter' && handleSavePlayers()}
                       placeholder="—" aria-label={`${name || `Player ${i + 1}`} strokes`} />
                   </label>
@@ -656,7 +654,7 @@ export default function ScoreEntry() {
                 <input type="number" min="1" max="20" inputMode="numeric" value={strokesText}
                   aria-label={`Strokes on hole ${selectedHole}`}
                   ref={strokesInputRef}
-                  onChange={e => drafts.set(selectedHole, 'team', e.target.value)}
+                  {...onTyped((v) => drafts.set(selectedHole, 'team', v))}
                   onKeyDown={e => e.key === 'Enter' && handleSave()}
                   placeholder="—" />
                 <div className="save-row">

@@ -23,7 +23,7 @@ One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The t
 ## Scores and games
 - **hole_scores:** a team's strokes on a hole.
 - **player_hole_scores:** a player's strokes on a hole (group cards).
-- **score_stamps:** (FL-84, migration 0039) for each box on a scorecard, when its current value was typed, so the score typed last wins. Box names are in `functions/_cells.js`; `op:` rows are the ids of presses and mulligans already counted. Goes with its event. Not in the weekly backup: without a row, the next score that arrives is taken.
+- **score_stamps:** (FL-84, migration 0039) for each box on a scorecard, when its current value was typed, so the score typed last wins. Box names are in `functions/_cells.js`; `op:` rows are the ids of presses and mulligans already counted. Goes with its event. Not in the weekly backup: a score without a row counts as typed when it was saved.
 - **game_points:** hand-awarded points (bingo bango bongo and similar).
 - **wolf_picks:** who the wolf picked each hole.
 - **hole_your_holes, team_mulligans:** Jeff Martin game: "your hole" picks and mulligans used.

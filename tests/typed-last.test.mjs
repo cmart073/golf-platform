@@ -78,13 +78,29 @@ await t('a resend after a lost answer does not undo a later correction', async (
   assert.equal(s.score(), 6);
 });
 
-await t('nobody else touched the box: the change goes in even with a wrong clock', async () => {
+await t('only the time counts: nothing else a phone says lets an older score in', async () => {
   const s = seed();
-  const { cells } = await s.team({ strokes: 5, typed_at: ago(10) });
-  await s.team({ strokes: 6, typed_at: ago(9000), base: cells['t:A:h:1'].t });
-  assert.equal(s.score(), 6);
-  const r = await s.team({ strokes: 5, typed_at: ago(10) }); // the first one again
-  assert.equal(r.scores[1].strokes, 6, 'and it still counts as the newer one');
+  const { cells } = await s.team({ strokes: 7, typed_at: ago(10) });
+  await s.team({ strokes: 6, typed_at: ago(60), base: cells['t:A:h:1'].t });
+  assert.equal(s.score(), 7);
+});
+
+await t('a score saved before this went live counts as typed when it was saved', async () => {
+  const s = seed();
+  const at = new Date(ago(30)).toISOString();
+  s.DB.raw.exec(`INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by) VALUES ('x1', 'A', 1, 6, '${at}', 'team'), ('x2', 'A', 2, 9, '${at}', 'admin'), ('x3', 'A', 3, 6, 'not a time', 'team')`);
+  s.DB.raw.exec(`INSERT INTO player_hole_scores (id, team_id, hole_number, player_index, strokes, updated_at) VALUES ('p1', 'A', 4, 0, 6, '${at}')`);
+  const r = await s.team({ strokes: 5, typed_at: ago(60) });
+  assert.deepEqual(r.cells['t:A:h:1'], { v: 6, t: ago(30) }, 'to the millisecond');
+  assert.equal((await s.group([{ team_id: 'A', strokes: 5, typed_at: ago(60) }])).cells['t:A:h:1'].v, 6);
+  await s.team({ strokes: 4, typed_at: ago(20) }); assert.equal(s.score(), 4, 'typed after it: goes in');
+  const p = (h, b) => s.post(team.players, s.A, { hole_number: h, ...b });
+  await p(2, { strokes: [3, null], typed_at: [ago(60), null] });
+  assert.equal(s.score(2), 9, "an organizer's fix from before stays over an older player score");
+  assert.equal((await s.team({ hole_number: 3, strokes: 5, typed_at: ago(60) })).status, 200);
+  assert.equal(s.score(3), 5, 'a time nobody can read is no reason to refuse');
+  assert.equal((await p(4, { strokes: [5, null], typed_at: [ago(60), null] })).cells['t:A:p:4:0'].v, 6);
+  await p(4, { strokes: [5, null], typed_at: [ago(20), null] }); assert.equal(s.score(4), 5);
 });
 
 await t('a clock in the future counts as now, so the next score can still win', async () => {

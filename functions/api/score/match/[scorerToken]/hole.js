@@ -2,7 +2,7 @@ import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { json, err, now } from '../../../../_shared.js';
 import { holeCell } from '../../../../_cells.js';
-import { writeTyped, upsertHoleScore } from '../../../../_typed.js';
+import { writeTyped, upsertHoleScore, savedHole } from '../../../../_typed.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
@@ -75,7 +75,7 @@ export async function onRequestPost(context) {
   if (!checked.ok) return err(checked.error);
 
   const timestamp = now();
-  // When each box was typed, and what the phone was showing (FL-84).
+  // When each box was typed (FL-84).
   const typed = new Map(scores.map((s) => [s.team_id, s]));
   const ids = checked.scores.map((s) => s.team_id);
   const readHole = async () => {
@@ -89,7 +89,7 @@ export async function onRequestPost(context) {
   const { won, stamps } = await writeTyped(db, event.id, checked.scores.map((s) => ({
     cell: holeCell(s.team_id, holeNum),
     typed_at: typed.get(s.team_id)?.typed_at,
-    base: typed.get(s.team_id)?.base,
+    since: savedHole(s.team_id, holeNum),
     write: (g) => [upsertHoleScore(db, g, s.team_id, holeNum, s.strokes, timestamp, 'match_scorer')],
   })));
 

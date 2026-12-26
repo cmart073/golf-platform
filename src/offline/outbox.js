@@ -16,7 +16,7 @@
 // it was typed and the server keeps the one typed last (functions/_typed.js).
 import { api } from '../api.js';
 import { listRows, editRows, anyLoose } from './store.js';
-import { serverNow } from './clock.js';
+import { serverNow, serverTime, clockKnown } from './clock.js';
 import { toRequest, sameCard, holeCell } from './card.js';
 
 const AT_ONCE = 4;
@@ -51,12 +51,14 @@ function newId() {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-const fresh = (row) => ({ ...row, status: 'pending', attempts: 0, next_at: 0, last_error: null, code: null, updated_at: Date.now() });
+const fresh = (row) => ({ ...row, status: 'pending', attempts: 0, next_at: 0, tried_at: 0, last_error: null, code: null, updated_at: Date.now() });
 
 // Store changed boxes of one hole and start sending.
 //   card: { token, group, event_id, team_id }  the scorecard link and whose it is
 //   api: 'hole' | 'players' | 'bbb' | 'wolf' | 'your-hole'
-//   cells: { [cell]: { v, base } }  base: typed time of what was on screen
+//   cells: { [cell]: { v, seen, say } }  seen: typed time of what was on
+//   screen. This change came after it, so it always gets a later time, also
+//   when this phone's clock is slow. say: the box in words.
 // Answers within a few seconds, never throws:
 //   { sent: true, res } | { waiting: true } | { refused: 'reason' }
 // with loose: true when the phone could not store it (see store.js).
@@ -72,7 +74,7 @@ export async function save({ card, api: route, hole, cells, size }) {
     r = fresh({ ...r, size, card: { event_id: card.event_id, team_id: card.team_id || null }, cells: nameTeam(r.cells, card.team_id) });
     for (const [cell, c] of Object.entries(cells)) {
       const old = r.cells[cell];
-      r.cells[cell] = { v: c.v, t: Math.max(serverNow(), old ? old.t + 1 : 0), base: old ? old.base : c.base };
+      r.cells[cell] = { v: c.v, t: Math.max(serverNow(), (old ? old.t : c.seen || 0) + 1), say: c.say };
     }
     return { put: [r], out: r };
   });
@@ -84,11 +86,11 @@ export async function save({ card, api: route, hole, cells, size }) {
 }
 
 // Store something that is added, not set: a press or a mulligan.
-export async function add({ card, api: route, body, lane }) {
+export async function add({ card, api: route, body, lane, say }) {
   const op = newId();
   const row = await editRows(() => {
     const r = fresh({
-      v: 2, dedup_key: `op:${op}`, lane: `${route}:${card.token}:${lane ?? op}`, api: route, token: card.token, group: !!card.group,
+      v: 2, dedup_key: `op:${op}`, lane: `${route}:${card.token}:${lane ?? op}`, api: route, token: card.token, group: !!card.group, say,
       card: { event_id: card.event_id, team_id: card.team_id || null }, body: { ...body, op_id: op }, created_at: Date.now(),
     });
     return { put: [r], out: r };
@@ -142,11 +144,13 @@ export async function drain({ now = false, refused = false } = {}) {
 }
 
 async function fly(id) {
-  const row = (await listRows()).find((r) => r.id === id);
+  let row = (await listRows()).find((r) => r.id === id);
   if (!row) return; // sent by another tab a moment ago
   const timeout = Math.min(SEND_MS + 10_000 * (row.attempts || 0), SEND_MAX_MS);
   const post = (cells) => { const r = toRequest(row, cells); return api.postScore(r.path, r.body, timeout); };
   try {
+    row = await inServerTime(row);
+    if (!row) return;
     await landed(row, row.cells, await post(row.cells));
   } catch (e) {
     // One bad box fails a whole hole (a player the organizer removed). Send
@@ -161,8 +165,24 @@ async function fly(id) {
   }
 }
 
-// The server has these boxes. Take them off the phone, except one that was
-// changed again since: that goes next, on top of what the server has now.
+// Scores from the page before FL-84 were timed by the phone's own clock. Put
+// that right before they're compared with anyone else's.
+async function inServerTime(row) {
+  if (!Object.values(row.cells || {}).some((c) => c.phone)) return row;
+  if (!clockKnown()) {
+    try { await api.loadCard(row.group ? 'group' : 'team', row.token); } catch (e) { if (!e.fromServer) throw e; }
+    if (!clockKnown()) return row;
+  }
+  return editRows((rows) => {
+    const r = rows.find((x) => x.id === row.id);
+    if (!r) return { out: null };
+    for (const c of Object.values(r.cells)) if (c.phone) { c.t = serverTime(c.t); delete c.phone; }
+    return { put: [r], out: r };
+  });
+}
+
+// The server has decided on these boxes. Take them off the phone, except one
+// that was changed again since: that goes next, with the time it was typed.
 async function landed(row, cells, res) {
   await editRows((rows) => {
     const r = rows.find((x) => x.id === row.id);
@@ -171,11 +191,10 @@ async function landed(row, cells, res) {
     for (const [cell, c] of Object.entries(cells)) {
       if (!r.cells[cell]) continue;
       if (r.cells[cell].t === c.t) delete r.cells[cell];
-      else if (res?.cells?.[cell]?.t) r.cells[cell].base = res.cells[cell].t;
     }
     return Object.keys(r.cells).length ? { put: [fresh(r)] } : { del: [r.id] };
   });
-  tell({ type: 'sent', row, cells, res });
+  tell({ type: 'sent', row, cells: cells && fullNames(cells, res), res });
   drain({ now: true }); // signal is good: bring the rest forward
 }
 
@@ -201,7 +220,7 @@ async function missed(row, e) {
     r.tried_at = at;
     // Changed while it was on its way: this is a new score, so try it now.
     const changed = row.cells && Object.entries(r.cells).some(([cell, c]) => row.cells[cell]?.t !== c.t);
-    if (changed) return { put: [r], out: { ...r, status: 'pending' } };
+    if (changed) { r.tried_at = 0; return { put: [r], out: { ...r, status: 'pending' } }; }
     r.attempts = (r.attempts || 0) + 1;
     r.last_error = message;
     r.code = e.status || null;
@@ -214,25 +233,30 @@ async function missed(row, e) {
   if (kept) tell(kept.status === 'failed' ? { type: 'failed', row: kept, message } : { type: 'retry', row: kept });
 }
 
-// Send everything this card still holds, and say what is left. Used before a
+// What waits on this phone for a card: made on this link, or on another one
+// that leads to the same card. ctx: the card, once it's known.
+export async function rowsFor({ token, group, ctx = null }) {
+  return (await listRows()).filter((r) => isFor(r, { token, group, ctx }));
+}
+export const isFor = (row, { token, group, ctx }) => row.v === 2
+  && (row.token === token || (!!row.group === !!group && sameCard(ctx, row)));
+
+// Send everything a card still holds, and say what is left. Used before a
 // round is locked, and when the scorer taps "try again".
-export async function flush(token, limit = 20_000) {
+export async function flush(card, limit = 20_000) {
   const start = Date.now();
-  const mine = async () => (await listRows()).filter((r) => r.v === 2 && r.token === token);
   await drain({ now: true, refused: true });
   for (;;) {
-    const rows = await mine();
+    const rows = await rowsFor(card);
     if (!rows.length) return { left: [] };
+    const old = rows.some((r) => r.token !== card.token && r.status === 'failed' && LINK_GONE.includes(r.code));
+    if (old && await adopt(card.ctx, card)) continue;
     const lanes = new Set();
     const heads = rows.filter((r) => !lanes.has(r.lane) && lanes.add(r.lane));
     const tried = heads.every((r) => !flying.has(r.id) && !hurry.has(r.id) && (r.tried_at || 0) >= start);
     if (tried || Date.now() - start > limit) return { left: rows };
     await new Promise((ok) => { const stop = listen(() => { stop(); ok(); }); setTimeout(() => { stop(); ok(); }, 400); });
   }
-}
-
-export async function rowsFor(token) {
-  return (await listRows()).filter((r) => r.v === 2 && r.token === token);
 }
 
 // The scorer said to drop it.
@@ -243,7 +267,7 @@ export async function discard(id) {
 
 // The organizer gave this card a new link while the phone still held scores
 // for the old one. The new link was opened here, for the same card, so what
-// the old link refused goes with it.
+// the old link refused goes with it. Answers how many holes moved.
 export async function adopt(ctx, { token, group }) {
   const moved = await editRows((rows) => {
     const put = []; const del = [];
@@ -255,28 +279,36 @@ export async function adopt(ctx, { token, group }) {
       const there = r.cells && [...rows, ...put].find((x) => x.v === 2 && x.id !== r.id && x.dedup_key === next.dedup_key);
       if (!there) { put.push(next); continue; }
       for (const [cell, c] of Object.entries(r.cells)) if (!(there.cells[cell]?.t > c.t)) there.cells[cell] = c;
+      Object.assign(there, fresh(there));
       if (!put.includes(there)) put.push(there);
       del.push(r.id);
     }
     return { put, del, out: put.length };
   });
   if (moved) { tell({ type: 'change' }); drain({ now: true }); }
+  return moved;
 }
 
 // ── Rows from before FL-84 ──
 // A phone can hold scores saved by the older page. Turn them into rows of
-// today, keeping the time they were first saved. The team's id isn't in an
-// old team-card row, so it is "?" until the card is opened.
+// today. The team's id isn't in an old team-card row, so it is "?" until the
+// card is opened.
+//
+// When was it typed? The old page put the time of every try over the time of
+// the last change. A row that was never tried since says when it was typed.
+// For the others only the first save is sure, and that is the safe one: a
+// score someone entered in between stays.
 export function fromOldRow(r) {
   const p = r.payload || {};
   const group = r.type === 'match_hole';
   const token = group ? p.scorerToken : p.accessToken;
-  const t = Number(r.created_at) || Date.now();
+  const untouched = r.status === 'pending' && !r.last_error;
+  const t = Number((untouched && r.updated_at) || r.created_at) || Date.now();
   const cells = {};
-  if (r.type === 'team_hole') cells[holeCell('?', p.hole_number)] = { v: p.strokes, t };
-  else if (group) for (const s of p.scores || []) cells[holeCell(s.team_id, p.hole_number)] = { v: s.strokes, t };
+  if (r.type === 'team_hole') cells[holeCell('?', p.hole_number)] = { v: p.strokes, t, phone: true };
+  else if (group) for (const s of p.scores || []) cells[holeCell(s.team_id, p.hole_number)] = { v: s.strokes, t, phone: true };
   // The old page sent every player's box: an empty one was not a change.
-  else if (r.type === 'players_hole') (p.strokes || []).forEach((v, i) => { if (v != null) cells[`t:?:p:${p.hole_number}:${i}`] = { v, t }; });
+  else if (r.type === 'players_hole') (p.strokes || []).forEach((v, i) => { if (v != null) cells[`t:?:p:${p.hole_number}:${i}`] = { v, t, phone: true }; });
   if (!token || !Object.keys(cells).length) return null;
   const route = r.type === 'players_hole' ? 'players' : 'hole';
   const key = `${route}:${token}:${p.hole_number}`;
@@ -284,6 +316,12 @@ export function fromOldRow(r) {
     id: r.id, v: 2, dedup_key: key, lane: key, api: route, token, group, hole: p.hole_number,
     size: route === 'players' ? p.strokes.length : undefined, card: null, cells, created_at: t,
   });
+}
+
+// The answer names the team, so the card on screen can be put right.
+function fullNames(cells, res) {
+  const id = Object.keys(res?.cells || {}).map((k) => /^t:([^:]+):/.exec(k)?.[1]).find(Boolean);
+  return nameTeam(cells, id);
 }
 
 function nameTeam(cells, teamId) {
@@ -326,5 +364,5 @@ export function startOutbox() {
   setInterval(() => drain(), TICK_MS);
   // Something the phone couldn't store: ask before the page is closed.
   window.addEventListener('beforeunload', (e) => { if (anyLoose()) { e.preventDefault(); e.returnValue = ''; } });
-  tidy().catch((e) => console.error(e)).then(all);
+  tidy().catch((e) => console.error(e)).then(() => { tell({ type: 'change' }); all(); });
 }

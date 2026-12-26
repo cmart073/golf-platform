@@ -2,7 +2,7 @@ import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
 import { json, err, now } from '../../../_shared.js';
 import { holeCell } from '../../../_cells.js';
-import { writeTyped, upsertHoleScore } from '../../../_typed.js';
+import { writeTyped, upsertHoleScore, savedHole } from '../../../_typed.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
@@ -76,7 +76,7 @@ export async function onRequestPost(context) {
   // FL-84: typed last wins (functions/_typed.js).
   const cell = holeCell(team.id, holeNum);
   const { won, stamps } = await writeTyped(db, event.id, [{
-    cell, typed_at: body.typed_at, base: body.base,
+    cell, typed_at: body.typed_at, since: savedHole(team.id, holeNum),
     write: (g) => [upsertHoleScore(db, g, team.id, holeNum, strokesNum, timestamp, 'team')],
   }]);
   if (won.has(cell) && existing?.strokes !== strokesNum) {

@@ -2,8 +2,7 @@ import { resultLine, shareText } from '../lib/shareResult';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { useCard, useDrafts, useSaving, savedNote, overruledNote } from '../offline/useCard';
-import { flush } from '../offline/outbox.js';
+import { useCard, useDrafts, useSaving, onTyped, savedNote, holdsNote, overruledNote, NEWS_MS } from '../offline/useCard';
 import { holeCell, yourHoleCell, gameCell, wolfCell } from '../offline/card.js';
 import { NoSignal, KeptOnPhone, StaleNote, WaitingLegend } from '../components/CardStates';
 import SyncStatusPill from '../components/SyncStatusPill';
@@ -333,11 +332,11 @@ export default function MatchScorer() {
   const navigate = useNavigate();
 
   const toastTimer = useRef(null);
-  const showToast = (msg) => {
+  const showToast = (msg, ms = 2500) => {
     if (!msg) return;
     clearTimeout(toastTimer.current);
     setToast(msg);
-    toastTimer.current = setTimeout(() => setToast(''), 2500);
+    toastTimer.current = setTimeout(() => setToast(''), ms);
   };
 
   // FL-84: the card is the server's, plus what still waits on this phone.
@@ -345,7 +344,7 @@ export default function MatchScorer() {
     kind: 'group',
     token: scorerToken,
     onNews: (n) => showToast(n.type === 'dropped' ? n.message
-      : overruledNote(n.boxes, (b) => ctxRef.current?.teams.find((t) => t.id === b.team)?.team_name)),
+      : overruledNote(n.boxes, (b) => ctxRef.current?.teams.find((t) => t.id === b.team)?.team_name), NEWS_MS),
   });
   const { ctx } = card;
   const load = card.refresh;
@@ -394,7 +393,7 @@ export default function MatchScorer() {
   };
 
   const handleMulliganDelta = async (teamId, playerIndex, delta) => {
-    const answer = await card.addOne('mulligan', { team_id: teamId, player_index: playerIndex, hole_number: selectedHole, delta }, `${teamId}:${playerIndex}`);
+    const answer = await card.addOne('mulligan', { team_id: teamId, player_index: playerIndex, hole_number: selectedHole, delta }, `${teamId}:${playerIndex}`, `${teams.find((t) => t.id === teamId)?.players?.[playerIndex] || 'player'}: mulligan ${delta > 0 ? 'used' : 'taken back'}`);
     if (answer.dropped) return; // the reason is already on screen
     showToast(savedNote(answer, delta > 0 ? 'Mulligan logged ✓' : 'Mulligan removed'));
   };
@@ -457,9 +456,11 @@ export default function MatchScorer() {
     setRoundBusy(true);
     try {
       // Everything on this phone goes in before the round locks (FL-84).
-      if (action === 'finish' && (await flush(scorerToken)).left.length) {
-        showToast('Not finished yet: a score is still on this phone. Try again with signal.');
-        return;
+      let off = [];
+      if (action === 'finish') {
+        const sent = await card.sendAll();
+        if (sent.holds.length) { showToast(holdsNote(sent.holds, 'finished'), NEWS_MS); return; }
+        off = sent.off;
       }
       const r = await api.matchRound(scorerToken, action);
       if (action === 'rematch' && r.scorer_url) {
@@ -470,7 +471,8 @@ export default function MatchScorer() {
         return;
       }
       if (r.status) card.patch((c) => ({ ...c, event: { ...c.event, status: r.status, locked_at: r.locked_at || c.event.locked_at } }));
-      showToast(action === 'start' ? 'Round started' : 'Round finished');
+      if (off.length) showToast("Round finished. A score for a player who isn't on the card anymore was left out.", NEWS_MS);
+      else showToast(action === 'start' ? 'Round started' : 'Round finished');
       await load();
     } catch (e) {
       // The answer may have been lost on the way: show what the server has.
@@ -534,7 +536,8 @@ export default function MatchScorer() {
     // 0, 21 or typo is shown on its box and nothing is saved.
     // Only boxes this phone changed are saved: several carts share one
     // scorer link (Crew, Trip), and resending a value loaded earlier would
-    // undo another cart's newer correction on this hole.
+    // undo another cart's newer correction on this hole. The number already
+    // there, typed again, does count: another phone may hold an older one.
     const hole = selectedHole;
     const texts = drafts.latest(hole);
     const boxes = {};
@@ -544,7 +547,7 @@ export default function MatchScorer() {
       const raw = String(texts[t.id] ?? savedText(t, hole)).trim();
       if (raw === '') continue;
       filled++;
-      if (raw === savedText(t, hole)) continue;
+      if (texts[t.id] == null) continue;
       const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
       if (!(n >= 1 && n <= 20)) { errors[t.id] = 'Enter 1 to 20'; continue; }
       boxes[holeCell(t.id, hole)] = n;
@@ -576,7 +579,7 @@ export default function MatchScorer() {
 
   return (
     <div className="ms-page">
-      <SyncStatusPill token={scorerToken} rows={card.rows} />
+      <SyncStatusPill card={card} />
       <StaleNote show={card.stale} />
       {/* Header */}
       <div className="ms-header">
@@ -709,11 +712,10 @@ export default function MatchScorer() {
                         aria-invalid={holeErrors[t.id] ? 'true' : undefined}
                         aria-describedby={holeErrors[t.id] ? `ms-err-${t.id}` : undefined}
                         value={val}
-                        onChange={e => {
-                          const v = e.target.value;
+                        {...onTyped((v) => {
                           drafts.set(selectedHole, t.id, v);
                           if (holeErrors[t.id]) setHoleErrors(prev => { const n = { ...prev }; delete n[t.id]; return n; });
-                        }}
+                        })}
                         onKeyDown={e => e.key === 'Enter' && handleSaveHole()}
                         className={`ms-score-input${holeErrors[t.id] ? ' ms-score-input-error' : ''}`}
                         placeholder="—"

@@ -91,7 +91,7 @@ Run these against a deployment with migrations 0001–0010 applied.
 
 ## 8. Offline scoring
 
-`tests/smoke/offline.spec.mjs` runs these and about 100 more in a real
+`tests/smoke/offline.spec.mjs` and `release.spec.mjs` run these and about 200 more in a real
 browser on every push. By hand, on a real phone:
 
 - [ ] Open `/score/<token>` (or `/match/<token>`) with signal, then turn on

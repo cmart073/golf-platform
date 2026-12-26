@@ -42,7 +42,7 @@ export async function onRequestPost(context) {
   // FL-84: typed last wins (functions/_typed.js).
   const cell = wolfCell(holeNum);
   const { stamps } = await writeTyped(db, event.id, [{
-    cell, typed_at: body.typed_at, base: body.base,
+    cell, typed_at: body.typed_at,
     write: (g) => [db.prepare(
       `INSERT INTO wolf_picks (id, event_id, hole_number, wolf_team_id, partner_team_id, created_at, updated_at)
        SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${g.sql}

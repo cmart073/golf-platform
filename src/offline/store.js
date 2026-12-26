@@ -64,9 +64,10 @@ const byId = (a, b) => a.id - b.id;
 // is now, or null for one that is gone.
 const loose = new Map();
 let onDisk = []; // as last read, for when even reading fails
-// Ids for rows born in memory: after every stored one, and not the same in
+// Ids for rows born in memory: after every other one, and not the same in
 // two tabs.
-let nextId = 1e12 + Math.floor(Math.random() * 1e9) * 1000;
+let lastId = 1e12;
+const newRowId = (rows) => { lastId = Math.max(lastId, ...rows.map((r) => r.id)) + 1 + Math.floor(Math.random() * 1e6); return lastId; };
 
 function merged(disk) {
   const all = new Map(disk.map((r) => [r.id, r]));
@@ -132,10 +133,16 @@ export async function editRows(change) {
     for (const [id, row] of taken) if (loose.get(id) === row) loose.delete(id);
     return r.out;
   }
-  const { put = [], del = [], out } = change(merged(await readDisk())) || {};
+  const rows = merged(await readDisk());
+  const { put = [], del = [], out } = change(rows) || {};
   for (const id of del) loose.set(id, null);
+  // A full phone can still delete: what has been sent must not come back.
+  const gone = [...loose].filter(([, row]) => !row).map(([id]) => id);
+  if (gone.length && await rowsTx('readwrite', async (s) => { for (const id of gone) await reqDone(s.delete(id)); })) {
+    for (const id of gone) if (loose.get(id) === null) loose.delete(id);
+  }
   for (const row of put) {
-    if (row.id == null) row.id = nextId++;
+    if (row.id == null) row.id = newRowId(rows);
     row.loose = true;
     loose.set(row.id, copy(row));
   }

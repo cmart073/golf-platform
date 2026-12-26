@@ -29,7 +29,7 @@ Release it when no round is live, in this order:
 **To undo it, put back the phone part only. Never use Cloudflare's Rollback button or revert the whole commit.** The new page sends only the boxes that changed. The server from before reads the others as "clear these", so one player's save would wipe the rest of the hole on every phone that still has the new page.
 ```
 REL=<the release commit>
-git checkout 31ceb92 -- src public tests package.json playwright.config.mjs
+git checkout 31ceb92 -- src public tests index.html package.json playwright.config.mjs
 git checkout $REL -- tests/free-retention.test.mjs
 git diff --name-only --diff-filter=A 31ceb92 $REL -- src public tests | xargs git rm -f
 npm test && npm run build

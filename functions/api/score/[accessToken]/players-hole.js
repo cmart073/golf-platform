@@ -1,8 +1,8 @@
 // POST /api/score/:accessToken/players-hole
 // Body: { hole_number, strokes: [player0, player1, ...] } (null = no score)
 //   FL-84: with typed_at: [time or null, ...] beside it, only the players
-//   that have a time were changed; the others are left alone. base: [...] is
-//   the typed time of what the phone was showing. See functions/_typed.js.
+//   that have a time were changed; the others are left alone. See
+//   functions/_typed.js.
 //
 // Best ball and shamble. Stores each player's score, then writes the team
 // score for the hole: the sum of the lowest `balls_counted` scores. The team
@@ -13,7 +13,7 @@ import { isEventTokenExpired } from '../../../_tokens.js';
 import { teamScoreFromPlayers } from '../../../_setup_checks.js';
 import { newId, json, err } from '../../../_shared.js';
 import { holeCell, playerCell } from '../../../_cells.js';
-import { writeTyped, typedTime } from '../../../_typed.js';
+import { writeTyped, typedTime, savedHole, savedPlayer } from '../../../_typed.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { lockedWriteReply } from '../../../_plan_hold.js';
@@ -54,7 +54,6 @@ export async function onRequestPost(context) {
 
   const ts = new Date().toISOString();
   const typedAt = Array.isArray(body.typed_at) ? body.typed_at : null;
-  const base = Array.isArray(body.base) ? body.base : [];
   // A blank with times beside it is "not changed here"; without times (a
   // page from before FL-84) it still means "clear this player".
   const changed = strokes.map((_, i) => i).filter((i) => !typedAt || typedAt[i] != null);
@@ -76,10 +75,13 @@ export async function onRequestPost(context) {
   const existing = await readTeam();
   const lastTyped = Math.max(...changed.map((i) => typedTime(typedAt?.[i])));
 
-  const { stamps } = await writeTyped(db, event.id, changed.map((i) => ({
+  const { stamps } = await writeTyped(db, event.id, [{
+    // An organizer's fix of the team score from before FL-84 has its time too.
+    cell: holeCell(team.id, holeNum), since: savedHole(team.id, holeNum, " AND updated_by = 'admin'"),
+  }, ...changed.map((i) => ({
     cell: playerCell(team.id, holeNum, i),
     typed_at: typedAt?.[i],
-    base: base[i],
+    since: savedPlayer(team.id, holeNum, i),
     write: (g) => [strokes[i] === null
       ? db.prepare(`DELETE FROM player_hole_scores WHERE team_id = ? AND hole_number = ? AND player_index = ? AND ${g.sql}`).bind(team.id, holeNum, i, ...g.binds)
       : db.prepare(
@@ -87,7 +89,7 @@ export async function onRequestPost(context) {
          SELECT ?, ?, ?, ?, ?, ? WHERE ${g.sql}
          ON CONFLICT(team_id, hole_number, player_index) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at`
       ).bind(newId('ps_'), team.id, holeNum, i, strokes[i], ts, ...g.binds)],
-  })), ({ stamps: on }) => [
+  }))], ({ stamps: on }) => [
     // The team score comes from every player's score as saved now, so two
     // phones that each enter a player add up right. Not enough scores yet:
     // leave the team score alone. An organizer's later fix stays.

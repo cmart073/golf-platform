@@ -98,12 +98,7 @@ async function shot(p, name) {
 
 // ── Known failures ── [case, cards, complaint, why]
 const KNOWN = [
-  ['R1', ALL, /7 was typed last/, 'a score that lost is sent again as if nobody had changed the hole'],
-  ['R6', ['bestball', 'group'], /the 5 was saved last/, 'saving the number already on screen is not sent'],
-  ['V3', ALL, /must not bring back the older 5/, 'the update sends again what the old version gave up on'],
-  ['E1', ALL, /the waiting 5 is in the final score/, 'the new link does not wait for scores held for the old one'],
-  ['S1', ALL, /every hole stays on the card/, 'when storing fails once, the page forgets what is already on the phone'],
-  ['E5', ['group'], /the round can be finished/, 'a score for a removed player blocks Finish round'],
+  // None left: R1, R6, V3, E1, S1 and E5 were fixed on Dec 26, 2026.
 ];
 // true: write every failure and a picture to the log and stay green. For a
 // first look only.

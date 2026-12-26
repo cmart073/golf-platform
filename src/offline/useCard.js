@@ -9,13 +9,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { getCard, putCard, dropCard } from './store.js';
-import { listen, rowsFor, save, add, adopt, drain } from './outbox.js';
-import { withWaiting, withAnswer, overruled, isOver } from './card.js';
+import { listen, rowsFor, isFor, save, add, adopt, drain, flush } from './outbox.js';
+import { withWaiting, withAnswer, overruled, isOver, offCard, boxInWords } from './card.js';
 
 const SAVED_AFTER_MS = 1500; // slow signal: show the phone's copy meanwhile
 const RETRY_MS = 5000;
 const REOPENED_MS = 30_000;
 const CATCH_UP_MS = 120_000; // see what other phones entered
+export const NEWS_MS = 6000; // how long news from other phones stays on screen
 
 export function useCard({ kind, token, onNews }) {
   const [base, setBase] = useState(null);
@@ -27,6 +28,7 @@ export function useCard({ kind, token, onNews }) {
   news.current = onNews;
   const go = useRef(null); // refresh() for the link on screen
   const change = useRef(null);
+  const send = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -40,6 +42,7 @@ export function useCard({ kind, token, onNews }) {
       // The organizer opened the round again: what it refused can go in now.
       if (have && isOver(have) && !isOver(ctx)) drain({ refused: true });
       have = ctx;
+      readRows(); // now it's known which other links lead to this card
       setBase(ctx); setState('ready'); setError(null); setStale(isStale);
       if (!isStale) putCard(token, ctx).catch(() => {});
     };
@@ -79,17 +82,34 @@ export function useCard({ kind, token, onNews }) {
 
     let soon = null;
     const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 300); };
-    const readRows = async () => { const r = await rowsFor(token); if (alive) setRows(r); };
+    const me = () => ({ token, group, ctx: have });
+    const readRows = async () => { const r = await rowsFor(me()); if (alive) setRows(r); };
+    // Everything on this phone for this card goes in before a round is
+    // locked. holds: what should stop that. A score for a player who was
+    // taken off the card can never count, so it doesn't.
+    send.current = async () => {
+      const { left } = await flush(me());
+      const now = left.some((r) => r.status === 'failed') ? await refresh() : have;
+      const off = left.filter((r) => offCard(now, r));
+      return { left, off, holds: left.filter((r) => !off.includes(r)) };
+    };
+    let lately = []; // boxes where someone else's change stayed: one note for all
 
     const stop = listen((m) => {
       if (m.type === 'change') { readRows(); return; }
-      if (m.row?.token !== token) return;
+      if (!m.row || !isFor(m.row, me())) return;
       if (m.type === 'sent') {
         answers.push({ asked, row: m.row, cells: m.cells, res: m.res });
         if (answers.length > 60) answers.shift();
         if (have) { have = withAnswer(have, m); setBase(have); putCard(token, have).catch(() => {}); }
         const lost = overruled(m);
-        if (lost.length) news.current?.({ type: 'overruled', boxes: lost });
+        if (lost.length) {
+          const at = Date.now();
+          const key = (b) => JSON.stringify({ ...b, now: 0, at: 0 });
+          const fresh = lost.map((b) => ({ ...b, at }));
+          lately = [...lately.filter((b) => at - b.at < NEWS_MS && !fresh.some((f) => key(f) === key(b))), ...fresh];
+          news.current?.({ type: 'overruled', boxes: lately });
+        }
         // Standings, points and the other players come with a full refresh.
         if (group || lost.length) refreshSoon();
       } else if (m.type === 'failed') {
@@ -135,14 +155,15 @@ export function useCard({ kind, token, onNews }) {
   const card = base && {
     token, group: kind === 'group', event_id: base.event.id, team_id: base.team?.id || null,
   };
-  // boxes: { [cell]: value }. "base" tells the server what was on screen.
+  // boxes: { [cell]: value }.
   const saveBoxes = (route, hole, boxes, size) => save({
     card, api: route, hole, size,
-    cells: Object.fromEntries(Object.entries(boxes).map(([cell, v]) => [cell, { v, base: base.typed?.[cell] }])),
+    cells: Object.fromEntries(Object.entries(boxes).map(([cell, v]) => [cell, { v, seen: base.typed?.[cell], say: boxInWords(base, cell, v) }])),
   });
-  const addOne = (route, body, lane) => add({ card, api: route, body, lane });
+  const addOne = (route, body, lane, say) => add({ card, api: route, body, lane, say });
+  const sendAll = useCallback(() => send.current(), []);
 
-  return { ctx, rows: rows || [], state: state === 'ready' && rows === null ? 'loading' : state, error, stale, refresh, patch, saveBoxes, addOne };
+  return { ctx, rows: rows || [], state: state === 'ready' && rows === null ? 'loading' : state, error, stale, refresh, patch, saveBoxes, addOne, sendAll };
 }
 
 // What a Save tells the scorer.
@@ -158,16 +179,31 @@ export function savedNote(answer, done) {
   return done;
 }
 
+// Why a round isn't ended yet. word: 'finished' or 'submitted'.
+export function holdsNote(rows, word) {
+  const no = rows.find((r) => r.status === 'failed');
+  if (no) return `Not ${word} yet: a score is still on this phone, and it wasn't accepted: ${String(no.last_error).replace(/\.$/, '')}. Tap the red bar to see it.`;
+  return `Not ${word} yet: a score is still on this phone. ${typeof navigator !== 'undefined' && navigator.onLine === false
+    ? 'Try again with signal.' : 'It keeps trying to send. Try again in a moment.'}`;
+}
+
 // What to say when someone else's later change stayed.
 export function overruledNote(boxes, nameOf) {
   const b = boxes[0];
-  if (boxes.length > 1) return 'Someone changed these after you, so their later scores stay.';
+  if (boxes.length > 1) {
+    const h = [...new Set(boxes.map((x) => x.hole))].sort((x, y) => x - y);
+    return `Hole${h.length > 1 ? 's' : ''} ${h.length > 1 ? `${h.slice(0, -1).join(', ')} and ${h.at(-1)}` : h[0]}: someone changed scores after you, so theirs stay.`;
+  }
   if ((b.kind === 'hole' || b.kind === 'player') && b.now != null) {
     const who = nameOf?.(b);
     return `Hole ${b.hole}: ${who ? `${who} stays at` : 'stays at'} ${b.now}. Someone entered that after you.`;
   }
   return `Hole ${b.hole}: someone changed this after you, so theirs stays.`;
 }
+
+// For a score box. React says nothing when the same number is typed over
+// itself, but that is a choice too (onInput does say so).
+export const onTyped = (f) => { const h = (e) => f(e.target.value); return { onChange: h, onInput: h }; };
 
 // Text typed in a box but not saved yet, kept per hole, so an answer from
 // the server or a look at another hole never wipes it.

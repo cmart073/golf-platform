@@ -544,6 +544,7 @@ for (const kind of ALL) {
       await p.page.getByRole('button', { name: /didn't sync/ }).click();
       const sheet = p.page.getByRole('dialog', { name: /didn't sync/ });
       await expect(sheet).toContainText('locked');
+      await expect(sheet, 'which score it is').toContainText(kind === 'team' ? 'Hole 1: 5' : 'Hole 1, Ann: 5');
       expect(await p.waiting(), 'nothing is thrown away').toHaveLength(1);
       await sheet.getByRole('button', { name: 'Remove' }).click();
       await expect(sheet).toHaveCount(0);
@@ -586,6 +587,27 @@ for (const kind of ALL) {
       await p.signalBack(); await p.settle(); await end();
       await expect(kind === 'group' ? p.page.getByText('scores are final') : p.page.locator('.submit-complete-title')).toBeVisible({ timeout: 10000 });
       expect(await p.server(1)).toBe(5);
+    });
+
+    // ── 16. A page that stays blank ──
+    test(`16 ${kind}: the site's script didn't load: the card opens by itself`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      const lost = p.air.rule((r) => /^\/assets\/index-.*\.js/.test(r.path), 'cut');
+      await p.open({ wait: false });
+      await expect.poll(() => p.air.log.filter((l) => /\/assets\/index-.*\.js/.test(l[2])).length, { timeout: 10000 }).toBeGreaterThan(0);
+      lost.off();
+      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 10000 });
+      await p.save(1, 5); expect(await p.server(1)).toBe(5);
+    });
+
+    test(`16b ${kind}: still no script after three tries: says so, and opens when asked`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      const lost = p.air.rule((r) => /^\/assets\/index-.*\.js/.test(r.path), 'cut');
+      await p.open({ wait: false });
+      const again = p.page.getByRole('button', { name: 'Try again' });
+      await expect(again).toBeVisible({ timeout: 25000 });
+      lost.off(); await again.click();
+      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 10000 });
     });
 
     // ── 9. Waiting scores stay on screen ──

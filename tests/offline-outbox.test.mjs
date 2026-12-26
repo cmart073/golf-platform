@@ -24,6 +24,7 @@ globalThis.fetch = async (path, o) => {
 };
 const noSignal = () => { throw new TypeError('Failed to fetch'); };
 const ok = (path, body) => {
+  if (!body) return { body: {} }; // the card itself
   const at = body.scores ? body.scores.map((s) => [`t:${s.team_id}:h:${body.hole_number}`, s.strokes, s.typed_at]) : [[`t:A:h:${body.hole_number}`, body.strokes, body.typed_at]];
   return { body: { success: true, cells: Object.fromEntries(at.map(([c, v, tm]) => [c, { v, t: tm }])) } };
 };
@@ -57,7 +58,7 @@ await t('no signal: kept, one row per hole, newest number, then sent once', asyn
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 'pending');
   calls.length = 0; answer = ok;
-  assert.deepEqual(await box.flush('tok'), { left: [] });
+  assert.deepEqual(await box.flush({ token: 'tok' }), { left: [] });
   assert.deepEqual(calls.map((c) => c.body.strokes), [6]);
 });
 
@@ -75,7 +76,26 @@ await t('changed while on its way: the new number goes next, never the old one a
   await first; assert.equal((await second).sent, true);
   assert.deepEqual(calls.map((c) => c.body.strokes), [5, 6]);
   assert.ok(calls[1].body.typed_at > calls[0].body.typed_at);
-  assert.equal(calls[1].body.base, calls[0].body.typed_at, 'builds on what the server now has');
+});
+
+await t('a send that lost to another phone does not make the next one look newer', async () => {
+  await clean();
+  let letGo; const held = new Promise((r) => { letGo = r; });
+  const others = Date.now() + 50; // the other phone types 7 after our 6
+  answer = async (p, b) => { if (b.strokes === 5) await held; return { body: { cells: { [cell(1)]: { v: 7, t: others } } } }; };
+  save(1, 5); await until(() => calls.length === 1, 'send of 5');
+  save(1, 6); await sleep(10); letGo();
+  await until(async () => !(await store.listRows()).length, 'both decided');
+  assert.equal(calls[1].body.strokes, 6);
+  assert.ok(calls[1].body.typed_at < others, 'the 6 keeps the time it was typed');
+  assert.equal(calls[1].body.base, undefined);
+});
+
+await t('changing what is on screen counts as later than it, also on a slow clock', async () => {
+  await clean();
+  const seen = Date.now() + 9e6;
+  await box.save({ card, api: 'hole', hole: 1, cells: { [cell(1)]: { v: 5, seen } } });
+  assert.equal(calls[0].body.typed_at, seen + 1);
 });
 
 await t('changed while a send is failing: 4, 5, 6 ends as 6', async () => {
@@ -85,7 +105,7 @@ await t('changed while a send is failing: 4, 5, 6 ends as 6', async () => {
   save(1, 4); await until(() => calls.length === 1, 'send of 4');
   save(1, 5); await sleep(10); cut(); await sleep(30); save(1, 6); await sleep(10);
   assert.equal((await store.listRows()).length, 1);
-  calls.length = 0; answer = ok; await box.flush('tok');
+  calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
   assert.deepEqual(calls.map((c) => c.body.strokes), [6]);
 });
 
@@ -105,7 +125,7 @@ await t('no signal is tried again for good, never given up on', async () => {
   for (let i = 0; i < 25; i++) await box.drain({ now: true }).then(() => sleep(3));
   const [r] = await store.listRows();
   assert.equal(r.status, 'pending');
-  answer = ok; assert.deepEqual(await box.flush('tok'), { left: [] });
+  answer = ok; assert.deepEqual(await box.flush({ token: 'tok' }), { left: [] });
 });
 
 await t('"too many at once" (429) is a pause, not a refusal', async () => {
@@ -132,7 +152,7 @@ await t('refused: kept with the reason, sent when the server says yes', async ()
   assert.deepEqual(await save(1, 5), { refused: 'Event is locked' });
   let [r] = await store.listRows();
   assert.equal(r.status, 'failed'); assert.equal(r.last_error, 'Event is locked');
-  const f = await box.flush('tok'); // what "tap to retry" does
+  const f = await box.flush({ token: 'tok' }); // what "tap to retry" does
   assert.equal(f.left.length, 1, 'retry does not throw it away');
   answer = ok; await box.drain({ refused: true });
   await until(async () => !(await store.listRows()).length, 'in');
@@ -141,7 +161,7 @@ await t('refused: kept with the reason, sent when the server says yes', async ()
 
 await t('refused, then typed again: only the new number goes', async () => {
   await clean(); answer = () => no(403, 'Event is locked'); await save(1, 5);
-  calls.length = 0; answer = ok; await save(1, 6); await box.flush('tok');
+  calls.length = 0; answer = ok; await save(1, 6); await box.flush({ token: 'tok' });
   assert.deepEqual(calls.map((c) => c.body.strokes), [6]);
 });
 
@@ -152,7 +172,7 @@ await t('group hole: boxes add up, and one bad player does not stop the rest', a
   assert.deepEqual(Object.values(r.cells).map((c) => c.v), [4, 6]);
   calls.length = 0;
   answer = (p, b) => (b.scores.some((s) => s.team_id === 'A') ? no(400, 'Unknown player for this match') : ok(p, b));
-  const { left } = await box.flush('grp');
+  const { left } = await box.flush({ token: 'grp', group: true });
   assert.equal(left.length, 1);
   assert.deepEqual(Object.keys(left[0].cells), [cell(1, 'A')]);
   assert.equal(left[0].status, 'failed');
@@ -160,11 +180,10 @@ await t('group hole: boxes add up, and one bad player does not stop the rest', a
 
 await t('best ball: only the players changed here are marked as typed', async () => {
   await clean();
-  await box.save({ card, api: 'players', hole: 2, size: 4, cells: { 't:A:p:2:1': { v: 5, base: 77 } } });
+  await box.save({ card, api: 'players', hole: 2, size: 4, cells: { 't:A:p:2:1': { v: 5 } } });
   const b = calls.at(-1).body;
   assert.deepEqual(b.strokes, [null, 5, null, null]);
   assert.deepEqual(b.typed_at.map((x) => x != null), [false, true, false, false]);
-  assert.equal(b.base[1], 77);
 });
 
 await t('a mulligan is sent with one id however often it is tried, in order', async () => {
@@ -174,7 +193,7 @@ await t('a mulligan is sent with one id however often it is tried, in order', as
   calls.length = 0;
   let out = 0; let most = 0;
   answer = async () => { out += 1; most = Math.max(most, out); await sleep(5); out -= 1; return { body: { mulligans: {} } }; };
-  await box.flush('tok');
+  await box.flush({ token: 'tok' });
   assert.deepEqual(calls.map((c) => c.body.delta), [1, 1, -1]);
   assert.equal(most, 1, 'one at a time, for one player');
   assert.equal(new Set(calls.map((c) => c.body.op_id)).size, 3);
@@ -211,19 +230,44 @@ await t('scores an older page left on the phone are picked up', async () => {
   const old = Date.now() - 60000;
   await store.editRows(() => ({ put: [
     { type: 'team_hole', dedup_key: 'team_hole:tok:3', payload: { accessToken: 'tok', hole_number: 3, strokes: 4 }, created_at: old, updated_at: old, status: 'failed', attempts: 1 },
-    { type: 'team_hole', dedup_key: 'team_hole:tok:3', payload: { accessToken: 'tok', hole_number: 3, strokes: 6 }, created_at: old + 9, updated_at: old, status: 'pending', attempts: 0 },
+    { type: 'team_hole', dedup_key: 'team_hole:tok:3', payload: { accessToken: 'tok', hole_number: 3, strokes: 6 }, created_at: old + 5, updated_at: old + 9, status: 'pending', attempts: 0, last_error: null },
     { type: 'match_hole', dedup_key: 'x', payload: { scorerToken: 'grp', hole_number: 1, scores: [{ team_id: 'A', strokes: 5 }] }, created_at: old, updated_at: old, status: 'syncing', attempts: 0 },
     { type: 'players_hole', dedup_key: 'y', payload: { accessToken: 'bb', hole_number: 1, strokes: [5, null] }, created_at: old, updated_at: old, status: 'pending', attempts: 0 },
   ] }));
   await box.tidy();
   assert.equal((await store.listRows()).length, 3);
-  await Promise.all(['tok', 'grp', 'bb'].map((x) => box.flush(x)));
+  await Promise.all(['tok', 'grp', 'bb'].map((x) => box.flush({ token: x, group: x === 'grp' })));
   assert.deepEqual(await store.listRows(), []);
-  const by = Object.fromEntries(calls.map((c) => [c.path, c.body]));
+  const by = Object.fromEntries(calls.filter((c) => c.body).map((c) => [c.path, c.body]));
   assert.equal(by['/api/score/tok/hole'].strokes, 6);
-  assert.equal(by['/api/score/tok/hole'].typed_at, old + 9, 'typed when it was first saved');
+  assert.equal(by['/api/score/tok/hole'].typed_at, old + 9, 'never tried: typed when it was last changed');
   assert.equal(by['/api/score/match/grp/hole'].scores[0].strokes, 5);
   assert.equal(by['/api/score/bb/players-hole'].typed_at[1], null, 'an empty box was not a change');
+});
+
+await t('an older page\'s score that was tried since counts from its first save', async () => {
+  await clean();
+  const r = (more) => box.fromOldRow({ type: 'team_hole', payload: { accessToken: 'tok', hole_number: 3, strokes: 4 }, created_at: 1000, updated_at: 9000, ...more });
+  const at = (x) => Object.values(x.cells)[0].t;
+  assert.equal(at(r({ status: 'pending', last_error: 'Failed to fetch' })), 1000);
+  assert.equal(at(r({ status: 'failed', last_error: 'Event is locked' })), 1000);
+  assert.equal(at(r({ status: 'syncing', last_error: null })), 1000);
+  assert.equal(at(r({ status: 'pending', last_error: null })), 9000);
+});
+
+await t('ending a round waits for scores held for the old link, and sends them on the new one', async () => {
+  await clean(); answer = noSignal; await save(1, 5);
+  const now = { token: 'new', group: false, ctx: { event: { id: 'ev' }, team: { id: 'A' } } };
+  assert.equal((await box.rowsFor(now)).length, 1, 'shown on the new link too');
+  assert.equal((await box.rowsFor({ ...now, ctx: { event: { id: 'ev' }, team: { id: 'B' } } })).length, 0);
+  let letGo; const held = new Promise((r) => { letGo = r; });
+  answer = async (p, b) => { if (p.includes('/tok/')) { await held; return no(404, 'Invalid access token'); } return ok(p, b); };
+  calls.length = 0;
+  let done = false; const f = box.flush(now).then((r) => { done = true; return r; });
+  await sleep(600); assert.equal(done, false, 'waits for the old link to answer');
+  letGo();
+  assert.deepEqual(await f, { left: [] });
+  assert.deepEqual(calls.map((c) => c.path.split('/')[3]), ['tok', 'new']);
 });
 
 const disk = () => stored('golf-platform-offline', 'submissions');
@@ -250,9 +294,15 @@ await t('no room on the phone: says so, still sends, and keeps the scores alread
     assert.deepEqual(disk().map((r) => Object.values(r.cells)[0].v).sort(), [3, 4, 6]);
     phone.full = true;
     calls.length = 0; answer = ok;
-    assert.deepEqual(await box.flush('tok'), { left: [] });
+    assert.deepEqual(await box.flush({ token: 'tok' }), { left: [] });
     assert.deepEqual(calls.map((c) => c.body.strokes).sort(), [3, 4, 6]);
     assert.equal(disk().length, 0, 'sent scores leave the phone');
+    phone.full = false; answer = noSignal; await save(1, 5); await save(2, 5); phone.full = true;
+    assert.equal((await save(4, 6)).loose, true);
+    assert.deepEqual((await store.listRows()).map((r) => r.hole), [1, 2, 4], 'holes stored before stay on the card');
+    calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
+    assert.deepEqual(calls.map((c) => c.body.hole_number).sort(), [1, 2, 4]);
+    assert.equal(disk().length, 0, 'and do not come back after a reload');
   } finally { phone.full = false; }
 });
 
@@ -261,14 +311,14 @@ await t('the phone stops storing altogether: scores on it and new ones still sen
   phone.broken = true; store.dropConnection();
   try {
     assert.equal((await save(2, 6)).loose, true);
-    calls.length = 0; answer = ok; await box.flush('tok');
+    calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
     assert.deepEqual(calls.map((c) => c.body.strokes).sort(), [5, 6]);
     assert.deepEqual(await store.listRows(), []);
   } finally { phone.broken = false; }
 });
 
 // ── The card on screen ──
-const { withWaiting, withAnswer, overruled } = await import('../src/offline/card.js');
+const { withWaiting, withAnswer, overruled, boxInWords, offCard } = await import('../src/offline/card.js');
 const teamCtx = { event: { id: 'ev', status: 'live' }, team: { id: 'A', players: [] }, scores: { 1: { strokes: 4 } }, typed: {} };
 const row = (h, v, more = {}) => ({ api: 'hole', hole: h, updated_at: 1, cells: { [cell(h)]: { v, t: 5 } }, ...more });
 
@@ -291,6 +341,28 @@ await t('best ball: the waiting player score counts in the team score', async ()
   assert.deepEqual(c.player_scores[1], { 0: 3, 1: 4 }); assert.equal(c.scores[1].strokes, 3);
 });
 
+await t('no more than 2 mulligans in 6 holes are counted on screen', async () => {
+  const m = (hole, delta = 1) => ({ api: 'mulligan', body: { player_index: 0, hole_number: hole, delta } });
+  assert.equal(withWaiting(teamCtx, [m(1), m(6), m(2)]).mulligans[0].used_count, 2);
+  assert.equal(withWaiting(teamCtx, [m(1), m(6), m(7)]).mulligans[0].used_count, 3);
+  assert.equal(withWaiting(teamCtx, [m(1), m(6), m(1, -1), m(2)]).mulligans[0].used_count, 2, 'one taken back makes room');
+});
+await t('the same box waiting on two links: the newest shows', async () => {
+  const two = [{ ...row(1, 6), cells: { [cell(1)]: { v: 6, t: 9 } } }, row(1, 5)];
+  assert.equal(withWaiting(teamCtx, two).scores[1].strokes, 6);
+});
+await t('a refused score in words, and one for a player who left the card', async () => {
+  const g = { event: { id: 'ev' }, teams: [{ id: 'A', team_name: 'Ann', players: ['Ann'] }] };
+  assert.equal(boxInWords(g, cell(3), 5), 'Hole 3, Ann: 5');
+  assert.equal(boxInWords(teamCtx, cell(3), 5), 'Hole 3: 5');
+  assert.equal(boxInWords({ ...teamCtx, team: { id: 'A', players: ['Ann', 'Bob'] } }, 't:A:p:2:1', null), 'Hole 2, Bob: cleared');
+  assert.equal(boxInWords(g, 'g:4:bingo', 'A'), 'Hole 4, Bingo: Ann');
+  const gone = (id, more) => offCard(g, { api: 'hole', status: 'failed', cells: { [cell(1, id)]: { v: 5, t: 1 } }, ...more });
+  assert.equal(gone('C'), true); assert.equal(gone('A'), false, 'still on the card: it holds up the end of the round');
+  assert.equal(gone('C', { status: 'pending' }), false, 'not before the server said no');
+  assert.equal(gone('A', { api: 'wolf', cells: { 'w:1': { v: { wolf_team_id: 'A', partner_team_id: 'C' }, t: 1 } } }), true, 'half a Wolf pair is no pick');
+});
+
 // ── The phone's clock ──
 await t('a phone clock that is off is corrected, and a changed clock is noticed', async () => {
   const { noteServerTime, serverNow } = await import('../src/offline/clock.js');
@@ -302,6 +374,17 @@ await t('a phone clock that is off is corrected, and a changed clock is noticed'
   near(serverNow(), Date.now() - off);
   noteServerTime(Date.now() - 3000, Date.now(), Date.now()); // clock was put right
   assert.ok(Math.abs(serverNow() - Date.now()) < 2000);
+});
+
+await t("an older page's score was timed by the phone's own clock: put right before it goes", async () => {
+  await clean();
+  const { noteServerTime, serverNow } = await import('../src/offline/clock.js');
+  noteServerTime(Date.now(), Date.now(), Date.now() - 600000); // phone 10 minutes ahead
+  const at = Date.now() - 60000;
+  await store.editRows(() => ({ put: [{ type: 'team_hole', payload: { accessToken: 'tok', hole_number: 3, strokes: 6 }, created_at: at, updated_at: at, status: 'pending', attempts: 0, last_error: null }] }));
+  await box.tidy(); await box.flush({ token: 'tok' });
+  assert.ok(Math.abs(calls[0].body.typed_at - (at - 600000)) < 60, 'in the server\'s time');
+  assert.ok(calls[0].body.typed_at < serverNow());
 });
 
 console.log(`offline-outbox: ${passed} passed`);

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { flush, discard } from '../offline/outbox.js';
+import { discard } from '../offline/outbox.js';
+import { boxInWords, offCard } from '../offline/card.js';
 
 // Small pill on the scorecards (FL-84), for this card's scores only:
 //   • not even stored   → "⚠ 2 not sent. Keep this page open"
@@ -10,13 +11,22 @@ import { flush, discard } from '../offline/outbox.js';
 // A tap tries everything again. If the server still says no, it lists what
 // is kept and why; only "Remove" there takes a score off the phone.
 
-const WHAT = { bbb: 'Bingo Bango Bongo', wolf: 'Wolf pick', press: 'Press', mulligan: 'Mulligan', 'your-hole': 'Your hole' };
+const WHAT = { press: 'press', mulligan: 'mulligan' };
 
 function count(rows) {
   return rows.reduce((n, r) => n + (r.cells ? Object.keys(r.cells).length : 1), 0);
 }
 
-export default function SyncStatusPill({ token, rows = [] }) {
+// What a row holds, a line for each score.
+function inWords(ctx, r) {
+  if (r.cells) return Object.entries(r.cells).map(([cell, c]) => c.say || boxInWords(ctx, cell, c.v));
+  const hole = r.body?.hole_number;
+  return [`${hole ? `Hole ${hole}, ` : ''}${r.say || WHAT[r.api] || 'this card'}`];
+}
+
+// card: from useCard.
+export default function SyncStatusPill({ card }) {
+  const { rows, ctx } = card;
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [done, setDone] = useState(false);
   const [open, setOpen] = useState(false);
@@ -60,7 +70,7 @@ export default function SyncStatusPill({ token, rows = [] }) {
     if (busy) return;
     setBusy(true);
     try {
-      const { left } = await flush(token);
+      const { left } = await card.sendAll();
       setOpen(left.some((r) => r.status === 'failed'));
     } finally { setBusy(false); }
   };
@@ -73,8 +83,8 @@ export default function SyncStatusPill({ token, rows = [] }) {
           {failed.map((r) => (
             <div key={r.id} className="sync-sheet-row">
               <div>
-                <strong>{r.hole || r.body?.hole_number ? `Hole ${r.hole || r.body.hole_number}` : 'This card'}{WHAT[r.api] ? `, ${WHAT[r.api]}` : ''}</strong>
-                <div className="sync-sheet-why">{r.last_error}</div>
+                {inWords(ctx, r).map((line) => <strong key={line} style={{ display: 'block' }}>{line}</strong>)}
+                <div className="sync-sheet-why">{offCard(ctx, r) ? "This player isn't on the card anymore, so it can't count." : r.last_error}</div>
               </div>
               <button type="button" className="btn btn-secondary btn-sm"
                 onClick={() => { if (window.confirm('Remove this from the phone? It has not been sent.')) discard(r.id); }}>Remove</button>

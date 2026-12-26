@@ -56,7 +56,7 @@ export async function onRequestPost(context) {
   // FL-84: typed last wins (functions/_typed.js).
   const cell = yourHoleCell(team.id, holeNum);
   const { stamps } = await writeTyped(db, event.id, [{
-    cell, typed_at: body.typed_at, base: body.base,
+    cell, typed_at: body.typed_at,
     write: (g) => [setYourHole(db, g, team.id, holeNum, playerIdx, now())],
   }]);
 

@@ -54,10 +54,15 @@ export function withWaiting(ctx, rows) {
   if (!ctx) return ctx;
   const over = isOver(ctx);
   let out = ctx;
+  const shown = {}; // two rows can hold the same box (an old and a new link): newest shows
   for (const row of rows || []) {
     if (over && row.status === 'failed') continue;
     if (row.cells) {
-      for (const [cell, c] of Object.entries(row.cells)) out = setCell(out, cell, c.v, { waiting: true, at: new Date(c.t).toISOString() });
+      for (const [cell, c] of Object.entries(row.cells)) {
+        if (shown[cell] > c.t) continue;
+        shown[cell] = c.t;
+        out = setCell(out, cell, c.v, { waiting: true, at: new Date(c.t).toISOString() });
+      }
       if (row.api === 'players') out = addUp(out, row.hole, new Date(row.updated_at).toISOString());
     } else if (row.api === 'mulligan') out = addMulligan(out, row.body);
     else if (row.api === 'press') out = { ...out, presses: [...(out.presses || []), { ...row.body, id: row.body.op_id }] };
@@ -69,6 +74,9 @@ function addMulligan(ctx, b) {
   const edit = (all) => {
     const m = all?.[b.player_index] || { used_count: 0, holes_used: [] };
     const holes = [...(m.holes_used || [])];
+    // The server allows 2 in each 6 holes, so don't count more here.
+    const six = (h) => Math.ceil(h / 6);
+    if (b.delta > 0 && holes.filter((h) => six(h) === six(b.hole_number)).length >= 2) return all;
     if (b.delta > 0) holes.push(b.hole_number);
     else { const i = holes.lastIndexOf(b.hole_number); if (i >= 0) holes.splice(i, 1); }
     return { ...(all || {}), [b.player_index]: { used_count: Math.max(0, m.used_count + b.delta), holes_used: holes } };
@@ -120,20 +128,59 @@ export function overruled({ cells, res }) {
 }
 const pick = (v) => (v && typeof v === 'object' ? [v.wolf_team_id, v.partner_team_id || null] : v);
 
-// Is this the card a waiting row was made on? Used when the organizer has
-// handed out a new link for the same card.
+// Does a waiting row belong on this card, though it was made on another link
+// to it? The organizer can hand out a new link mid-round, and a foursome's
+// own link and the main one lead to the same scores.
 export function sameCard(ctx, row) {
-  if (!ctx || !row.card || row.card.event_id !== ctx.event?.id) return false;
-  if (ctx.team) return row.card.team_id === ctx.team.id;
-  if (row.card.team_id) return false;
+  if (!ctx) return false;
+  if (ctx.team) return row.card?.event_id === ctx.event?.id && row.card.team_id === ctx.team.id;
+  if (row.card ? row.card.event_id !== ctx.event?.id || row.card.team_id : !row.group) return false;
+  // The main link has every player. (A row from before FL-84 doesn't say
+  // which round it's for, but its players do.)
+  if (row.card && !ctx.group) return true;
   const mine = new Set((ctx.teams || []).map((t) => t.id));
-  if (row.cells) {
-    return Object.keys(row.cells).every((cell) => {
-      const c = parseCell(cell);
-      return c.team ? mine.has(c.team) : !ctx.group;
-    });
+  return playersIn(row).some((id) => mine.has(id));
+}
+
+// The players or teams of a shared card that a row is about.
+function playersIn(row) {
+  if (!row.cells) return [row.body?.team_id].filter(Boolean);
+  return Object.entries(row.cells).flatMap(([cell, c]) => {
+    const { kind, team } = parseCell(cell);
+    if (team) return [team];
+    return kind === 'wolf' && c.v ? [c.v.wolf_team_id, c.v.partner_team_id].filter(Boolean) : [];
+  });
+}
+
+// The organizer took this player off the card, so the score can never count.
+// ctx: the server's card, read after the score was refused.
+export function offCard(ctx, row) {
+  if (!ctx || row.status !== 'failed') return false;
+  if (ctx.teams) {
+    const mine = new Set(ctx.teams.map((t) => t.id));
+    const who = playersIn(row);
+    const left = who.filter((id) => !mine.has(id)).length;
+    // A Wolf pick needs both of its players.
+    return !ctx.group && left > 0 && (row.api === 'wolf' || left === who.length);
   }
-  return row.api === 'mulligan' ? mine.has(row.body.team_id) : !ctx.group;
+  const n = ctx.team?.players?.length || 0;
+  return row.api === 'your-hole' && Object.values(row.cells || {}).every((c) => c.v >= n);
+}
+
+const GAMES = { bingo: 'Bingo', bango: 'Bango', bongo: 'Bongo' };
+
+// One box in words, for the list of what didn't sync: "Hole 3, Ann: 5".
+export function boxInWords(ctx, cell, v) {
+  const c = parseCell(cell);
+  const team = (id) => ctx?.teams?.find((t) => t.id === id)?.team_name || 'a player who left the card';
+  const player = (id, i) => (ctx?.teams?.find((t) => t.id === id) || ctx?.team)?.players?.[i] || `player ${Number(i) + 1}`;
+  const said = v == null ? 'cleared' : v;
+  const hole = `Hole ${c.hole}`;
+  if (c.kind === 'hole') return ctx?.teams ? `${hole}, ${team(c.team)}: ${said}` : `${hole}: ${said}`;
+  if (c.kind === 'player') return `${hole}, ${player(c.team, c.player)}: ${said}`;
+  if (c.kind === 'yourHole') return `${hole}, your hole: ${v == null ? said : player(c.team, v)}`;
+  if (c.kind === 'game') return `${hole}, ${GAMES[c.game] || c.game}: ${v == null ? said : team(v)}`;
+  return `${hole}, Wolf: ${v ? `${team(v.wolf_team_id)}${v.partner_team_id ? ` with ${team(v.partner_team_id)}` : ' alone'}` : said}`;
 }
 
 // ── What a row sends ──
@@ -142,30 +189,30 @@ export function toRequest(row, cells = row.cells) {
   const group = row.group ? 'match/' : '';
   const at = (p) => `${group}${row.token}/${p}`;
   if (!cells) return { path: at(row.api), body: row.body };
-  const list = Object.entries(cells).map(([cell, c]) => ({ ...parseCell(cell), v: c.v, t: c.t, base: c.base }));
+  const list = Object.entries(cells).map(([cell, c]) => ({ ...parseCell(cell), v: c.v, t: c.t }));
   const hole_number = row.hole;
   // One value a hole. (An old row and a new one can both be here: newest.)
   const one = list.reduce((a, b) => (b.t > a.t ? b : a));
   switch (row.api) {
     case 'hole':
-      if (!row.group) return { path: at('hole'), body: { hole_number, strokes: one.v, typed_at: one.t, base: one.base } };
-      return { path: at('hole'), body: { hole_number, scores: list.map((c) => ({ team_id: c.team, strokes: c.v, typed_at: c.t, base: c.base })) } };
+      if (!row.group) return { path: at('hole'), body: { hole_number, strokes: one.v, typed_at: one.t } };
+      return { path: at('hole'), body: { hole_number, scores: list.map((c) => ({ team_id: c.team, strokes: c.v, typed_at: c.t })) } };
     case 'players': {
       const size = Math.max(row.size || 0, ...list.map((c) => c.player + 1));
       const fill = () => Array.from({ length: size }, () => null);
-      const body = { hole_number, strokes: fill(), typed_at: fill(), base: fill() };
-      for (const c of list) { body.strokes[c.player] = c.v; body.typed_at[c.player] = c.t; body.base[c.player] = c.base ?? null; }
+      const body = { hole_number, strokes: fill(), typed_at: fill() };
+      for (const c of list) { body.strokes[c.player] = c.v; body.typed_at[c.player] = c.t; }
       return { path: at('players-hole'), body };
     }
     case 'bbb': {
-      const body = { hole_number, typed_at: {}, base: {} };
-      for (const c of list) { body[c.game] = c.v; body.typed_at[c.game] = c.t; if (c.base) body.base[c.game] = c.base; }
+      const body = { hole_number, typed_at: {} };
+      for (const c of list) { body[c.game] = c.v; body.typed_at[c.game] = c.t; }
       return { path: at('bbb'), body };
     }
     case 'wolf':
-      return { path: at('wolf'), body: { hole_number, ...one.v, typed_at: one.t, base: one.base } };
+      return { path: at('wolf'), body: { hole_number, ...one.v, typed_at: one.t } };
     case 'your-hole':
-      return { path: at('your-hole'), body: { hole_number, player_index: one.v, ...(row.group ? { team_id: one.team } : {}), typed_at: one.t, base: one.base } };
+      return { path: at('your-hole'), body: { hole_number, player_index: one.v, ...(row.group ? { team_id: one.team } : {}), typed_at: one.t } };
     default:
       return null;
   }

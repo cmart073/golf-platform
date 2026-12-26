@@ -2,7 +2,7 @@
 -- typed last wins (Chris, Dec 26, 2026), even if the older one arrives later.
 -- This table keeps, for each box on a card, the time its current score was
 -- typed. Additive only: one new table. No existing table or row is changed,
--- and a box with no row here takes the next score that arrives, as before.
+-- and a score with no row here counts as typed when it was saved.
 --   cell      which box: see functions/_cells.js
 --   typed_at  when it was typed, in the server's time (ms since 1970)
 --   claim     id of the save that set it (used inside that save only)
