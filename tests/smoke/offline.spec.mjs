@@ -459,6 +459,18 @@ for (const kind of ALL) {
       expect(await p.server(1), 'the phone tries again by itself').toBe(5);
     });
 
+    test(`7f ${kind}: refused score, round reopened, page just left open`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g);
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      await setStatus(g.eventId, 'completed');
+      await p.signalBack(); await p.settle();
+      await expect(p.card.saveBtn(p.page), 'the card says the round is over').toHaveCount(0, { timeout: 10000 });
+      await setStatus(g.eventId, 'live');
+      await expect.poll(() => p.server(1), { message: 'it goes in by itself', timeout: 20000 }).toBe(5);
+      await p.save(2, 4);
+      expect(await p.server(2), 'and scoring goes on').toBe(4);
+    });
+
     test(`7c ${kind}: refused score typed again after the round reopened, old one stays away`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g);
       await p.open(); await p.noSignal(); await p.save(1, 5);

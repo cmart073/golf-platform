@@ -194,6 +194,8 @@ async function missed(row, e) {
   const kept = await editRows((rows) => {
     const r = rows.find((x) => x.id === row.id);
     if (!r) return {};
+    // Moved to the card's new link meanwhile: this "no" was about the old one.
+    if (r.token !== row.token) return { out: r };
     const at = Date.now();
     r.tried_at = at;
     // Changed while it was on its way: this is a new score, so try it now.

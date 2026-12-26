@@ -9,8 +9,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { getCard, putCard, dropCard } from './store.js';
-import { listen, rowsFor, save, add, adopt } from './outbox.js';
-import { withWaiting, withAnswer, overruled } from './card.js';
+import { listen, rowsFor, save, add, adopt, drain } from './outbox.js';
+import { withWaiting, withAnswer, overruled, isOver } from './card.js';
 
 const SAVED_AFTER_MS = 1500; // slow signal: show the phone's copy meanwhile
 const RETRY_MS = 5000;
@@ -36,6 +36,8 @@ export function useCard({ kind, token, onNews }) {
     const group = kind === 'group';
 
     const show = (ctx, isStale) => {
+      // The organizer opened the round again: what it refused can go in now.
+      if (have && isOver(have) && !isOver(ctx)) drain({ refused: true });
       have = ctx;
       setBase(ctx); setState('ready'); setError(null); setStale(isStale);
       if (!isStale) putCard(token, ctx).catch(() => {});
@@ -115,8 +117,9 @@ export function useCard({ kind, token, onNews }) {
     };
   }, [kind, token]);
 
-  // Can't reach the server: keep trying while the page is open.
-  const reach = state === 'nosignal' || stale;
+  // Can't reach the server, or it refused a score because the round is
+  // closed: keep looking while the page is open.
+  const reach = state === 'nosignal' || stale || (state === 'ready' && !!rows?.some((r) => r.status === 'failed'));
   useEffect(() => {
     if (!reach) return undefined;
     const t = setInterval(() => go.current?.(), RETRY_MS);
@@ -142,6 +145,7 @@ export function useCard({ kind, token, onNews }) {
 
 // What a Save tells the scorer.
 export function savedNote(answer, done) {
+  if (answer.sent && overruled(answer).length) return ''; // onNews says what stayed instead
   if (answer.refused) return `Not accepted: ${String(answer.refused).replace(/\.$/, '')}. Kept on this phone.`;
   if (answer.waiting) {
     return typeof navigator !== 'undefined' && navigator.onLine === false

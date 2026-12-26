@@ -334,6 +334,7 @@ export default function MatchScorer() {
 
   const toastTimer = useRef(null);
   const showToast = (msg) => {
+    if (!msg) return;
     clearTimeout(toastTimer.current);
     setToast(msg);
     toastTimer.current = setTimeout(() => setToast(''), 2500);

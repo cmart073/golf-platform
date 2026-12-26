@@ -39,7 +39,7 @@ export function setCell(ctx, cell, v, { waiting = false, at = null } = {}) {
   return { ...ctx, scores: put(ctx.scores, c.hole, score) };
 }
 
-const isOver = (ctx) => !!(ctx.event?.locked_at || ctx.event?.status === 'completed' || ctx.team?.locked_at);
+export const isOver = (ctx) => !!(ctx.event?.locked_at || ctx.event?.status === 'completed' || ctx.team?.locked_at);
 
 // The best ball team score once a waiting player score is counted in.
 function addUp(ctx, hole, at) {

@@ -194,6 +194,17 @@ await t('new link for the same card: what the old link refused goes along', asyn
   assert.equal(calls[0].body.strokes, 5);
 });
 
+await t('new link while the old one is still answering: its "no" does not stop the new one', async () => {
+  await clean(); answer = () => no(404, 'Invalid access token'); await save(1, 5);
+  let letGo; const held = new Promise((r) => { letGo = r; });
+  answer = async (p, b) => { if (p.includes('/tok/')) { await held; return no(404, 'Invalid access token'); } return ok(p, b); };
+  calls.length = 0;
+  box.drain({ refused: true }); await until(() => calls.length === 1, 'the old link is tried once more');
+  await box.adopt({ event: { id: 'ev' }, team: { id: 'A' } }, { token: 'new', group: false });
+  letGo();
+  await until(async () => !(await store.listRows()).length, 'in on the new link', 1500);
+});
+
 await t('scores an older page left on the phone are picked up', async () => {
   await clean();
   const old = Date.now() - 60000;
