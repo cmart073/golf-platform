@@ -2,12 +2,13 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
-// Boot the offline sync worker. Importing scorer.js registers its
-// per-type handlers as a side effect; startSyncWorker installs the
-// online/offline listeners and the periodic drain timer.
-import './offline/scorer';
-import { startSyncWorker } from './offline/sync';
-startSyncWorker();
+
+
+
+
+// FL-84: scores saved on this phone go out from any page of the site.
+import { startOutbox } from './offline/outbox.js';
+startOutbox();
 
 // Crash reports: send up to 3 browser errors per page load to the server,
 // which logs them and passes them to the error alert.

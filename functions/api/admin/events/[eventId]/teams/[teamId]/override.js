@@ -1,5 +1,7 @@
 import { logScoreChange } from '../../../../../../_audit.js';
 import { newId, json, err, now } from '../../../../../../_shared.js';
+import { holeCell } from '../../../../../../_cells.js';
+import { stampNow } from '../../../../../../_typed.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -63,6 +65,9 @@ export async function onRequestPost(context) {
       reason: reason || null,
     });
   }
+
+  // FL-84: a phone still holding an older score for this hole can't undo it.
+  await stampNow(db, eventId, holeCell(teamId, holeNum));
 
   return json({ success: true, hole_number: holeNum, strokes: strokesNum, updated_by: 'admin' });
 }

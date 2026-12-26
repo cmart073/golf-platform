@@ -160,6 +160,10 @@ export async function onRequestDelete(context) {
   try {
     await db.prepare('DELETE FROM event_view_counts WHERE event_id = ?').bind(eventId).run();
   } catch { /* table not there yet */ }
+  // FL-84: typed times go with the event (also a cascade in migration 0039).
+  try {
+    await db.prepare('DELETE FROM score_stamps WHERE event_id = ?').bind(eventId).run();
+  } catch { /* table not there yet */ }
 
   return json({ success: true, deleted: event.name });
 }

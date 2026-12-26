@@ -1,4 +1,6 @@
 import { newId, json, err, now } from '../../../../_shared.js';
+import { gameCell } from '../../../../_cells.js';
+import { stampNow } from '../../../../_typed.js';
 
 const ALLOWED = ['bingo', 'bango', 'bongo', 'nassau_front', 'nassau_back', 'nassau_overall', 'wolf', 'nine_points'];
 
@@ -36,6 +38,8 @@ export async function onRequestPost(context) {
       'INSERT INTO game_points (id, event_id, team_id, hole_number, game_type, points, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(newId('gp_'), eventId, team_id, hole, game_type, pts, ts, ts).run();
   }
+
+  if (['bingo', 'bango', 'bongo'].includes(game_type)) await stampNow(db, eventId, gameCell(hole, game_type)); // FL-84
 
   return json({ success: true });
 }

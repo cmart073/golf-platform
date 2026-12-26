@@ -8,6 +8,7 @@ import { dayOf } from '../../../../_dayof.js';
 import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { orgHold } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
+import { typedMap } from '../../../../_typed.js';
 
 function safeJsonArray(raw, fallback = []) {
   try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; }
@@ -225,6 +226,7 @@ export async function onRequestGet(context) {
       your_holes: yourHolesByTeam[t.id] || {},
       mulligans: mulligansByTeam[t.id] || {},
     })),
+    typed: await typedMap(db, event.id, teamIds), // FL-84
     bbb,
     wolf_picks: wolfPicks,
     presses,

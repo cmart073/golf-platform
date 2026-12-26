@@ -1,6 +1,8 @@
 import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
-import { newId, json, err, now } from '../../../../_shared.js';
+import { json, err, now } from '../../../../_shared.js';
+import { holeCell } from '../../../../_cells.js';
+import { writeTyped, upsertHoleScore } from '../../../../_typed.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
@@ -73,58 +75,47 @@ export async function onRequestPost(context) {
   if (!checked.ok) return err(checked.error);
 
   const timestamp = now();
-  const stmts = [];
-  const auditPayloads = [];
+  // When each box was typed, and what the phone was showing (FL-84).
+  const typed = new Map(scores.map((s) => [s.team_id, s]));
+  const ids = checked.scores.map((s) => s.team_id);
+  const readHole = async () => {
+    const { results } = await db.prepare(
+      `SELECT team_id, strokes FROM hole_scores WHERE hole_number = ? AND team_id IN (${ids.map(() => '?').join(',')})`
+    ).bind(holeNum, ...ids).all();
+    return new Map((results || []).map((r) => [r.team_id, r.strokes]));
+  };
+  const before = await readHole();
 
+  const { won, stamps } = await writeTyped(db, event.id, checked.scores.map((s) => ({
+    cell: holeCell(s.team_id, holeNum),
+    typed_at: typed.get(s.team_id)?.typed_at,
+    base: typed.get(s.team_id)?.base,
+    write: (g) => [upsertHoleScore(db, g, s.team_id, holeNum, s.strokes, timestamp, 'match_scorer')],
+  })));
+
+  // Log after the batch lands, so a failed write leaves no history.
+  let saved = 0;
   for (const s of checked.scores) {
-    const strokes = s.strokes;
-
-    const existing = await db.prepare(
-      'SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?'
-    ).bind(s.team_id, holeNum).first();
-
-    if (existing) {
-      if (existing.strokes === strokes) continue;
-      stmts.push(
-        db.prepare(
-          'UPDATE hole_scores SET strokes = ?, updated_at = ?, updated_by = ? WHERE id = ?'
-        ).bind(strokes, timestamp, 'match_scorer', existing.id),
-      );
-      auditPayloads.push({
-        team_id: s.team_id,
-        hole_number: holeNum,
-        before_strokes: existing.strokes,
-        after_strokes: strokes,
-        action: 'update',
-      });
-    } else {
-      stmts.push(
-        db.prepare(
-          'INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)'
-        ).bind(newId('hs_'), s.team_id, holeNum, strokes, timestamp, 'match_scorer'),
-      );
-      auditPayloads.push({
-        team_id: s.team_id,
-        hole_number: holeNum,
-        after_strokes: strokes,
-        action: 'create',
-      });
-    }
+    const was = before.get(s.team_id);
+    if (!won.has(holeCell(s.team_id, holeNum)) || was === s.strokes) continue;
+    saved += 1;
+    await logScoreChange(db, {
+      event_id: event.id,
+      team_id: s.team_id,
+      hole_number: holeNum,
+      ...(was !== undefined ? { before_strokes: was } : {}),
+      after_strokes: s.strokes,
+      actor: 'match_scorer',
+      action: was !== undefined ? 'update' : 'create',
+    });
   }
 
-  if (stmts.length > 0) {
-    await db.batch(stmts);
-    // Log audits after the batch lands so we don't pollute history on partial
-    // failure. Each is logAudit-fire-and-forget so a missing audit table
-    // can't break score writes.
-    for (const a of auditPayloads) {
-      await logScoreChange(db, {
-        ...a,
-        event_id: event.id,
-        actor: 'match_scorer',
-      });
-    }
+  // cells: what the server holds now for each box in this save.
+  const after = await readHole();
+  const cells = {};
+  for (const id of ids) {
+    const c = holeCell(id, holeNum);
+    cells[c] = { v: after.get(id) ?? null, t: stamps[c] ?? null };
   }
-
-  return json({ success: true, hole_number: holeNum, saved: stmts.length });
+  return json({ success: true, hole_number: holeNum, saved, cells });
 }

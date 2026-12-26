@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { EventRules } from '../components/GameGuide';
 import { useParams, Link } from 'react-router-dom';
 import HoleSponsor from '../components/HoleSponsor';
@@ -6,7 +6,10 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import DayOfCard from '../components/DayOfCard';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
-import { submitTeamHole, submitPlayersHole } from '../offline/scorer';
+import { useCard, useDrafts, useSaving, savedNote, overruledNote } from '../offline/useCard';
+import { flush } from '../offline/outbox.js';
+import { holeCell, playerCell, yourHoleCell } from '../offline/card.js';
+import { NoSignal, KeptOnPhone, StaleNote, WaitingLegend } from '../components/CardStates';
 import { teamScoreFromPlayers } from '../../functions/_setup_checks.js';
 import SyncStatusPill from '../components/SyncStatusPill';
 import '../styles/best-ball.css';
@@ -142,13 +145,7 @@ function MiniLeaderboard({ lbData, expanded, onToggle, showSideGames, myTeamId }
 export default function ScoreEntry() {
   usePageTitle('Scorecard');
   const { accessToken } = useParams();
-  const [ctx, setCtx] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [selectedHole, setSelectedHole] = useState(null); // null until ctx loaded
-  const [strokes, setStrokes] = useState('');
-  const [playerStrokes, setPlayerStrokes] = useState([]); // best ball: one entry per player
-  const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [toast, setToast] = useState('');
@@ -156,24 +153,36 @@ export default function ScoreEntry() {
   const [lbExpanded, setLbExpanded] = useState(false);
   const lbPollRef = useRef(null);
   const lbRefreshRef = useRef(null);
-  const [jmBusy, setJmBusy] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [hideDayOf, setHideDayOf] = useState(false); // FL-22
 
-  const load = useCallback(async () => {
-    try {
-      const data = await api.getScoreContext(accessToken);
-      setCtx(data);
-      // On first load, set selectedHole to the team's starting hole
-      setSelectedHole(prev => {
-        if (prev !== null) return prev; // already navigated away, don't reset
-        return data.team.starting_hole || 1;
-      });
-    } catch (e) { setError(e.message); }
-    finally { setLoading(false); }
-  }, [accessToken]);
+  const toastTimer = useRef(null);
+  const showToast = (msg) => {
+    clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = setTimeout(() => setToast(''), 2500);
+  };
 
-  useEffect(() => { load(); }, [load]);
+  // FL-84: the card is the server's, plus what still waits on this phone.
+  const card = useCard({
+    kind: 'team',
+    token: accessToken,
+    onNews: (n) => showToast(n.type === 'dropped' ? n.message
+      : overruledNote(n.boxes, (b) => (b.kind === 'player' ? ctxRef.current?.team.players[b.player] : ''))),
+  });
+  const { ctx } = card;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  const holeRef = useRef(selectedHole);
+  holeRef.current = selectedHole;
+  const drafts = useDrafts(accessToken);
+  const saving = useSaving(drafts);
+
+  // Open on the team's starting hole.
+  const ready = !!ctx;
+  useEffect(() => {
+    if (ready) setSelectedHole((prev) => prev ?? (ctxRef.current.team.starting_hole || 1));
+  }, [ready]);
 
   // Live leaderboard poll — only during active round (not after submission)
   // Derive stable values for the poll — avoids stale closure issues with ctx
@@ -210,21 +219,14 @@ export default function ScoreEntry() {
   const strokesInputRef = useRef(null);
 
   useEffect(() => {
-    if (!ctx || selectedHole === null) return;
-    const existing = ctx.scores[selectedHole];
-    setStrokes(existing ? String(existing.strokes) : '');
-    const ps = ctx.player_scores?.[selectedHole] || {};
-    const n = Array.isArray(ctx.team?.players) ? ctx.team.players.length : 0;
-    setPlayerStrokes(Array.from({ length: n }, (_, i) => (ps[i] != null ? String(ps[i]) : '')));
-  }, [selectedHole, ctx]);
-
-  useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [selectedHole]);
+    drafts.dropBlanks(selectedHole);
+  }, [selectedHole]); // eslint-disable-line
 
+  // On arriving at a hole only: a refresh must not take the keyboard away.
   useEffect(() => {
-    if (!ctx || selectedHole === null) return;
-    const hasScore = !!ctx.scores[selectedHole];
+    if (!ready || selectedHole === null) return;
+    const hasScore = !!ctxRef.current.scores[selectedHole];
     const el = strokesInputRef.current;
     if (!el) return;
     if (hasScore) {
@@ -232,124 +234,79 @@ export default function ScoreEntry() {
     } else {
       el.focus();
     }
-  }, [selectedHole, ctx]);
+  }, [selectedHole, ready]);
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
   // After a save, refresh the mini leaderboard once the public board's
   // short edge cache has passed, so the player sees their own move.
   const refreshLbSoon = () => { setTimeout(() => lbRefreshRef.current?.(), 6000); };
 
+  // After a save, move on, unless the scorer already did or is still typing.
+  const moveOn = (hole) => {
+    if (holeRef.current !== hole || Object.keys(drafts.latest(hole)).length) return;
+    const now = ctxRef.current?.scores || {};
+    for (let i = 1; i <= totalHoles; i++) {
+      const next = holeOrder[(holeOrder.indexOf(hole) + i) % totalHoles];
+      if (!now[next]) { setSelectedHole(next); return; }
+    }
+    // All holes filled — stay on current
+  };
+
   const handleSave = async () => {
-    const s = parseInt(strokes);
-    if (isNaN(s) || s < 1 || s > 20) { showToast('Enter strokes 1–20'); return; }
-    setSaving(true);
-    try {
-      const outcome = await submitTeamHole({ accessToken, hole_number: selectedHole, strokes: s });
-      if (outcome.queued) {
-        setCtx((prev) => ({
-          ...prev,
-          scores: { ...(prev.scores || {}), [selectedHole]: { strokes: s, updated_at: new Date().toISOString(), pending: true } },
-        }));
-        showToast('Saved locally — will sync when online');
-      } else {
-        setCtx((prev) => ({ ...prev, scores: outcome.response.scores }));
-        showToast('Saved ✓');
-        refreshLbSoon();
-      }
-
-      if (strokesInputRef.current) strokesInputRef.current.blur();
-
-      // If Jeff Martin is on, don't auto-advance — let the scorer pick the your-hole player first.
-      if (jmEnabled) return;
-
-      // Auto-advance to next empty hole in play order
-      const currentScores = outcome.queued
-        ? { ...(ctx.scores || {}), [selectedHole]: { strokes: s } }
-        : outcome.response.scores;
-
-      for (let i = 1; i <= totalHoles; i++) {
-        const nextHole = holeOrder[(holeOrder.indexOf(selectedHole) + i) % totalHoles];
-        if (!currentScores[nextHole]) {
-          setSelectedHole(nextHole);
-          return;
-        }
-      }
-      // All holes filled — stay on current
-    } catch (e) { showToast('Error: ' + e.message); }
-    finally { setSaving(false); }
+    const hole = selectedHole;
+    const text = strokesText;
+    const n = /^\d{1,2}$/.test(text.trim()) ? Number(text) : NaN;
+    if (!(n >= 1 && n <= 20)) { showToast('Enter strokes 1–20'); return; }
+    const answer = await saving.run(hole, () => card.saveBoxes('hole', hole, { [holeCell(team.id, hole)]: n }));
+    drafts.saved(hole, { team: text });
+    showToast(savedNote(answer, 'Saved ✓'));
+    if (answer.sent) refreshLbSoon();
+    if (strokesInputRef.current && holeRef.current === hole) strokesInputRef.current.blur();
+    // If Jeff Martin is on, don't auto-advance — let the scorer pick the your-hole player first.
+    if (!jmEnabled && !answer.refused) moveOn(hole);
   };
 
   // Best ball / shamble: save each player's score. The server adds the
-  // lowest ones for the team. Without a signal, the team total is queued
-  // so the hole is not lost; the player scores can be entered again later.
+  // lowest ones for the team. Only the boxes changed on this phone go, so
+  // two phones can each enter a player on the same hole (FL-84).
   const handleSavePlayers = async () => {
+    const hole = selectedHole;
     const count = Number(ctx.event.balls_counted) || 1;
-    const vals = playerStrokes.map((v) => (v === '' ? null : parseInt(v)));
-    if (vals.some((v) => v !== null && (isNaN(v) || v < 1 || v > 20))) { showToast('Enter strokes 1–20'); return; }
-    const teamScore = teamScoreFromPlayers(vals, count);
-    setSaving(true);
-    let currentScores = ctx.scores || {};
-    try {
-      const playerMap = Object.fromEntries(vals.map((v, i) => [i, v]).filter(([, v]) => v != null));
-      // FL-50: with no signal the player scores are queued (not just a team
-      // total), so nobody's card is lost; the team score shows as pending.
-      const outcome = await submitPlayersHole({ accessToken, hole_number: selectedHole, strokes: vals });
-      if (outcome.queued) {
-        if (teamScore != null) {
-          currentScores = { ...currentScores, [selectedHole]: { strokes: teamScore, updated_at: new Date().toISOString(), pending: true } };
-        }
-        setCtx((prev) => ({
-          ...prev,
-          scores: currentScores,
-          player_scores: { ...(prev.player_scores || {}), [selectedHole]: playerMap },
-        }));
-        showToast('No signal. Scores saved and will sync.');
-        if (teamScore == null) return;
-      } else {
-        const res = outcome.response;
-        currentScores = res.scores;
-        setCtx((prev) => ({
-          ...prev,
-          scores: res.scores,
-          player_scores: { ...(prev.player_scores || {}), [selectedHole]: playerMap },
-        }));
-        if (res.team_score == null) { showToast(`Saved. Enter ${count} score${count > 1 ? 's' : ''} to post the team score.`); return; }
-        showToast(`Saved ✓ Team score ${res.team_score}`);
-        refreshLbSoon();
-      }
-      for (let i = 1; i <= totalHoles; i++) {
-        const nextHole = holeOrder[(holeOrder.indexOf(selectedHole) + i) % totalHoles];
-        if (!currentScores[nextHole]) { setSelectedHole(nextHole); return; }
-      }
-    } catch (e) { showToast('Error: ' + e.message); }
-    finally { setSaving(false); }
+    const texts = drafts.latest(hole);
+    const was = ctx.player_scores?.[hole] || {};
+    const boxes = {};
+    const after = { ...was };
+    for (const [i, text] of Object.entries(texts)) {
+      const raw = String(text).trim();
+      const n = raw === '' ? null : /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
+      if (n !== null && !(n >= 1 && n <= 20)) { showToast('Enter strokes 1–20'); return; }
+      after[i] = n;
+      if (n !== (was[i] ?? null)) boxes[playerCell(team.id, hole, i)] = n;
+    }
+    if (!Object.keys(boxes).length) {
+      drafts.saved(hole, texts);
+      showToast(`Hole ${hole} has no changes`);
+      moveOn(hole);
+      return;
+    }
+    const total = teamScoreFromPlayers(Object.values(after), count);
+    if (total !== null && total > 20) { showToast('The team score is more than 20. Check the player scores.'); return; }
+    const answer = await saving.run(hole, () => card.saveBoxes('players', hole, boxes, roster.length));
+    drafts.saved(hole, texts);
+    if (answer.sent && total == null) { showToast(`Saved. Enter ${count} score${count > 1 ? 's' : ''} to post the team score.`); return; }
+    showToast(savedNote(answer, `Saved ✓ Team score ${answer.res?.team_score ?? total}`));
+    if (answer.sent) refreshLbSoon();
+    if (total != null && !answer.refused) moveOn(hole);
   };
 
   const handleSetYourHole = async (playerIndex) => {
-    setJmBusy(true);
-    try {
-      const res = await api.setYourHole(accessToken, {
-        hole_number: selectedHole,
-        player_index: playerIndex,
-      });
-      setCtx(prev => ({ ...prev, your_holes: res.your_holes }));
-      showToast(playerIndex === null ? 'Cleared' : 'Saved ✓');
-    } catch (e) { showToast('Error: ' + e.message); }
-    finally { setJmBusy(false); }
+    const answer = await card.saveBoxes('your-hole', selectedHole, { [yourHoleCell(team.id, selectedHole)]: playerIndex });
+    showToast(savedNote(answer, playerIndex === null ? 'Cleared' : 'Saved ✓'));
   };
 
   const handleMulligan = async (playerIndex, delta) => {
-    setJmBusy(true);
-    try {
-      const res = await api.logMulligan(accessToken, {
-        player_index: playerIndex,
-        hole_number: selectedHole,
-        delta,
-      });
-      setCtx(prev => ({ ...prev, mulligans: res.mulligans }));
-      showToast(delta > 0 ? 'Mulligan logged ✓' : 'Mulligan removed');
-    } catch (e) { showToast(e.message); }
-    finally { setJmBusy(false); }
+    const answer = await card.addOne('mulligan', { player_index: playerIndex, hole_number: selectedHole, delta }, playerIndex);
+    if (answer.dropped) return; // the reason is already on screen
+    showToast(savedNote(answer, delta > 0 ? 'Mulligan logged ✓' : 'Mulligan removed'));
   };
 
   // Advance to next empty hole in play order
@@ -363,23 +320,44 @@ export default function ScoreEntry() {
   };
 
   const handleSubmitFinal = async () => {
+    const unsaved = unsavedHoles();
+    if (unsaved.length) {
+      setShowConfirm(false);
+      setSelectedHole(unsaved[0]);
+      showToast(`Hole ${unsaved[0]} has a score you typed but didn't save.`);
+      return;
+    }
     setSubmitting(true);
     try {
-      const result = await api.submitFinal(accessToken);
-      setCtx(prev => ({ ...prev, team: { ...prev.team, locked_at: result.locked_at } }));
+      // Everything on this phone goes in before the card locks (FL-84).
+      const { left } = await flush(accessToken);
+      if (left.length) {
+        showToast('Not submitted yet: a score is still on this phone. Try again with signal.');
+        return;
+      }
+      let lockedAt = null;
+      try {
+        lockedAt = (await api.submitFinal(accessToken)).locked_at;
+      } catch (e) {
+        // The answer may have been lost on the way: ask what the server has.
+        lockedAt = (await card.refresh())?.team?.locked_at || null;
+        if (!lockedAt) { showToast(e.fromServer ? 'Error: ' + e.message : 'No signal. Not submitted yet, try again.'); return; }
+      }
+      card.patch((c) => ({ ...c, team: { ...c.team, locked_at: lockedAt } }));
       setShowConfirm(false);
       showToast('Scores submitted! 🎉');
-    } catch (e) { showToast('Error: ' + e.message); }
-    finally { setSubmitting(false); }
+    } finally { setSubmitting(false); }
   };
 
-  if (loading) return <div className="score-page"><div className="loading">Loading...</div></div>;
-  if (error) return (
+  if (card.state === 'loading') return <div className="score-page"><div className="loading">Loading...</div></div>;
+  if (card.state === 'nosignal') return <NoSignal onRetry={card.refresh} waiting={card.rows.length} />;
+  if (card.state === 'gone') return (
     <div className="score-page">
       <div className="card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
         <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>⛳</div>
         <h2 style={{ color: 'var(--red-500)', marginBottom: '0.5rem' }}>Invalid Link</h2>
         <p style={{ color: 'var(--slate-500)' }}>This scoring link is not valid. Check with your event organizer.</p>
+        <KeptOnPhone waiting={card.rows.length} />
         <HelpLine />
       </div>
     </div>
@@ -427,6 +405,16 @@ export default function ScoreEntry() {
   const selectedHoleYourPlayer = yourHoles[selectedHole];
   const hasScoreForSelected = !!scores[selectedHole];
 
+  // What each box shows: what's typed and not saved yet, else the score.
+  const strokesText = drafts.get(selectedHole, 'team') ?? (scores[selectedHole] ? String(scores[selectedHole].strokes) : '');
+  const savedPlayer = (h, i) => { const v = ctx.player_scores?.[h]?.[i]; return v != null ? String(v) : ''; };
+  const playerTexts = roster.map((_, i) => drafts.get(selectedHole, i) ?? savedPlayer(selectedHole, i));
+  const isSaving = saving.on(selectedHole);
+  const unsavedHoles = () => drafts.holes().filter((h) => Object.entries(drafts.latest(h)).some(([box, text]) => text !== ''
+    && text !== (box === 'team' ? String(scores[h]?.strokes ?? '') : savedPlayer(h, box))));
+  const notSaved = !isSaving && unsavedHoles().includes(selectedHole);
+  const anyWaiting = Object.values(scores).some((s) => s.waiting);
+
   // Totals
   const holesEntered = Object.keys(scores).length;
   const totalStrokes = Object.values(scores).reduce((sum, s) => sum + s.strokes, 0);
@@ -448,7 +436,8 @@ export default function ScoreEntry() {
 
   return (
     <div className="score-page">
-      <SyncStatusPill />
+      <SyncStatusPill token={accessToken} rows={card.rows} />
+      <StaleNote show={card.stale} />
       <AnnouncementBanner variant="phone" announcement={lbData?.event ? (lbData.event.announcement ?? null) : (event.announcement ?? null)} />
       {/* Header */}
       <div className="score-header">
@@ -645,40 +634,41 @@ export default function ScoreEntry() {
                 {roster.map((name, i) => (
                   <label key={i} className="bb-row">
                     <span className="bb-name">{name || `Player ${i + 1}`}</span>
-                    <input type="number" min="1" max="20" inputMode="numeric" value={playerStrokes[i] ?? ''}
-                      onChange={(e) => setPlayerStrokes((old) => old.map((v, j) => (j === i ? e.target.value : v)))}
+                    <input type="number" min="1" max="20" inputMode="numeric" value={playerTexts[i]}
+                      onChange={(e) => drafts.set(selectedHole, i, e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleSavePlayers()}
                       placeholder="—" aria-label={`${name || `Player ${i + 1}`} strokes`} />
                   </label>
                 ))}
                 <div className="bb-team">
-                  Team score: <strong>{teamScoreFromPlayers(playerStrokes, Number(event.balls_counted)) ?? '—'}</strong>
+                  Team score: <strong>{teamScoreFromPlayers(playerTexts, Number(event.balls_counted)) ?? '—'}</strong>
                   <span className="bb-note">{Number(event.balls_counted) === 1 ? 'best score counts' : `best ${event.balls_counted} scores added`}</span>
                 </div>
                 <div className="save-row">
-                  <button className="btn btn-primary" onClick={handleSavePlayers} disabled={saving || playerStrokes.every((v) => v === '')}>
-                    {saving ? 'Saving...' : scores[selectedHole] ? 'Update' : 'Save'}
+                  <button className="btn btn-primary" onClick={handleSavePlayers} disabled={isSaving || (playerTexts.every((v) => v === '') && !Object.keys(ctx.player_scores?.[selectedHole] || {}).length)}>
+                    {isSaving ? 'Saving...' : scores[selectedHole] ? 'Update' : 'Save'}
                   </button>
                 </div>
               </div>
             ) : (
               <>
-                <input type="number" min="1" max="20" inputMode="numeric" value={strokes}
+                <input type="number" min="1" max="20" inputMode="numeric" value={strokesText}
                   aria-label={`Strokes on hole ${selectedHole}`}
                   ref={strokesInputRef}
-                  onChange={e => setStrokes(e.target.value)}
+                  onChange={e => drafts.set(selectedHole, 'team', e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSave()}
                   placeholder="—" />
                 <div className="save-row">
-                  <button className="btn btn-primary" onClick={handleSave} disabled={saving || !strokes}>
-                    {saving ? 'Saving...' : scores[selectedHole] ? 'Update' : 'Save'}
+                  <button className="btn btn-primary" onClick={handleSave} disabled={isSaving || !strokesText}>
+                    {isSaving ? 'Saving...' : scores[selectedHole] ? 'Update' : 'Save'}
                   </button>
                 </div>
               </>
             )}
+            {notSaved && <div className="unsaved-note">Not saved yet. Tap {scores[selectedHole] ? 'Update' : 'Save'}.</div>}
             {scores[selectedHole] && (
               <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)', marginTop: '0.5rem' }}>
-                Last updated: {new Date(scores[selectedHole].updated_at).toLocaleTimeString()}
+                {scores[selectedHole].waiting ? 'On this phone since: ' : 'Last updated: '}{new Date(scores[selectedHole].updated_at).toLocaleTimeString()}
               </div>
             )}
           </div>
@@ -707,7 +697,6 @@ export default function ScoreEntry() {
                       type="button"
                       className={`jm-yh-opt ${selectedHoleYourPlayer == null ? 'active' : ''}`}
                       onClick={() => handleSetYourHole(null)}
-                      disabled={jmBusy}
                     >None</button>
                     {roster.map((p, i) => (
                       <button
@@ -715,7 +704,6 @@ export default function ScoreEntry() {
                         type="button"
                         className={`jm-yh-opt ${selectedHoleYourPlayer === i ? 'active' : ''}`}
                         onClick={() => handleSetYourHole(i)}
-                        disabled={jmBusy}
                       >{p || `Player ${i + 1}`}</button>
                     ))}
                   </div>
@@ -745,14 +733,13 @@ export default function ScoreEntry() {
                               type="button"
                               className="jm-mul-btn"
                               onClick={() => handleMulligan(i, -1)}
-                              disabled={jmBusy || used === 0}
+                              disabled={used === 0}
                               aria-label="Remove last mulligan"
                             >−</button>
                             <button
                               type="button"
                               className="jm-mul-btn jm-mul-btn-add"
                               onClick={() => handleMulligan(i, 1)}
-                              disabled={jmBusy}
                               aria-label={`Log mulligan for ${p || `Player ${i + 1}`} on hole ${selectedHole}`}
                             >+ mulligan</button>
                           </div>
@@ -857,7 +844,7 @@ export default function ScoreEntry() {
                     <td style={{ fontWeight: 600 }}>{h}</td>
                     <td>{par}</td>
                     <td style={{ fontWeight: s ? 600 : 400, color: s ? 'var(--slate-800)' : 'var(--slate-300)' }}>
-                      {s ? s.strokes : '—'}
+                      {s ? <span className={s.waiting ? 'score-waiting' : undefined}>{s.strokes}</span> : '—'}
                     </td>
                     <td>{s && <ScoreDiff strokes={s.strokes} par={par} />}</td>
                     {jmCell}
@@ -873,6 +860,7 @@ export default function ScoreEntry() {
               </tr>
             </tbody>
           </table>
+          <WaitingLegend show={anyWaiting} />
         </div>
       )}
 

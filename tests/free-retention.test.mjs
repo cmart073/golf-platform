@@ -426,6 +426,7 @@ await t('every score route and public round read checks the 72 hours', () => {
   ];
   for (const f of files) {
     const text = readFileSync(f, 'utf8');
+    if (f.endsWith('_middleware.js')) continue; // adds a header, reads no round
     if (!/export async function onRequest/.test(text)) continue;
     assert.match(text, /freeExpiredReply\(|freeStatus\(/, f.slice(root.length));
   }

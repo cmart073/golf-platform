@@ -1,5 +1,8 @@
 // POST /api/score/:accessToken/players-hole
 // Body: { hole_number, strokes: [player0, player1, ...] } (null = no score)
+//   FL-84: with typed_at: [time or null, ...] beside it, only the players
+//   that have a time were changed; the others are left alone. base: [...] is
+//   the typed time of what the phone was showing. See functions/_typed.js.
 //
 // Best ball and shamble. Stores each player's score, then writes the team
 // score for the hole: the sum of the lowest `balls_counted` scores. The team
@@ -9,6 +12,8 @@ import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
 import { teamScoreFromPlayers } from '../../../_setup_checks.js';
 import { newId, json, err } from '../../../_shared.js';
+import { holeCell, playerCell } from '../../../_cells.js';
+import { writeTyped, typedTime } from '../../../_typed.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { lockedWriteReply } from '../../../_plan_hold.js';
@@ -48,38 +53,71 @@ export async function onRequestPost(context) {
   if (!eventHole) return err('Hole not configured for this event');
 
   const ts = new Date().toISOString();
-  const stmts = [];
-  strokes.forEach((s, i) => {
-    if (s === null) {
-      stmts.push(db.prepare('DELETE FROM player_hole_scores WHERE team_id = ? AND hole_number = ? AND player_index = ?').bind(team.id, holeNum, i));
-    } else {
-      stmts.push(db.prepare(
-        `INSERT INTO player_hole_scores (id, team_id, hole_number, player_index, strokes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(team_id, hole_number, player_index) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at`
-      ).bind(newId('ps_'), team.id, holeNum, i, s, ts));
-    }
-  });
-  await db.batch(stmts);
+  const typedAt = Array.isArray(body.typed_at) ? body.typed_at : null;
+  const base = Array.isArray(body.base) ? body.base : [];
+  const changed = strokes.map((_, i) => i).filter((i) => !typedAt || typedAt[i] != null);
+  if (changed.length === 0) return err('No player score to save');
 
-  // Not enough player scores yet: keep them, leave the team score alone.
-  const teamScore = teamScoreFromPlayers(strokes, count);
-  if (teamScore !== null && teamScore > 20) return err('The team score for this hole is more than 20. Check the player scores.');
-  const existing = await db.prepare('SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?').bind(team.id, holeNum).first();
-  if (teamScore === null) {
-    // nothing to write for the team yet
-  } else if (existing) {
-    if (existing.strokes !== teamScore) {
-      await db.prepare('UPDATE hole_scores SET strokes = ?, updated_at = ?, updated_by = ? WHERE id = ?').bind(teamScore, ts, 'team', existing.id).run();
-      await logScoreChange(db, { event_id: event.id, team_id: team.id, hole_number: holeNum, before_strokes: existing.strokes, after_strokes: teamScore, actor: 'team', action: 'update' });
-    }
-  } else {
-    await db.prepare('INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)').bind(newId('hs_'), team.id, holeNum, teamScore, ts, 'team').run();
-    await logScoreChange(db, { event_id: event.id, team_id: team.id, hole_number: holeNum, after_strokes: teamScore, actor: 'team', action: 'create' });
+  const readPlayers = async () => {
+    const { results } = await db.prepare('SELECT player_index, strokes FROM player_hole_scores WHERE team_id = ? AND hole_number = ?').bind(team.id, holeNum).all();
+    const list = [];
+    for (const r of results || []) list[r.player_index] = r.strokes;
+    return list;
+  };
+  // Refuse a total the scorecard can't hold before anything is saved.
+  const merged = await readPlayers();
+  for (const i of changed) merged[i] = strokes[i];
+  const wouldBe = teamScoreFromPlayers(merged, count);
+  if (wouldBe !== null && wouldBe > 20) return err('The team score for this hole is more than 20. Check the player scores.');
+
+  const readTeam = () => db.prepare('SELECT strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?').bind(team.id, holeNum).first();
+  const existing = await readTeam();
+  const lastTyped = Math.max(...changed.map((i) => typedTime(typedAt?.[i])));
+
+  const { stamps } = await writeTyped(db, event.id, changed.map((i) => ({
+    cell: playerCell(team.id, holeNum, i),
+    typed_at: typedAt?.[i],
+    base: base[i],
+    write: (g) => [strokes[i] === null
+      ? db.prepare(`DELETE FROM player_hole_scores WHERE team_id = ? AND hole_number = ? AND player_index = ? AND ${g.sql}`).bind(team.id, holeNum, i, ...g.binds)
+      : db.prepare(
+        `INSERT INTO player_hole_scores (id, team_id, hole_number, player_index, strokes, updated_at)
+         SELECT ?, ?, ?, ?, ?, ? WHERE ${g.sql}
+         ON CONFLICT(team_id, hole_number, player_index) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at`
+      ).bind(newId('ps_'), team.id, holeNum, i, strokes[i], ts, ...g.binds)],
+  })), ({ stamps: on }) => [
+    // The team score comes from every player's score as saved now, so two
+    // phones that each enter a player add up right. Not enough scores yet:
+    // leave the team score alone. An organizer's later fix stays.
+    db.prepare(
+      `INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by)
+       SELECT ?1, ?2, ?3, t, ?4, 'team' FROM (
+         SELECT SUM(s) AS t, COUNT(*) AS n FROM (
+           SELECT strokes AS s FROM player_hole_scores WHERE team_id = ?2 AND hole_number = ?3 ORDER BY strokes LIMIT ?5))
+       WHERE n = ?5 AND t <= 20
+         ${on ? 'AND NOT EXISTS (SELECT 1 FROM score_stamps WHERE event_id = ?6 AND cell = ?7 AND typed_at > ?8)' : ''}
+       ON CONFLICT(team_id, hole_number) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+       WHERE hole_scores.strokes != excluded.strokes`
+    ).bind(newId('hs_'), team.id, holeNum, ts, count, ...(on ? [event.id, holeCell(team.id, holeNum), lastTyped] : [])),
+  ]);
+
+  const now = await readTeam();
+  if (now && now.strokes !== existing?.strokes) {
+    await logScoreChange(db, {
+      event_id: event.id, team_id: team.id, hole_number: holeNum,
+      ...(existing ? { before_strokes: existing.strokes } : {}), after_strokes: now.strokes,
+      actor: 'team', action: existing ? 'update' : 'create',
+    });
   }
 
+  const players = await readPlayers();
+  const cells = {};
+  for (const i of changed) {
+    const c = playerCell(team.id, holeNum, i);
+    cells[c] = { v: players[i] ?? null, t: stamps[c] ?? null };
+  }
   const { results: scores } = await db.prepare('SELECT hole_number, strokes, updated_at FROM hole_scores WHERE team_id = ? ORDER BY hole_number').bind(team.id).all();
   const scoresMap = {};
   scores.forEach((s) => { scoresMap[s.hole_number] = { strokes: s.strokes, updated_at: s.updated_at }; });
-  return json({ success: true, team_score: teamScore, scores: scoresMap });
+  return json({ success: true, team_score: teamScoreFromPlayers(players, count), scores: scoresMap, cells });
 }

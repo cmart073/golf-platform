@@ -6,6 +6,7 @@ import { publicAnnouncement } from '../../../_announcement.js';
 import { dayOf } from '../../../_dayof.js';
 import { readSkinsCarryover } from '../../../_game_scoring.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
+import { typedMap } from '../../../_typed.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -159,6 +160,7 @@ export async function onRequestGet(context) {
     your_holes: yourHoles,
     mulligans,
     player_scores: playerScores,
+    typed: await typedMap(db, event.id, [team.id]), // FL-84
     hole_sponsors: holeSponsors,
     day_of: dayOf(event, {
       team: { tee_time: team.tee_time, starting_hole: startingHole },

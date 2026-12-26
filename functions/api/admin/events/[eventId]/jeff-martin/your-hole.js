@@ -2,6 +2,8 @@
 // Body: { team_id: string, hole_number: number, player_index: number | null }
 // Admin override — ignores team/event locks.
 import { newId, json, err, now } from '../../../../../_shared.js';
+import { yourHoleCell } from '../../../../../_cells.js';
+import { stampNow } from '../../../../../_typed.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -49,6 +51,8 @@ export async function onRequestPost(context) {
       ).bind(newId('yh_'), team.id, holeNum, playerIdx, timestamp, timestamp).run();
     }
   }
+
+  await stampNow(db, eventId, yourHoleCell(team.id, holeNum)); // FL-84
 
   return json({ success: true });
 }

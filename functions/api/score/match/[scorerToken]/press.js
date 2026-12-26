@@ -1,4 +1,5 @@
 import { newId, json, err, now } from '../../../../_shared.js';
+import { addOnce, cleanOpId } from '../../../../_typed.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -30,10 +31,12 @@ export async function onRequestPost(context) {
   if (!team) return err('Team not found in event', 404);
 
   const ts = now();
-  await db.prepare(
+  const betId = newId('bet_');
+  // FL-84: op_id comes from the phone, so a press sent twice counts once.
+  await addOnce(db, event.id, cleanOpId(body.op_id), [db.prepare(
     `INSERT INTO event_bets (id, event_id, bet_type, game_type, team_id, hole_number, value, created_at, updated_at)
      VALUES (?, ?, 'press', ?, ?, ?, 1, ?, ?)`
-  ).bind(newId('bet_'), event.id, game_type, team_id, parseInt(hole_number), ts, ts).run();
+  ).bind(betId, event.id, game_type, team_id, parseInt(hole_number), ts, ts)]);
 
-  return json({ success: true, action: 'press', game_type, hole_number: parseInt(hole_number) });
+  return json({ success: true, id: betId, action: 'press', game_type, hole_number: parseInt(hole_number) });
 }

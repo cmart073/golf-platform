@@ -1,6 +1,8 @@
 import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
-import { newId, json, err, now } from '../../../_shared.js';
+import { json, err, now } from '../../../_shared.js';
+import { holeCell } from '../../../_cells.js';
+import { writeTyped, upsertHoleScore } from '../../../_typed.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
@@ -71,32 +73,21 @@ export async function onRequestPost(context) {
     'SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?'
   ).bind(team.id, holeNum).first();
 
-  if (existing) {
-    if (existing.strokes !== strokesNum) {
-      await db.prepare(
-        'UPDATE hole_scores SET strokes = ?, updated_at = ?, updated_by = ? WHERE id = ?'
-      ).bind(strokesNum, timestamp, 'team', existing.id).run();
-      await logScoreChange(db, {
-        event_id: event.id,
-        team_id: team.id,
-        hole_number: holeNum,
-        before_strokes: existing.strokes,
-        after_strokes: strokesNum,
-        actor: 'team',
-        action: 'update',
-      });
-    }
-  } else {
-    await db.prepare(
-      'INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(newId('hs_'), team.id, holeNum, strokesNum, timestamp, 'team').run();
+  // FL-84: typed last wins (functions/_typed.js).
+  const cell = holeCell(team.id, holeNum);
+  const { won, stamps } = await writeTyped(db, event.id, [{
+    cell, typed_at: body.typed_at, base: body.base,
+    write: (g) => [upsertHoleScore(db, g, team.id, holeNum, strokesNum, timestamp, 'team')],
+  }]);
+  if (won.has(cell) && existing?.strokes !== strokesNum) {
     await logScoreChange(db, {
       event_id: event.id,
       team_id: team.id,
       hole_number: holeNum,
+      ...(existing ? { before_strokes: existing.strokes } : {}),
       after_strokes: strokesNum,
       actor: 'team',
-      action: 'create',
+      action: existing ? 'update' : 'create',
     });
   }
 
@@ -109,5 +100,10 @@ export async function onRequestPost(context) {
     scoresMap[s.hole_number] = { strokes: s.strokes, updated_at: s.updated_at };
   });
 
-  return json({ success: true, scores: scoresMap });
+  // cells: what the server holds now for the box this save was about.
+  return json({
+    success: true,
+    scores: scoresMap,
+    cells: { [cell]: { v: scoresMap[holeNum]?.strokes ?? null, t: stamps[cell] ?? null } },
+  });
 }

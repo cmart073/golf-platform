@@ -6,6 +6,7 @@
 
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { newId, json, err, now } from '../../../../_shared.js';
+import { addOnce, cleanOpId, opDone } from '../../../../_typed.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -68,38 +69,41 @@ export async function onRequestPost(context) {
     try { holesUsed = JSON.parse(existing.holes_used_json); } catch { holesUsed = []; }
   }
 
-  if (d === 1) {
-    if (holeNum != null) {
-      if (holeNum < 1 || holeNum > event.holes) return err(`Hole must be 1-${event.holes}`);
-      const thisBlock = blockOf(holeNum);
-      const blockCount = holesUsed.filter((h) => blockOf(h) === thisBlock).length;
-      if (blockCount >= 2) {
-        return err(`Player is already at the limit of 2 mulligans for holes ${thisBlock === 1 ? '1-6' : thisBlock === 2 ? '7-12' : '13-18'}`);
+  // FL-84: op_id comes from the phone, so a mulligan sent twice (the answer
+  // to the first send was lost) counts once.
+  const opId = cleanOpId(body.op_id);
+  if (!(await opDone(db, event.id, opId))) {
+    if (d === 1) {
+      if (holeNum != null) {
+        if (holeNum < 1 || holeNum > event.holes) return err(`Hole must be 1-${event.holes}`);
+        const thisBlock = blockOf(holeNum);
+        const blockCount = holesUsed.filter((h) => blockOf(h) === thisBlock).length;
+        if (blockCount >= 2) {
+          return err(`Player is already at the limit of 2 mulligans for holes ${thisBlock === 1 ? '1-6' : thisBlock === 2 ? '7-12' : '13-18'}`);
+        }
+        holesUsed = [...holesUsed, holeNum];
+      } else {
+        if (usedCount >= 6) return err('Player is already at the season cap of 6 mulligans');
       }
-      holesUsed = [...holesUsed, holeNum];
+      usedCount += 1;
     } else {
-      if (usedCount >= 6) return err('Player is already at the season cap of 6 mulligans');
+      if (usedCount <= 0) return err('No mulligans to remove');
+      usedCount -= 1;
+      if (holeNum != null) {
+        const idx = holesUsed.lastIndexOf(holeNum);
+        if (idx >= 0) holesUsed.splice(idx, 1);
+      } else if (holesUsed.length > 0) {
+        holesUsed.pop();
+      }
     }
-    usedCount += 1;
-  } else {
-    if (usedCount <= 0) return err('No mulligans to remove');
-    usedCount -= 1;
-    if (holeNum != null) {
-      const idx = holesUsed.lastIndexOf(holeNum);
-      if (idx >= 0) holesUsed.splice(idx, 1);
-    } else if (holesUsed.length > 0) {
-      holesUsed.pop();
-    }
-  }
 
-  if (existing) {
-    await db.prepare(
-      'UPDATE team_mulligans SET used_count = ?, holes_used_json = ?, updated_at = ? WHERE id = ?',
-    ).bind(usedCount, JSON.stringify(holesUsed), timestamp, existing.id).run();
-  } else {
-    await db.prepare(
-      'INSERT INTO team_mulligans (id, team_id, player_index, used_count, holes_used_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).bind(newId('mul_'), team.id, playerIdx, usedCount, JSON.stringify(holesUsed), timestamp, timestamp).run();
+    await addOnce(db, event.id, opId, [existing
+      ? db.prepare(
+        'UPDATE team_mulligans SET used_count = ?, holes_used_json = ?, updated_at = ? WHERE id = ?'
+      ).bind(usedCount, JSON.stringify(holesUsed), timestamp, existing.id)
+      : db.prepare(
+        'INSERT INTO team_mulligans (id, team_id, player_index, used_count, holes_used_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).bind(newId('mul_'), team.id, playerIdx, usedCount, JSON.stringify(holesUsed), timestamp, timestamp)]);
   }
 
   const { results } = await db.prepare(

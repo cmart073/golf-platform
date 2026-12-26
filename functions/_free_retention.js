@@ -29,6 +29,7 @@
 // nothing is held, same as FL-19.
 
 import { json, err, now } from './_shared.js';
+import { stampsReady } from './_typed.js';
 import { hit } from './_rate_limit.js';
 import { playGroupsReady } from './_scorer.js';
 
@@ -305,6 +306,7 @@ export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
 export async function deleteStatements(db, rootEventId, nowIso = now()) {
   const hold = await holdSupported(db);
   const groups = await playGroupsReady(db); // FL-50, migration 0036
+  const stamps = await stampsReady(db); // FL-84, migration 0039
   const nowMs = parseTime(nowIso) ?? Date.now();
   const notHeld = hold ? ` AND org_id NOT IN (${heldOrgsSql('?2', '?3')})` : '';
   const holdArgs = hold ? holdCutoffs(nowMs) : [];
@@ -338,6 +340,7 @@ export async function deleteStatements(db, rootEventId, nowIso = now()) {
     s(`DELETE FROM sponsors WHERE event_id IN (${fam})`),
     s(`DELETE FROM audit_log WHERE event_id IN (${fam})`),
     s(`DELETE FROM event_view_counts WHERE event_id IN (${fam})`),
+    ...(stamps ? [s(`DELETE FROM score_stamps WHERE event_id IN (${fam})`)] : []),
     ...(groups ? [s(`DELETE FROM play_groups WHERE event_id IN (${fam})`)] : []),
     s(`DELETE FROM teams WHERE event_id IN (${fam})`),
     // Children first, then the root (no foreign key on parent_event_id).
