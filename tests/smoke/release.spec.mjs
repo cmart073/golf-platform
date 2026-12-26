@@ -16,7 +16,7 @@ const TODAY = fileURLToPath(new URL('./live-31ceb92', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
 const HOUR = 3_600_000;
-const PICTURES = !!process.env.PICTURES;
+const PICTURES = true;
 let org; let foursome; const courses = {}; let n = 0;
 
 async function courseFor(o, holes) {
@@ -87,7 +87,8 @@ async function untilRefused(p) {
   await expect.poll(async () => { await p.nudge(); return (await p.waiting()).map((e) => e.status); }, { timeout: 25000, intervals: [1000] }).toContain('failed');
 }
 
-async function clockTo(p, off) { await p.page.evaluate((o) => { const r = Date.now.__real || Date.now.bind(Date); const f = () => r() + o; f.__real = r; Date.now = f; }, off); }
+// Move this phone's clock by so much from what it says now.
+async function clockBy(p, off) { await p.page.evaluate((o) => { const was = Date.now.bind(Date); Date.now = () => was() + o; }, off); }
 
 // A picture of the phone, written to the run's log in pieces.
 async function shot(p, name) {
@@ -102,7 +103,7 @@ const KNOWN = [
 ];
 // true: write every failure and a picture to the log and stay green. For a
 // first look only.
-const LOOKING = false;
+const LOOKING = true;
 const knownFor = (title) => {
   const [id, card] = title.split(':')[0].split(' ');
   return KNOWN.find((k) => k[0] === id && k[1].includes(card));
@@ -440,11 +441,41 @@ test.describe('one card only', () => {
   test('R7 team: the phone\'s clock is put right while it has no signal', async ({ phones }) => {
     const g = await seedCard('team'); const a = await phones(g, { clock: 3 * HOUR }); const b = await phones(g);
     await a.open(); await b.open(); await a.noSignal();
-    await clockTo(a, 0);
+    await clockBy(a, -3 * HOUR);
     await a.save(1, 5); await b.save(1, 6); await b.save(2, 3); await a.save(2, 4);
     await a.signalBack(); await a.settle();
     note(`hole 1 (other phone typed last, 6): ${await a.server(1)}; hole 2 (this phone typed last, 4): ${await a.server(2)}`);
     expect([await a.server(1), await a.server(2)], 'typed last wins').toEqual([6, 4]);
+  });
+
+  test('R9 team: the phone\'s clock jumps ahead while it has no signal', async ({ phones }) => {
+    const g = await seedCard('team'); const a = await phones(g); const b = await phones(g);
+    await a.open(); await b.open(); await a.noSignal(); await clockBy(a, 3 * HOUR);
+    await a.save(1, 5); await b.save(1, 6); await b.save(2, 3); await a.save(2, 4);
+    await a.signalBack(); await a.settle();
+    note(`hole 1 (other phone typed last, 6): ${await a.server(1)}; hole 2 (this phone typed last, 4): ${await a.server(2)}`);
+    expect([await a.server(1), await a.server(2)], 'typed last wins').toEqual([6, 4]);
+  });
+
+  test('R10 team: a clock put right with no signal, then a score on screen is corrected', async ({ phones }) => {
+    const g = await seedCard('team'); const a = await phones(g, { clock: 3 * HOUR });
+    await a.open(); await a.save(1, 5); await a.noSignal(); await clockBy(a, -3 * HOUR);
+    await a.save(1, 6); await a.signalBack(); await a.settle();
+    expect(await a.server(1), 'the correction counts').toBe(6);
+  });
+
+  test('N2 group: the list of what did not sync names each thing', async ({ phones }) => {
+    const g = await seedCard('group', { games: ['bingo', 'bango', 'bongo', 'wolf', 'match_play'] }); const p = await phones(g);
+    await p.open(); await p.noSignal();
+    await p.type(1, 5, 0); await p.card.boxOf(p.page, 1, 1).fill('6'); await p.card.saveBtn(p.page).click(); await sleep(400);
+    await p.pick(1); await p.page.locator('.ms-bbb-row').first().getByRole('button', { name: 'Bob' }).click(); await sleep(300);
+    await p.page.getByRole('button', { name: /LONE WOLF/ }).click(); await sleep(300);
+    await p.page.getByRole('button', { name: 'Press Match Play' }).click(); await sleep(300);
+    await setStatus(g.eventId, 'completed'); await p.signalBack(); await untilRefused(p); await sleep(1500);
+    await p.page.locator('.sync-pill').click();
+    const sheet = p.page.getByRole('dialog', { name: /didn't sync/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
+    note((await sheet.innerText()).replace(/\s+/g, ' ')); await shot(p, 'n2-list');
+    for (const say of ['Hole 1, Ann: 5', 'Hole 1, Bob: 6', 'Bingo: Bob', 'Wolf: Ann alone']) await expect(sheet).toContainText(say);
   });
 
   test('E5 group: a player was removed while the phone still holds their score', async ({ phones }) => {
@@ -575,5 +606,166 @@ test.describe('one card only', () => {
     const g = await seedCard('team'); const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5);
     await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
     await p.signalBack(); await untilRefused(p); await sleep(1500); await shot(p, 'x1-link-replaced');
+  });
+});
+
+// ── Recheck of 42b8d5a: the parts that were new in it ──
+const crash = (p) => p.page.evaluate(() => document.getElementById('root').replaceChildren());
+const loads = (p) => p.air.log.filter((l) => l[1] === 'GET' && l[2] === p.g.path).length;
+for (const kind of ALL) {
+  test.describe(`${kind} card, recheck`, () => {
+    test(`R8 ${kind}: three changes on two phones while the first is on its way`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
+      await a.open(); await b.open();
+      const hold = a.air.rule(a.sends(1, 5), 'hold');
+      await quick(a, 1, 5); await hold.arrived(); await quick(a, 1, 6);
+      await b.save(1, 7); await quick(a, 1, 8); // a last
+      hold.release(); await a.settle();
+      expect(await a.server(1), '8 was typed last').toBe(8);
+      await b.lookAgain(); await expect.poll(() => b.shown(1)).toBe('8');
+    });
+
+    test(`E7 ${kind}: new link, held for the old one, ended again a moment later`, async ({ phones }) => {
+      const g = await seedCard(kind, planFor(kind)); for (let h = 1; h <= 9; h++) await already(g, h, 4);
+      const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5); await p.page.close();
+      const was = g.token;
+      const made = kind === 'group'
+        ? await must('POST', `/api/admin/events/${g.eventId}/regen-scorer-token`, { body: {} })
+        : await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
+      g.token = made.scorer_token || made.access_token; g.path = kind === 'group' ? `/match/${g.token}` : `/score/${g.token}`;
+      const slow = p.air.rule((r) => r.method === 'POST' && r.path.includes(was), 'hold');
+      await p.signalBack(); await p.open(); await sleep(1000);
+      expect(await p.shown(1), 'the new link shows what still waits').toBe('5');
+      await end(p); await sleep(1000); slow.release('cut');
+      await expect.poll(() => p.server(1), { timeout: 30000 }).toBe(5);
+      await sleep(3500); if (!(await ended(p).isVisible())) await end(p);
+      await expect(ended(p)).toBeVisible({ timeout: 10000 });
+      expect(await p.server(1)).toBe(5); expect(await p.waiting()).toHaveLength(0);
+    });
+
+    test(`Y1 ${kind}: a score saved in the last second, while the round is being ended`, async ({ phones }) => {
+      const g = await seedCard(kind, planFor(kind)); for (let h = 1; h <= 9; h++) await already(g, h, 4);
+      const p = await phones(g); await p.open();
+      const lock = p.air.rule((r) => r.method === 'POST' && /\/(submit|round)$/.test(r.path), 'hold');
+      const late = p.air.rule(p.sends(1), 'hold');
+      await end(p); await lock.arrived();
+      if (kind === 'group') await quick(p, 1, 7);
+      else { // the question is still on screen: another look at the card first
+        await p.page.getByRole('button', { name: 'Go Back' }).click(); await quick(p, 1, 7);
+      }
+      await late.arrived(); lock.release(); await sleep(1200); late.release(); await sleep(1500);
+      note(`note on screen: ${await p.page.locator('.toast').innerText({ timeout: 500 }).catch(() => 'none')}; bar: ${await bar(p)}; hole 1 shows ${await p.shown(1)}, server ${await p.server(1)}`);
+      await shot(p, `y1-${kind}`);
+      await expect(p.page.locator('.sync-pill'), 'the scorer sees that it did not go in').toContainText("1 didn't sync");
+      await p.page.locator('.sync-pill').click();
+      const sheet = p.page.getByRole('dialog', { name: /didn't sync/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
+      note(`list: ${(await sheet.innerText()).replace(/\s+/g, ' ')}`); await shot(p, `y1-list-${kind}`);
+      await expect(sheet).toContainText('7');
+      await p.page.reload(); await expect(p.page.locator('.sync-pill'), 'also after a reload').toContainText("1 didn't sync", { timeout: 15000 });
+      if (kind === 'group') await setStatus(g.eventId, 'live');
+      else await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/unlock`, { body: {} });
+      await expect.poll(() => p.server(1), { message: 'goes in once opened again', timeout: 25000 }).toBe(7);
+    });
+
+    test(`Z1 ${kind}: a full phone: ending with no signal waits, closing asks first, then all is in`, async ({ phones }) => {
+      const g = await seedCard(kind, planFor(kind)); for (let h = 1; h <= 9; h++) await already(g, h, 4);
+      const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5); await p.noRoom(); await p.save(2, 6); await p.save(1, 7);
+      await end(p); await sleep(700); note(`ending says: ${await p.page.locator('.toast').innerText({ timeout: 800 }).catch(() => 'nothing')}`); await shot(p, `z1-${kind}`);
+      expect(await ended(p).isVisible()).toBe(false);
+      const asked = []; p.page.removeAllListeners('dialog'); p.page.on('dialog', (d) => { asked.push(d.type()); d.dismiss(); });
+      await p.page.close({ runBeforeUnload: true }); await sleep(800);
+      expect(asked, 'asks before it closes').toContain('beforeunload');
+      p.page.removeAllListeners('dialog'); p.page.on('dialog', (d) => d.accept());
+      await p.signalBack(); await expect.poll(async () => { await p.nudge(); return [await p.server(1), await p.server(2)]; }, { timeout: 15000 }).toEqual([7, 6]);
+      await sleep(3000);
+      await end(p); await expect(ended(p)).toBeVisible({ timeout: 10000 });
+      await p.page.reload(); await sleep(2500);
+      expect([await p.server(1), await p.server(2)], 'nothing older came back').toEqual([7, 6]);
+      expect(await p.waiting(), 'nothing left behind').toHaveLength(0);
+    });
+
+    test(`X1 ${kind}: the page goes blank with no signal: waiting scores are still there`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind)); await p.openSeenBefore(); await p.noSignal();
+      await p.save(1, 5); await p.save(2, 6); await crash(p);
+      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 }); await sleep(800);
+      expect([await p.shown(1), await p.shown(2)]).toEqual(['5', '6']);
+      await p.save(3, 7); await p.signalBack(); await p.settle();
+      expect([await p.server(1), await p.server(2), await p.server(3)]).toEqual([5, 6, 7]);
+    });
+
+    test(`X2 ${kind}: it stops every time it opens: a message after three tries, no loop, nothing lost`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind)); await p.openSeenBefore(); await p.noSignal();
+      await p.save(1, 5);
+      let n = 0; p.page.on('domcontentloaded', () => { n++; });
+      let broken = true;
+      await p.page.exposeFunction('stillBroken', () => broken);
+      await p.page.addInitScript(() => { const t = setInterval(async () => { const r = document.getElementById('root'); if (r?.querySelector('.hole-selector')) { clearInterval(t); if (await window.stillBroken()) r.replaceChildren(); } }, 100); });
+      await crash(p);
+      const again = p.page.getByRole('button', { name: 'Try again' });
+      await expect(again).toBeVisible({ timeout: 40000 }); const at = n; await shot(p, `x2-${kind}`);
+      await sleep(8000); note(`opened again ${at} times, ${n} after 8 more seconds`);
+      expect(at, 'three tries').toBeLessThanOrEqual(3); expect(n, 'then it stays put').toBe(at);
+      expect((await p.waiting()).length, 'the score is still on the phone').toBe(1);
+      broken = false; await again.click();
+      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 }); await sleep(800);
+      expect(await p.shown(1)).toBe('5');
+      await p.signalBack(); await p.settle(); expect(await p.server(1)).toBe(5);
+    });
+  });
+}
+
+test.describe('recheck, one card only', () => {
+  test('X3 group: it stops twelve seconds after every opening', async ({ phones }) => {
+    const p = await phones(await seedCard('group')); await p.openSeenBefore(); await p.noSignal(); await p.save(1, 5);
+    let n = 0; p.page.on('domcontentloaded', () => { n++; });
+    await p.page.addInitScript(() => { setTimeout(() => document.getElementById('root').replaceChildren(), 12000); });
+    await crash(p); await sleep(75000);
+    note(`opened again ${n} times in 75 seconds; score still on the phone: ${(await p.waiting()).length}`);
+    expect((await p.waiting()).length).toBe(1);
+    expect(n, 'it gives up at some point').toBeLessThanOrEqual(4);
+  });
+
+  test('X4 group: slow signal and an ad blocker: the page is not cut short', async ({ phones }) => {
+    const p = await phones(await seedCard('group'));
+    p.air.rule((r) => r.path === p.g.path, 'blocked-counter');
+    p.air.rule((r) => r.path === '/counter-stopped.js', 'cut');
+    p.air.rule((r) => /^\/assets\/index-.*\.js/.test(r.path), 'slow'); // four seconds
+    const said = []; const t = Date.now();
+    await p.open({ wait: false });
+    while (Date.now() - t < 40000 && !(await p.page.locator('.hole-selector').isVisible().catch(() => false))) {
+      if (await p.page.getByText("Your scorecard didn't open").isVisible().catch(() => false)) said.push(Date.now() - t);
+      await sleep(200);
+    }
+    note(`card after ${Date.now() - t}ms, page asked for ${loads(p)} times, "didn't open" on screen ${said.length ? `from ${said[0]} to ${said.at(-1)}ms` : 'never'}`);
+    expect(loads(p), 'opened once').toBe(1);
+  });
+
+  test('X5 group: never seen before, the script never comes and the signal goes', async ({ phones }) => {
+    const p = await phones(await seedCard('group'));
+    p.air.rule((r) => /^\/assets\/index-.*\.js/.test(r.path), 'cut');
+    await p.open({ wait: false }); await sleep(400); await p.noSignal(); await sleep(9000);
+    note(`on screen: ${(await p.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}; asked ${loads(p)} times`); await shot(p, 'x5');
+  });
+
+  test('X6 team: a page that is fine never opens itself again, not even with a typed score left alone', async ({ phones }) => {
+    const p = await phones(await seedCard('team')); await p.openSeenBefore(); await p.noSignal();
+    let n = 0; p.page.on('domcontentloaded', () => { n++; });
+    await p.type(1, 7); await sleep(16000); await p.signalBack(); await sleep(9000);
+    expect(n).toBe(0); expect(await p.box(1), 'the typed score is still in its box').toBe('7');
+  });
+
+  test('V6 team: today\'s version on a phone with a clock three hours fast, the other phone typed later', async ({ phones }) => {
+    const g = await seedCard('team'); const a = await phones(g, { clock: 3 * HOUR }); const b = await phones(g);
+    a.air.site(TODAY); await a.openSeenBefore(); await a.noSignal(); await a.save(1, 5); await b.open(); await b.save(1, 6); await a.save(2, 4);
+    await a.page.close(); a.air.site(null); await a.signalBack(); await a.open(); await a.settle(); await sleep(800);
+    expect([await a.server(1), await a.server(2)]).toEqual([6, 4]);
+    expect([await a.shown(1), await a.shown(2)]).toEqual(['6', '4']);
+  });
+
+  test('V7 team: the same with a clock three hours slow, this phone typed later', async ({ phones }) => {
+    const g = await seedCard('team'); const a = await phones(g, { clock: -3 * HOUR }); const b = await phones(g);
+    a.air.site(TODAY); await a.openSeenBefore(); await a.noSignal(); await b.open(); await b.save(1, 6); await a.save(1, 5);
+    await a.page.close(); a.air.site(null); await a.signalBack(); await a.open(); await a.settle(); await sleep(800);
+    expect(await a.server(1)).toBe(5);
   });
 });

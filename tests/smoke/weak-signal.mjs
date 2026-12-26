@@ -54,6 +54,7 @@ export async function startRelay() {
       res.end('{"error":"busy"}');
       return;
     }
+    if (act === 'slow') { await sleep(4000); if (req.socket.destroyed) return; act = 'pass'; }
     if (act === 'limit') {
       res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '2', Connection: 'close' });
       res.end('{"error":"Too many changes at once. Please wait a minute and try again."}');
@@ -68,7 +69,7 @@ export async function startRelay() {
     const headers = { ...req.headers, host: target.host };
     // The whole page, not "304, you have it": else the browser shows its own
     // copy of the version from before.
-    if (act === 'new-version') for (const h of ['accept-encoding', 'if-none-match', 'if-modified-since']) delete headers[h];
+    if (act === 'new-version' || act === 'blocked-counter') for (const h of ['accept-encoding', 'if-none-match', 'if-modified-since']) delete headers[h];
     if (headers.origin) headers.origin = target.origin;
     const path = act === 'new-file' ? realJs : req.url;
     const up = http.request({ host: target.hostname, port: target.port, method: req.method, path, headers, agent: false }, (r) => {
@@ -81,6 +82,18 @@ export async function startRelay() {
       // keep its copy for no signal here as it does on the live site.
       if (h['content-security-policy']) {
         h['content-security-policy'] = String(h['content-security-policy']).replace(/;?\s*upgrade-insecure-requests/g, '');
+      }
+      // The page as it comes with a visit counter that an ad blocker stops:
+      // its script fails at once, whatever the signal.
+      if (act === 'blocked-counter') {
+        const parts = [];
+        r.on('data', (c) => parts.push(c));
+        r.on('end', () => {
+          delete h['content-length']; delete h.etag; delete h['content-encoding'];
+          res.writeHead(r.statusCode, h);
+          res.end(Buffer.concat(parts).toString('utf8').replace('</body>', '<script defer src="/counter-stopped.js"></script></body>'));
+        });
+        return;
       }
       // A new version of the site went live: the page asks for a file with
       // another name.
