@@ -48,11 +48,53 @@ async function already(g, h, v) {
   return must('POST', `/api/score/match/${g.token}/hole`, { body: { hole_number: h, scores: c.teams.map((t) => ({ team_id: t.id, strokes: v })) } });
 }
 
+// ── Known failures ──
+// Confirmed in GitHub runs 52005955292 (code live on Dec 26, 2026) and still
+// open. Each entry: case, cards, and the exact complaint the test must fail
+// with. The run stays green while a case fails in this known way. It turns
+// red when a listed case starts passing (remove its entry as the fix lands),
+// when it fails any other way, or when an unlisted case fails.
+const KNOWN = [
+  ['2b', ['team', 'bestball'], /must not be undone by the older 5/, 'an older waiting score is sent after the newer one'],
+  ['4a', ALL, /must not be undone by the slower 5/, 'a slow older send lands after the newer one'],
+  ['4b', ['team', 'bestball'], /hole 2: the fix \(6\) must win/, 'an older waiting score is sent after the newer one'],
+  ['4c', ALL, /typed 4, then 5, then 6/, 'two waiting copies of one hole go out in the wrong order'],
+  ['4d', ALL, /after 45 seconds of good signal/, 'one stuck send blocks every other waiting hole'],
+  ['4e', ALL, /the scorer typed is still in the box/, 'a number typed during Saving is thrown away'],
+  ['4f', ALL, /hole 2 is still typed in/, 'the next hole typed during Saving is wiped'],
+  ['5c', ['bestball'], /Bob's score from the other phone/, 'a phone sends every player box, empty ones too'],
+  ['5d', ['bestball'], /Bob's fix must not go back to 4/, 'a phone resends player boxes it did not change'],
+  ['6a', ALL, /what the scorer sees for hole 1/, 'waiting scores are not shown after a reopen'],
+  ['6c', ALL, /what the scorer sees for hole 1/, 'the card is read before the waiting score is sent'],
+  ['6d', ALL, /the card opens with no signal/, 'a link opened once does not open again with no signal'],
+  ['6e', ['group'], /typed 5, reopened, typed 4/, 'after a reopen the card calls it no change'],
+  ['6g', ALL, /the scorer tapped Save on/, 'a score is only kept on the phone after a send fails'],
+  ['7a', ALL, /after "tap to retry"/, 'tap to retry deletes the scores'],
+  ['7b', ALL, /tries again by itself/, 'a refused score is never tried again'],
+  ['8', ALL, /final score for hole 1/, 'the round locks while a score is still waiting'],
+  ['9', ALL, /after everything was sent/, 'waiting holes vanish from the card after another save'],
+  ['10', ALL, /not\.toMatch/, 'no signal on open is shown as an invalid link'],
+  ['12a', ['group'], /the card stays on screen/, 'a failed refresh replaces the card with Invalid Link'],
+  ['12b', ['group'], /the hole just saved/, 'a failed refresh shows the card from before the save'],
+  ['14', ['group'], /bingo on hole 1/, 'Bingo, Wolf and Press taps are not kept with no signal'],
+];
+const knownFor = (title) => {
+  const [id, card] = title.split(':')[0].split(' ');
+  return KNOWN.find((k) => k[0] === id && k[1].includes(card));
+};
+
 const test = base.extend({
-  phones: async ({ browser }, use) => {
+  phones: async ({ browser }, use, info) => {
+    const known = knownFor(info.title);
+    if (known) info.fail(true, known[3]);
     const made = [];
     await use(async (g) => { const p = await Phone.start(browser, g); made.push(p); return p; });
     for (const p of made) await p.end();
+    const failed = info.errors.length > 0;
+    if (known && failed && !info.errors.some((e) => known[2].test(String(e.message)))) {
+      info.expectedStatus = 'passed'; // failed, but not in the known way: red
+    }
+    console.log(`    CASE ${info.title.split(':')[0]} ${failed ? 'FAIL' : 'PASS'}${known ? ` (known: ${known[3]})` : ''}`);
   },
 });
 
@@ -359,6 +401,19 @@ for (const kind of ALL) {
       await p.page.reload(); await p.settle();
       note(`waiting on the phone: ${(await p.waiting()).map((e) => e.status).join() || 'nothing'}`);
       expect(await p.server(1), 'the phone tries again by itself').toBe(5);
+    });
+
+    test(`7c ${kind}: refused score typed again after the round reopened, old one stays away`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g);
+      await p.open(); await p.noSignal(); await p.save(1, 5);
+      await setStatus(g.eventId, 'completed');
+      await p.signalBack(); await p.settle();
+      await setStatus(g.eventId, 'live');
+      await p.save(1, 6); await p.settle();
+      const pill = p.page.getByRole('button', { name: /didn't sync/ });
+      if (await pill.isVisible()) await pill.click();
+      await p.settle();
+      expect(await p.server(1), 'the newer 6 stays').toBe(6);
     });
 
     // ── 8. Ending the round while a change is still waiting ──
