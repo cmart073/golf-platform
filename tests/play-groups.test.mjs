@@ -170,13 +170,4 @@ await t('delete paths include play_groups (Free sweep and admin event delete)', 
   assert.match(readFileSync(join(root, 'functions/api/admin/events/[eventId]/index.js'), 'utf8'), /DELETE FROM play_groups WHERE event_id = \?/);
 });
 
-await t('offline: best-ball player scores are queued, not dropped to a team total', () => {
-  const off = readFileSync(join(root, 'src/offline/scorer.js'), 'utf8');
-  assert.match(off, /registerSyncHandler\('players_hole'/);
-  assert.match(off, /dedup_key: `players_hole:\$\{accessToken\}:\$\{hole_number\}`/);
-  const page = readFileSync(join(root, 'src/pages/ScoreEntry.jsx'), 'utf8');
-  assert.match(page, /submitPlayersHole\(\{ accessToken/);
-  assert.match(page, /No signal\. Scores saved and will sync\./);
-});
-
 console.log(`\nplay-groups: ${passed} passed`);

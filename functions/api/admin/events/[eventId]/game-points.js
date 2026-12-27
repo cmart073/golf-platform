@@ -1,4 +1,6 @@
 import { newId, json, err, now } from '../../../../_shared.js';
+import { gameCell } from '../../../../_cells.js';
+import { writeAsNow } from '../../../../_typed.js';
 
 const ALLOWED = ['bingo', 'bango', 'bongo', 'nassau_front', 'nassau_back', 'nassau_overall', 'wolf', 'nine_points'];
 
@@ -27,15 +29,15 @@ export async function onRequestPost(context) {
   ).bind(eventId, team_id, hole, game_type).first();
 
   const ts = now();
-  if (existing) {
-    await db.prepare(
-      'UPDATE game_points SET points = ?, updated_at = ? WHERE id = ?'
-    ).bind(pts, ts, existing.id).run();
-  } else {
-    await db.prepare(
+  const change = existing
+    ? db.prepare('UPDATE game_points SET points = ?, updated_at = ? WHERE id = ?').bind(pts, ts, existing.id)
+    : db.prepare(
       'INSERT INTO game_points (id, event_id, team_id, hole_number, game_type, points, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    ).bind(newId('gp_'), eventId, team_id, hole, game_type, pts, ts, ts).run();
-  }
+    ).bind(newId('gp_'), eventId, team_id, hole, game_type, pts, ts, ts);
+  // FL-84: Bingo Bango Bongo with its time, so an older tap from a phone
+  // can't undo it.
+  if (['bingo', 'bango', 'bongo'].includes(game_type)) await writeAsNow(db, eventId, gameCell(hole, game_type), [change]);
+  else await change.run();
 
   return json({ success: true });
 }

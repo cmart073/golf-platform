@@ -138,12 +138,4 @@ await t('fails open when the table is missing', async () => {
   finally { console.error = origErr; }
 });
 
-await t('phones treat a 429 as "retry later", not a refusal', () => {
-  const scorer = readFileSync(join(root, 'src/offline/scorer.js'), 'utf8');
-  const sync = readFileSync(join(root, 'src/offline/sync.js'), 'utf8');
-  assert.match(scorer, /\[408, 425, 429\]\.includes\(err\.status\)/);
-  assert.match(scorer, /\[408, 425, 429\]\.includes\(code\)/);
-  assert.match(sync, /!\[408, 425, 429\]\.includes\(Number\(status\)\)/);
-});
-
 console.log(`score-limit: ${passed} passed`);

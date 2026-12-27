@@ -1,4 +1,6 @@
 import { newId, json, err, now } from '../../../../_shared.js';
+import { wolfCell } from '../../../../_cells.js';
+import { writeTyped } from '../../../../_typed.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -14,6 +16,7 @@ export async function onRequestPost(context) {
 
   if (!hole_number || !wolf_team_id) return err('hole_number and wolf_team_id required');
   const holeNum = parseInt(hole_number);
+  if (isNaN(holeNum)) return err('Invalid hole number');
 
   const scorer = await loadScorer(db, scorerToken, (col) => `SELECT id, holes, status, locked_at FROM events WHERE ${col} = ?`);
   const event = scorer?.event || null;
@@ -36,19 +39,18 @@ export async function onRequestPost(context) {
   if (partner_team_id === wolf_team_id) return err('Wolf cannot be their own partner');
 
   const ts = now();
-  const existing = await db.prepare(
-    'SELECT id FROM wolf_picks WHERE event_id = ? AND hole_number = ?'
-  ).bind(event.id, holeNum).first();
+  // FL-84: typed last wins (functions/_typed.js).
+  const cell = wolfCell(holeNum);
+  const { stamps } = await writeTyped(db, event.id, [{
+    cell, typed_at: body.typed_at,
+    write: (g) => [db.prepare(
+      `INSERT INTO wolf_picks (id, event_id, hole_number, wolf_team_id, partner_team_id, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${g.sql}
+       ON CONFLICT(event_id, hole_number) DO UPDATE SET
+         wolf_team_id = excluded.wolf_team_id, partner_team_id = excluded.partner_team_id, updated_at = excluded.updated_at`
+    ).bind(newId('wp_'), event.id, holeNum, wolf_team_id, partner_team_id || null, ts, ts, ...g.binds)],
+  }]);
+  const pick = await db.prepare('SELECT wolf_team_id, partner_team_id FROM wolf_picks WHERE event_id = ? AND hole_number = ?').bind(event.id, holeNum).first();
 
-  if (existing) {
-    await db.prepare(
-      'UPDATE wolf_picks SET wolf_team_id = ?, partner_team_id = ?, updated_at = ? WHERE id = ?'
-    ).bind(wolf_team_id, partner_team_id || null, ts, existing.id).run();
-  } else {
-    await db.prepare(
-      'INSERT INTO wolf_picks (id, event_id, hole_number, wolf_team_id, partner_team_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(newId('wp_'), event.id, holeNum, wolf_team_id, partner_team_id || null, ts, ts).run();
-  }
-
-  return json({ success: true, hole_number: holeNum });
+  return json({ success: true, hole_number: holeNum, cells: { [cell]: { v: pick || null, t: stamps[cell] ?? null } } });
 }

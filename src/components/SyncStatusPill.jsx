@@ -1,96 +1,104 @@
-import React, { useEffect, useState } from 'react';
-import { listAll, subscribe, remove as removeEntry } from '../offline/queue.js';
-import { syncOnce } from '../offline/sync.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { discard } from '../offline/outbox.js';
+import { boxInWords, offCard } from '../offline/card.js';
 
-// Small pill rendered on scorer pages. States, in order of severity:
-//   • offline + queued       → "📡 Offline · N saved locally"
-//   • online + queued        → "↻ Syncing N…"
-//   • online + failed entries → "⚠ N didn't sync — tap to retry"
-//   • online + idle          → "✓ All synced"  (auto-fades after 4s)
-//   • brand new, no traffic  → renders nothing
+// Small pill on the scorecards (FL-84), for this card's scores only:
+//   • not even stored   → "⚠ 2 not sent. Keep this page open"
+//   • waiting, no signal → "📡 No signal · 2 saved on this phone"
+//   • waiting            → "↻ Sending 2…"
+//   • refused            → "⚠ 2 didn't sync. Tap to retry"
+//   • just finished      → "✓ All synced" (4 seconds)
+// A tap tries everything again. If the server still says no, it lists what
+// is kept and why; only "Remove" there takes a score off the phone.
 
-export default function SyncStatusPill() {
-  const [entries, setEntries] = useState([]);
+const WHAT = { press: 'press', mulligan: 'mulligan' };
+
+function count(rows) {
+  return rows.reduce((n, r) => n + (r.cells ? Object.keys(r.cells).length : 1), 0);
+}
+
+// What a row holds, a line for each score.
+function inWords(ctx, r) {
+  if (r.cells) return Object.entries(r.cells).map(([cell, c]) => c.say || boxInWords(ctx, cell, c.v));
+  const hole = r.body?.hole_number;
+  return [`${hole ? `Hole ${hole}, ` : ''}${r.say || WHAT[r.api] || 'this card'}`];
+}
+
+// card: from useCard.
+export default function SyncStatusPill({ card }) {
+  const { rows, ctx } = card;
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [showSynced, setShowSynced] = useState(false);
-  const [hadActivity, setHadActivity] = useState(false);
-
-  const refresh = async () => {
-    try {
-      const all = await listAll();
-      setEntries(all);
-      if (all.length > 0) setHadActivity(true);
-      // Briefly flash "All synced" right after the queue drains.
-      if (all.length === 0 && hadActivity) {
-        setShowSynced(true);
-        setTimeout(() => setShowSynced(false), 4000);
-      }
-    } catch { /* IDB may be unavailable; render nothing */ }
-  };
+  const [done, setDone] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const had = useRef(false);
 
   useEffect(() => {
-    refresh();
-    const unsub = subscribe(refresh);
-    const onOnline  = () => { setOnline(true); refresh(); };
-    const onOffline = () => { setOnline(false); refresh(); };
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    const interval = setInterval(refresh, 5000);
-    return () => {
-      unsub();
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-      clearInterval(interval);
-    };
-  }, [hadActivity]);
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
 
-  const failed = entries.filter((e) => e.status === 'failed');
-  const pending = entries.filter((e) => e.status !== 'failed');
+  // Say so once, when the last waiting score is in.
+  useEffect(() => {
+    if (rows.length) { had.current = true; setDone(false); return undefined; }
+    setOpen(false);
+    if (!had.current) return undefined;
+    had.current = false;
+    setDone(true);
+    const t = setTimeout(() => setDone(false), 4000);
+    return () => clearTimeout(t);
+  }, [rows.length === 0]); // eslint-disable-line
 
-  let label = null;
-  let color = '#475569';
-  let bg = '#f1f5f9';
+  const failed = rows.filter((r) => r.status === 'failed');
+  const waiting = rows.filter((r) => r.status !== 'failed');
 
-  if (!online && pending.length > 0) {
-    label = `📡 Offline · ${pending.length} saved locally`;
-    bg = '#fef3c7'; color = '#92400e';
-  } else if (failed.length > 0) {
-    label = `⚠ ${failed.length} didn't sync — tap to retry`;
-    bg = '#fee2e2'; color = '#b91c1c';
-  } else if (pending.length > 0) {
-    label = `↻ Syncing ${pending.length}…`;
-    bg = '#dbeafe'; color = '#1e40af';
-  } else if (showSynced) {
-    label = '✓ All synced';
-    bg = '#dcfce7'; color = '#166534';
-  } else if (!online && hadActivity) {
-    label = '📡 Offline';
-    bg = '#fef3c7'; color = '#92400e';
-  }
+  const loose = rows.filter((r) => r.loose);
 
-  if (!label) return null;
+  let look = null;
+  if (loose.length) look = [`⚠ ${count(loose)} not sent. Keep this page open`, '#fee2e2', '#b91c1c'];
+  else if (waiting.length && !online) look = [`📡 No signal · ${count(waiting)} saved on this phone`, '#fef3c7', '#92400e'];
+  else if (failed.length) look = [busy ? '↻ Trying again…' : `⚠ ${count(failed)} didn't sync. Tap to retry`, '#fee2e2', '#b91c1c'];
+  else if (waiting.length) look = [`↻ Sending ${count(waiting)}…`, '#dbeafe', '#1e40af'];
+  else if (done) look = ['✓ All synced', '#dcfce7', '#166534'];
+  const sheet = open && failed.length > 0;
+  if (!look && !sheet) return null;
 
-  const handleClick = async () => {
-    if (failed.length > 0) {
-      // Retry: nudge each failed entry back to pending then drain.
-      for (const e of failed) {
-        try { await removeEntry(e.id); } catch {}
-      }
-    }
-    syncOnce();
-    refresh();
+  const retry = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { left } = await card.sendAll();
+      setOpen(left.some((r) => r.status === 'failed'));
+    } finally { setBusy(false); }
   };
 
   return (
-    <button
-      onClick={handleClick}
-      style={{
-        position: 'fixed', bottom: 16, right: 16, zIndex: 50,
-        background: bg, color, border: 0, padding: '0.5rem 0.85rem',
-        borderRadius: 999, fontSize: '0.85rem', fontWeight: 600,
-        boxShadow: '0 2px 6px rgba(0,0,0,0.12)', cursor: 'pointer',
-      }}
-      title="Tap for details"
-    >{label}</button>
+    <>
+      {sheet && (
+        <div className="sync-sheet" role="dialog" aria-label="Scores that didn't sync">
+          <div className="sync-sheet-title">{loose.length ? 'Not sent. Keep this page open' : 'Kept on this phone'}</div>
+          {failed.map((r) => (
+            <div key={r.id} className="sync-sheet-row">
+              <div>
+                {inWords(ctx, r).map((line) => <strong key={line} style={{ display: 'block' }}>{line}</strong>)}
+                <div className="sync-sheet-why">{offCard(ctx, r) ? "This player isn't on the card anymore, so it can't count." : r.last_error}</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm"
+                onClick={() => { if (window.confirm('Remove this from the phone? It has not been sent.')) discard(r.id); }}>Remove</button>
+            </div>
+          ))}
+          <div className="sync-sheet-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={retry} disabled={busy}>{busy ? 'Trying…' : 'Try again'}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(false)}>Close</button>
+          </div>
+        </div>
+      )}
+      {!sheet && (
+        <button type="button" className="sync-pill" onClick={retry} style={{ background: look[1], color: look[2] }} title="Tap for details">{look[0]}</button>
+      )}
+    </>
   );
 }

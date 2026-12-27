@@ -20,5 +20,10 @@ export async function onRequestDelete(context) {
     db.prepare('DELETE FROM teams WHERE id = ?').bind(teamId),
   ]);
 
+  // FL-84: and the typed times of its boxes.
+  try {
+    await db.prepare('DELETE FROM score_stamps WHERE event_id = ? AND cell >= ? AND cell < ?').bind(eventId, `t:${teamId}:`, `t:${teamId};`).run();
+  } catch { /* table not there yet */ }
+
   return json({ success: true, deleted_team: team.team_name });
 }

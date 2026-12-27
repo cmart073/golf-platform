@@ -2,12 +2,20 @@
 // no signal. It only handles players' pages and their data. Admin pages,
 // admin API calls and Cloudflare Access are never touched, so sign-in keeps
 // working exactly as before.
-const VERSION = 'v3';
-const SHELL = `fl-shell-${VERSION}`;
-const ASSETS = `fl-assets-${VERSION}`;
-const DATA = `fl-data-${VERSION}`;
+//
+// The saved page and its files are kept as a set (FL-84): the page is only
+// replaced once every file the new one needs is saved too. So a phone that
+// opened a link once can open it again with no signal, and a new version
+// going live mid-round never leaves it with half a site.
+const SHELL = 'fl-shell-v4';
+// Same names as before on purpose: a new version of this file must not
+// throw away what a phone on the course already has.
+const ASSETS = 'fl-assets-v3';
+const DATA = 'fl-data-v3';
 const KEEP = [SHELL, ASSETS, DATA];
+const PAGE = '/index.html';
 const NAV_TIMEOUT_MS = 4000;
+const FILES_TIMEOUT_MS = 6000;
 
 // Pages a golfer or spectator opens from a QR code or a shared link.
 const PLAYER_PAGE = /^\/(score|match|o)\//;
@@ -17,11 +25,40 @@ const PLAYER_DATA = /^\/api\/(score\/[^/]+\/context|score\/match\/[^/]+\/context
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL)
-      .then((c) => c.addAll(['/index.html', '/brand/fairways-live-logo-dark.svg', '/favicon.svg']))
+    fetch(PAGE, { cache: 'no-cache' })
+      .then((res) => { if (!res.ok) throw new Error(`page answered ${res.status}`); return savePage(res); })
+      .then(() => caches.open(SHELL))
+      .then((c) => c.addAll(['/brand/fairways-live-logo-dark.svg', '/favicon.svg']))
       .then(() => self.skipWaiting())
   );
 });
+
+// Save a page once all its built files are saved. The copy is made fresh,
+// because the site answers /index.html with a redirect and browsers refuse
+// a redirected copy when a page is opened.
+async function savePage(res) {
+  const html = await res.text();
+  const files = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))];
+  if (!files.length) throw new Error('not the app page');
+  await Promise.all(files.map(async (f) => {
+    const got = await asset(new Request(f));
+    if (!got.ok || isHtml(got)) throw new Error(`missing ${f}`);
+  }));
+  // Everything arrived. From here on the only trouble is keeping it.
+  try {
+    const kept = await caches.open(ASSETS);
+    for (const f of files) if (!(await kept.match(f))) throw new Error(`could not keep ${f}`);
+    await keepPage(res, html);
+  } catch (e) { e.arrived = true; throw e; }
+}
+
+async function keepPage(res, html) {
+  const headers = new Headers(res.headers);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  const page = new Response(html, { status: 200, headers });
+  await (await caches.open(SHELL)).put(PAGE, page);
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -48,17 +85,24 @@ async function trim(cacheName, max) {
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
 }
 
-// Player page: try the network briefly, fall back to the saved app shell.
-async function playerPage(request) {
+// Player page: the site's own page when it and all its files arrive in time,
+// else the last complete copy on this phone. A slow update keeps loading in
+// the background for next time.
+async function playerPage(event) {
   const cache = await caches.open(SHELL);
+  const saved = await cache.match(PAGE);
   try {
-    const res = await withTimeout(fetch(request), NAV_TIMEOUT_MS);
-    if (usable(res)) cache.put('/index.html', res.clone());
+    const res = await withTimeout(fetch(event.request), NAV_TIMEOUT_MS);
+    if (!usable(res)) return res;
+    const saving = savePage(res.clone());
+    event.waitUntil(saving.catch(() => {}));
+    // A phone with no room left can't keep the new page, but it can show it:
+    // only a page whose files didn't arrive gives way to the saved one.
+    if (saved) await withTimeout(saving, FILES_TIMEOUT_MS).catch((e) => { if (!e.arrived) throw e; });
     return res;
-  } catch {
-    const cached = await cache.match('/index.html');
-    if (cached) return cached;
-    throw new Error('offline and no saved copy');
+  } catch (e) {
+    if (saved) return saved;
+    throw e;
   }
 }
 
@@ -78,7 +122,8 @@ async function asset(request) {
   if (cached) await cache.delete(request);
   const res = await fetch(request);
   if (usable(res) && !isHtml(res)) {
-    cache.put(request, res.clone());
+    // No room left on the phone is no reason to fail the page.
+    try { await cache.put(request, res.clone()); } catch { return res; }
     trim(ASSETS, 80);
   }
   return res;
@@ -96,8 +141,11 @@ async function playerData(request) {
     return res;
   } catch (e) {
     const cached = await cache.match(request);
-    if (cached) return cached;
-    throw e;
+    if (!cached) throw e;
+    // Marked, so the page knows this is the phone's copy, not the server's.
+    const headers = new Headers(cached.headers);
+    headers.set('X-FL-Saved', '1');
+    return new Response(cached.body, { status: cached.status, headers });
   }
 }
 
@@ -124,7 +172,7 @@ self.addEventListener('fetch', (event) => {
     // The leaderboard embed (FL-20) runs inside other websites: network only.
     if (p.startsWith('/embed/')) return;
     if (request.mode === 'navigate') {
-      if (PLAYER_PAGE.test(p)) event.respondWith(playerPage(request));
+      if (PLAYER_PAGE.test(p)) event.respondWith(playerPage(event));
       return;
     }
     if (p.startsWith('/assets/')) return event.respondWith(asset(request));

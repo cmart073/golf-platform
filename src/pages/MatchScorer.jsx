@@ -1,8 +1,10 @@
 import { resultLine, shareText } from '../lib/shareResult';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { submitMatchHole as submitMatchHoleQueued } from '../offline/scorer';
+import { useCard, useDrafts, useSaving, onTyped, savedNote, holdsNote, overruledNote, NEWS_MS } from '../offline/useCard';
+import { holeCell, yourHoleCell, gameCell, wolfCell } from '../offline/card.js';
+import { NoSignal, KeptOnPhone, StaleNote, WaitingLegend } from '../components/CardStates';
 import SyncStatusPill from '../components/SyncStatusPill';
 import { EventRules } from '../components/GameGuide';
 import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
@@ -318,14 +320,8 @@ function GroupLinks({ groups, showToast }) {
 export default function MatchScorer() {
   usePageTitle('Scorecard');
   const { scorerToken } = useParams();
-  const [ctx, setCtx] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [selectedHole, setSelectedHole] = useState(1);
-  const [holeScores, setHoleScores] = useState({}); // { team_id: strokes_string }
   const [holeErrors, setHoleErrors] = useState({}); // { team_id: message } for boxes that need fixing
-  const [saving, setSaving] = useState(false);
-  const [bbbSaving, setBbbSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [showStandings, setShowStandings] = useState(false);
   const [roundBusy, setRoundBusy] = useState(false);
@@ -335,41 +331,50 @@ export default function MatchScorer() {
   const [showStakes, setShowStakes] = useState(false); // FL-21
   const navigate = useNavigate();
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
+  const toastTimer = useRef(null);
+  const showToast = (msg, ms = 2500) => {
+    if (!msg) return;
+    clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = setTimeout(() => setToast(''), ms);
+  };
 
-  const load = useCallback(async () => {
-    try {
-      const data = await api.getMatchContext(scorerToken);
-      setCtx(data);
-      // FL-18: a paid group's phone remembers its scorecard so the season
-      // page can offer Rematch on earlier rounds.
-      if (data?.group_round && !data.self_serve && !data.group) saveGroupScorer(orgSlugFromLinks(data.links), `/match/${scorerToken}`);
-    } catch (e) { setError(e.expired ? 'expired' : e.message); }
-    finally { setLoading(false); }
-  }, [scorerToken]);
+  // FL-84: the card is the server's, plus what still waits on this phone.
+  const card = useCard({
+    kind: 'group',
+    token: scorerToken,
+    onNews: (n) => showToast(n.type === 'dropped' ? n.message
+      : overruledNote(n.boxes, (b) => ctxRef.current?.teams.find((t) => t.id === b.team)?.team_name), NEWS_MS),
+  });
+  const { ctx } = card;
+  const load = card.refresh;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  const holeRef = useRef(selectedHole);
+  holeRef.current = selectedHole;
+  const drafts = useDrafts(scorerToken);
+  const saving = useSaving(drafts);
 
-  useEffect(() => { load(); }, [load]);
-
-  // Populate hole score inputs when hole or ctx changes
+  // FL-18: a paid group's phone remembers its scorecard so the season
+  // page can offer Rematch on earlier rounds.
+  const paidGroup = !!(ctx?.group_round && !ctx.self_serve && !ctx.group);
+  const seasonOrg = paidGroup ? orgSlugFromLinks(ctx.links) : null;
   useEffect(() => {
-    if (!ctx) return;
-    const scores = {};
-    ctx.teams.forEach(t => {
-      const s = t.scores[selectedHole];
-      scores[t.id] = s != null ? String(s) : '';
-    });
-    setHoleScores(scores);
-    setHoleErrors({});
-  }, [selectedHole, ctx]);
+    if (paidGroup) saveGroupScorer(seasonOrg, `/match/${scorerToken}`);
+  }, [paidGroup, seasonOrg, scorerToken]);
 
-  if (loading) return <div className="score-page"><div className="loading">Loading...</div></div>;
-  if (error === 'expired') return <FreeExpired />;
-  if (error) return (
+  useEffect(() => { setHoleErrors({}); drafts.dropBlanks(selectedHole); }, [selectedHole]); // eslint-disable-line
+
+  if (card.state === 'loading') return <div className="score-page"><div className="loading">Loading...</div></div>;
+  if (card.state === 'nosignal') return <NoSignal onRetry={card.refresh} waiting={card.rows.length} />;
+  if (card.state === 'gone' && card.error?.expired) return <FreeExpired />;
+  if (card.state === 'gone') return (
     <div className="score-page">
       <div className="card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
         <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>⛳</div>
         <h2 style={{ color: 'var(--red-500)', marginBottom: '0.5rem' }}>Invalid Link</h2>
         <p style={{ color: 'var(--slate-500)' }}>This scorer link is not valid.</p>
+        <KeptOnPhone waiting={card.rows.length} />
       </div>
     </div>
   );
@@ -383,26 +388,14 @@ export default function MatchScorer() {
   const hasJM = enabledGames.includes('jeff_martin');
 
   const handleSetYourHole = async (teamId, playerIndex) => {
-    try {
-      await api.submitMatchYourHole(scorerToken, {
-        team_id: teamId,
-        hole_number: selectedHole,
-        player_index: playerIndex,
-      });
-      await load();
-    } catch (e) { showToast('Error: ' + e.message); }
+    const answer = await card.saveBoxes('your-hole', selectedHole, { [yourHoleCell(teamId, selectedHole)]: playerIndex });
+    showToast(savedNote(answer, playerIndex === null ? 'Cleared' : 'Saved ✓'));
   };
 
   const handleMulliganDelta = async (teamId, playerIndex, delta) => {
-    try {
-      await api.submitMatchMulligan(scorerToken, {
-        team_id: teamId,
-        player_index: playerIndex,
-        hole_number: selectedHole,
-        delta,
-      });
-      await load();
-    } catch (e) { showToast('Error: ' + e.message); }
+    const answer = await card.addOne('mulligan', { team_id: teamId, player_index: playerIndex, hole_number: selectedHole, delta }, `${teamId}:${playerIndex}`, `${teams.find((t) => t.id === teamId)?.players?.[playerIndex] || 'player'}: mulligan ${delta > 0 ? 'used' : 'taken back'}`);
+    if (answer.dropped) return; // the reason is already on screen
+    showToast(savedNote(answer, delta > 0 ? 'Mulligan logged ✓' : 'Mulligan removed'));
   };
   // Free groups run their own round from this link: start a draft round,
   // finish it so it counts in the season, then play the next one.
@@ -452,19 +445,41 @@ export default function MatchScorer() {
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
     if (action === 'finish' && !window.confirm(selfServe ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
+    if (action === 'finish') {
+      const unsaved = unsavedHoles();
+      if (unsaved.length) {
+        setSelectedHole(unsaved[0]);
+        showToast(`Hole ${unsaved[0]} has a score you typed but didn't save.`);
+        return;
+      }
+    }
     setRoundBusy(true);
     try {
+      // Everything on this phone goes in before the round locks (FL-84).
+      let off = [];
+      if (action === 'finish') {
+        const sent = await card.sendAll();
+        if (sent.holds.length) { showToast(holdsNote(sent.holds, 'finished'), NEWS_MS); return; }
+        off = sent.off;
+      }
       const r = await api.matchRound(scorerToken, action);
       if (action === 'rematch' && r.scorer_url) {
         if (selfServe) saveFreeRound({ ...r, players: teams.map((t) => t.team_name) });
         else saveGroupScorer(orgSlugFromLinks(r), r.scorer_url);
-        setCtx(null); setLoading(true); setSelectedHole(1);
+        setSelectedHole(1);
         navigate(r.scorer_url);
         return;
       }
-      showToast(action === 'start' ? 'Round started' : 'Round finished');
+      if (r.status) card.patch((c) => ({ ...c, event: { ...c.event, status: r.status, locked_at: r.locked_at || c.event.locked_at } }));
+      if (off.length) showToast("Round finished. A score for a player who isn't on the card anymore was left out.", NEWS_MS);
+      else showToast(action === 'start' ? 'Round started' : 'Round finished');
       await load();
-    } catch (e) { showToast('Error: ' + e.message); }
+    } catch (e) {
+      // The answer may have been lost on the way: show what the server has.
+      const now = (await load())?.event?.status;
+      if (action === 'finish' && now === 'completed') showToast('Round finished');
+      else showToast(e.fromServer ? 'Error: ' + e.message : 'No signal. Try again in a moment.');
+    }
     finally { setRoundBusy(false); }
   };
 
@@ -480,29 +495,18 @@ export default function MatchScorer() {
   const wolfOrder = teams.length > 0 ? teams[(selectedHole - 1) % teams.length] : null;
 
   const handleWolfPick = async (partnerId) => {
-    try {
-      await api.submitMatchWolf(scorerToken, {
-        hole_number: selectedHole,
-        wolf_team_id: wolfOrder.id,
-        partner_team_id: partnerId,
-      });
-      showToast(partnerId ? `Wolf picked partner` : `🐺 LONE WOLF!`);
-      await load();
-    } catch (e) { showToast('Error: ' + e.message); }
+    const answer = await card.saveBoxes('wolf', selectedHole, {
+      [wolfCell(selectedHole)]: { wolf_team_id: wolfOrder.id, partner_team_id: partnerId },
+    });
+    showToast(savedNote(answer, partnerId ? `Wolf picked partner` : `🐺 LONE WOLF!`));
   };
 
   // Press handler
   const handlePress = async (gameType) => {
     const pressTeam = teams[0]; // first team presses by default — could be expanded
-    try {
-      await api.submitMatchPress(scorerToken, {
-        team_id: pressTeam.id,
-        game_type: gameType,
-        hole_number: selectedHole,
-      });
-      showToast(`🔥 PRESS on ${gameType.replace('_', ' ')}!`);
-      await load();
-    } catch (e) { showToast('Error: ' + e.message); }
+    const answer = await card.addOne('press', { team_id: pressTeam.id, game_type: gameType, hole_number: selectedHole });
+    if (answer.dropped) return;
+    showToast(savedNote(answer, `🔥 PRESS on ${gameType.replace('_', ' ')}!`));
   };
 
   // Count holes with all scores entered
@@ -510,87 +514,73 @@ export default function MatchScorer() {
     teams.every(t => t.scores[h.hole_number] != null)
   ).length;
 
+  // What each box shows: what's typed and not saved yet, else the score.
+  const savedText = (t, h) => (t.scores[h] != null ? String(t.scores[h]) : '');
+  const textOf = (t) => drafts.get(selectedHole, t.id) ?? savedText(t, selectedHole);
+  const unsavedHoles = () => drafts.holes().filter((h) => teams.some((t) => {
+    const text = drafts.latest(h)[t.id];
+    return text != null && text !== '' && text !== savedText(t, h);
+  }));
+  const isSaving = saving.on(selectedHole);
+  const notSaved = !isSaving && unsavedHoles().includes(selectedHole);
+  const anyWaiting = teams.some((t) => Object.keys(t.waiting || {}).length > 0);
+
+  // After a save, move on, unless the scorer already did or is still typing.
+  const moveOn = (hole) => {
+    if (holeRef.current !== hole || Object.keys(drafts.latest(hole)).length) return;
+    setSelectedHole((hole % holes.length) + 1);
+  };
+
   const handleSaveHole = async () => {
-    // Check every box before sending. A blank box is fine (partial hole); a
-    // 0, 21 or typo is shown on its box and nothing is sent.
-    // Send only boxes this phone changed from what it loaded: several carts
-    // share one scorer link (Crew, Trip), and resending a value loaded earlier
-    // would undo another cart's newer correction on this hole.
-    const scores = [];
+    // Check every box before saving. A blank box is fine (partial hole); a
+    // 0, 21 or typo is shown on its box and nothing is saved.
+    // Only boxes this phone changed are saved: several carts share one
+    // scorer link (Crew, Trip), and resending a value loaded earlier would
+    // undo another cart's newer correction on this hole. The number already
+    // there, typed again, does count: another phone may hold an older one.
+    const hole = selectedHole;
+    const texts = drafts.latest(hole);
+    const boxes = {};
     const errors = {};
     let filled = 0;
     for (const t of teams) {
-      const raw = String(holeScores[t.id] ?? '').trim();
+      const raw = String(texts[t.id] ?? savedText(t, hole)).trim();
       if (raw === '') continue;
       filled++;
-      const loaded = t.scores[selectedHole];
-      if (loaded != null && raw === String(loaded)) continue;
+      if (texts[t.id] == null) continue;
       const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
       if (!(n >= 1 && n <= 20)) { errors[t.id] = 'Enter 1 to 20'; continue; }
-      scores.push({ team_id: t.id, strokes: n });
+      boxes[holeCell(t.id, hole)] = n;
     }
-    const badIds = Object.keys(errors);
-    if (badIds.length > 0) {
+    if (Object.keys(errors).length > 0) {
       setHoleErrors(errors);
       const first = teams.find(t => errors[t.id]);
       showToast(`Fix ${first ? first.team_name + "'s" : 'the'} score (1 to 20)`);
       return;
     }
     setHoleErrors({});
-    if (scores.length === 0) {
+    if (Object.keys(boxes).length === 0) {
       if (filled === 0) { showToast('Enter at least one score'); return; }
-      showToast(`Hole ${selectedHole} has no changes`);
-      setSelectedHole((selectedHole % holes.length) + 1);
+      drafts.saved(hole, texts);
+      showToast(`Hole ${hole} has no changes`);
+      moveOn(hole);
       return;
     }
-    setSaving(true);
-    try {
-      const outcome = await submitMatchHoleQueued({ scorerToken, hole_number: selectedHole, scores });
-      if (outcome.queued) {
-        showToast(`Hole ${selectedHole} saved locally — will sync when online`);
-        // No reload offline: record what this phone queued as its new baseline,
-        // so changing a box back to its old value later still gets sent.
-        const sent = Object.fromEntries(scores.map(s => [s.team_id, s.strokes]));
-        const hole = selectedHole;
-        setCtx(prev => prev && ({
-          ...prev,
-          teams: prev.teams.map(t => (t.id in sent
-            ? { ...t, scores: { ...t.scores, [hole]: sent[t.id] } }
-            : t)),
-        }));
-      } else {
-        showToast(`Hole ${selectedHole} saved ✓`);
-        await load();
-      }
-      // Move on to the next hole only after a save went through.
-      setSelectedHole((selectedHole % holes.length) + 1);
-    } catch (e) {
-      // Server refused the hole (e.g. an older page sent a bad score):
-      // keep what was typed so it can be fixed.
-      showToast('Error: ' + e.message);
-    }
-    finally { setSaving(false); }
+    const answer = await saving.run(hole, () => card.saveBoxes('hole', hole, boxes));
+    drafts.saved(hole, texts);
+    showToast(savedNote(answer, `Hole ${hole} saved ✓`));
+    if (!answer.refused) moveOn(hole);
   };
 
   const handleBBBAssign = async (gameType, teamId) => {
-    setBbbSaving(true);
-    try {
-      const update = {
-        hole_number: selectedHole,
-        bingo: currentBBB.bingo || null,
-        bango: currentBBB.bango || null,
-        bongo: currentBBB.bongo || null,
-        [gameType]: teamId,
-      };
-      await api.submitMatchBBB(scorerToken, update);
-      await load();
-    } catch (e) { showToast('Error: ' + e.message); }
-    finally { setBbbSaving(false); }
+    const answer = await card.saveBoxes('bbb', selectedHole, { [gameCell(selectedHole, gameType)]: teamId });
+    if (!answer.sent) showToast(savedNote(answer));
   };
 
   return (
     <div className="ms-page">
-      <SyncStatusPill />
+      <SyncStatusPill card={card} />
+      <StaleNote show={card.stale} />
       {/* Header */}
       <div className="ms-header">
         <div className="ms-header-left">
@@ -700,7 +690,7 @@ export default function MatchScorer() {
 
           <div className="ms-score-grid">
             {teams.map(t => {
-              const val = holeScores[t.id] ?? '';
+              const val = textOf(t);
               const strokes = parseInt(val);
               const diff = !isNaN(strokes) && strokes > 0 ? strokes - currentHolePar : null;
               const yourHoleIdx = (t.your_holes || {})[selectedHole];
@@ -722,11 +712,10 @@ export default function MatchScorer() {
                         aria-invalid={holeErrors[t.id] ? 'true' : undefined}
                         aria-describedby={holeErrors[t.id] ? `ms-err-${t.id}` : undefined}
                         value={val}
-                        onChange={e => {
-                          const v = e.target.value;
-                          setHoleScores(prev => ({ ...prev, [t.id]: v }));
+                        {...onTyped((v) => {
+                          drafts.set(selectedHole, t.id, v);
                           if (holeErrors[t.id]) setHoleErrors(prev => { const n = { ...prev }; delete n[t.id]; return n; });
-                        }}
+                        })}
                         onKeyDown={e => e.key === 'Enter' && handleSaveHole()}
                         className={`ms-score-input${holeErrors[t.id] ? ' ms-score-input-error' : ''}`}
                         placeholder="—"
@@ -784,10 +773,11 @@ export default function MatchScorer() {
             className="btn btn-primary"
             style={{ width: '100%', marginTop: '0.75rem', padding: '0.7rem', fontSize: '1rem' }}
             onClick={handleSaveHole}
-            disabled={saving}
+            disabled={isSaving}
           >
-            {saving ? 'Saving...' : `Save Hole ${selectedHole}`}
+            {isSaving ? 'Saving...' : `Save Hole ${selectedHole}`}
           </button>
+          {notSaved && <div className="unsaved-note">Not saved yet. Tap Save Hole {selectedHole}.</div>}
         </div>
       )}
 
@@ -828,19 +818,19 @@ export default function MatchScorer() {
             label="Bingo" emoji="🟢" gameType="bingo"
             teams={teams} holeNum={selectedHole}
             currentTeamId={currentBBB.bingo || null}
-            onAssign={handleBBBAssign} disabled={bbbSaving}
+            onAssign={handleBBBAssign}
           />
           <BBBRow
             label="Bango" emoji="🎯" gameType="bango"
             teams={teams} holeNum={selectedHole}
             currentTeamId={currentBBB.bango || null}
-            onAssign={handleBBBAssign} disabled={bbbSaving}
+            onAssign={handleBBBAssign}
           />
           <BBBRow
             label="Bongo" emoji="🏌️" gameType="bongo"
             teams={teams} holeNum={selectedHole}
             currentTeamId={currentBBB.bongo || null}
-            onAssign={handleBBBAssign} disabled={bbbSaving}
+            onAssign={handleBBBAssign}
           />
         </div>
       )}
@@ -976,7 +966,7 @@ export default function MatchScorer() {
                           onClick={() => setSelectedHole(h.hole_number)}
                           style={{ cursor: 'pointer' }}
                         >
-                          {s ?? '—'}
+                          {t.waiting?.[h.hole_number] ? <span className="score-waiting">{s}</span> : (s ?? '—')}
                         </td>
                       );
                     })}
@@ -998,6 +988,7 @@ export default function MatchScorer() {
             </tbody>
           </table>
         </div>
+        <WaitingLegend show={anyWaiting} loose={card.rows.some((r) => r.loose)} />
       </div>
 
       {/* FL-21: points tally (paid groups, FL-29 switch on); Free sees it locked */}

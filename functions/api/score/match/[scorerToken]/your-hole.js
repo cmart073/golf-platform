@@ -4,7 +4,9 @@
 // (or clears) which teammate "owned" a hole for Jeff Martin scoring.
 
 import { isEventTokenExpired } from '../../../../_tokens.js';
-import { newId, json, err, now } from '../../../../_shared.js';
+import { json, err, now } from '../../../../_shared.js';
+import { yourHoleCell } from '../../../../_cells.js';
+import { writeTyped, setYourHole } from '../../../../_typed.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -51,23 +53,12 @@ export async function onRequestPost(context) {
     if (playerIdx >= roster.length) return err('player_index out of range for team roster');
   }
 
-  const timestamp = now();
-  if (clearing) {
-    await db.prepare('DELETE FROM hole_your_holes WHERE team_id = ? AND hole_number = ?')
-      .bind(team.id, holeNum).run();
-  } else {
-    const existing = await db.prepare(
-      'SELECT id FROM hole_your_holes WHERE team_id = ? AND hole_number = ?',
-    ).bind(team.id, holeNum).first();
-    if (existing) {
-      await db.prepare('UPDATE hole_your_holes SET player_index = ?, updated_at = ? WHERE id = ?')
-        .bind(playerIdx, timestamp, existing.id).run();
-    } else {
-      await db.prepare(
-        'INSERT INTO hole_your_holes (id, team_id, hole_number, player_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      ).bind(newId('yh_'), team.id, holeNum, playerIdx, timestamp, timestamp).run();
-    }
-  }
+  // FL-84: typed last wins (functions/_typed.js).
+  const cell = yourHoleCell(team.id, holeNum);
+  const { stamps } = await writeTyped(db, event.id, [{
+    cell, typed_at: body.typed_at,
+    write: (g) => [setYourHole(db, g, team.id, holeNum, playerIdx, now())],
+  }]);
 
   const { results } = await db.prepare(
     'SELECT hole_number, player_index FROM hole_your_holes WHERE team_id = ?',
@@ -75,5 +66,5 @@ export async function onRequestPost(context) {
   const your_holes = {};
   (results || []).forEach((r) => { your_holes[r.hole_number] = r.player_index; });
 
-  return json({ success: true, team_id: team.id, your_holes });
+  return json({ success: true, team_id: team.id, your_holes, cells: { [cell]: { v: your_holes[holeNum] ?? null, t: stamps[cell] ?? null } } });
 }

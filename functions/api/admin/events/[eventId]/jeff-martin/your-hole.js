@@ -1,7 +1,9 @@
 // POST /api/admin/events/:eventId/jeff-martin/your-hole
 // Body: { team_id: string, hole_number: number, player_index: number | null }
 // Admin override — ignores team/event locks.
-import { newId, json, err, now } from '../../../../../_shared.js';
+import { json, err, now } from '../../../../../_shared.js';
+import { yourHoleCell } from '../../../../../_cells.js';
+import { writeAsNow, setYourHole, OPEN } from '../../../../../_typed.js';
 
 export async function onRequestPost(context) {
   const db = context.env.DB;
@@ -31,24 +33,10 @@ export async function onRequestPost(context) {
 
   const timestamp = now();
 
-  if (clearing) {
-    await db.prepare(
-      'DELETE FROM hole_your_holes WHERE team_id = ? AND hole_number = ?'
-    ).bind(team.id, holeNum).run();
-  } else {
-    const existing = await db.prepare(
-      'SELECT id FROM hole_your_holes WHERE team_id = ? AND hole_number = ?'
-    ).bind(team.id, holeNum).first();
-    if (existing) {
-      await db.prepare(
-        'UPDATE hole_your_holes SET player_index = ?, updated_at = ? WHERE id = ?'
-      ).bind(playerIdx, timestamp, existing.id).run();
-    } else {
-      await db.prepare(
-        'INSERT INTO hole_your_holes (id, team_id, hole_number, player_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).bind(newId('yh_'), team.id, holeNum, playerIdx, timestamp, timestamp).run();
-    }
-  }
+  // FL-84: with its time, so an older tap from a phone can't undo it.
+  await writeAsNow(db, eventId, yourHoleCell(team.id, holeNum), [
+    setYourHole(db, OPEN, team.id, holeNum, clearing ? null : playerIdx, timestamp),
+  ]);
 
   return json({ success: true });
 }

@@ -1,3 +1,5 @@
+import { noteServerTime } from './offline/clock.js';
+
 const BASE = '';
 
 // Cloudflare Access session missing or expired: reload once so Access can
@@ -33,7 +35,7 @@ function httpError(message, status, data = null) {
   return e;
 }
 
-async function request(path, options = {}) {
+async function request(path, { onReply, ...options } = {}) {
   const isAdmin = path.startsWith('/api/admin');
   let res;
   try {
@@ -48,6 +50,7 @@ async function request(path, options = {}) {
     throw err;
   }
   if (isAdmin && (res.status === 401 || res.redirected)) reauthAdmin();
+  if (onReply) onReply(res);
   const contentType = res.headers.get('content-type') || '';
   let data = null;
 
@@ -61,8 +64,38 @@ async function request(path, options = {}) {
     throw httpError(`Unexpected non-JSON response from ${path}: ${text.slice(0, 120)}`, res.status);
   }
 
-  if (!res.ok) throw httpError(data.error || `Request failed: ${res.status}`, res.status, data);
+  if (!res.ok) {
+    const e = httpError(data.error || `Request failed: ${res.status}`, res.status, data);
+    // FL-84: our own server said this, not a wifi sign-in page or a proxy.
+    e.fromServer = true;
+    e.retryAfter = Number(res.headers.get('Retry-After')) || 0;
+    throw e;
+  }
   return data;
+}
+
+// FL-84: requests on a scorecard link. They give up after a while, so one
+// stuck in bad signal can't hold anything up, and each answer tells the
+// phone what time the server has. "fresh" is false when the answer is a copy
+// the phone kept from an earlier visit (public/sw.js), not the server's.
+async function scoreRequest(path, { timeout = 20000, ...options } = {}) {
+  const stop = new AbortController();
+  const t = setTimeout(() => stop.abort(), timeout);
+  const sentAt = Date.now();
+  let fresh = true;
+  try {
+    const data = await request(path, {
+      ...options,
+      signal: stop.signal,
+      headers: { 'X-Phone-Time': String(sentAt) },
+      onReply(res) {
+        const echo = res.headers.get('X-Phone-Time');
+        if (res.headers.get('X-FL-Saved') || (echo && echo !== String(sentAt))) fresh = false;
+        else if (echo) noteServerTime(sentAt, Date.now(), res.headers.get('X-Server-Time'));
+      },
+    });
+    return { data, fresh };
+  } finally { clearTimeout(t); }
 }
 
 export const api = {
@@ -191,13 +224,12 @@ export const api = {
   deleteSponsor: (eventId, sponsorId) => request(`/api/admin/events/${eventId}/sponsors/${sponsorId}`, { method: 'DELETE' }),
   updateSponsor: (eventId, sponsorId, body) => request(`/api/admin/events/${eventId}/sponsors/${sponsorId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
-  // Public - Scoring (individual team)
-  getScoreContext: (token) => request(`/api/score/${token}/context`),
-  submitScore: (token, body) => request(`/api/score/${token}/hole`, { method: 'POST', body: JSON.stringify(body) }),
-  submitFinal: (token) => request(`/api/score/${token}/submit`, { method: 'POST', body: JSON.stringify({}) }),
-  submitPlayersHole: (token, body) => request(`/api/score/${token}/players-hole`, { method: 'POST', body: JSON.stringify(body) }),
-  setYourHole: (token, body) => request(`/api/score/${token}/your-hole`, { method: 'POST', body: JSON.stringify(body) }),
-  logMulligan: (token, body) => request(`/api/score/${token}/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
+  // Public - scorecard links. kind: 'team' (/score) or 'group' (/match).
+  // Scores and side-game taps are never sent from a page: they go through
+  // src/offline/outbox.js, which keeps them on the phone until they're in.
+  loadCard: (kind, token) => scoreRequest(`/api/score/${kind === 'group' ? 'match/' : ''}${token}/context`),
+  postScore: (path, body, timeout) => scoreRequest(`/api/score/${path}`, { method: 'POST', body: JSON.stringify(body), timeout }).then((r) => r.data),
+  submitFinal: (token) => scoreRequest(`/api/score/${token}/submit`, { method: 'POST', body: JSON.stringify({}) }).then((r) => r.data),
 
   // Admin - Jeff Martin (god mode)
   getJeffMartin: (eventId) => request(`/api/admin/events/${eventId}/jeff-martin`),
@@ -205,18 +237,11 @@ export const api = {
   setAdminMulligan: (eventId, body) => request(`/api/admin/events/${eventId}/jeff-martin/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Public - Match Scorer (single scorecard for whole group)
-  getMatchContext: (scorerToken) => request(`/api/score/match/${scorerToken}/context`),
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
-  matchRound: (scorerToken, action, extra = {}) => request(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }),
-  submitMatchHole: (scorerToken, body) => request(`/api/score/match/${scorerToken}/hole`, { method: 'POST', body: JSON.stringify(body) }),
-  submitMatchBBB: (scorerToken, body) => request(`/api/score/match/${scorerToken}/bbb`, { method: 'POST', body: JSON.stringify(body) }),
-  submitMatchWolf: (scorerToken, body) => request(`/api/score/match/${scorerToken}/wolf`, { method: 'POST', body: JSON.stringify(body) }),
-  submitMatchPress: (scorerToken, body) => request(`/api/score/match/${scorerToken}/press`, { method: 'POST', body: JSON.stringify(body) }),
-  submitMatchYourHole: (scorerToken, body) => request(`/api/score/match/${scorerToken}/your-hole`, { method: 'POST', body: JSON.stringify(body) }),
+  matchRound: (scorerToken, action, extra = {}) => scoreRequest(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }).then((r) => r.data),
   // FL-21: points tally values (paid groups)
   getMatchStakes: (scorerToken) => request(`/api/score/match/${scorerToken}/stakes`),
   saveMatchStakes: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stakes`, { method: 'PUT', body: JSON.stringify(body) }),
-  submitMatchMulligan: (scorerToken, body) => request(`/api/score/match/${scorerToken}/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Admin - Bets (presses, multipliers, values)
   getBets: (eventId) => request(`/api/admin/events/${eventId}/bets`),

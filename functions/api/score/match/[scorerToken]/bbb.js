@@ -1,4 +1,6 @@
 import { newId, json, err, now } from '../../../../_shared.js';
+import { gameCell } from '../../../../_cells.js';
+import { writeTyped } from '../../../../_typed.js';
 import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -49,33 +51,43 @@ export async function onRequestPost(context) {
   ).bind(event.id).all();
   const validTeamIds = new Set(teams.map(t => t.id));
 
+  // FL-84: with typed_at: { bingo: time, ... }, only the games that have a
+  // time were tapped, and typed last wins (functions/_typed.js). Without it
+  // (a page loaded before this), all three are set as sent.
+  const typedAt = body.typed_at && typeof body.typed_at === 'object' ? body.typed_at : null;
+  const picks = { bingo, bango, bongo };
+  const games = Object.keys(picks).filter((g) => !typedAt || typedAt[g] != null);
+  if (games.length === 0) return err('Nothing to save');
+
   const timestamp = now();
-  const stmts = [];
-
-  // For each game type (bingo, bango, bongo), upsert the game_point record.
-  // The match scorer assigns exactly 1 point to the winning team per hole per game type.
-  // If teamId is null, we clear the assignment (set points to 0 for all teams on that hole+game).
-  for (const [gameType, teamId] of [['bingo', bingo], ['bango', bango], ['bongo', bongo]]) {
-    // First, clear all existing points for this hole+game_type by setting them to 0
-    // (We delete them to keep the table clean)
-    await db.prepare(
-      'DELETE FROM game_points WHERE event_id = ? AND hole_number = ? AND game_type = ?'
-    ).bind(event.id, holeNum, gameType).run();
-
-    // If a team is assigned, insert a new point record
-    if (teamId && validTeamIds.has(teamId)) {
-      stmts.push(
-        db.prepare(
+  // The match scorer gives 1 point to one team per hole and game. No team
+  // clears it.
+  const { stamps } = await writeTyped(db, event.id, games.map((gameType) => ({
+    cell: gameCell(holeNum, gameType),
+    typed_at: typedAt?.[gameType],
+    write: (g) => {
+      const teamId = picks[gameType];
+      const stmts = [db.prepare(
+        `DELETE FROM game_points WHERE event_id = ? AND hole_number = ? AND game_type = ? AND ${g.sql}`
+      ).bind(event.id, holeNum, gameType, ...g.binds)];
+      if (teamId && validTeamIds.has(teamId)) {
+        stmts.push(db.prepare(
           `INSERT INTO game_points (id, event_id, team_id, hole_number, game_type, points, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
-        ).bind(newId('gp_'), event.id, teamId, holeNum, gameType, timestamp, timestamp)
-      );
-    }
-  }
+           SELECT ?, ?, ?, ?, ?, 1, ?, ? WHERE ${g.sql}`
+        ).bind(newId('gp_'), event.id, teamId, holeNum, gameType, timestamp, timestamp, ...g.binds));
+      }
+      return stmts;
+    },
+  })));
 
-  if (stmts.length > 0) {
-    await db.batch(stmts);
+  const { results: rows } = await db.prepare(
+    "SELECT game_type, team_id FROM game_points WHERE event_id = ? AND hole_number = ? AND points > 0 AND game_type IN ('bingo','bango','bongo')"
+  ).bind(event.id, holeNum).all();
+  const holds = Object.fromEntries((rows || []).map((r) => [r.game_type, r.team_id]));
+  const cells = {};
+  for (const g of games) {
+    const c = gameCell(holeNum, g);
+    cells[c] = { v: holds[g] ?? null, t: stamps[c] ?? null };
   }
-
-  return json({ success: true, hole_number: holeNum });
+  return json({ success: true, hole_number: holeNum, cells });
 }
