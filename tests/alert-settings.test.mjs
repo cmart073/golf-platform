@@ -193,7 +193,7 @@ function rawFrom(from = 'alerts@fairwayslive.com', to = 'chris@fairwayslive.com'
 }
 
 await test('mail Worker EMAIL binding is locked to the brand address, same as its TO', async () => {
-  const { TO } = await import('../workers/fairways-mail/worker.js');
+  const { TO } = await import('../workers/fairways-mail/address.js');
   assert.equal(lockedTo, 'chris@fairwayslive.com');
   assert.equal(TO, lockedTo);
   const { MAIL_TO } = await import('../functions/_mail.js');
@@ -272,6 +272,54 @@ await test('ops: alerts row is off without a working topic, on with one; one pro
   assert.equal(db.rows.get('alerts').status, 'ok');
   assert.deepEqual(calls, [[`https://ntfy.sh/${NEW_TOPIC}`, 'Fairways Live: outage alerts on']]);
   assert.ok(!JSON.stringify([...db.rows.values()]).includes(NEW_TOPIC), 'the topic is never stored');
+});
+
+await test('ops: database down or not saving never sends "nothing is wrong"', async () => {
+  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
+  const calls = [];
+  const f = async (u) => { calls.push(String(u)); return new Response('{}'); };
+  _resetMemory();
+  const down = { prepare() { throw new Error('D1 down'); } };
+  for (let i = 0; i < 4; i++) assert.equal((await recordAlertsSetting({ DB: down, ALERT_TOPIC_SECRET: NEW_TOPIC }, `2026-12-28T01:0${i}:00Z`, f)).status, 'unproved');
+  _resetMemory();
+  const noSave = stateDb();
+  const realPrepare = noSave.prepare;
+  noSave.prepare = (sql) => (/INSERT/.test(sql) ? { bind: () => ({ run: async () => { throw new Error('read only'); } }) } : realPrepare(sql));
+  for (let i = 0; i < 4; i++) await recordAlertsSetting({ DB: noSave, ALERT_TOPIC_SECRET: NEW_TOPIC }, `2026-12-28T02:0${i}:00Z`, f);
+  assert.deepEqual(calls, [], 'pushed while the state was unknown or could not be saved');
+});
+
+await test('ops: a refused proof push is tried again; ok only after ntfy accepts', async () => {
+  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
+  _resetMemory();
+  const db = stateDb();
+  let accept = false;
+  const calls = [];
+  const f = async (u) => { calls.push(String(u)); return new Response('{}', { status: accept ? 200 : 429 }); };
+  const env = { DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC };
+  assert.equal((await recordAlertsSetting(env, '2026-12-28T03:00:00Z', f)).status, 'unproved');
+  assert.match(db.rows.get('alerts').last_detail, /refused \(HTTP 429\)/);
+  _resetMemory();
+  accept = true;
+  assert.equal((await recordAlertsSetting(env, '2026-12-28T03:05:00Z', f)).status, 'ok');
+  _resetMemory();
+  await recordAlertsSetting(env, '2026-12-28T03:10:00Z', f);
+  assert.equal(calls.length, 2, 'one refused, one accepted, then none');
+});
+
+await test('ops: a new alert name gets its own proof push', async () => {
+  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
+  _resetMemory();
+  const db = stateDb();
+  const calls = [];
+  const f = async (u) => { calls.push(String(u)); return new Response('{}'); };
+  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC }, '2026-12-28T04:00:00Z', f);
+  _resetMemory();
+  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: OLD_STYLE }, '2026-12-28T04:05:00Z', f);
+  _resetMemory();
+  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: OLD_STYLE }, '2026-12-28T04:10:00Z', f);
+  assert.deepEqual(calls, [`https://ntfy.sh/${NEW_TOPIC}`, `https://ntfy.sh/${OLD_STYLE}`]);
+  assert.ok(!JSON.stringify([...db.rows.values()]).includes(OLD_STYLE), 'the topic is never stored');
 });
 
 // 7d. /alert-test shows only a status, never the push service's own text.

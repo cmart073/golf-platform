@@ -302,12 +302,10 @@ await test('fairways-ops has no public address; site config never lost its crons
 });
 
 await test('fairways-mail GET /health answers ok without sending', async () => {
-  const src = readFileSync(new URL('../workers/fairways-mail/worker.js', import.meta.url), 'utf8')
-    .replace('import { EmailMessage } from "cloudflare:email";', 'class EmailMessage { constructor(...a) { this.a = a; } }');
-  const dir = mkdtempSync(join(tmpdir(), 'fwmail-'));
-  const file = join(dir, 'worker.mjs');
-  writeFileSync(file, src);
-  const mod = (await import(file)).default;
+  // The real file, with only "cloudflare:email" stood in (FL-85; tests/
+  // workers-start.test.mjs starts it in Cloudflare's own runtime).
+  await import('./helpers/cf-email-stub.mjs');
+  const mod = (await import('../workers/fairways-mail/worker.js')).default;
   let sends = 0;
   const env = { EMAIL: { send: async () => { sends++; } } };
   const r = await mod.fetch(new Request('https://fairways-mail/health'), env);

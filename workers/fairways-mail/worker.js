@@ -18,10 +18,9 @@
 //               EMAIL binding is missing, so the daily check is not "ok"
 //               while request emails can't go out (FL-85).
 import { EmailMessage } from "cloudflare:email";
+import { TO } from "./address.js";
 
 const FROM = "alerts@fairwayslive.com";
-// Must match destination_address on the EMAIL binding in wrangler.toml.
-export const TO = "chris@fairwayslive.com";
 const MAX = 20000;
 
 const WELCOME_FROM = { email: "welcome@fairwayslive.com", name: "Fairways Live" };
