@@ -51,5 +51,8 @@ await run('dev bypass on localhost', { env: { ADMIN_AUTH_DISABLED: '1' }, url: '
 await run('second audience in list accepted', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud, ' + aud, DB: fakeDb() }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
 await run('audience not in list refused', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud,preview-aud' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 401);
 await run('blank audience list fails closed', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: ' , ' }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 500);
-await run('first email in becomes owner', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+// FL-85: the first-in owner claim works on this computer only.
+await run('first email in becomes owner on localhost', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb([]) }, url: 'http://localhost:8788/api/admin/orgs', headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('first email in is refused on the live site', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
+await run('first email in is refused on a preview', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb([]) }, url: 'https://abc123.golf-platform.pages.dev/api/admin/orgs', headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
 await run('organizer with no orgs refused', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, DB: fakeDb(['owner@x.com']) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);

@@ -46,22 +46,28 @@ Commit that with its own message and push. (If other work has gone live since, u
 ## Who is owner (FL-43)
 
 - The owner sees every organization and every owner-only screen. Owners are the emails in the `OWNER_EMAILS` secret on the Pages project, plus anyone with an `admin_users` row whose role is `owner`. The same list lets an owner through the Access "Organizers" check. (`ADMIN_EMAILS` is the older name, read only when `OWNER_EMAILS` is unset; don't put it back in `wrangler.toml`.)
-- `OWNER_EMAILS` holds the email Chris signs in to Access with. It is set for Production and for Preview, because preview deployments use the live database. While it is set, nobody can become owner just by being first into the admin.
+- Chris is owner through his `admin_users` owner row. `OWNER_EMAILS` is optional: set it (Production and Preview, because previews use the live database) only if that row is ever missing, with the email he signs in to Access with.
+- Nobody becomes owner by being first in on the live site or a preview, list or no list (FL-85). With no owner list and no owner row, the admin answers 403 "Owner not set up" to everyone except organizers, who still see their own organizations.
 - Add a second owner: edit the secret to a comma list (`a@x.com, b@y.com`) in Workers & Pages, golf-platform, Settings, Variables and Secrets, for both environments, then redeploy. That email also has to be allowed by the Access policy.
-- With the owner list empty (local dev), only a brand new database with no organizers hands owner to the first person in. If organizers exist and no owner is set up, the admin answers 403 "Owner not set up" instead.
+- Only on this computer (`localhost`), on a brand new database with no organizers, is the first person in made owner, so local dev can get in.
 
 ## Secrets (FL-85)
-The repo is public. Anything private is a Cloudflare secret, never a line in `wrangler.toml`, a doc or a test. Tests use made-up values; `tests/alert-settings.test.mjs` fails if a personal address, a topic or one of these names comes back into a tracked `wrangler.toml`.
+The repo is public. Anything private is a Cloudflare secret, never a line in `wrangler.toml`, a doc or a test. Tests use made-up values; `tests/alert-settings.test.mjs` fails if a personal address, a topic or one of these names comes back into a tracked `wrangler.toml`. `tests/alert-settings-gaps.test.mjs` covers what happens when a secret is missing or pasted wrong.
 
 | Secret | Where | What |
 |---|---|---|
-| `ALERT_TOPIC_SECRET` | golf-platform Pages (Production) and the fairways-ops Worker | ntfy topic for error and outage alerts: random, 24 to 64 letters, digits, `-` or `_` |
-| `OWNER_EMAILS` | golf-platform Pages (Production and Preview) | site owners, comma list (FL-43) |
-| `REQUEST_MAIL_TO` | fairways-mail Worker | where booking and upgrade request emails go (a verified Email Routing destination) |
+| `ALERT_TOPIC_SECRET` | golf-platform Pages (Production) and the fairways-ops Worker, same value | ntfy topic for error and outage alerts: random, 24 to 64 letters, digits, `-` or `_`, no quotes |
+| `OWNER_EMAILS` (optional) | golf-platform Pages (Production and Preview) | site owners, comma list (FL-43); only needed if Chris's owner row is missing |
 
-Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Secrets (type Secret), or `npx wrangler pages secret put NAME --project-name golf-platform`. Set a Worker secret from its folder with `npx wrangler secret put NAME`. A new secret is used from the next deploy.
+Request emails need no secret: they go to the public brand address (see Request emails).
 
-**Changing the alert topic** (if it ever leaks): pick a new random name, subscribe to it in the ntfy app first, set it as `ALERT_TOPIC_SECRET` on both places, redeploy both, run the `/alert-test` check, then unsubscribe from the old one. Old topics in git history then reach nobody.
+Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Secrets (type Secret), or `npx wrangler pages secret put NAME --project-name golf-platform`; the site uses it from its next deploy. Set a Worker secret in Workers & Pages, the Worker, Settings, Variables and Secrets, or from its folder with `npx wrangler secret put NAME`; on a Worker that deploys at once. fairways-ops lists `ALERT_TOPIC_SECRET` under `[secrets] required`, so `wrangler deploy` refuses to deploy it without the secret (an API upload doesn't check, and must keep secret bindings).
+
+**Is the outage monitor's copy working?** `SELECT * FROM monitor_state WHERE check_id = 'alerts'`: `ok` = phone alerts on, `off` = the secret is missing or pasted wrong. The first check run with a working topic also sends one quiet push, "Fairways Live: outage alerts on", so the phone shows that copy works too.
+
+**Changing the alert topic** (if it ever leaks): pick a new random name, subscribe to it in the ntfy app first, set it as `ALERT_TOPIC_SECRET` on both places, redeploy the site, run the `/alert-test` check, wait for "outage alerts on" from the monitor, then unsubscribe from the old one. Old topics in git history then reach nobody.
+
+**Undo of the FL-85 release.** Mail or alerts wrong: fix the secret. A Worker wrong: roll that Worker back one version in Cloudflare (each keeps its own old settings). The site wrong: roll back in Cloudflare to the deployment just before FL-85 (no database change in this release). Reverting the commit also works but puts the old alert topic back in the public files. Before any undo, subscribe to the old alert topic again in the ntfy app, because the old code sends there.
 
 **What old commits still show.** Commits before FL-85 hold the first alert topic and Chris's personal address. Git history is not rewritten (Chris's call). Once Chris unsubscribes from the old topic and nothing sends to it, reading or posting to it reaches no one. The personal address stays readable in old commits for good; it is a contact address, not a password, and changing that would mean rewriting history or a new address.
 
@@ -76,7 +82,7 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 ## Request emails (FL-31)
 - Booking and upgrade requests are always saved in the admin page (Booking requests card).
 - When switched on, Chris also gets an email for each one (`functions/_mail.js`). Subjects carry no names ("New booking request", "Upgrade request: Crew"); details are in the body. Only Chris is emailed; the person asking never is.
-- It is on (Dec 18, 2026). Pages builds refuse `send_email` bindings, so mail goes through a small separate Worker, `fairways-mail`, reached only by the `MAIL_WORKER` service binding in `wrangler.toml` (it has no workers.dev address and no routes). That Worker holds a `send_email` binding with no address written in it, so it can only reach addresses verified in Email Routing (only Chris's own), and it sends to its `REQUEST_MAIL_TO` secret, never to an address from the request. Without the secret it answers 503 and sends nothing; the site then logs a mail error. Sending to a verified destination is free. Its code is in `workers/fairways-mail/worker.js`; it was deployed through the Cloudflare API, not by the Pages build.
+- It is on (Dec 18, 2026). Pages builds refuse `send_email` bindings, so mail goes through a small separate Worker, `fairways-mail`, reached only by the `MAIL_WORKER` service binding in `wrangler.toml` (it has no workers.dev address and no routes). That Worker holds a `send_email` binding locked by `destination_address` to the public brand address chris@fairwayslive.com, which Email Routing forwards to Chris's inbox; Cloudflare refuses any other recipient on it, and the recipient never comes from the request. (Without the lock, on Workers Paid with fairwayslive.com set up for Email Sending, a binding can send to any address.) These mails count in the 3,000 a month included with Workers Paid: no charge at our volume. Its `/health` answers 503 if the binding is missing, so the daily mail check notices. A mail failure passes on only Cloudflare's error code, never an address. Its code is in `workers/fairways-mail/worker.js`; it was deployed through the Cloudflare API, not by the Pages build.
 - To switch emails off, set `MAIL_ENABLED = "false"` in `wrangler.toml` and push.
 - The admin Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 

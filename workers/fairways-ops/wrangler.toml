@@ -27,9 +27,12 @@ service = "fairways-mail"
 # never written here: the repo is public, and anyone who knows a topic can
 # read it or post to it (FL-85). Set it with
 #   npx wrangler secret put ALERT_TOPIC_SECRET
-# from this folder. `wrangler deploy` keeps secrets; an API upload must
-# keep them too (keep_bindings secret_text). Without it, checks still run
-# and only log. FREE_RETENTION_ENABLED matches the
+# from this folder (setting a Worker secret deploys at once). `wrangler
+# deploy` keeps secrets and, with [secrets] required below, refuses to
+# deploy without it; an API upload checks nothing and must keep it
+# (keep_bindings secret_text). Without it, checks still run, only log, and
+# write monitor_state 'alerts' = 'off' for Ops Watch.
+# FREE_RETENTION_ENABLED matches the
 # site: "1" = the hourly sweep really deletes expired Free rounds.
 # MONITOR_BOARD is one public paid leaderboard that should always answer;
 # change it here if that event goes away. Empty = board check off (reports
@@ -40,6 +43,9 @@ service = "fairways-mail"
 FREE_RETENTION_ENABLED = "1"
 SITE = "https://fairwayslive.com"
 MONITOR_BOARD = ""
+
+[secrets]
+required = ["ALERT_TOPIC_SECRET"]
 
 # FL-40 weekly backups (backup.js). Private namespace, no public route.
 [[kv_namespaces]]

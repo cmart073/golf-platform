@@ -16,15 +16,17 @@ database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 # (Settings > Variables and Secrets, type Secret), read in
 # functions/_secrets.js:
 #   ALERT_TOPIC_SECRET  the ntfy topic error alerts go to (Production).
-#   OWNER_EMAILS        site owners, comma list (Production AND Preview;
-#                       previews share the live database). FL-43: while it
-#                       is set, nobody can become owner by being first in.
+#   OWNER_EMAILS        optional: site owners, comma list (Production AND
+#                       Preview; previews share the live database). Only
+#                       needed if Chris's admin_users owner row is missing.
+#                       Nobody becomes owner by being first in, except on
+#                       localhost (FL-43, FL-85).
 # See docs/operations.md "Secrets (FL-85)". ntfy carries errors only, never
 # personal details (FL-31).
 # MAIL_ENABLED switches booking/upgrade request emails to Chris
 # (functions/_mail.js). Pages builds refuse send_email bindings, so the
 # mail goes through the small "fairways-mail" Worker (service binding
-# MAIL_WORKER below), which sends to its own REQUEST_MAIL_TO secret.
+# MAIL_WORKER below), whose binding is locked to chris@fairwayslive.com.
 # See docs/operations.md "Request emails".
 # FREE_RETENTION_ENABLED = "1" turns on the real delete of Free rounds 72
 # hours after their last score, and of empty Free groups (FL-19, Chris's

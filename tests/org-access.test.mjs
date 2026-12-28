@@ -65,12 +65,12 @@ function fakeDb({ owners = [], members = [], events = {}, courses = {} } = {}) {
   };
 }
 
-test('first person in becomes the owner; the next does not', async () => {
+test('on localhost, first person in becomes the owner; the next does not', async () => {
   const db = fakeDb();
-  const a = await resolveAccess(db, 'Chris@Example.com');
+  const a = await resolveAccess(db, 'Chris@Example.com', {}, { allowBootstrap: true });
   assert.equal(a.owner, true);
   assert.equal(a.claimed, true);
-  const b = await resolveAccess(db, 'someone@else.com');
+  const b = await resolveAccess(db, 'someone@else.com', {}, { allowBootstrap: true });
   assert.equal(b.owner, false);
   assert.deepEqual(b.orgIds, []);
 });
@@ -94,6 +94,16 @@ test('FL-43: no owner row and organizers exist: nobody is made owner', async () 
   assert.match(blocked.message, /Owner not set up/);
   const pat = await resolveAccess(db, 'pat@club.com');
   assert.equal(pat.owner, false);
+  assert.deepEqual(pat.orgIds, ['org_a'], 'FL-85: organizers keep their own organization');
+  assert.equal(await checkScope(db, pat, { kind: 'org', id: 'org_a' }), null);
+  assert.equal(db.admin.size, 0);
+});
+
+test('FL-85: away from localhost, an empty database still makes nobody owner', async () => {
+  const db = fakeDb();
+  const a = await resolveAccess(db, 'first@x.com');
+  assert.equal(a.owner, false);
+  assert.equal(a.ownerMissing, true);
   assert.equal(db.admin.size, 0);
 });
 

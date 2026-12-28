@@ -34,9 +34,10 @@
 //                       org_members (see functions/_org_access.js).
 //
 // An admin_users row with role 'owner' also counts as owner. Nobody can
-// claim owner while OWNER_EMAILS is set. With it empty (local dev),
-// only a brand new database with no organizers hands owner to the first
-// person in; otherwise the admin answers 403 "Owner not set up".
+// claim owner while OWNER_EMAILS is set. With it empty, only a request to
+// localhost on a brand new database with no organizers hands owner to the
+// first person in (FL-85); the live site and previews answer 403 "Owner not
+// set up" instead.
 //
 // Local development: set ADMIN_AUTH_DISABLED=1 in .dev.vars (never in
 // production) to skip the check when running `wrangler pages dev`.
@@ -166,9 +167,11 @@ export async function onRequest(context) {
   }
 
   const email = String(claims.email || '').toLowerCase();
+  const reqHost = new URL(request.url).hostname;
+  const allowBootstrap = reqHost === 'localhost' || reqHost === '127.0.0.1';
   let access;
   try {
-    access = await resolveAccess(env.DB, email, env);
+    access = await resolveAccess(env.DB, email, env, { allowBootstrap });
   } catch (e) {
     console.error('[admin access]', e?.message || e);
     return deny(500, 'Could not check your access. Please try again.');

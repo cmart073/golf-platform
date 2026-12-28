@@ -62,7 +62,7 @@ export async function pushAlert(env, alert, fetcher = fetch) {
       headers: {
         Title: alert.title,
         Priority: alert.priority || 'high',
-        Tags: alert.title.endsWith('back up') ? 'white_check_mark,golf' : 'warning,golf',
+        Tags: (alert.title.endsWith('back up') || alert.title.endsWith('alerts on')) ? 'white_check_mark,golf' : 'warning,golf',
       },
       body: alert.body,
     });
@@ -114,7 +114,33 @@ export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toIS
   };
   const out = {};
   for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso, fetcher);
+  out.alerts = await recordAlertsSetting(env, nowIso, fetcher);
   return out;
+}
+
+// FL-85: phone alerts can be off without anyone knowing (secret missing or
+// mistyped: the monitor can't push about that). So every check run writes a
+// monitor_state row 'alerts' that Ops Watch reads: status 'ok' (on) or 'off'.
+// The first run with a working topic (no row yet, or the row said off) sends
+// one quiet push, "Fairways Live: outage alerts on", so Chris's phone proves
+// this Worker's copy of the secret too. Never holds the topic itself.
+export async function recordAlertsSetting(env, nowIso = new Date().toISOString(), fetcher = fetch) {
+  const prev = await loadState(env, 'alerts');
+  const on = Boolean(alertTopic(env));
+  const state = {
+    check_id: 'alerts',
+    status: on ? 'ok' : 'off',
+    fails: 0,
+    last_ok_at: on ? nowIso : (prev?.last_ok_at ?? null),
+    last_fail_at: on ? (prev?.last_fail_at ?? null) : nowIso,
+    last_detail: on ? 'phone alerts on' : 'phone alerts OFF: ALERT_TOPIC_SECRET missing or not a valid long topic',
+    updated_at: nowIso,
+  };
+  await saveState(env, state);
+  if (on && prev?.status !== 'ok') {
+    await pushAlert(env, { title: 'Fairways Live: outage alerts on', body: 'The site monitor can reach this phone. Nothing is wrong.', priority: 'low' }, fetcher);
+  }
+  return state;
 }
 
 export async function runSweepJob(env, { fetcher = fetch, nowIso = new Date().toISOString(), sweep = runSweep } = {}) {

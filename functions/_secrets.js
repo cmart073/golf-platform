@@ -6,14 +6,15 @@
 //                       so the name is the only lock: it must be long and
 //                       random. Set on the golf-platform Pages project
 //                       (Production) and on the fairways-ops Worker.
-//   OWNER_EMAILS        site owners, comma list (FL-43). Set on the Pages
-//                       project for Production AND Preview (previews share
-//                       the live database).
+//   OWNER_EMAILS        optional: site owners, comma list (FL-43). Only
+//                       needed if Chris's admin_users owner row is missing;
+//                       then set on the Pages project for Production AND
+//                       Preview (previews share the live database).
 //
 // The old plain settings (ALERT_NTFY_TOPIC, ADMIN_EMAILS) are not read for
 // alerts at all, so a leftover old value can never send to the old public
 // topic. ADMIN_EMAILS is still read for owners only when OWNER_EMAILS is
-// unset, so tests and local dev keep working; production sets OWNER_EMAILS.
+// unset, so tests and local dev keep working.
 // See docs/operations.md "Secrets (FL-85)".
 
 // ntfy topics: letters, digits, - and _, at most 64. Fewer than 24 is too

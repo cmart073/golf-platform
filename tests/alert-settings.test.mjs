@@ -181,30 +181,106 @@ await test('OWNER_EMAILS wins over the old name; the old name is only a fallback
   assert.deepEqual(ownerEmails({}), []);
 });
 
-// 7. Request mail: the recipient comes from the mail Worker's secret only.
+// 7. Request mail: locked to the brand address by the binding (Review Guy
+//    and Test Guy, Dec 27: with no lock, Workers Paid could send anywhere).
+const mailTomlText = readFileSync(new URL('../workers/fairways-mail/wrangler.toml', import.meta.url), 'utf8').replace(/^\s*#.*$/gm, '');
+const emailBlock = mailTomlText.split('[[send_email]]').find((b) => /name\s*=\s*"EMAIL"/.test(b)) || '';
+const lockedTo = /destination_address\s*=\s*"([^"]*)"/.exec(emailBlock)?.[1];
+// Acts like Cloudflare: a send to anyone but the locked address is refused.
+const lockedBinding = (sends) => ({ send: async (m) => { if (!lockedTo || m.to !== lockedTo) { const e = new Error(`recipient ${m.to} refused`); e.code = 'E_RECIPIENT_NOT_ALLOWED'; throw e; } sends.push(m); } });
 function rawFrom(from = 'alerts@fairwayslive.com', to = 'chris@fairwayslive.com') {
   return `From: Fairways Live <${from}>\r\nTo: ${to}\r\nSubject: New booking request\r\n\r\nbody`;
 }
-await test('mail Worker sends request mail to REQUEST_MAIL_TO only', async () => {
-  const sends = [];
-  const env = { REQUEST_MAIL_TO: 'owner@madeup.example', EMAIL: { send: async (m) => sends.push(m) } };
-  const r = await mailWorker.fetch(new Request('https://mail/', { method: 'POST', body: rawFrom('alerts@fairwayslive.com', 'someone@else.example') }), env);
-  assert.equal(r.status, 200, await r.clone().text());
-  assert.equal(sends.length, 1);
-  assert.equal(sends[0].to, 'owner@madeup.example', 'recipient comes from the secret, not the message');
-  assert.equal(sends[0].from, 'alerts@fairwayslive.com');
+
+await test('mail Worker EMAIL binding is locked to the brand address, same as its TO', async () => {
+  const { TO } = await import('../workers/fairways-mail/worker.js');
+  assert.equal(lockedTo, 'chris@fairwayslive.com');
+  assert.equal(TO, lockedTo);
+  const { MAIL_TO } = await import('../functions/_mail.js');
+  assert.equal(MAIL_TO, lockedTo, 'the To line matches the real recipient');
 });
 
-await test('mail Worker without the secret: 503, nothing sent, no crash', async () => {
+await test('mail Worker sends request mail to the locked address, whatever the message says', async () => {
   const sends = [];
-  for (const to of [undefined, '', 'not-an-address']) {
-    const env = { REQUEST_MAIL_TO: to, EMAIL: { send: async (m) => sends.push(m) } };
-    const r = await mailWorker.fetch(new Request('https://mail/', { method: 'POST', body: rawFrom() }), env);
-    assert.equal(r.status, 503);
+  const r = await mailWorker.fetch(new Request('https://mail/', { method: 'POST', body: rawFrom('alerts@fairwayslive.com', 'someone@else.example') }), { EMAIL: lockedBinding(sends) });
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.deepEqual(sends.map((m) => [m.from, m.to]), [['alerts@fairwayslive.com', 'chris@fairwayslive.com']]);
+});
+
+await test('mail Worker error answer carries only the code, never an address or text', async () => {
+  const env = { EMAIL: { send: async () => { const e = new Error('could not deliver to person@private.example'); e.code = 'E_RECIPIENT_NOT_ALLOWED'; throw e; } } };
+  const r = await mailWorker.fetch(new Request('https://mail/', { method: 'POST', body: rawFrom() }), env);
+  assert.equal(r.status, 502);
+  const t = await r.text();
+  assert.equal(t, 'E_RECIPIENT_NOT_ALLOWED');
+});
+
+await test('mail Worker health is ok only with its EMAIL binding', async () => {
+  assert.equal((await mailWorker.fetch(new Request('https://mail/health'), {})).status, 503);
+  const ok = await mailWorker.fetch(new Request('https://mail/health'), { EMAIL: lockedBinding([]) });
+  assert.equal(await ok.text(), 'ok');
+});
+
+// 7b. Owner claim: only on this computer (Review Guy and Test Guy, Dec 27).
+await test('empty owner list: nobody is saved as owner on a deployed host', async () => {
+  for (const list of [undefined, '', '  ', ',', ' , ']) {
+    const db = ownerDb();
+    const a = await resolveAccess(db, 'first@else.example', { OWNER_EMAILS: list }, { allowBootstrap: false });
+    assert.equal(a.owner, false, String(list));
+    assert.equal(a.ownerMissing, true, String(list));
+    assert.equal(db.admin.size, 0, `saved as owner with ${list}`);
   }
-  assert.equal(sends.length, 0);
-  const h = await mailWorker.fetch(new Request('https://mail/health'), {});
-  assert.equal(await h.text(), 'ok');
+});
+
+await test('empty owner list: organizers keep their own organizations', async () => {
+  const db = ownerDb({ members: [{ email: 'pat@club.example', org_id: 'org_a' }] });
+  const pat = await resolveAccess(db, 'pat@club.example', {}, { allowBootstrap: false });
+  assert.deepEqual([pat.owner, pat.orgIds, pat.ownerMissing], [false, ['org_a'], undefined]);
+});
+
+await test('localhost on a brand new database still lets the first person in (local dev)', async () => {
+  const db = ownerDb();
+  assert.equal((await resolveAccess(db, 'dev@local.example', {}, { allowBootstrap: true })).claimed, true);
+  assert.equal((await resolveAccess(db, 'next@local.example', {}, { allowBootstrap: true })).owner, false);
+});
+
+// 7c. The ops Worker shows whether phone alerts are on, where Ops Watch reads.
+function stateDb() {
+  const rows = new Map();
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => (/FROM monitor_state WHERE check_id/.test(sql) ? rows.get(args[0]) || null : null),
+    run: async () => { if (/INSERT INTO monitor_state/.test(sql)) { const [check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at] = args; rows.set(check_id, { check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at }); } return {}; },
+    all: async () => ({ results: [...rows.values()] }),
+  });
+  return { prepare: (sql) => stmt(sql), rows };
+}
+await test('ops: alerts row is off without a working topic, on with one; one proof push only', async () => {
+  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
+  _resetMemory();
+  const db = stateDb();
+  const calls = [];
+  const f = async (u, i) => { calls.push([String(u), i.headers.Title]); return new Response('{}'); };
+  for (const bad of [undefined, 'short', `"${NEW_TOPIC}"`, `https://ntfy.sh/${NEW_TOPIC}`]) {
+    const s = await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: bad }, '2026-12-28T00:00:00Z', f);
+    assert.equal(s.status, 'off', String(bad));
+  }
+  assert.equal(db.rows.get('alerts').status, 'off');
+  assert.equal(calls.length, 0);
+  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC }, '2026-12-28T00:05:00Z', f);
+  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC }, '2026-12-28T00:10:00Z', f);
+  assert.equal(db.rows.get('alerts').status, 'ok');
+  assert.deepEqual(calls, [[`https://ntfy.sh/${NEW_TOPIC}`, 'Fairways Live: outage alerts on']]);
+  assert.ok(!JSON.stringify([...db.rows.values()]).includes(NEW_TOPIC), 'the topic is never stored');
+});
+
+// 7d. /alert-test shows only a status, never the push service's own text.
+await test('/alert-test answer holds only sent, a status code and a skip reason', async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => new Response('topic secret-looking-text refused', { status: 429 });
+  const out = await (await crashReport({ ALERT_TOPIC_SECRET: NEW_TOPIC })).json();
+  globalThis.fetch = saved;
+  assert.deepEqual(out, { sent: false, ntfy: 429 });
 });
 
 // 8. Guard for tracked files (the card asks for this search; behaviour is
@@ -224,7 +300,7 @@ await test('no wrangler.toml sets a topic, owner list or mail address', () => {
     for (const key of ['ALERT_NTFY_TOPIC', 'ALERT_TOPIC_SECRET', 'ADMIN_EMAILS', 'OWNER_EMAILS', 'MAIL_TO_ADDRESS', 'REQUEST_MAIL_TO']) {
       assert.ok(!new RegExp(`^\\s*${key}\\s*=`, 'm').test(t), `${f} sets ${key}`);
     }
-    assert.ok(!/destination_address\s*=/.test(t), `${f} writes a mail destination`);
+    for (const m of t.matchAll(/destination_address\s*=\s*"([^"]*)"/g)) assert.equal(m[1], 'chris@fairwayslive.com', `${f} locks mail to another address`);
     assert.ok(!/repo is private/i.test(t), `${f} says the repo is private`);
     assert.ok(!/@[a-z0-9-]+\.[a-z]+"/i.test(t.replace(/"[^"]*@fairwayslive\.com"/g, '')), `${f} holds an email address other than fairwayslive.com`);
   }

@@ -33,12 +33,14 @@ export function routeScope(pathname, method = 'GET') {
 // the fallback name, see functions/_secrets.js), plus anyone with an
 // admin_users row whose role is 'owner'.
 //
-// Bootstrap: only on a brand new database (owner list empty, no owner row
-// AND no organizer in org_members) is the first person to open the admin
-// saved as owner, so local dev and a fresh install can get in. Once any
-// organizer exists, an empty owner table is refused ("Owner not set up")
-// instead of handing owner to whoever signs in next.
-export async function resolveAccess(db, email, env = {}) {
+// Bootstrap (FL-85): only on this computer (opts.allowBootstrap, which the
+// admin lock sets for localhost alone) AND only on a brand new database
+// (owner list empty, no owner row, no organizer in org_members) is the first
+// person to open the admin saved as owner, so local dev can get in. Anywhere
+// else, the live site and previews included, an empty owner list with no
+// owner row is refused ("Owner not set up") instead of handing owner to
+// whoever signs in first.
+export async function resolveAccess(db, email, env = {}, opts = {}) {
   const e = String(email || '').toLowerCase();
   const owners = ownerEmails(env);
   if (e && owners.includes(e)) return { email: e, owner: true, orgIds: [] };
@@ -46,24 +48,30 @@ export async function resolveAccess(db, email, env = {}) {
   const row = e ? await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first() : null;
   if (row?.role === 'owner') return { email: e, owner: true, orgIds: [] };
 
+  let ownerMissing = false;
   if (!owners.length && e) {
     const any = await db.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE role = 'owner'").first();
     if (!Number(any?.n)) {
-      const members = await db.prepare('SELECT COUNT(*) AS n FROM org_members').first();
-      if (Number(members?.n)) {
+      const members = opts.allowBootstrap ? await db.prepare('SELECT COUNT(*) AS n FROM org_members').first() : null;
+      if (!opts.allowBootstrap || Number(members?.n)) {
         console.warn('admin: no owner set up and OWNER_EMAILS is empty; refusing to auto-claim owner');
-        return { email: e, owner: false, orgIds: [], ownerMissing: true };
+        ownerMissing = true;
+      } else {
+        await db.prepare("INSERT OR IGNORE INTO admin_users (email, role) VALUES (?, 'owner')").bind(e).run();
+        const again = await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first();
+        if (again?.role === 'owner') return { email: e, owner: true, orgIds: [], claimed: true };
       }
-      await db.prepare("INSERT OR IGNORE INTO admin_users (email, role) VALUES (?, 'owner')").bind(e).run();
-      const again = await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first();
-      if (again?.role === 'owner') return { email: e, owner: true, orgIds: [], claimed: true };
     }
   }
 
   const { results } = e
     ? await db.prepare('SELECT org_id FROM org_members WHERE email = ?').bind(e).all()
     : { results: [] };
-  return { email: e, owner: false, orgIds: (results || []).map((r) => r.org_id) };
+  const orgIds = (results || []).map((r) => r.org_id);
+  // FL-85: with no owner set up, organizers still reach their own
+  // organizations; only someone with none is told "Owner not set up".
+  if (ownerMissing && !orgIds.length) return { email: e, owner: false, orgIds, ownerMissing: true };
+  return { email: e, owner: false, orgIds };
 }
 
 // Returns null when allowed, else { status, message }.
