@@ -6,7 +6,7 @@ import { reportError, maskTokens, leadSummary } from '../functions/_alert.js';
 const sent = [];
 globalThis.fetch = async (url, init) => { sent.push({ url, init }); return new Response(null); };
 console.error = () => {};
-const ctx = (host) => ({ request: new Request(`https://${host}/api/x`), env: { ALERT_NTFY_TOPIC: 'topic-1' }, waitUntil: () => {} });
+const ctx = (host) => ({ request: new Request(`https://${host}/api/x`), env: { ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1' }, waitUntil: () => {} });
 
 let failed = 0;
 async function test(name, fn) {
@@ -28,7 +28,7 @@ await test('live site pushes to the ntfy topic, token masked', () => {
   sent.length = 0;
   reportError(ctx('fairwayslive.com'), 'POST /api/score/SECRETTOKEN1/holes', new Error('db down'));
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].url, 'https://ntfy.sh/topic-1');
+  assert.equal(sent[0].url, 'https://ntfy.sh/madeup-test-topic-Rt8Kp3Wn6Yb1');
   assert.equal(sent[0].init.headers.Title, 'Fairways Live error');
   assert.ok(!sent[0].init.body.includes('SECRETTOKEN1'));
 });

@@ -6,6 +6,8 @@
 // know about is owner-only, so a new admin route is private until it is
 // added here on purpose.
 
+import { ownerEmails } from './_secrets.js';
+
 const ID = '[A-Za-z0-9_-]+';
 
 // Pure: map an admin API path + method to the check it needs.
@@ -24,23 +26,21 @@ export function routeScope(pathname, method = 'GET') {
   return { kind: 'owner' };
 }
 
-function emailList(s) {
-  return String(s || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-}
 
 // Works out the signed-in person's access.
 //
-// Owners: every email in ADMIN_EMAILS (set in wrangler.toml [vars], FL-43),
-// plus anyone with an admin_users row whose role is 'owner'.
+// Owners: every email in the OWNER_EMAILS secret (FL-85; ADMIN_EMAILS is
+// the fallback name, see functions/_secrets.js), plus anyone with an
+// admin_users row whose role is 'owner'.
 //
-// Bootstrap: only on a brand new database (ADMIN_EMAILS empty, no owner row
+// Bootstrap: only on a brand new database (owner list empty, no owner row
 // AND no organizer in org_members) is the first person to open the admin
 // saved as owner, so local dev and a fresh install can get in. Once any
 // organizer exists, an empty owner table is refused ("Owner not set up")
 // instead of handing owner to whoever signs in next.
 export async function resolveAccess(db, email, env = {}) {
   const e = String(email || '').toLowerCase();
-  const owners = emailList(env.ADMIN_EMAILS);
+  const owners = ownerEmails(env);
   if (e && owners.includes(e)) return { email: e, owner: true, orgIds: [] };
 
   const row = e ? await db.prepare("SELECT role FROM admin_users WHERE email = ?").bind(e).first() : null;
@@ -51,7 +51,7 @@ export async function resolveAccess(db, email, env = {}) {
     if (!Number(any?.n)) {
       const members = await db.prepare('SELECT COUNT(*) AS n FROM org_members').first();
       if (Number(members?.n)) {
-        console.warn('admin: no owner set up and ADMIN_EMAILS is empty; refusing to auto-claim owner');
+        console.warn('admin: no owner set up and OWNER_EMAILS is empty; refusing to auto-claim owner');
         return { email: e, owner: false, orgIds: [], ownerMissing: true };
       }
       await db.prepare("INSERT OR IGNORE INTO admin_users (email, role) VALUES (?, 'owner')").bind(e).run();
@@ -70,7 +70,7 @@ export async function resolveAccess(db, email, env = {}) {
 export async function checkScope(db, access, scope) {
   if (access.owner) return null;
   if (access.ownerMissing) {
-    return { status: 403, message: 'Owner not set up. Add the owner email to ADMIN_EMAILS in wrangler.toml.' };
+    return { status: 403, message: 'Owner not set up. Add the owner email to the OWNER_EMAILS secret.' };
   }
   if (!access.orgIds.length) {
     return { status: 403, message: 'Your email is not set up for any organization yet. Ask Fairways Live to add you.' };

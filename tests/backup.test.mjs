@@ -76,7 +76,7 @@ test('weekly run: gzip in KV for 60 days, read back, state saved', async () => {
   };
   const pushes = [];
   const nowMs = Date.parse('2026-12-21T09:29:00Z');
-  const r = await runBackup({ DB: d1(db), BACKUPS, ALERT_NTFY_TOPIC: 't' }, { nowMs, fetchFn: async (...a) => pushes.push(a) });
+  const r = await runBackup({ DB: d1(db), BACKUPS, ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1' }, { nowMs, fetchFn: async (...a) => pushes.push(a) });
   assert.equal(r.ok, true, r.detail);
   assert.equal(puts[0].k, 'backup/2026-12-21.json.gz');
   assert.equal(puts[0].o.expirationTtl, BACKUP_TTL_SEC);
@@ -91,7 +91,7 @@ test('weekly run: gzip in KV for 60 days, read back, state saved', async () => {
 
 test('failure pushes once with counts only, and too-big refuses to write', async () => {
   const pushes = [];
-  const r = await runBackup({ DB: d1(freshDb()), ALERT_NTFY_TOPIC: 't' }, { fetchFn: async (u, o) => pushes.push(o) });
+  const r = await runBackup({ DB: d1(freshDb()), ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1' }, { fetchFn: async (u, o) => pushes.push(o) });
   assert.equal(r.ok, false);
   assert.equal(pushes.length, 1);
   assert.match(pushes[0].headers.Title, /backup failed/);

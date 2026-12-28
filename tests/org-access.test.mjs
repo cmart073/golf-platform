@@ -106,14 +106,10 @@ test('FL-43: ADMIN_EMAILS set and no owner row: listed email is owner, another e
   assert.equal(db.admin.size, 0);
 });
 
-test('FL-43: wrangler.toml names the owner in ADMIN_EMAILS (same as MAIL_TO_ADDRESS)', async () => {
+test('FL-85: the owner list is a secret, not a wrangler.toml value (repo is public)', async () => {
   const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  const vars = toml.split(/^\[vars\]/m)[1].split(/^\[/m)[0];
-  const admin = /^ADMIN_EMAILS\s*=\s*"([^"]*)"/m.exec(vars);
-  const mailTo = /^MAIL_TO_ADDRESS\s*=\s*"([^"]*)"/m.exec(vars);
-  assert.ok(admin && admin[1].trim(), 'ADMIN_EMAILS is set in [vars]');
-  assert.ok(mailTo, 'MAIL_TO_ADDRESS is set in [vars]');
-  assert.ok(admin[1].split(',').map((e) => e.trim().toLowerCase()).includes(mailTo[1].trim().toLowerCase()));
+  assert.ok(!/^\s*(ADMIN_EMAILS|OWNER_EMAILS|MAIL_TO_ADDRESS)\s*=/m.test(toml), 'owner list or mail address written in wrangler.toml');
+  assert.equal((await resolveAccess(fakeDb({}), 'boss@x.com', { OWNER_EMAILS: 'boss@x.com' })).owner, true);
 });
 
 test('organizer sees only their organization', async () => {

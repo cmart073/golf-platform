@@ -148,7 +148,7 @@ function fakeFetch(map) {
   return fn;
 }
 
-const env = (db, extra = {}) => ({ DB: db, ALERT_NTFY_TOPIC: 'topic', SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
+const env = (db, extra = {}) => ({ DB: db, ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1', SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
 const healthy = (url) => {
   if (url.endsWith('/admin')) return new Response(null, { status: 302, headers: { Location: 'https://cmart.cloudflareaccess.com/cdn-cgi/access/login' } });
   if (url.endsWith('/leaderboard')) return new Response(JSON.stringify({ event: {} }), { status: 200 });
@@ -179,7 +179,7 @@ await test('runChecks: board down twice pushes one ntfy with no URL or body', as
   await runChecks(env(db), { fetcher: f, nowIso: T10 });
   const pushes = f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/'));
   assert.equal(pushes.length, 1);
-  assert.equal(pushes[0].url, 'https://ntfy.sh/topic');
+  assert.equal(pushes[0].url, 'https://ntfy.sh/madeup-test-topic-Rt8Kp3Wn6Yb1');
   assert.match(pushes[0].init.headers.Title, /live leaderboard API down/);
   assert.ok(!/secret|https?:\/\//.test(pushes[0].init.body), `push body: ${pushes[0].init.body}`);
   assert.equal(db.rows.get('board').status, 'down');

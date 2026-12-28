@@ -45,7 +45,7 @@ await run('env missing fails closed', { env: {}, headers: { 'Cf-Access-Jwt-Asser
 await run('cross-origin POST', { method: 'POST', headers: { Origin: 'https://evil.com', 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
 await run('same-origin POST', { method: 'POST', headers: { Origin: 'https://fairwayslive.com', 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
 await run('allow-list blocks', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'other@x.com', DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 403);
-await run('allow-list allows', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ADMIN_EMAILS: 'Chris@Example.com', DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
+await run('allow-list allows', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, OWNER_EMAILS: 'Chris@Example.com', DB: fakeDb([]) }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);
 await run('dev bypass only on localhost', { env: { ADMIN_AUTH_DISABLED: '1' } }, 500);
 await run('dev bypass on localhost', { env: { ADMIN_AUTH_DISABLED: '1' }, url: 'http://localhost:8788/api/admin/orgs' }, 200);
 await run('second audience in list accepted', { env: { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: 'prod-aud, ' + aud, DB: fakeDb() }, headers: { 'Cf-Access-Jwt-Assertion': await token(good) } }, 200);

@@ -11,14 +11,20 @@ database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 # preview deployments. ACCESS_AUD lists two Access application tags: the
 # app that protects fairwayslive.com and golf-platform.pages.dev /admin and
 # /api/admin, then the Pages preview-deployment app.
-# ALERT_NTFY_TOPIC is the private ntfy topic that error alerts are pushed
-# to; subscribe to it in the ntfy phone app. The repo is private, so it
-# lives here. ntfy carries errors only, never personal details (FL-31).
+# THIS REPO IS PUBLIC. Nothing private goes in this file (FL-85). These are
+# Cloudflare secrets on the golf-platform Pages project instead
+# (Settings > Variables and Secrets, type Secret), read in
+# functions/_secrets.js:
+#   ALERT_TOPIC_SECRET  the ntfy topic error alerts go to (Production).
+#   OWNER_EMAILS        site owners, comma list (Production AND Preview;
+#                       previews share the live database). FL-43: while it
+#                       is set, nobody can become owner by being first in.
+# See docs/operations.md "Secrets (FL-85)". ntfy carries errors only, never
+# personal details (FL-31).
 # MAIL_ENABLED switches booking/upgrade request emails to Chris
 # (functions/_mail.js). Pages builds refuse send_email bindings, so the
 # mail goes through the small "fairways-mail" Worker (service binding
-# MAIL_WORKER below), which holds a send_email binding locked to his
-# verified Email Routing address. MAIL_TO_ADDRESS is that same address.
+# MAIL_WORKER below), which sends to its own REQUEST_MAIL_TO secret.
 # See docs/operations.md "Request emails".
 # FREE_RETENTION_ENABLED = "1" turns on the real delete of Free rounds 72
 # hours after their last score, and of empty Free groups (FL-19, Chris's
@@ -28,13 +34,7 @@ database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 [vars]
 ACCESS_TEAM_DOMAIN = "cmart.cloudflareaccess.com"
 ACCESS_AUD = "0c5041a68b681f06f759c256263a6eb786e55f96165675de10ab7d4f96060cdd,70aa8e22c41acc0a9612a4edf2d5ad3812e104db07a7eca2196489ee8b92a81f"
-ALERT_NTFY_TOPIC = "fairwayslive-alerts-2zuoh415dgobhlgrzyen"
 MAIL_ENABLED = "true"
-MAIL_TO_ADDRESS = "cmart073@gmail.com"
-# ADMIN_EMAILS: site owners (comma list). Owners see everything. Chris's
-# admin_users owner row still counts too. With this set, nobody can claim
-# owner by being first in (FL-43). Same address as MAIL_TO_ADDRESS.
-ADMIN_EMAILS = "cmart073@gmail.com"
 FREE_RETENTION_ENABLED = "1"
 
 [[services]]

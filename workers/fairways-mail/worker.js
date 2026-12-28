@@ -2,8 +2,11 @@
 // golf-platform Pages service binding (no workers.dev address, no routes).
 //
 // POST /        request emails to Chris (FL-31). Raw message through the
-//               EMAIL binding, which is locked to his verified address, so
-//               this path can't mail anyone else.
+//               EMAIL binding to the REQUEST_MAIL_TO secret. The binding can
+//               only reach addresses verified in Email Routing (Chris's own),
+//               and the recipient comes from the secret, never from the
+//               request. No secret = 503, nothing sent (FL-85: the repo is
+//               public, so his address is not written here).
 // POST /welcome FL-55 welcome email to a customer Chris just approved.
 //               JSON { to, subject, text }. Goes through CUSTOMER_MAIL, a
 //               Cloudflare Email Sending binding that may only send from
@@ -13,7 +16,6 @@
 import { EmailMessage } from "cloudflare:email";
 
 const FROM = "alerts@fairwayslive.com";
-const TO = "cmart073@gmail.com";
 const MAX = 20000;
 
 const WELCOME_FROM = { email: "welcome@fairwayslive.com", name: "Fairways Live" };
@@ -54,8 +56,10 @@ export default {
     if (!raw || raw.length > MAX) return new Response("bad size", { status: 400 });
     const head = raw.split("\r\n\r\n")[0];
     if (!head.includes(`<${FROM}>`)) return new Response("bad sender", { status: 400 });
+    const to = String(env.REQUEST_MAIL_TO || "").trim();
+    if (!EMAIL_RE.test(to)) return new Response("request mail not set up", { status: 503 });
     try {
-      await env.EMAIL.send(new EmailMessage(FROM, TO, raw));
+      await env.EMAIL.send(new EmailMessage(FROM, to, raw));
       return new Response("sent");
     } catch (e) {
       return new Response(String(e && e.message || e).slice(0, 200), { status: 502 });

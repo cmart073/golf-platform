@@ -2,9 +2,13 @@
 // binding (Email Routing to his own verified address, free).
 //
 // Personal details (a booking's name, email, phone, note) never go to ntfy;
-// they go here, by email to Chris. The recipient is fixed by the binding's
-// destination_address in the Cloudflare setup, so this code can't email
-// anyone else and the public forms can't be used to send mail to strangers.
+// they go here, by email to Chris. The fairways-mail Worker picks the
+// recipient itself, from its REQUEST_MAIL_TO secret (FL-85; the repo is
+// public, so his own address is never in a tracked file), and its binding
+// can only reach addresses verified in Email Routing. So this code can't
+// email anyone else and the public forms can't send mail to strangers.
+// The To: line written here is the brand address chris@fairwayslive.com
+// (MAIL_TO_ADDRESS can override it; it is a label, not the delivery).
 //
 // Two ways to send, either is enough:
 // - MAIL_WORKER: a service binding to the small "fairways-mail" Worker,

@@ -15,6 +15,7 @@
 
 import { runSweep, logCounts } from '../../functions/_free_retention.js';
 import { runBackup } from './backup.js';
+import { alertTopic } from '../../functions/_secrets.js';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
 
 const TIMEOUT_MS = 10000;
@@ -52,7 +53,7 @@ export async function saveState(env, s) {
 }
 
 export async function pushAlert(env, alert, fetcher = fetch) {
-  const topic = env.ALERT_NTFY_TOPIC;
+  const topic = alertTopic(env);
   console.log(`[fairways-ops] ${alert.title}: ${alert.body}`);
   if (!topic) return { skipped: 'no topic' };
   try {

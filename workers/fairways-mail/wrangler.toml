@@ -5,10 +5,15 @@ main = "worker.js"
 compatibility_date = "2024-12-01"
 workers_dev = false
 
-# FL-31: request emails to Chris only.
+# FL-31: request emails to Chris only. No destination is written here: the
+# repo is public (FL-85). With no destination_address, a send_email binding
+# can only reach addresses verified in Email Routing (only Chris's own). The
+# Worker sends to the REQUEST_MAIL_TO secret, set once with
+#   npx wrangler secret put REQUEST_MAIL_TO
+# from this folder (or Workers > fairways-mail > Settings > Variables and
+# Secrets). Without it, request emails answer 503 and nothing is sent.
 [[send_email]]
 name = "EMAIL"
-destination_address = "cmart073@gmail.com"
 
 # FL-55: welcome emails to approved customers, through Cloudflare Email
 # Sending (fairwayslive.com onboarded Dec 18, 2026; Workers Paid sends to any
