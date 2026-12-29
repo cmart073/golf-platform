@@ -753,6 +753,20 @@ async function main() {
       ok(gLink.status === 403, `FL-86 a group's own link can't start a day -> ${gLink.status}`);
       const gCtx = await counts(tokOf86(g1.groups?.[0]?.scorer_url));
       ok(gCtx && gCtx.trip === undefined, 'FL-86 a group link never sees the next day\'s main link');
+      // Link expiry: the days show on a working main link only.
+      const day2 = tokOf86(g1.trip?.next?.scorer_url);
+      ok(/^[A-Za-z0-9]{32}$/.test(day2), 'FL-86 a working main link has the next day');
+      await must('PATCH', `/api/admin/events/${ev.id}`, { body: { token_expires_at: '2020-01-01T00:00:00.000Z' } });
+      for (const tok of [ev.scorer_token, tokOf86(g1.groups?.[0]?.scorer_url)]) {
+        const gone = await call('GET', `/api/score/match/${tok}/context`);
+        ok(gone.status === 200 && gone.data?.event?.token_expired === true && gone.data.trip === undefined && !JSON.stringify(gone.data).includes(day2), `FL-86 days on a working link only -> ${gone.status}`);
+        const say = await Promise.all(['next_day', 'rematch', 'start', 'finish'].map((action) => call('POST', `/api/score/match/${tok}/round`, { headers: ip, body: { action } })));
+        ok(say.every((r) => [403, 410].includes(r.status) && !JSON.stringify(r.data).includes(day2)), `FL-86 round controls on a working link only ${JSON.stringify(say.map((r) => r.status))}`);
+        const code = await call('POST', `/api/score/match/${tok}/group-code`, { headers: ip, body: {} });
+        ok([403, 410].includes(code.status), `FL-86 group code on a working link only -> ${code.status}`);
+      }
+      await must('PATCH', `/api/admin/events/${ev.id}`, { body: { token_expires_at: null } });
+      ok((await counts(ev.scorer_token)).trip?.next?.day === 2, 'FL-86 the days are back once the link works again');
       // Other plans can't use it.
       for (const plan of ['group_free', 'foursome', 'crew', 'league']) {
         await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: plan } });
