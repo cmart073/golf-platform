@@ -52,6 +52,20 @@ test('a trip set up ten days before it is played still gets its Day 2', async ({
   await expect(page.getByRole('button', { name: 'Start Day 2', exact: true })).toBeVisible();
 });
 
+test('one hole tried at home, the trip five weeks later: the first tee still works', async ({ page }) => {
+  const g = await trip(NAMES);
+  await score(g.token, 1, 4); // "let's see how it works", on the booking day
+  await must('PATCH', `/api/admin/events/${g.eventId}`, { body: { date: addDays(g.date, -35) } });
+  await siteHeader(page, 'CF-Connecting-IP', testIp());
+  await page.goto(g.path);
+  await page.locator('.hole-selector .hole-btn').nth(1).click();
+  for (const name of NAMES) await page.getByLabel(`${name} strokes`, { exact: true }).fill('5');
+  await page.getByRole('button', { name: 'Save Hole 2' }).click();
+  await expect(page.locator('.toast')).toBeVisible();
+  console.log(`    SCREEN five weeks later: ${await page.locator('.toast').innerText()}`);
+  expect((await context(g.token)).teams.map((t) => t.scores[2]), 'hole 2 is on the server').toEqual([5, 5, 5, 5]);
+});
+
 test('a cart phone with an unsent Day 1 score, while the captain starts Day 2', async ({ browser }) => {
   const g = await trip(NAMES);
   const cap = await Phone.start(browser, g); const cart = await Phone.start(browser, g);
