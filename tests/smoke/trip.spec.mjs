@@ -91,6 +91,7 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
     await playAndFinish(page, plays[d - 1]);
     cards.push(card(await context(tok)));
     expect(cards[d - 1]['Team 1']).toEqual({ 1: plays[d - 1]['Team 1'] });
+    await page.screenshot({ path: `test-results/pic-day${d}-done.png`, fullPage: true });
     if (d === 4) break;
     await page.getByRole('button', { name: `Start Day ${d + 1}`, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
@@ -126,6 +127,7 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
   // par 4 first hole: Team 1 is -1 +1 E E.
   await expect(row('Team 1').locator('td')).toHaveText([/T?\d/, 'Team 1', '-1', '+1', 'E', 'E', 'E']);
   await expect(row('Team 2').locator('td')).toHaveText([/1/, 'Team 2', 'E', 'E', '-1', 'E', '-1']);
+  await page.screenshot({ path: 'test-results/pic-total.png', fullPage: true });
   await page.getByRole('tab', { name: 'Round 1' }).click();
   await expect(row('Team 1').locator('.lb-to-par')).toHaveText('-1', { timeout: 15000 });
   errs.check();
@@ -154,6 +156,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   // Day 1's link now leads to Day 2, and never starts another day.
   await phone2.goto(`/match/${tok}`);
   await expect(phone2.getByRole('button', { name: /^Start Day/ })).toHaveCount(0);
+  await phone2.screenshot({ path: 'test-results/pic-open.png', fullPage: true });
   await phone2.getByRole('link', { name: 'Open Day 2' }).click();
   await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
@@ -187,6 +190,7 @@ test('another course on Day 2, picked date, no signal first', async ({ page, con
   await page.getByLabel('Course name').fill('zz Dunes');
   await page.getByLabel('Day 2 holes').selectOption('18');
   await page.getByLabel('Hole 1 par').selectOption('5');
+  await page.screenshot({ path: 'test-results/pic-course.png', fullPage: true });
 
   // No signal: says so, and one Day 2 starts once it's back.
   await phone.setOffline(true);

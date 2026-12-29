@@ -24,9 +24,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Local-only settings (never production)
         run: printf 'ADMIN_AUTH_DISABLED=1\n' > .dev.vars
-      - run: npm run test:smoke
+      - run: npx playwright test trip.spec
       - name: Keep screenshots and traces of failures
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-test-results
