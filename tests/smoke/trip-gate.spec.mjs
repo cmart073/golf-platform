@@ -1,7 +1,7 @@
 // FAIR-86, Test Guy's cases: what a trip can run into that trip.spec.mjs
 // doesn't walk. Phone size, by tapping, results from the server and the screen.
 import { test, expect, devices } from '@playwright/test';
-import { RUN, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, siteHeader } from './helpers.mjs';
+import { RUN, testIp, checkServer, seedOrg, setStatus, HOLES, must, call, cleanup, trackEvent, siteHeader } from './helpers.mjs';
 import { Phone } from './weak-signal.mjs';
 
 test.use({ actionTimeout: 15000 });
@@ -181,8 +181,13 @@ for (const plan of ['outing', 'crew', 'league']) {
   test(`${plan}: Add round 2 in the admin, with roster links and play groups on`, async ({ page }) => {
     const org = await seedOrg(`gate${plan}`, plan === 'outing' ? {} : { plan });
     if (plan === 'outing') await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { group_plan: 'outing' } });
-    const { ev } = await seedEvent(org, `gate${plan}`, { holes: 9, teams: ['A', 'B', 'C', 'D'].map((x) => ({ team_name: `zz ${x}`, players: [`zz ${x}`] })) });
+    const course = await must('POST', `/api/admin/orgs/${org.id}/courses`, { body: { name: `zz-smoke gate ${plan} ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+    const ev = await must('POST', `/api/admin/orgs/${org.id}/events`, { body: { name: `zz-smoke gate ${plan}`, slug: `zz-smoke-gate-${plan}-${RUN}`, holes: 9, course_id: course.id || course.course?.id, enabled_games: ['stroke_play'], scoring_mode: 'single', team_size: 2 } });
+    trackEvent(ev.id);
+    // One name missing on every team, so each gets a roster link.
+    for (const x of ['A', 'B', 'C', 'D']) await must('POST', `/api/admin/events/${ev.id}/teams`, { body: { team_name: `zz ${x}`, players: [`zz ${x}1`] } });
     const links = await must('POST', `/api/admin/events/${ev.id}/roster-links`, { body: {} });
+    expect(links.made).toBe(4);
     const pg = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { mode: 'auto', size: 2 } });
     console.log(`    SETUP ${plan}: roster links ${links.made}, play groups ${pg.status}`);
     page.on('dialog', (d) => d.accept());
