@@ -1,4 +1,4 @@
-import { tokenStateSnapshot } from '../../../../_tokens.js';
+import { isEventTokenExpired, tokenStateSnapshot } from '../../../../_tokens.js';
 import { settleAllowed, TALLY_TITLE, TALLY_DISCLAIMER } from '../../../../_settle_policy.js';
 import { loadGameResults } from '../../../../_event_results.js';
 import { buildTally } from '../../../../_settle.js';
@@ -177,10 +177,10 @@ export async function onRequestGet(context) {
     }
   }
 
-  // FL-86: which day of the trip this is, and the next one. Main link only.
+  // FL-86: which day of the trip this is, and the next one. Working main link only.
   const plan = planInfo(event.org_group_plan);
   let trip = null;
-  if (plan.trip && !group) {
+  if (plan.trip && !group && !isEventTokenExpired(event)) {
     try { trip = await tripState(db, event, plan); } catch (e) { console.error('[trip]', String(e?.message || e)); }
   }
 
