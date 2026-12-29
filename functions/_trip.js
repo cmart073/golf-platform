@@ -3,12 +3,13 @@
 // leaderboard keeps one total for the whole trip and the pass still counts
 // as one event. The rules (4 days, one week) are in tripNextDay.
 import { newId, newToken, json, err, now } from './_shared.js';
-import { roundRoot, roundNumber, roundSlug, nextRoundName, addRoundStatements } from './_multiday.js';
+import { roundRoot, roundNumber, roundSlug, nextRoundName, redatedName, addRoundStatements } from './_multiday.js';
 import { tripNextDay, TRIP_WINDOW_NOTE } from './_plan_limits.js';
 import { cleanText, todayCT, roundLinks } from './_free_start.js';
 import { copyPlayGroups } from './_play_groups.js';
 import { logAudit } from './_audit.js';
 import { shortDate } from './_pricing.js';
+import { typedTime } from './_typed.js';
 
 // Every round of the group, read at once: the trip's own days in order, and
 // the web addresses already taken.
@@ -54,6 +55,39 @@ export function cleanDayCourse(v) {
   if (pars.length !== 9 && pars.length !== 18) return { error: 'Give a par for each of the 9 or 18 holes' };
   if (!pars.every((p) => Number.isInteger(p) && p >= 3 && p <= 6)) return { error: 'Each par must be 3, 4, 5 or 6' };
   return { course: { name, pars } };
+}
+
+// A trip is often set up days before it's played, and Day 1 is made with that
+// day's date. So the trip's week starts when play does: a day whose date has
+// passed takes the date its first score was typed. Until Day 1 is finished, a
+// new hole two days or more later moves it again, so trying one hole at home
+// doesn't use up the week. Only forward, never once a later day has scores.
+// A later day keeps the date it was given, unless that's before Day 1.
+//
+// Call before the save. typedAts: when each score was typed (this phone's
+// word, see _typed.js). newHole: a box with no score yet is in the save.
+// Never throws: a date must not stop a score.
+export async function datePlayedDay(db, event, typedAts, newHole, nowMs = Date.now()) {
+  try {
+    const day = todayCT(new Date(Math.min(...typedAts.map((t) => typedTime(t, nowMs)))));
+    if (!newHole || (event.date && event.date >= day)) return;
+    const scored = (where) => `EXISTS (SELECT 1 FROM hole_scores hs JOIN teams t ON t.id = hs.team_id JOIN events d ON d.id = t.event_id WHERE ${where})`;
+    const r = await db.prepare(
+      `UPDATE events SET date = ?1, name = ?2
+        WHERE id = ?3 AND (date IS NULL OR date < ?1)
+          AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = events.org_id AND o.group_plan = 'trip')
+          AND (parent_event_id IS NULL OR date IS NULL OR date < (SELECT p.date FROM events p WHERE p.id = events.parent_event_id))
+          AND NOT ${scored('d.parent_event_id = ?3')}
+          AND (NOT ${scored('d.id = ?3')} OR julianday(?1) - julianday(date) >= 2)`
+    ).bind(day, redatedName(event.name, day), event.id).run();
+    if (!Number(r?.meta?.changes)) return;
+    await logAudit(db, {
+      event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'update',
+      actor: 'match_scorer', before: { date: event.date }, after: { date: day }, reason: 'Trip day dated the day it was played',
+    });
+  } catch (e) {
+    console.error('[trip] date', String(e?.message || e));
+  }
 }
 
 const refuse = (message) => json({ error: message, plan_limit: true }, 403);

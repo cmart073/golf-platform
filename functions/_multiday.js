@@ -47,6 +47,14 @@ export function nextRoundName(rootName, n, date) {
   return m && MONTHS[m[1] - 1] ? `Round ${n} on ${MONTHS[m[1] - 1]} ${Number(m[2])}` : `Round ${n}`;
 }
 
+// FL-86: the same name with another day in it ("Round on Dec 28" -> "Round on
+// Jan 9"). A name the group or organizer wrote stays as it is.
+export function redatedName(name, date) {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(date || '');
+  if (!m || !MONTHS[m[1] - 1] || !DAY_NAME.test(String(name || '').trim())) return name;
+  return String(name).trim().replace(/ on [A-Z][a-z]{2} \d{1,2}/, ` on ${MONTHS[m[1] - 1]} ${Number(m[2])}`);
+}
+
 export function roundSlug(rootSlug, n, taken = new Set()) {
   const base = String(rootSlug).replace(/-r\d+$/, '').slice(0, 60);
   let slug = `${base}-r${n}`;

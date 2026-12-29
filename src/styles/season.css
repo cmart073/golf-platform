@@ -178,6 +178,7 @@
 /* Free group round controls on the match scorer */
 .ms-self-serve { margin: 1rem 0; padding: 0.9rem 1rem; border: 1px solid var(--slate-200); border-radius: var(--radius-md); background: white; display: flex; flex-direction: column; gap: 0.6rem; }
 .ms-self-serve p { margin: 0; color: var(--slate-600); font-size: 0.9rem; }
+.ms-self-serve p.ms-score-error { align-self: auto; color: #b91c1c; }
 .ms-self-serve-links { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; }
 .ms-round-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .ms-round-actions .btn { flex: 1 1 12rem; text-align: center; }

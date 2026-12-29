@@ -73,6 +73,8 @@ t('next day: today, or tomorrow when the last day is today; never past the week'
   assert.equal(tripNextDay(trip, days('2027-06-10', '2027-06-16'), '2027-06-16').date, '2027-06-16');
   // Over a month and a year end.
   assert.deepEqual(tripNextDay(trip, days('2026-12-29', '2026-12-31'), '2026-12-31'), { day: 3, date: '2027-01-01', min: '2026-12-31', max: '2027-01-04' });
+  // The week starts on Day 1's date, whatever a later day says.
+  assert.equal(tripNextDay(trip, days('2027-06-10', '2027-06-02'), '2027-06-11').max, '2027-06-16');
   // An event with no date counts from today.
   assert.equal(tripNextDay(trip, days(null), '2027-06-10').max, '2027-06-16');
 });

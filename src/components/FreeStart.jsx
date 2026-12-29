@@ -105,7 +105,7 @@ export function FreeRoundReady({ round, onAnother }) {
       <p className="lp-book-fine">
         When you're done, tap Finish round to lock the scores.{' '}
         {round.plan === 'trip'
-          ? 'Then start the next day from the same scorecard, up to 4 days within one week.'
+          ? 'Then start the next day from the same scorecard, up to 4 days within one week. Playing later? Your week starts with your first score.'
           : 'Next time, start a new free round, or upgrade to keep your group and its season.'}
         {onAnother && <> Not your group? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>

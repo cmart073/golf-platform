@@ -17,6 +17,7 @@ import { writeTyped, typedTime, savedHole, savedPlayer } from '../../../_typed.j
 import { limitScoreWrite } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { lockedWriteReply } from '../../../_plan_hold.js';
+import { datePlayedDay } from '../../../_trip.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.accessToken);
@@ -75,6 +76,8 @@ export async function onRequestPost(context) {
   const existing = await readTeam();
   const lastTyped = Math.max(...changed.map((i) => typedTime(typedAt?.[i])));
 
+  // FL-86: a trip's day takes the date it's played.
+  await datePlayedDay(db, event, changed.map((i) => typedAt?.[i]), !existing);
   const { stamps } = await writeTyped(db, event.id, [{
     // An organizer's fix of the team score from before FL-84 has its time too.
     cell: holeCell(team.id, holeNum), since: savedHole(team.id, holeNum, " AND updated_by = 'admin'"),

@@ -605,6 +605,14 @@ async function main() {
       ok(r3.status === 403 && /within one week/.test(r3.data?.error || ''), `FL-69 trip day outside the week refused -> ${r3.status}`);
       const mv = await call('PATCH', `/api/admin/events/${T.ev.id}`, { ...asT, body: { date: '2027-05-01' } });
       ok(mv.status === 403, `FL-69 moving day 1 out of the week refused -> ${mv.status}`);
+      // FL-86: a Day 1 that passed with no score hasn't been played, so the
+      // organizer can add the trip's real days.
+      await must('DELETE', `/api/admin/events/${r2.data.id}`, {});
+      await must('PATCH', `/api/admin/events/${T.ev.id}`, { body: { date: '2026-01-05' } });
+      const real = await call('POST', `/api/admin/events/${T.ev.id}/rounds`, { ...asT, body: { date: '2027-06-12' } });
+      ok(real.status === 201, `FL-86 a day added to a trip set up early -> ${real.status} ${JSON.stringify(real.data)}`);
+      const far = await call('POST', `/api/admin/events/${T.ev.id}/rounds`, { ...asT, body: { date: '2027-06-20' } });
+      ok(far.status === 403, `FL-86 the added days still share one week -> ${far.status}`);
     }
     // FL-76: the held start takes the booked plan's player cap (Crew 16,
     // Trip pass 24 with scramble teams); a refused form doesn't use the link.
@@ -775,6 +783,94 @@ async function main() {
         ok(no.status === 403 && c.trip === undefined, `FL-86 ${plan} has no next day -> ${no.status} ${JSON.stringify(no.data)}`);
       }
       heldEvents.push(add.data?.id, ev.id);
+    }
+    // FL-86: a trip set up before it's played. The week, and the 30 days
+    // after it, count from the day a score goes in, not the day it was booked.
+    {
+      const F = await seedOrg('early');
+      await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: 'trip' } });
+      await must('PATCH', `/api/admin/events/${F.ev.id}`, { body: { date: '2026-01-05' } }); // the 30 days go by the newest day
+      const ip = { 'CF-Connecting-IP': `198.19.41.${Math.floor(Math.random() * 200) + 1}` };
+      const DAY = 86400000;
+      const ymd = (ms) => new Date(ms - 6 * 3600000).toISOString().slice(0, 10); // Central, as the app counts
+      const ago = (n) => ymd(Date.now() - n * DAY);
+      const pretty = (d) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8))}`;
+      let n = 0;
+      // A live round on the trip, dated `days` ago, with no score yet.
+      const setUp = async (days, name) => {
+        n += 1;
+        const e = await must('POST', `/api/admin/orgs/${F.org.id}/events`, { body: { name: name || `Round on ${pretty(ago(days))}`, slug: `zz-sec-early-${n}-${RUN}`, date: ago(days), holes: 18, course_id: F.courseId, enabled_games: ['stroke_play'], scoring_mode: 'single' } });
+        await must('POST', `/api/admin/events/${e.id}/teams`, { body: { team_name: 'zz-sec E1', players: ['zz-sec E1'] } });
+        await must('POST', `/api/admin/events/${e.id}/status`, { body: { status: 'live' } });
+        heldEvents.push(e.id);
+        return { id: e.id, tok: e.scorer_token };
+      };
+      const ctxOf = async (tok) => (await call('GET', `/api/score/match/${tok}/context`)).data;
+      const save = async (tok, hole, typedAt) => { const c = await ctxOf(tok); return call('POST', `/api/score/match/${tok}/hole`, { body: { hole_number: hole, scores: c.teams.map((t) => ({ team_id: t.id, strokes: 4 + (hole % 2), ...(typedAt ? { typed_at: typedAt } : {}) })) } }); };
+      const round = (tok, body) => call('POST', `/api/score/match/${tok}/round`, { headers: ip, body });
+      const dateOf = async (tok) => (await ctxOf(tok)).event.date;
+
+      for (const days of [31, 8, 1]) {
+        const t = await setUp(days);
+        const s1 = await save(t.tok, 1);
+        ok(s1.status === 200, `FL-86 set up ${days} days early, Day 1 scores -> ${s1.status} ${JSON.stringify(s1.data)}`);
+        const c = await ctxOf(t.tok);
+        ok(c.event.date === ago(0) && c.event.name === `Round on ${pretty(ago(0))}`, `FL-86 set up ${days} days early, Day 1 is the day it's played ${c.event.date} ${c.event.name}`);
+        await round(t.tok, { action: 'finish' });
+        const f = await ctxOf(t.tok);
+        ok(f.trip?.next?.day === 2 && f.trip.next.max === ymd(Date.now() + 6 * DAY), `FL-86 set up ${days} days early, the whole week is left ${JSON.stringify(f.trip)}`);
+        const d2 = await round(t.tok, { action: 'next_day' });
+        ok(d2.status === 201, `FL-86 set up ${days} days early, Day 2 starts -> ${d2.status} ${JSON.stringify(d2.data)}`);
+        if (d2.status === 201) {
+          // A later day keeps the date the group gave it.
+          const tok2 = d2.data.scorer_url.split('/').pop();
+          const c2 = await ctxOf(tok2);
+          heldEvents.unshift(c2.event.id);
+          await save(tok2, 1);
+          ok(await dateOf(tok2) === c2.event.date, `FL-86 Day 2 keeps its own date`);
+        }
+      }
+      // Typed on the course with no signal, sent the day after.
+      const off = await setUp(9, 'zz-sec Buddies');
+      await save(off.tok, 1, Date.now() - DAY);
+      const oc = await ctxOf(off.tok);
+      ok(oc.event.date === ago(1) && oc.event.name === 'zz-sec Buddies', `FL-86 the day a score was typed counts, and a name of their own stays ${oc.event.date} ${oc.event.name}`);
+      await save(off.tok, 2);
+      ok(await dateOf(off.tok) === ago(1), 'FL-86 the last hole entered the next morning stays on its day');
+      // One hole tried at home the day it was booked doesn't use up the week.
+      const tap = await setUp(9);
+      await save(tap.tok, 1, Date.now() - 9 * DAY);
+      ok(await dateOf(tap.tok) === ago(9), 'FL-86 a hole tried at home counts that day for now');
+      await save(tap.tok, 1);
+      ok(await dateOf(tap.tok) === ago(9), 'FL-86 fixing a score never moves the day');
+      await save(tap.tok, 2);
+      ok(await dateOf(tap.tok) === ago(0), 'FL-86 the day moves once the round is really played');
+      await round(tap.tok, { action: 'finish' });
+      const td = await round(tap.tok, { action: 'next_day', date: ago(-1) });
+      ok(td.status === 201, `FL-86 Day 2 after a hole tried at home -> ${td.status}`);
+      if (td.status === 201) {
+        const tt = td.data.scorer_url.split('/').pop();
+        heldEvents.unshift((await ctxOf(tt)).event.id);
+        // Day 2 has a score: a late save on Day 1, opened again, moves nothing.
+        await save(tt, 1);
+        await must('POST', `/api/admin/events/${tap.id}/status`, { body: { status: 'live' } });
+        await must('PATCH', `/api/admin/events/${tap.id}`, { body: { date: ago(3) } });
+        const late = await save(tap.tok, 3);
+        ok(late.status === 200 && await dateOf(tap.tok) === ago(3), 'FL-86 Day 1 stays put once Day 2 has a score');
+      }
+      // Once played, the 30 days still end.
+      const old = await setUp(0);
+      await save(old.tok, 1);
+      // tripOver goes by the group's newest day, so every day moves back.
+      const mine = await must('GET', `/api/admin/orgs/${F.org.id}/events`, {});
+      for (const e of (mine.events || mine)) await must('PATCH', `/api/admin/events/${e.id}`, { body: { date: ago(32) } });
+      const over = await save(old.tok, 2);
+      ok(over.status === 423 && over.data?.trip_over === true, `FL-86 30 days after it was played it's read-only -> ${over.status}`);
+      // Every other plan's round keeps the date it was made with.
+      await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: 'crew' } });
+      const crew = await setUp(9);
+      await save(crew.tok, 1);
+      ok(await dateOf(crew.tok) === ago(9), 'FL-86 a Crew round keeps its date');
     }
     // FL-77: a repeat booking from the same email gets no new link and a
     // "repeat" note; the admin marks it; approving it into a second group

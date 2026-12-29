@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql, nextRoundName } from '../functions/_multiday.js';
+import { combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql, nextRoundName, redatedName } from '../functions/_multiday.js';
 
 const t = (name, to_par, holes = 18, extra = {}) => ({ team_name: name, to_par, holes_completed: holes, ...extra });
 
@@ -53,6 +53,10 @@ assert.equal(nextRoundName('Round on Dec 28', 2, '2026-12-29'), 'Round 2 on Dec 
 assert.equal(nextRoundName('Round on Dec 28', 3, null), 'Round 3');
 assert.equal(nextRoundName('Club Champ', 2, '2027-06-02'), 'Club Champ - Round 2');
 assert.equal(nextRoundName('Round on Us', 2, '2027-06-02'), 'Round on Us - Round 2');
+assert.equal(redatedName('Round on Dec 28', '2027-01-09'), 'Round on Jan 9');
+assert.equal(redatedName('Round 2 on Dec 28', '2027-01-09'), 'Round 2 on Jan 9');
+for (const n of ['Club Champ', 'Round on Us', 'Fun on Dec 28', '']) assert.equal(redatedName(n, '2027-01-09'), n);
+assert.equal(redatedName('Round on Dec 28', null), 'Round on Dec 28');
 
 assert.equal(roundSlug('club-champ', 2), 'club-champ-r2');
 assert.equal(roundSlug('club-champ-r2', 3), 'club-champ-r3');
