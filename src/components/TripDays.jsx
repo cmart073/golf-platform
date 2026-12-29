@@ -9,7 +9,10 @@ import { shortDate } from '../../functions/_pricing.js';
 
 export default function TripDays({ trip, scorerToken, holes, locked, refresh }) {
   const { day, days, next } = trip;
-  const [date, setDate] = useState(next?.date || '');
+  // The server's date until they pick one: the panel can open a moment before
+  // the newest answer is in.
+  const [picked, setDate] = useState(null);
+  const date = picked ?? next?.date ?? '';
   const [other, setOther] = useState(false);
   const [course, setCourse] = useState('');
   const [count, setCount] = useState(holes === 9 ? 9 : 18);

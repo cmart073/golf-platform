@@ -858,14 +858,38 @@ async function main() {
         const late = await save(tap.tok, 3);
         ok(late.status === 200 && await dateOf(tap.tok) === ago(3), 'FL-86 Day 1 stays put once Day 2 has a score');
       }
-      // Once played, the 30 days still end.
-      const old = await setUp(0);
-      await save(old.tok, 1);
-      // tripOver goes by the group's newest day, so every day moves back.
-      const mine = await must('GET', `/api/admin/orgs/${F.org.id}/events`, {});
-      for (const e of (mine.events || mine)) await must('PATCH', `/api/admin/events/${e.id}`, { body: { date: ago(32) } });
-      const over = await save(old.tok, 2);
-      ok(over.status === 423 && over.data?.trip_over === true, `FL-86 30 days after it was played it's read-only -> ${over.status}`);
+      // The 30 days end a trip that was played, and only that. They go by the
+      // group's newest day, so every day moves back.
+      const allBack = async () => {
+        const mine = await must('GET', `/api/admin/orgs/${F.org.id}/events`, {});
+        for (const e of (mine.events || mine)) await must('PATCH', `/api/admin/events/${e.id}`, { body: { date: ago(35) } });
+      };
+      const P = await seedOrg('early2');
+      F.org = P.org; F.courseId = P.courseId;
+      await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: 'trip' } });
+      const tried = await setUp(0);
+      await save(tried.tok, 1);
+      await allBack();
+      const tee = await save(tried.tok, 2);
+      ok(tee.status === 200 && await dateOf(tried.tok) === ago(0), `FL-86 a hole tried when booking, the trip five weeks later: the first tee works -> ${tee.status} ${JSON.stringify(tee.data).slice(0, 160)}`);
+      for (let h = 3; h <= 8; h++) await save(tried.tok, h);
+      await allBack();
+      const nine = await save(tried.tok, 9);
+      ok(nine.status === 200, `FL-86 eight holes aren't a round yet -> ${nine.status}`);
+      await allBack();
+      const over = await save(tried.tok, 10);
+      ok(over.status === 423 && over.data?.trip_over === true, `FL-86 a round nobody finished is read-only 30 days later too -> ${over.status}`);
+      await must('PATCH', `/api/admin/events/${tried.id}`, { body: { date: ago(0) } });
+      ok((await save(tried.tok, 10)).status === 200, 'FL-86 the organizer can open it again with a new date');
+      const Q = await seedOrg('early3');
+      F.org = Q.org; F.courseId = Q.courseId;
+      await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: 'trip' } });
+      const done = await setUp(0);
+      await save(done.tok, 1);
+      await round(done.tok, { action: 'finish' });
+      await allBack();
+      const shut = await round(done.tok, { action: 'next_day' });
+      ok(shut.status === 423 && shut.data?.trip_over === true, `FL-86 30 days after a finished day it's read-only -> ${shut.status}`);
       // Every other plan's round keeps the date it was made with.
       await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: 'crew' } });
       const crew = await setUp(9);

@@ -222,6 +222,28 @@ test('after the week is over the trip stays readable, with no way to start a day
   expect(late.data.error).toMatch(/within one week/);
 });
 
+// One hole tried at home the day they booked, five weeks before the trip.
+test('a hole tried when booking does not use up the trip', async ({ page }) => {
+  await bookTrip(page, 'triptried', NAMES.slice(0, 4), { teams: false });
+  const c1 = await openCard(page);
+  const today = c1.event.date;
+  const fill = async (hole) => {
+    for (const n of NAMES.slice(0, 4)) await page.getByLabel(`${n} strokes`, { exact: true }).fill('4');
+    await page.getByRole('button', { name: `Save Hole ${hole}` }).click();
+    await expect(page.getByText(`Hole ${hole} saved`)).toBeVisible({ timeout: 15000 });
+  };
+  await fill(1);
+  await must('PATCH', `/api/admin/events/${c1.event.id}`, { body: { date: addDays(today, -35) } });
+  await page.reload();
+  await page.locator('.hole-selector .hole-btn').nth(1).click();
+  await fill(2);
+  await expect(page.locator('.ms-event-meta')).toContainText(today, { timeout: 15000 });
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Finish round' }).click();
+  await expect(page.getByLabel('Day 2 date')).toHaveValue(addDays(today, 1), { timeout: 15000 });
+  await expect(page.getByLabel('Day 2 date')).toHaveAttribute('max', addDays(today, 6));
+});
+
 // The booking screen offers the scorecard right away, so many trips are set
 // up days before they're played. Setting Day 1's date back does the waiting.
 for (const days of [9, 31]) {

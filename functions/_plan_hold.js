@@ -55,8 +55,11 @@ export async function lockedWriteReply(db, event, nowMs = Date.now()) {
 }
 
 // FL-69: a Trip pass is kept KEEP_DAYS after its last day, then read-only.
-// Nothing is deleted. FL-86: the count starts with play, so a trip with no
-// score yet is never over, however early it was set up.
+// Nothing is deleted. FL-86: only a trip that was played can be over: a day
+// is finished, or one has a round's worth of holes (nobody tapped Finish).
+// A trip set up early, even with a hole or two tried at home, still opens on
+// its first tee (datePlayedDay in _trip.js then moves its date).
+const PLAYED_HOLES = 9; // the shortest round
 export function tripOverAt(lastDay, nowMs = Date.now(), keepDays = 30) {
   const t = Date.parse(`${lastDay}T23:59:59-06:00`);
   return Number.isFinite(t) && nowMs > t + keepDays * 86400000;
@@ -69,8 +72,9 @@ async function tripOver(db, orgId, nowMs) {
   ).bind(orgId).first();
   if (row?.group_plan !== 'trip' || !row.last_day || !tripOverAt(row.last_day, nowMs)) return false;
   return !!(await db.prepare(
-    'SELECT 1 AS x FROM hole_scores hs JOIN teams t ON t.id = hs.team_id JOIN events e ON e.id = t.event_id WHERE e.org_id = ? LIMIT 1'
-  ).bind(orgId).first());
+    `SELECT 1 AS x FROM hole_scores hs JOIN teams t ON t.id = hs.team_id JOIN events e ON e.id = t.event_id
+      WHERE e.org_id = ? GROUP BY e.id HAVING e.status = 'completed' OR COUNT(DISTINCT hs.hole_number) >= ? LIMIT 1`
+  ).bind(orgId, PLAYED_HOLES).first());
 }
 
 async function sha(text) {
