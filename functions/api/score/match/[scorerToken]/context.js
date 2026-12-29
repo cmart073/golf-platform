@@ -8,7 +8,6 @@ import { dayOf } from '../../../../_dayof.js';
 import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { orgHold } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
-import { tripState } from '../../../../_trip.js';
 import { typedMap } from '../../../../_typed.js';
 
 function safeJsonArray(raw, fallback = []) {
@@ -177,13 +176,6 @@ export async function onRequestGet(context) {
     }
   }
 
-  // FL-86: which day of the trip this is, and the next one. Main link only.
-  const plan = planInfo(event.org_group_plan);
-  let trip = null;
-  if (plan.trip && !group) {
-    try { trip = await tripState(db, event, plan); } catch (e) { console.error('[trip]', String(e?.message || e)); }
-  }
-
   const hold = await orgHold(db, event.org_id);
   return json({
     event: {
@@ -208,12 +200,11 @@ export async function onRequestGet(context) {
     free_held_until: free.free && free.held ? free.held_until : null,
     // FL-18: every group plan runs its own rounds from this link; paid
     // group plans can also rematch. Only the plan id goes out.
-    group_round: !!plan.group,
+    group_round: !!planInfo(event.org_group_plan).group,
     // FL-62: a held Free group (open upgrade request) plays its next round
     // here, so the hold and the upgrade cover it. Main link only.
     can_play_next: !!(free.free && free.held && event.status === 'completed' && !group),
-    plan: { id: plan.id, rematch: !!plan.features.rematch },
-    ...(trip ? { trip } : {}),
+    plan: { id: planInfo(event.org_group_plan).id, rematch: !!planInfo(event.org_group_plan).features.rematch },
     // FL-70: a paid group playing before its invoice: when the hold ends,
     // and whether it has locked (read-only).
     plan_hold: hold ? { until: hold.until, locked: hold.locked } : null,

@@ -5,10 +5,10 @@
 //          scoring links. Scores never copy.
 
 import {
-  MAX_ROUNDS, roundRoot, roundNumber, nextRoundName, roundSlug, addRoundStatements,
+  MAX_ROUNDS, roundRoot, roundNumber, roundName, roundSlug,
+  eventRowForRound, teamRowForRound, insertSql,
 } from '../../../../_multiday.js';
 import { newId, newToken, json, err } from '../../../../_shared.js';
-import { copyPlayGroups } from '../../../../_play_groups.js';
 import { eventPlan, checkFormat, checkTripDates } from '../../../../_plan_limits.js';
 
 async function loadGroup(db, eventId) {
@@ -60,16 +60,43 @@ export async function onRequestPost(context) {
     const { results: slugRows } = await db.prepare('SELECT slug FROM events WHERE org_id = ?').bind(root.org_id).all();
     const slug = roundSlug(root.slug, n, new Set((slugRows || []).map((r) => r.slug)));
     const id = newId('evt_');
-    const { eventRow, teams, statements } = await addRoundStatements(db, {
-      source: root, rootId: root.id, id, slug, name: nextRoundName(root.name, n, date), date, round: n,
-      newId, newToken, createdAt: new Date().toISOString(),
+    const ts = new Date().toISOString();
+
+    const eventRow = eventRowForRound(root, {
+      id, slug, name: roundName(root.name, n), date, round: n,
+      scorerToken: newToken(32), createdAt: ts,
     });
-    await db.batch(statements);
-    // FL-86: play groups come along with new links, like a rematch.
-    await copyPlayGroups(db, root.id, id);
+    const stmts = [];
+    const ins = insertSql('events', eventRow);
+    stmts.push(db.prepare(ins.sql).bind(...ins.values));
+
+    const { results: holes } = await db.prepare('SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number').bind(root.id).all();
+    for (const h of holes || []) {
+      const row = { ...h, id: newId('eh_'), event_id: id };
+      const q = insertSql('event_holes', row);
+      stmts.push(db.prepare(q.sql).bind(...q.values));
+    }
+
+    const { results: sponsors } = await db.prepare('SELECT * FROM sponsors WHERE event_id = ?').bind(root.id).all();
+    for (const s of sponsors || []) {
+      const row = { ...s, id: newId('spn_'), event_id: id };
+      const q = insertSql('sponsors', row);
+      stmts.push(db.prepare(q.sql).bind(...q.values));
+    }
+
+    const { results: teams } = await db.prepare('SELECT * FROM teams WHERE event_id = ? ORDER BY created_at').bind(root.id).all();
+    (teams || []).forEach((t, i) => {
+      // Keep the team order of round 1.
+      const createdAt = new Date(Date.parse(ts) + i).toISOString();
+      const row = teamRowForRound(t, { id: newId('tm_'), eventId: id, token: newToken(32), createdAt });
+      const q = insertSql('teams', row);
+      stmts.push(db.prepare(q.sql).bind(...q.values));
+    });
+
+    await db.batch(stmts);
     return json({
       id, slug, name: eventRow.name, date, round_number: n, status: 'draft',
-      teams_copied: teams,
+      teams_copied: (teams || []).length,
     }, 201);
   } catch (e) {
     console.error('[rounds]', e?.message || e);

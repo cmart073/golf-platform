@@ -15,9 +15,6 @@
 //                         Free gets 403 with upgrade: true, except while
 //                         an upgrade request holds the group (FL-62):
 //                         then this round only, same 2-player cap.
-//   { action: 'next_day', date?, course? }
-//                         Trip pass only (FL-86): the trip's next day with
-//                         the same players and teams. See _trip.js.
 import { json, err, now } from '../../../../_shared.js';
 import { hit, clientIp, readJson } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
@@ -25,14 +22,13 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, eventFormat, largestTeam, rematchAllowed, checkEventLimit } from '../../../../_plan_limits.js';
+import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, eventFormat, largestTeam, rematchAllowed } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound, holdUntil } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
-import { startNextDay } from '../../../../_trip.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
 function tallyOf(source, games) {
@@ -42,9 +38,6 @@ function tallyOf(source, games) {
   return v.ok && Object.keys(v.values).length ? { values: v.values, unit: u.ok ? u.unit : null } : null;
 }
 
-// A scorer link is never the owner.
-const NOT_OWNER = { access: { owner: false } };
-
 const upgradeNeeded = (message) => json({ error: message, plan_limit: true, upgrade: true }, 403);
 
 export async function onRequestPost(context) {
@@ -52,7 +45,7 @@ export async function onRequestPost(context) {
   const db = env.DB;
   const body = await readJson(request, 2000);
   const action = body && body.action;
-  if (!['start', 'finish', 'rematch', 'set_time', 'next_day'].includes(action)) return err('Unknown action');
+  if (!['start', 'finish', 'rematch', 'set_time'].includes(action)) return err('Unknown action');
 
   const scorer = await loadScorer(db, context.params.scorerToken, (col) => `SELECT e.*, o.slug AS org_slug, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
@@ -68,9 +61,6 @@ export async function onRequestPost(context) {
   const plan = planInfo(event.group_plan);
   if (!plan.group) return err('Your organizer starts and finishes this round.', 403);
   if (isEventTokenExpired(event)) return err('This scorer link has expired.', 410);
-  // FL-86: a trip has days, not rematches. Never an upgrade offer.
-  if (action === 'rematch' && plan.trip) return err('On a Trip pass, finish the day, then start the next day from your scorecard.', 403);
-  if (action === 'next_day' && !plan.trip) return err('Only a Trip pass has a next day to start.', 403);
   if (action === 'rematch' && !plan.features.rematch) {
     // FL-62: a held Free group plays its next round inside the same group.
     const held = plan.id === 'group_free' ? await holdUntil(db, event.org_id) : null;
@@ -99,11 +89,6 @@ export async function onRequestPost(context) {
   if (action === 'start') {
     if (event.status === 'live') return json({ success: true, status: 'live' });
     if (event.status !== 'draft' || event.locked_at) return err('This round is already finished.', 409);
-    // FL-86: a Trip pass is one trip; its days count as one event.
-    if (plan.trip) {
-      const limited = await checkEventLimit({ env, data: NOT_OWNER }, event.org_id, 'live', event.parent_event_id || event.id);
-      if (limited) return limited;
-    }
     await db.prepare("UPDATE events SET status = 'live' WHERE id = ? AND status = 'draft'").bind(event.id).run();
     await logAudit(db, {
       event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'set_status',
@@ -127,15 +112,6 @@ export async function onRequestPost(context) {
       actor: 'match_scorer', before: { status: 'live' }, after: { status: 'completed', locked_at: lockedAt }, reason: 'Group finished the round',
     });
     return json({ success: true, status: 'completed', locked_at: lockedAt });
-  }
-
-  if (action === 'next_day') {
-    try {
-      return await startNextDay(db, event, plan, body);
-    } catch (e) {
-      console.error('[next_day]', String(e?.message || e));
-      return err('Could not start the next day. Please try again.', 500);
-    }
   }
 
   // rematch: from this round, or from another finished round of the same
@@ -167,10 +143,10 @@ export async function onRequestPost(context) {
   // A scorer link is never the owner.
   const fmt = eventFormat(source);
   fmt.team_size = Math.max(Number(fmt.team_size) || 0, largestTeam(teams || []));
-  const formatRefused = checkFormat({ data: NOT_OWNER }, plan, fmt);
+  const formatRefused = checkFormat({ data: { access: { owner: false } } }, plan, fmt);
   if (formatRefused) return formatRefused;
   // Private games (Jeff Martin) stay in the orgs that already use them.
-  const privateRefused = await checkPrivateGames({ data: NOT_OWNER }, db, event.org_id, fmt);
+  const privateRefused = await checkPrivateGames({ data: { access: { owner: false } } }, db, event.org_id, fmt);
   if (privateRefused) return privateRefused;
   // The plan's player cap holds, so a rematch can't grow a group past it.
   if (plan.players != null && countPlayers(entries.map((e) => ({ team_name: e.team_name, players_json: JSON.stringify(e.players) }))) > plan.players) {

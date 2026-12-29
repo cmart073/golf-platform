@@ -181,9 +181,6 @@
 .ms-self-serve-links { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; }
 .ms-round-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .ms-round-actions .btn { flex: 1 1 12rem; text-align: center; }
-.ms-trip-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--slate-600); }
-.ms-trip-field input, .ms-trip-field select { font: inherit; font-size: 1rem; padding: 0.5rem 0.6rem; border: 1px solid var(--slate-200); border-radius: 8px; background: white; }
-.ms-trip-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
 .ss-round-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 
 /* FL-14 group code: on the start screen and the Free scorecard */
