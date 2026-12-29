@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader } from './helpers.mjs';
 
+test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
 test.afterAll(cleanup);
 
@@ -225,7 +226,7 @@ test('after the week is over the trip stays readable, with no way to start a day
 
 test('a Day 2 the organizer added opens and starts from the scorecard', async ({ page }) => {
   const org = await seedOrg('tripadmin', { plan: 'trip' });
-  const { ev } = await seedEvent(org, 'tripadmin', { holes: 9, teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });
+  const { ev } = await seedEvent(org, 'tripadmin', { holes: 9, games: ['match_play'], teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });
   await setStatus(ev.id, 'live');
   const r2 = await must('POST', `/api/admin/events/${ev.id}/rounds`, { body: {} });
   trackEvent(r2.id);
@@ -243,7 +244,7 @@ test('a Day 2 the organizer added opens and starts from the scorecard', async ({
 for (const plan of ['foursome', 'crew', 'league']) {
   test(`${plan}: the finished scorecard still offers Rematch, never a next day`, async ({ page }) => {
     const org = await seedOrg(`tripvs${plan}`, { plan });
-    const { ev } = await seedEvent(org, `tripvs${plan}`, { holes: 9, teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });
+    const { ev } = await seedEvent(org, `tripvs${plan}`, { holes: 9, games: ['match_play'], teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });
     await setStatus(ev.id, 'live');
     const c = await context(ev.scorer_token);
     await must('POST', `/api/score/match/${ev.scorer_token}/hole`, { body: { hole_number: 1, scores: c.teams.map((t) => ({ team_id: t.id, strokes: 4 })) } });
