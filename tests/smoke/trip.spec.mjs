@@ -93,6 +93,7 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
     await playAndFinish(page, plays[d - 1]);
     cards.push(card(await context(tok)));
     expect(cards[d - 1]['Team 1']).toEqual({ 1: plays[d - 1]['Team 1'] });
+    console.log('PANEL', JSON.stringify(await page.locator('.ms-self-serve').innerText()));
     if (d === 4) break;
     await page.getByRole('button', { name: `Start Day ${d + 1}`, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
