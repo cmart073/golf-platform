@@ -10,6 +10,7 @@ import { EventRules } from '../components/GameGuide';
 import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
 import '../styles/season.css';
 import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
+import TripDays, { NextDayLink } from '../components/TripDays';
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
@@ -355,6 +356,9 @@ export default function MatchScorer() {
   const drafts = useDrafts(scorerToken);
   const saving = useSaving(drafts);
 
+  // FL-86: another round's card (the trip's next day) opens on hole 1.
+  useEffect(() => { setSelectedHole(1); }, [scorerToken]);
+
   // FL-18: a paid group's phone remembers its scorecard so the season
   // page can offer Rematch on earlier rounds.
   const paidGroup = !!(ctx?.group_round && !ctx.self_serve && !ctx.group);
@@ -362,6 +366,16 @@ export default function MatchScorer() {
   useEffect(() => {
     if (paidGroup) saveGroupScorer(seasonOrg, `/match/${scorerToken}`);
   }, [paidGroup, seasonOrg, scorerToken]);
+
+  // FL-86: the phone that started the trip follows it from day to day, so
+  // its saved scorecard and group code stay with the newest day opened.
+  const trip = ctx?.trip || null;
+  const newestDay = !!trip && !trip.next?.scorer_url;
+  const boardUrl = ctx?.links?.leaderboard_url;
+  useEffect(() => {
+    if (!newestDay || !seasonOrg || orgSlugFromLinks(savedFreeRound()) !== seasonOrg) return;
+    saveFreeRound({ scorer_url: `/match/${scorerToken}`, ...(boardUrl ? { leaderboard_url: boardUrl } : {}) });
+  }, [newestDay, seasonOrg, boardUrl, scorerToken]);
 
   useEffect(() => { setHoleErrors({}); drafts.dropBlanks(selectedHole); }, [selectedHole]); // eslint-disable-line
 
@@ -400,6 +414,7 @@ export default function MatchScorer() {
   // Free groups run their own round from this link: start a draft round,
   // finish it so it counts in the season, then play the next one.
   const selfServe = !!ctx.self_serve;
+  const isTrip = ctx.plan?.id === 'trip'; // FL-86: days, no season table, no rematch
   // FL-18: every group plan runs its own rounds here; paid ones rematch.
   // FL-50: a group link (one foursome of a split round) scores only; the
   // main link starts, finishes and rematches the round.
@@ -430,12 +445,13 @@ export default function MatchScorer() {
   // scorer can make a new one, which replaces the old code.
   const saved = savedFreeRound();
   const savedCode = saved && saved.scorer_url === `/match/${scorerToken}` ? saved.group_code : (saved?.group_code && saved?.season_url && saved.season_url === links.season_url ? saved.group_code : null);
-  const shownCode = groupCode || savedCode;
+  const tripCode = trip && orgSlug && orgSlugFromLinks(saved) === orgSlug ? saved?.group_code : null; // FL-86: no season page to match on
+  const shownCode = groupCode || savedCode || tripCode;
   const makeGroupCode = async () => {
     // FL-52: paid groups may already have a code on another phone, so ask
     // before replacing it. Free asks only when this phone has one.
-    if (!selfServe && !savedCode && !window.confirm('This makes a new code and stops any older code your group has.')) return;
-    if (savedCode && !window.confirm('Make a new group code? Your old code will stop working.')) return;
+    if (!selfServe && !savedCode && !tripCode && !window.confirm('This makes a new code and stops any older code your group has.')) return;
+    if ((savedCode || tripCode) && !window.confirm('Make a new group code? Your old code will stop working.')) return;
     try {
       const r = await api.matchGroupCode(scorerToken);
       setGroupCode(r.group_code);
@@ -444,7 +460,7 @@ export default function MatchScorer() {
   };
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
-    if (action === 'finish' && !window.confirm(selfServe ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
+    if (action === 'finish' && !window.confirm(selfServe || isTrip ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
     if (action === 'finish') {
       const unsaved = unsavedHoles();
       if (unsaved.length) {
@@ -586,6 +602,7 @@ export default function MatchScorer() {
         <div className="ms-header-left">
           <div className="ms-event-name">{event.name}</div>
           <div className="ms-event-meta">
+            {trip && <span>Day {trip.day}</span>}
             {event.date && <span>{event.date}</span>}
             <span>{holesComplete}/{holes.length} holes complete</span>
             {event.status === 'live' && <span className="badge badge-live" style={{ fontSize: '0.65rem' }}>● LIVE</span>}
@@ -635,7 +652,7 @@ export default function MatchScorer() {
       )}
       {isNotLive && (
         <div className="locked-banner" style={{ background: 'var(--slate-100)', borderColor: 'var(--slate-200)' }}>
-          {selfServe ? (
+          {selfServe || trip ? (
             <>
               Round hasn't started yet.{' '}
               <button className="btn btn-primary btn-sm" disabled={roundBusy} onClick={() => handleRound('start')}>Start the round</button>
@@ -1023,10 +1040,14 @@ export default function MatchScorer() {
           {!ctx.free_held_until && ctx.free_expires_at && <FreeKeptLine expiresAt={ctx.free_expires_at} onUpgrade={orgSlug ? () => setUpgrading(true) : undefined} />}
           {event.status === 'live' && (
             <>
-              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}{selfServe ? "Finish the round when you're done to lock the scores." : "Finish the round when you're done so it counts in your season table."}</p>
+              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}{selfServe ? "Finish the round when you're done to lock the scores." : isTrip ? `Finish the round when you're done to lock the scores.${trip && trip.day < trip.days && !trip.next?.scorer_url ? ` Then start Day ${trip.day + 1} here.` : ''}` : "Finish the round when you're done so it counts in your season table."}</p>
               <button className="btn btn-primary" disabled={roundBusy || holesComplete === 0} onClick={() => handleRound('finish')}>Finish round</button>
             </>
           )}
+          {trip && event.status === 'completed' && (
+            <TripDays key={scorerToken} trip={trip} scorerToken={scorerToken} holes={holes.length} locked={!!ctx.plan_hold?.locked} refresh={load} />
+          )}
+          {trip && event.status !== 'completed' && trip.next?.status === 'live' && <NextDayLink next={trip.next} />}
           {event.status === 'completed' && canRematch && (
             <>
               <p><strong>Same time next week?</strong> Rematch starts a new round with the same players, course, pars and games.</p>
@@ -1039,7 +1060,7 @@ export default function MatchScorer() {
               <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Play the next round</button>
             </>
           )}
-          {event.status === 'completed' && !canRematch && !canPlayNext && (
+          {event.status === 'completed' && !isTrip && !canRematch && !canPlayNext && (
             <>
               <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
               <p className="ms-upgrade-moment">On Foursome, this round would be on your season table.</p>

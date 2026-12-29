@@ -13,8 +13,10 @@ const EVENT_SKIP = new Set([
   'template_source_event_id',
 ]);
 
-// Team columns that belong to one round only.
-const TEAM_SKIP = new Set(['id', 'event_id', 'access_token', 'locked_at', 'created_at']);
+// Team columns that belong to one round only. FL-86: a roster link is one
+// per team in the whole database, so copying it made adding a round fail;
+// a play group is a row of its own round (copyPlayGroups makes new ones).
+const TEAM_SKIP = new Set(['id', 'event_id', 'access_token', 'locked_at', 'created_at', 'roster_token', 'play_group_id']);
 
 export const MAX_ROUNDS = 6;
 
@@ -33,6 +35,16 @@ export function baseName(name) {
 
 export function roundName(rootName, n) {
   return `${baseName(rootName)} - Round ${n}`;
+}
+
+// FL-86: a group's own round is named for its day ("Round on Dec 28"), so
+// the next one gets its own day ("Round 2 on Dec 29"), not both.
+const DAY_NAME = /^Round(?: \d+)? on [A-Z][a-z]{2} \d{1,2}(?: - Round \d+)?$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function nextRoundName(rootName, n, date) {
+  if (!DAY_NAME.test(String(rootName || '').trim())) return roundName(rootName, n);
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(date || '');
+  return m && MONTHS[m[1] - 1] ? `Round ${n} on ${MONTHS[m[1] - 1]} ${Number(m[2])}` : `Round ${n}`;
 }
 
 export function roundSlug(rootSlug, n, taken = new Set()) {
@@ -131,4 +143,38 @@ export function combineRounds(rounds, rankBy = 'gross') {
     row.position = row.holes_completed ? pos : null;
   });
   return rows;
+}
+
+// The statements that add a round: the event, its holes, its sponsors and
+// its teams, copied from `source`, with new ids and new links. Scores never
+// copy. `event` overrides copied event columns; `holes` replaces the card
+// ([{ hole_number, par }]) when the round is on another course.
+export async function addRoundStatements(db, { source, rootId, id, slug, name, date, round, status = 'draft', event = {}, holes = null, newId, newToken, createdAt }) {
+  const [oldHoles, sponsors, teams] = await Promise.all([
+    'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number',
+    'SELECT * FROM sponsors WHERE event_id = ?',
+    'SELECT * FROM teams WHERE event_id = ? ORDER BY created_at, rowid',
+  ].map(async (sql) => (await db.prepare(sql).bind(source.id).all()).results || []));
+  const eventRow = {
+    ...eventRowForRound(source, { id, slug, name, date, round, scorerToken: newToken(32), createdAt }),
+    parent_event_id: rootId, status, ...event,
+  };
+  const put = (table, row) => { const q = insertSql(table, row); return db.prepare(q.sql).bind(...q.values); };
+  const start = Date.parse(createdAt);
+  return {
+    eventRow,
+    teams: teams.length,
+    statements: [
+      put('events', eventRow),
+      ...(holes || oldHoles).map((h) => put('event_holes', { ...h, id: newId('eh_'), event_id: id })),
+      ...sponsors.map((s) => put('sponsors', { ...s, id: newId('spn_'), event_id: id })),
+      // Keep the team order of the round it copies. A starting hole the new
+      // card doesn't have goes back to the first tee.
+      ...teams.map((t, i) => {
+        const row = teamRowForRound(t, { id: newId('tm_'), eventId: id, token: newToken(32), createdAt: new Date(start + i).toISOString() });
+        if (holes && Number(row.starting_hole) > holes.length) row.starting_hole = null;
+        return put('teams', row);
+      }),
+    ],
+  };
 }
