@@ -411,6 +411,7 @@ export default function MatchScorer() {
   // Free groups run their own round from this link: start a draft round,
   // finish it so it counts in the season, then play the next one.
   const selfServe = !!ctx.self_serve;
+  const isTrip = ctx.plan?.id === 'trip'; // FL-86: days, no season table, no rematch
   // FL-18: every group plan runs its own rounds here; paid ones rematch.
   // FL-50: a group link (one foursome of a split round) scores only; the
   // main link starts, finishes and rematches the round.
@@ -456,7 +457,7 @@ export default function MatchScorer() {
   };
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
-    if (action === 'finish' && !window.confirm(selfServe || trip ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
+    if (action === 'finish' && !window.confirm(selfServe || isTrip ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
     if (action === 'finish') {
       const unsaved = unsavedHoles();
       if (unsaved.length) {
@@ -1036,7 +1037,7 @@ export default function MatchScorer() {
           {!ctx.free_held_until && ctx.free_expires_at && <FreeKeptLine expiresAt={ctx.free_expires_at} onUpgrade={orgSlug ? () => setUpgrading(true) : undefined} />}
           {event.status === 'live' && (
             <>
-              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}{selfServe ? "Finish the round when you're done to lock the scores." : trip ? `Finish the round when you're done to lock the scores.${trip.day < trip.days && !trip.next?.scorer_url ? ` Then start Day ${trip.day + 1} here.` : ''}` : "Finish the round when you're done so it counts in your season table."}</p>
+              <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}{selfServe ? "Finish the round when you're done to lock the scores." : isTrip ? `Finish the round when you're done to lock the scores.${trip && trip.day < trip.days && !trip.next?.scorer_url ? ` Then start Day ${trip.day + 1} here.` : ''}` : "Finish the round when you're done so it counts in your season table."}</p>
               <button className="btn btn-primary" disabled={roundBusy || holesComplete === 0} onClick={() => handleRound('finish')}>Finish round</button>
             </>
           )}
@@ -1056,7 +1057,7 @@ export default function MatchScorer() {
               <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Play the next round</button>
             </>
           )}
-          {event.status === 'completed' && ctx.plan?.id !== 'trip' && !canRematch && !canPlayNext && (
+          {event.status === 'completed' && !isTrip && !canRematch && !canPlayNext && (
             <>
               <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
               <p className="ms-upgrade-moment">On Foursome, this round would be on your season table.</p>
