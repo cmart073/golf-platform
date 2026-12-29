@@ -71,7 +71,7 @@ test('a cart phone with an unsent Day 1 score, while the captain starts Day 2', 
     const text = (await cart.page.locator('.ms-page').innerText()).replace(/\s+/g, ' ');
     console.log(`    SCREEN cart phone: ${text.slice(0, 700)}`);
     expect((await cart.waiting()).length, 'the score is still on the phone').toBe(1);
-    expect(text, 'and the phone says so').toMatch(/not sent|didn.t go|not saved|couldn.t|refused|still on this phone|locked/i);
+    expect(text, 'and the phone says so').toMatch(/1 didn't sync/);
     await expect(cart.page.getByRole('link', { name: 'Open Day 2' })).toBeVisible();
     // The organizer opens Day 1 again: the score goes in, on Day 1.
     await must('POST', `/api/admin/events/${g.eventId}/status`, { body: { status: 'live' } });
