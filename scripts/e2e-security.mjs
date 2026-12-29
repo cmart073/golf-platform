@@ -651,6 +651,117 @@ async function main() {
         ok(f5.status === 400 && f5.data?.error === 'Your Foursome covers up to 4 players', `FL-76 Foursome link with 5 names refused -> ${f5.status} ${JSON.stringify(f5.data)}`);
       } else ok(false, `FL-76 Foursome booking offers a start ${JSON.stringify(FL.data)}`);
     }
+    // FL-86: a trip starts its own next days from the main scorer link: same
+    // players and teams, 4 days, one week, never an upgrade offer.
+    {
+      const ip = { 'CF-Connecting-IP': `198.19.40.${Math.floor(Math.random() * 200) + 1}` };
+      const mail = `zz-sec-trip86-${RUN}@example.com`;
+      const TL = await call('POST', '/api/public/lead', { headers: ip, body: { name: 'zz trip86', email: mail, organization: `zz-sec trip86 ${RUN}`, package: 'Trip pass' } });
+      const s = await call('POST', '/api/public/start-round', { headers: ip, body: { players: Array.from({ length: 8 }, (_, i) => `zz-sec D${i + 1}`), team_size: 4, holes: 9, skins: true, held_token: TL.data?.start_token } });
+      ok(s.status === 201, `FL-86 trip starts -> ${s.status}`);
+      if (s.status === 201) {
+        const tokOf = (d) => String(d?.scorer_url || '').split('/').pop();
+        const round = (tok, body) => call('POST', `/api/score/match/${tok}/round`, { headers: ip, body });
+        const ctxOf = async (tok) => (await call('GET', `/api/score/match/${tok}/context`)).data;
+        const score = async (tok, n) => { const c = await ctxOf(tok); return call('POST', `/api/score/match/${tok}/hole`, { body: { hole_number: 1, scores: c.teams.map((t, i) => ({ team_id: t.id, strokes: n + i })) } }); };
+        const noUpsell = (r) => !r.data?.upgrade && !/foursome|upgrade/i.test(r.data?.error || '');
+        const shift = (ymd, n) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+        const t1 = tokOf(s.data);
+        const c1 = await ctxOf(t1);
+        const D1 = c1.event.date;
+        const made = [c1.event.id];
+        ok(c1.trip?.day === 1 && c1.trip?.days === 4 && c1.trip?.next?.day === 2, `FL-86 context has the trip ${JSON.stringify(c1.trip)}`);
+        const early = await round(t1, { action: 'next_day' });
+        ok(early.status === 409 && /Finish Day 1 first/.test(early.data?.error || ''), `FL-86 Day 2 before Day 1 is finished -> ${early.status} ${JSON.stringify(early.data)}`);
+        await score(t1, 4);
+        await round(t1, { action: 'finish' });
+        const re = await round(t1, { action: 'rematch' });
+        ok(re.status === 403 && noUpsell(re), `FL-86 rematch on a trip: plain words, no upgrade -> ${re.status} ${JSON.stringify(re.data)}`);
+        for (const [what, body, status] of [
+          ['8th day', { date: shift(D1, 7) }, 403], ['before Day 1', { date: shift(D1, -1) }, 400], ['not a date', { date: '2027-02-31' }, 400], ['junk date', { date: "x' OR 1=1" }, 400],
+          ['course without a name', { course: { name: ' ', pars: Array(9).fill(4) } }, 400], ['7 pars', { course: { name: 'x', pars: Array(7).fill(4) } }, 400], ['par 9', { course: { name: 'x', pars: Array(9).fill(9) } }, 400], ['course as text', { course: 'x' }, 400],
+        ]) {
+          const r = await round(t1, { action: 'next_day', ...body });
+          ok(r.status === status && noUpsell(r), `FL-86 next day, ${what} -> ${r.status} ${JSON.stringify(r.data)}`);
+        }
+        // Five phones at once still make one Day 2.
+        const all = await Promise.all(Array.from({ length: 5 }, () => round(t1, { action: 'next_day' })));
+        ok(all.every((r) => [200, 201].includes(r.status)) && new Set(all.map((r) => tokOf(r.data))).size === 1 && all.filter((r) => r.status === 201).length === 1, `FL-86 five taps, one Day 2 ${JSON.stringify(all.map((r) => [r.status, r.data?.day]))}`);
+        const t2 = tokOf(all[0].data);
+        const c2 = await ctxOf(t2);
+        made.push(c2.event.id);
+        const names = (c) => JSON.stringify(c.teams.map((t) => [t.team_name, t.players, t.handicap_strokes]));
+        ok(names(c2) === names(c1) && c2.event.status === 'live' && c2.event.date === shift(D1, 1) && JSON.stringify(c2.event.enabled_games) === JSON.stringify(c1.event.enabled_games) && c2.teams.every((t) => !Object.keys(t.scores).length), `FL-86 Day 2 copies the players and games, not the scores ${JSON.stringify(c2.event)}`);
+        ok(!JSON.stringify(c2).includes('access_token') && !JSON.stringify(c2).includes(t1), 'FL-86 Day 2 leaks another link');
+        const back = await ctxOf(t1);
+        ok(back.trip?.next?.scorer_url === `/match/${t2}` && back.teams[0].scores[1] === 4, `FL-86 Day 1 points at Day 2 and keeps its scores ${JSON.stringify(back.trip)}`);
+        await score(t2, 5);
+        await round(t2, { action: 'finish' });
+        // Tapped again on Day 1's old page: opens Day 2, never makes Day 3.
+        const stale = await round(t1, { action: 'next_day' });
+        ok(stale.status === 200 && tokOf(stale.data) === t2, `FL-86 a stale Day 1 page opens Day 2 -> ${stale.status} ${stale.data?.day}`);
+        const d3 = await round(t2, { action: 'next_day', course: { name: `zz-sec dunes ${RUN}`, pars: Array(18).fill(5) } });
+        const t3 = tokOf(d3.data);
+        const c3 = await ctxOf(t3);
+        made.push(c3.event.id);
+        ok(d3.status === 201 && c3.holes.length === 18 && c3.holes.every((h) => h.par === 5) && c3.day_of !== undefined, `FL-86 Day 3 on another course -> ${d3.status} ${c3.holes.length}`);
+        ok((await ctxOf(t2)).holes.length === 9, 'FL-86 Day 2 keeps its own card');
+        // Its group code finds the day being played.
+        const gl = await call('POST', '/api/public/group-login', { headers: ip, body: { code: s.data.group_code } });
+        ok(gl.status === 200 && tokOf(gl.data) === t3, `FL-86 group code opens Day 3 -> ${gl.status}`);
+        await score(t3, 4);
+        await round(t3, { action: 'finish' });
+        const d4 = await round(t3, { action: 'next_day', date: shift(D1, 6) });
+        const t4 = tokOf(d4.data);
+        made.push((await ctxOf(t4)).event.id);
+        ok(d4.status === 201, `FL-86 Day 4 on the last day of the week -> ${d4.status}`);
+        await score(t4, 4);
+        await round(t4, { action: 'finish' });
+        const d5 = await round(t4, { action: 'next_day' });
+        ok(d5.status === 403 && /all 4 days/.test(d5.data?.error || '') && noUpsell(d5), `FL-86 fifth day refused in plain words -> ${d5.status} ${JSON.stringify(d5.data)}`);
+        const board = await call('GET', `/api/public${d4.data.leaderboard_url.replace('/o/', '/org/').replace('/e/', '/event/')}/leaderboard?nocache=1`);
+        const rows = board.data?.combined?.rows || [];
+        ok(board.data?.rounds?.length === 4 && rows.length === 2 && rows.every((r) => Object.keys(r.by_round).length === 4), `FL-86 one board for the whole trip ${JSON.stringify(rows)}`);
+        const slugs = board.data?.rounds?.map((r) => r.slug) || [];
+        ok(slugs.length === 4 && !JSON.stringify(board.data).includes(t4), 'FL-86 the public board carries no scorer link');
+        // The pass is one event: the days don't use it up, and Approve works.
+        const lead = (await must('GET', '/api/admin/leads', {})).find((l) => l.email === mail);
+        await must('PATCH', '/api/admin/leads', { body: { id: lead?.id, status: 'closed' } });
+        const locked = await round(t4, { action: 'next_day' });
+        ok(locked.status === 423, `FL-86 a locked trip can't start a day -> ${locked.status}`);
+        heldEvents.push(...made.reverse());
+      }
+      const F = await seedOrg('nd');
+      // Adding a round by hand: roster links and play groups no longer get
+      // in the way, and a group's own link can't start a day.
+      await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: 'trip' } });
+      const course = F.courseId;
+      const ev = await must('POST', `/api/admin/orgs/${F.org.id}/events`, { body: { name: 'zz-sec trip86 admin', slug: `zz-sec-t86-${RUN}`, holes: 18, course_id: course, enabled_games: ['stroke_play'], scoring_mode: 'single', team_size: 2 } });
+      for (const n of ['A', 'B', 'C', 'D']) await must('POST', `/api/admin/events/${ev.id}/teams`, { body: { team_name: `zz-sec ${n}`, players: [`zz-sec ${n}1`] } });
+      const rl = await call('POST', `/api/admin/events/${ev.id}/roster-links`, { body: {} });
+      const pg = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { mode: 'auto', size: 2 } });
+      ok(rl.data?.made === 4 && pg.status === 201, `FL-86 roster links and play groups made ${rl.data?.made} ${pg.status}`);
+      const add = await call('POST', `/api/admin/events/${ev.id}/rounds`, { body: {} });
+      ok(add.status === 201 && add.data?.teams_copied === 4, `FL-86 a round is added with roster links on -> ${add.status} ${JSON.stringify(add.data)}`);
+      const counts = async (tok) => (await call('GET', `/api/score/match/${tok}/context`)).data;
+      const g1 = await counts(ev.scorer_token);
+      ok(JSON.stringify(g1.groups?.map((g) => g.count)) === '[2,2]', `FL-86 Day 1 groups keep their own count ${JSON.stringify(g1.groups?.map((g) => g.count))}`);
+      const g2 = await counts(tokOf86(g1.trip?.next?.scorer_url));
+      ok(JSON.stringify(g2.groups?.map((g) => g.count)) === '[2,2]' && g2.groups[0].scorer_url !== g1.groups[0].scorer_url, `FL-86 Day 2 gets its own groups and links ${JSON.stringify(g2.groups)}`);
+      function tokOf86(u) { return String(u || '').split('/').pop(); }
+      const gLink = await call('POST', `/api/score/match/${tokOf86(g1.groups?.[0]?.scorer_url)}/round`, { headers: ip, body: { action: 'next_day' } });
+      ok(gLink.status === 403, `FL-86 a group's own link can't start a day -> ${gLink.status}`);
+      const gCtx = await counts(tokOf86(g1.groups?.[0]?.scorer_url));
+      ok(gCtx && gCtx.trip === undefined, 'FL-86 a group link never sees the next day\'s main link');
+      // Other plans can't use it.
+      for (const plan of ['group_free', 'foursome', 'crew', 'league']) {
+        await must('PATCH', `/api/admin/orgs/${F.org.id}/season`, { body: { group_plan: plan } });
+        const no = await call('POST', `/api/score/match/${ev.scorer_token}/round`, { headers: ip, body: { action: 'next_day' } });
+        const c = await counts(ev.scorer_token);
+        ok(no.status === 403 && c.trip === undefined, `FL-86 ${plan} has no next day -> ${no.status} ${JSON.stringify(no.data)}`);
+      }
+      heldEvents.push(add.data?.id, ev.id);
+    }
     // FL-77: a repeat booking from the same email gets no new link and a
     // "repeat" note; the admin marks it; approving it into a second group
     // needs the owner's tick.

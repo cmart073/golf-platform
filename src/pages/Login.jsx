@@ -8,7 +8,7 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 // FL-14: one Log in page for everyone. Golf groups have no account: they
 // get back to their round from this phone's saved round, their group code
 // or their scorecard link. FL-52: every group plan (Free, Foursome, Crew,
-// League) uses a group code. Outing and league organizers sign in through
+// League, Trip pass) uses a group code. Outing and league organizers sign in through
 // /admin (Cloudflare Access), exactly as before.
 export default function Login() {
   usePageTitle('Log in');
@@ -30,7 +30,9 @@ export default function Login() {
     try {
       const r = await api.groupLogin(code);
       if (!r.scorer_url) { setNoRound({ group: r.group, season_url: r.season_url }); return; }
-      saveFreeRound({ scorer_url: r.scorer_url, season_url: r.season_url, group: r.group });
+      // FL-86: this phone may have played with another group before; its
+      // code, names and board must not show on this one's card.
+      saveFreeRound({ scorer_url: r.scorer_url, season_url: r.season_url, group: r.group, group_code: code.trim(), leaderboard_url: undefined, players: undefined });
       navigate(r.scorer_url);
     } catch (ex) {
       setError(ex.message || "We couldn't find that code.");
@@ -45,7 +47,7 @@ export default function Login() {
 
       <section className="card" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
         <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Golf groups</h2>
-        <p style={{ margin: '0 0 0.75rem' }}>Free, Foursome, Crew and League groups: enter your group code.</p>
+        <p style={{ margin: '0 0 0.75rem' }}>Free, Foursome, Crew, League and Trip pass groups: enter your group code.</p>
         {saved && (
           <div className="fs-saved" style={{ marginBottom: '1rem' }}>
             <p style={{ margin: '0 0 0.5rem' }}>

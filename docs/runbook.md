@@ -18,7 +18,7 @@ until this page matches (tests/onboarding.test.mjs).
 | Foursome ($29) | group plan | Up to 4 players, past seasons, rivals and partners |
 | Crew ($79) | group plan | Up to 16 players |
 | League ($149) | a season | 17 players and up |
-| Trip pass ($99) | one trip | Up to 24 players, up to 4 days in one week, team formats; read-only 30 days after the last day |
+| Trip pass ($99) | one trip | Up to 24 players, up to 4 days in one week, team formats; the trip starts Days 2 to 4 itself from its scorecard; read-only 30 days after the last day |
 | Free | no steps | Up to 4 players, rounds deleted 72 hours after the last score |
 
 Nonprofit price for a 501(c) or a park district (ask for the EIN): Outing $249,
@@ -87,4 +87,5 @@ Answer chris@fairwayslive.com within one business day. Saved answers:
 5. **Hide the leaderboard:** event page, Hide Leaderboard button.
 6. **Delete my event:** I can delete it on request; it can't be brought back.
 7. **Invoice question:** answer from the invoice and the Terms; never change a price by email without writing it on a new invoice.
-8. **Free vs paid:** Free is up to 4 players and rounds are deleted 72 hours after the last score; paid plans keep everything and add more players and features.
+8. **Next day of a trip:** open the scorecard link (or type the group code at fairwayslive.com/login), tap Finish round on the day you played, then Start Day 2. Same players and teams; pick the date, and the course if it's a different one.
+9. **Free vs paid:** Free is up to 4 players and rounds are deleted 72 hours after the last score; paid plans keep everything and add more players and features.

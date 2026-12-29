@@ -42,7 +42,7 @@ async function bookTrip(page, tag, names, { teams = true } = {}) {
     await page.getByLabel('Play as teams (scramble)').check();
     await page.getByLabel('Team size').selectOption('4');
   }
-  await page.getByLabel('Holes', { exact: true }).selectOption('9');
+  await page.locator('label', { hasText: /^Holes/ }).locator('select').selectOption('9');
   await page.getByRole('button', { name: 'Start our round' }).click();
   await expect(page.getByText("You're on the tee.")).toBeVisible({ timeout: 15000 });
 }
@@ -157,6 +157,15 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await phone2.getByRole('link', { name: 'Open Day 2' }).click();
   await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
+  // The group code typed on a phone that has never been here opens today's card.
+  const code = await page.locator('.ms-group-code strong').innerText();
+  await siteHeader(phone2, 'CF-Connecting-IP', testIp());
+  await phone2.goto('/login');
+  await phone2.getByPlaceholder('maple-birdie-river-47').fill(code);
+  await phone2.getByRole('button', { name: 'Go to my round' }).click();
+  await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  expect(tokenOf(phone2)).toBe(tokenOf(page));
+  await expect(phone2.locator('.ms-group-code strong')).toHaveText(code);
   await other.close();
 });
 
@@ -185,7 +194,7 @@ test('another course on Day 2, picked date, no signal first', async ({ page, con
   await expect(page.getByRole('alert')).toContainText('No signal');
   await phone.setOffline(false);
   await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
-  await expect(page.getByText('Par 5')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.ms-par-label', { hasText: 'Par 5' })).toBeVisible({ timeout: 15000 });
   const c2 = await context(tokenOf(page));
   trackEvent(c2.event.id);
   expect(c2.event.date).toBe(addDays(c1.event.date, 3));

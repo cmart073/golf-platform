@@ -49,7 +49,8 @@ export async function seedOrg(tag, { plan } = {}) {
   if (plan) {
     await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { group_plan: plan } });
     // Group plans keep a season table; turn it on like a real group has it.
-    await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { season_tracking: true } });
+    // A Trip pass has none.
+    if (plan !== 'trip') await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { season_tracking: true } });
   }
   return org;
 }
