@@ -95,7 +95,7 @@ export function FreeRoundReady({ round, onAnother }) {
         <ShareBoard path={round.leaderboard_url} />
       </div>
       <p className="lp-book-fine">The scorecard link is your key: anyone with it can enter scores, so keep it in your group.</p>
-      <p className="lp-book-fine">Add this to your home screen so next week is one tap.</p>
+      {round.plan !== 'trip' && <p className="lp-book-fine">Add this to your home screen so next week is one tap.</p>}
       <details className="fs-more">
         <summary>More</summary>
         <CopyLink path={round.scorer_url} label="Scorecard link. Keep it: it's your key, and anyone with it can enter scores." />
@@ -103,8 +103,10 @@ export function FreeRoundReady({ round, onAnother }) {
         {round.group_code && <GroupCode code={round.group_code} />}
       </details>
       <p className="lp-book-fine">
-        When you're done, tap Finish round to lock the scores.
-        Next time, start a new free round, or upgrade to keep your group and its season.
+        When you're done, tap Finish round to lock the scores.{' '}
+        {round.plan === 'trip'
+          ? 'Then start the next day from the same scorecard, up to 4 days within one week.'
+          : 'Next time, start a new free round, or upgrade to keep your group and its season.'}
         {onAnother && <> Not your group? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>
       {round.held_until
