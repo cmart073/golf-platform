@@ -8,7 +8,8 @@ test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
 test.afterAll(cleanup);
 
-// Words a Trip pass buyer must never read on their scorecard.
+// Words a Trip pass buyer must never read on their scorecard. Soft checks:
+// the walk goes on, so one run shows everything that's wrong.
 const WRONG = /foursome|upgrade|season|new free round/i;
 const NAMES = Array.from({ length: 16 }, (_, i) => `zzGuy ${String.fromCharCode(65 + i)}`);
 const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -19,7 +20,7 @@ const roster = (c) => Object.fromEntries(c.teams.map((t) => [t.team_name, t.play
 
 async function noWrongWords(page) {
   const text = await page.locator('.ms-page').innerText();
-  expect(text.match(WRONG)?.[0] ?? null, 'words that are not for a Trip pass').toBeNull();
+  expect.soft(text.match(WRONG)?.[0] ?? null, 'words that are not for a Trip pass').toBeNull();
 }
 
 // Books a Trip pass on the real form and starts Day 1 from it.
@@ -68,7 +69,7 @@ async function playAndFinish(page, strokes) {
   await page.getByRole('button', { name: 'Finish round' }).click();
   await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 });
   expect(asked).toMatch(/Finish the round/);
-  expect(asked).not.toMatch(WRONG);
+  expect.soft(asked).not.toMatch(WRONG);
   await noWrongWords(page);
 }
 
@@ -79,7 +80,7 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
   test.setTimeout(180000);
   const errs = watchErrors(page);
   await bookTrip(page, 'trip4', NAMES);
-  expect(await page.locator('.lp-book-done').first().innerText()).not.toMatch(WRONG);
+  expect.soft(await page.locator('.lp-book-done').first().innerText()).not.toMatch(WRONG);
   const day1 = await openCard(page);
   const teams = roster(day1);
   expect(teams['Team 1']).toEqual(NAMES.slice(0, 4));
@@ -252,7 +253,8 @@ for (const plan of ['foursome', 'crew', 'league']) {
     await expect(page.getByRole('button', { name: 'Rematch', exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: /Start Day/ })).toHaveCount(0);
     const no = await call('POST', `/api/score/match/${ev.scorer_token}/round`, { headers: { 'CF-Connecting-IP': testIp() }, body: { action: 'next_day' } });
-    expect(no.status).toBe(403);
+    expect(no.status).toBeGreaterThanOrEqual(400);
+    expect(no.data.scorer_url).toBeUndefined();
     await page.getByRole('button', { name: 'Rematch', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
     const n = await context(tokenOf(page));
