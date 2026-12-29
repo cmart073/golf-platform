@@ -55,7 +55,8 @@ export async function lockedWriteReply(db, event, nowMs = Date.now()) {
 }
 
 // FL-69: a Trip pass is kept KEEP_DAYS after its last day, then read-only.
-// Nothing is deleted.
+// Nothing is deleted. FL-86: the count starts with play, so a trip with no
+// score yet is never over, however early it was set up.
 export function tripOverAt(lastDay, nowMs = Date.now(), keepDays = 30) {
   const t = Date.parse(`${lastDay}T23:59:59-06:00`);
   return Number.isFinite(t) && nowMs > t + keepDays * 86400000;
@@ -66,7 +67,10 @@ async function tripOver(db, orgId, nowMs) {
   const row = await db.prepare(
     "SELECT o.group_plan, MAX(COALESCE(e.date, substr(e.created_at, 1, 10))) AS last_day FROM organizations o LEFT JOIN events e ON e.org_id = o.id WHERE o.id = ? GROUP BY o.id"
   ).bind(orgId).first();
-  return row?.group_plan === 'trip' && !!row.last_day && tripOverAt(row.last_day, nowMs);
+  if (row?.group_plan !== 'trip' || !row.last_day || !tripOverAt(row.last_day, nowMs)) return false;
+  return !!(await db.prepare(
+    'SELECT 1 AS x FROM hole_scores hs JOIN teams t ON t.id = hs.team_id JOIN events e ON e.id = t.event_id WHERE e.org_id = ? LIMIT 1'
+  ).bind(orgId).first());
 }
 
 async function sha(text) {

@@ -222,6 +222,60 @@ test('after the week is over the trip stays readable, with no way to start a day
   expect(late.data.error).toMatch(/within one week/);
 });
 
+// The booking screen offers the scorecard right away, so many trips are set
+// up days before they're played. Setting Day 1's date back does the waiting.
+for (const days of [9, 31]) {
+  test(`a trip set up ${days} days before it's played still has its whole week`, async ({ page }) => {
+    await bookTrip(page, `tripearly${days}`, NAMES.slice(0, 4), { teams: false });
+    await expect(page.getByText('Your week starts with your first score', { exact: false }).last()).toBeVisible();
+    const c1 = await openCard(page);
+    const today = c1.event.date;
+    await must('PATCH', `/api/admin/events/${c1.event.id}`, { body: { date: addDays(today, -days) } });
+    await page.reload();
+    await expect(page.locator('.ms-event-meta')).toContainText(addDays(today, -days), { timeout: 15000 });
+    await playAndFinish(page, par(NAMES.slice(0, 4)));
+    await expect(page.locator('.ms-event-meta')).toContainText(today);
+    await expect(page.locator('.ms-event-name')).toHaveText(c1.event.name);
+    await expect(page.getByLabel('Day 2 date')).toHaveValue(addDays(today, 1));
+    await expect(page.getByLabel('Day 2 date')).toHaveAttribute('max', addDays(today, 6));
+    await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+    const c2 = await context(tokenOf(page));
+    trackEvent(c2.event.id);
+    expect(c2.trip.day).toBe(2);
+  });
+}
+
+test('a look back at Day 1 keeps Day 2 as the card to go back to', async ({ page }) => {
+  await bookTrip(page, 'tripback', NAMES.slice(0, 4), { teams: false });
+  await openCard(page);
+  const day1 = tokenOf(page);
+  await playAndFinish(page, par(NAMES.slice(0, 4)));
+
+  // What went wrong shows in red, in line with the panel.
+  await page.getByLabel('Playing a different course').check();
+  await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
+  const say = page.getByRole('alert');
+  await expect(say).toHaveText('Add the course name');
+  await expect(say).toHaveCSS('color', 'rgb(185, 28, 28)');
+  await expect(say).toHaveCSS('align-self', 'auto');
+  await page.getByLabel('Playing a different course').uncheck();
+
+  await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  const day2 = tokenOf(page);
+  trackEvent((await context(day2)).event.id);
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Open Day 2' })).toBeVisible({ timeout: 15000 });
+  expect(tokenOf(page)).toBe(day1);
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('fl-free-round')).scorer_url);
+  expect(kept).toBe(`/match/${day2}`);
+  await page.goto('/login');
+  await page.locator(`a[href="/match/${day2}"]`).first().click();
+  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  expect(tokenOf(page)).toBe(day2);
+});
+
 test('a Day 2 the organizer added opens and starts from the scorecard', async ({ page }) => {
   const org = await seedOrg('tripadmin', { plan: 'trip' });
   const { ev } = await seedEvent(org, 'tripadmin', { holes: 9, games: ['match_play'], teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });

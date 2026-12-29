@@ -370,7 +370,7 @@ export default function MatchScorer() {
   // FL-86: the phone that started the trip follows it from day to day, so
   // its saved scorecard and group code stay with the newest day opened.
   const trip = ctx?.trip || null;
-  const newestDay = !!trip && !trip.next?.scorer_url;
+  const newestDay = !!trip && !trip.next?.scorer_url && card.of === scorerToken;
   const boardUrl = ctx?.links?.leaderboard_url;
   useEffect(() => {
     if (!newestDay || !seasonOrg || orgSlugFromLinks(savedFreeRound()) !== seasonOrg) return;

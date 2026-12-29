@@ -267,7 +267,7 @@ function initialHeld() {
 // FL-78: the plans that play right after booking (one invoice later).
 export const PLAY_NOW_IDS = ['foursome', 'crew', 'trip'];
 export const PLAY_NOW_FINE = 'No payment now. Start playing right after this; Chris sends one invoice for the season. ';
-export const PLAY_NOW_FINE_TRIP = 'No payment now. Start playing right after this; Chris sends one invoice for the trip. ';
+export const PLAY_NOW_FINE_TRIP = 'No payment now. Start playing right after this, or set it up now for a later day: your week starts with your first score. Chris sends one invoice for the trip. ';
 export const REPEAT_NOTE = 'Already started your group? Use your group code on Log in, or open your saved scorecard. Otherwise Chris will reach out.';
 
 function BookingForm() {
@@ -331,7 +331,7 @@ function BookingForm() {
     return (
       <div className="lp-book-done">
         <h3>You're set. Your group can play now.</h3>
-        <p>{heldPlan === 'trip' ? 'Chris will send one invoice for the trip.' : 'Chris will send one invoice for the season.'} Start your first round below.</p>
+        <p>{heldPlan === 'trip' ? "Chris will send one invoice for the trip. Set up your first day below. Your week starts with your first score, so you can do this before the trip." : 'Chris will send one invoice for the season. Start your first round below.'}</p>
         <FreeStart heldToken={startToken} planName={choice?.name || held0?.name} heldPlan={heldPlan} />
       </div>
     );

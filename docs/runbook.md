@@ -18,7 +18,7 @@ until this page matches (tests/onboarding.test.mjs).
 | Foursome ($29) | group plan | Up to 4 players, past seasons, rivals and partners |
 | Crew ($79) | group plan | Up to 16 players |
 | League ($149) | a season | 17 players and up |
-| Trip pass ($99) | one trip | Up to 24 players, up to 4 days in one week, team formats; the trip starts Days 2 to 4 itself from its scorecard; read-only 30 days after the last day |
+| Trip pass ($99) | one trip | Up to 24 players, up to 4 days in one week (the week starts with the first score, so booking early is fine), team formats; the trip starts Days 2 to 4 itself from its scorecard; read-only 30 days after the last day |
 | Free | no steps | Up to 4 players, rounds deleted 72 hours after the last score |
 
 Nonprofit price for a 501(c) or a park district (ask for the EIN): Outing $249,

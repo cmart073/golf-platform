@@ -328,8 +328,11 @@ export function tripNextDay(plan, rounds, today) {
   if (rounds.length >= p.trip_days) {
     return { problem: 'days', message: `That's all ${p.trip_days} days of your Trip pass. Every day stays on the leaderboard.` };
   }
-  const dates = rounds.map((r) => r.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '')).sort();
-  const first = dates[0] || today;
+  const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+  const dates = rounds.map((r) => r.date).filter(isDate).sort();
+  // The week starts on Day 1's date (the day it was played, see _trip.js).
+  const day1 = rounds.find((r) => (Number(r.round_number) || 1) === 1)?.date;
+  const first = isDate(day1) ? day1 : dates[0] || today;
   const last = dates[dates.length - 1] || today;
   const max = moveDate(first, p.trip_window_days - 1);
   if (today > max) {
@@ -344,9 +347,15 @@ export async function checkTripDates(context, db, rootId, { addDate, addRound = 
   if (isOwner(context)) return null;
   const plan = await eventPlan(db, rootId);
   if (!plan.trip) return null;
-  const { results } = await db.prepare('SELECT id, date FROM events WHERE id = ? OR parent_event_id = ?').bind(rootId, rootId).all();
+  const { results } = await db.prepare(
+    `SELECT e.id, e.date, EXISTS (SELECT 1 FROM hole_scores hs JOIN teams t ON t.id = hs.team_id WHERE t.event_id = e.id) AS played
+       FROM events e WHERE e.id = ? OR e.parent_event_id = ?`
+  ).bind(rootId, rootId).all();
   const rows = results || [];
-  const dates = rows.map((r) => (changeId && r.id === changeId ? changeDate : r.date));
+  // FL-86: a day that passed with no score hasn't been played, so its date
+  // (the day the trip was set up) doesn't hold the others to that week.
+  const today = ctToday();
+  const dates = rows.map((r) => (changeId && r.id === changeId ? changeDate : !r.played && r.date < today ? null : r.date));
   if (addRound) dates.push(addDate || null);
   const problem = tripDatesProblem(plan, dates, rows.length + (addRound ? 1 : 0));
   return problem ? denyBody({ error: TRIP_WINDOW_NOTE, plan_limit: true }) : null;
