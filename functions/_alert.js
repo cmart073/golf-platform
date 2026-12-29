@@ -4,13 +4,19 @@
 //
 // Every failure is logged (Cloudflare dashboard → Workers &
 // Pages → golf-platform → Logs). On the live site it is also pushed to
-// Chris's phone through ntfy (https://ntfy.sh): ALERT_NTFY_TOPIC names the
-// private topic his ntfy app subscribes to. ALERT_WEBHOOK_URL (Slack,
-// Discord) still works too if it is ever set.
+// Chris's phone through ntfy (https://ntfy.sh): the ALERT_TOPIC_SECRET
+// secret names the topic his ntfy app subscribes to (functions/_secrets.js,
+// FL-85). Never put the topic in a tracked file: the repo is public, and
+// anyone who knows a topic can read it or post fake alerts to it. With the
+// secret missing or too short, phone alerts are off and errors are only
+// logged. ALERT_WEBHOOK_URL (Slack, Discord) still works too if it is ever
+// set as a secret.
 //
 // To keep the phone quiet: the same error is sent once per 10 minutes, at
 // most 6 alerts go out per 10 minutes per Worker instance, scorecard links
 // are masked, and preview deployments never push.
+import { alertTopic } from './_secrets.js';
+
 const recent = new Map();
 const QUIET_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 6;
@@ -47,7 +53,7 @@ export function reportError(context, where, error) {
   console.error(`[fairways-live] ${place}: ${detail}`);
 
   const env = context?.env || {};
-  const topic = env.ALERT_NTFY_TOPIC;
+  const topic = alertTopic(env);
   const hook = env.ALERT_WEBHOOK_URL;
   if (!topic && !hook) return Promise.resolve({ skipped: 'no destination' });
   if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });

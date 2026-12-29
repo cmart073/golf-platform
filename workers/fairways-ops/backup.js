@@ -13,6 +13,7 @@
 // Restore: scripts/restore-backup.mjs, steps in docs/operations.md
 // "Backups and restore". The ntfy push carries counts only, no names.
 import { PAID_ORGS_SQL } from '../../functions/_free_retention.js';
+import { alertTopic } from '../../functions/_secrets.js';
 
 export const BACKUP_TTL_SEC = 60 * 24 * 3600;
 export const MAX_BYTES = 20 * 1024 * 1024; // KV values cap at 25 MiB
@@ -92,10 +93,10 @@ export function backupKey(nowMs = Date.now()) {
 }
 
 async function ntfy(env, title, body, fetchFn) {
-  const topic = env.ALERT_NTFY_TOPIC;
+  const topic = alertTopic(env);
   if (!topic) return;
   try {
-    await fetchFn(`https://ntfy.sh/${topic}`, { method: 'POST', headers: { Title: title, Tags: 'floppy_disk' }, body });
+    await fetchFn(`https://ntfy.sh/${encodeURIComponent(topic)}`, { method: 'POST', headers: { Title: title, Tags: 'floppy_disk' }, body });
   } catch { /* alerting must never break the job */ }
 }
 

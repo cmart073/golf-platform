@@ -148,7 +148,10 @@ function fakeFetch(map) {
   return fn;
 }
 
-const env = (db, extra = {}) => ({ DB: db, ALERT_NTFY_TOPIC: 'topic', SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
+// FL-85: the first check run with a working topic also sends one "outage
+// alerts on" proof push and writes an 'alerts' row; outage counts skip it.
+const outage = (f) => f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/') && c.init.headers?.Title !== 'Fairways Live: outage alerts on');
+const env = (db, extra = {}) => ({ DB: db, ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1', SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
 const healthy = (url) => {
   if (url.endsWith('/admin')) return new Response(null, { status: 302, headers: { Location: 'https://cmart.cloudflareaccess.com/cdn-cgi/access/login' } });
   if (url.endsWith('/leaderboard')) return new Response(JSON.stringify({ event: {} }), { status: 200 });
@@ -160,9 +163,9 @@ await test('runChecks: healthy site writes ok rows, no push, never follows the A
   const db = fakeDb();
   const f = fakeFetch(healthy);
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
-  assert.deepEqual([...db.rows.keys()].sort(), ['admin', 'board', 'home']);
+  assert.deepEqual([...db.rows.keys()].sort(), ['admin', 'alerts', 'board', 'home']);
   for (const r of db.rows.values()) assert.equal(r.status, 'ok');
-  assert.equal(f.calls.filter((c) => c.url.includes('ntfy')).length, 0);
+  assert.equal(outage(f).length, 0);
   const adminCall = f.calls.find((c) => c.url.endsWith('/admin'));
   assert.equal(adminCall.init.redirect, 'manual');
   assert.ok(!f.calls.some((c) => c.url.includes('cloudflareaccess.com')), 'Access redirect followed');
@@ -177,9 +180,9 @@ await test('runChecks: board down twice pushes one ntfy with no URL or body', as
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
   await runChecks(env(db), { fetcher: f, nowIso: T5 });
   await runChecks(env(db), { fetcher: f, nowIso: T10 });
-  const pushes = f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/'));
+  const pushes = outage(f);
   assert.equal(pushes.length, 1);
-  assert.equal(pushes[0].url, 'https://ntfy.sh/topic');
+  assert.equal(pushes[0].url, 'https://ntfy.sh/madeup-test-topic-Rt8Kp3Wn6Yb1');
   assert.match(pushes[0].init.headers.Title, /live leaderboard API down/);
   assert.ok(!/secret|https?:\/\//.test(pushes[0].init.body), `push body: ${pushes[0].init.body}`);
   assert.equal(db.rows.get('board').status, 'down');
@@ -195,7 +198,7 @@ await test('runChecks: empty MONITOR_BOARD turns the board check off, no fetch, 
   assert.equal(db.rows.get('board').status, 'ok');
   assert.equal(db.rows.get('board').last_detail, 'off: no event set');
   assert.ok(!f.calls.some((c) => c.url.includes('/leaderboard')), 'board fetched with no MONITOR_BOARD');
-  assert.equal(f.calls.filter((c) => c.url.includes('ntfy')).length, 0);
+  assert.equal(outage(f).length, 0);
 });
 
 await test('runChecks: timeouts and network errors count as failures', async () => {
@@ -214,7 +217,7 @@ await test('runChecks: without the monitor_state table it keeps state in memory 
   const f = fakeFetch(broken);
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
   await runChecks(env(db), { fetcher: f, nowIso: T5 });
-  assert.equal(f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/')).length, 1);
+  assert.equal(outage(f).length, 1);
 });
 
 await test('sweep job runs the FL-19 sweep (limit 50) and records counts, no slugs', async () => {
@@ -237,7 +240,7 @@ await test('sweep errors push after two runs in a row', async () => {
   await runSweepJob(env(db), { fetcher: f, nowIso: T0, sweep });
   assert.equal(f.calls.length, 0);
   await runSweepJob(env(db), { fetcher: f, nowIso: T5, sweep });
-  assert.equal(f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/')).length, 1);
+  assert.equal(outage(f).length, 1);
 });
 
 await test('sweep job against a real database shape runs the real sweep in test mode', async () => {
@@ -269,7 +272,7 @@ await test('mail job: health ok is ok; a broken mail Worker pushes at once', asy
   const bad = { fetch: async () => new Response('bad', { status: 500 }) };
   await runMailJob(env(db, { MAIL_WORKER: bad }), { fetcher: f, nowIso: T5 });
   assert.equal(db.rows.get('mail').status, 'down');
-  assert.equal(f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/')).length, 1);
+  assert.equal(outage(f).length, 1);
 });
 
 await test('scheduled() runs the job for its cron; fetch answers 404', async () => {
@@ -282,7 +285,7 @@ await test('scheduled() runs the job for its cron; fetch answers 404', async () 
     await worker.scheduled({ cron: CRONS.CHECKS }, env(db), { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
   } finally { globalThis.fetch = prevFetch; }
-  assert.equal(db.rows.size, 3);
+  assert.equal(db.rows.size, 4, 'home, board, admin and the alerts setting');
   assert.equal((await worker.fetch(new Request('https://x/'))).status, 404);
   const none = await runJobs('1 2 3 4 5', env(db));
   assert.deepEqual(none, {});
@@ -299,12 +302,10 @@ await test('fairways-ops has no public address; site config never lost its crons
 });
 
 await test('fairways-mail GET /health answers ok without sending', async () => {
-  const src = readFileSync(new URL('../workers/fairways-mail/worker.js', import.meta.url), 'utf8')
-    .replace('import { EmailMessage } from "cloudflare:email";', 'class EmailMessage { constructor(...a) { this.a = a; } }');
-  const dir = mkdtempSync(join(tmpdir(), 'fwmail-'));
-  const file = join(dir, 'worker.mjs');
-  writeFileSync(file, src);
-  const mod = (await import(file)).default;
+  // The real file, with only "cloudflare:email" stood in (FL-85; tests/
+  // workers-start.test.mjs starts it in Cloudflare's own runtime).
+  await import('./helpers/cf-email-stub.mjs');
+  const mod = (await import('../workers/fairways-mail/worker.js')).default;
   let sends = 0;
   const env = { EMAIL: { send: async () => { sends++; } } };
   const r = await mod.fetch(new Request('https://fairways-mail/health'), env);

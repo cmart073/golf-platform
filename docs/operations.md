@@ -39,27 +39,50 @@ Commit that with its own message and push. (If other work has gone live since, u
 ## The admin lock (Cloudflare Access)
 - `/admin` and `/api/admin` are behind a Cloudflare Access application. Access signs people in and adds a signed token to every request.
 - The code checks that token too (`functions/api/admin/_middleware.js`), so the admin API stays locked even if the Access policy is edited or someone uses the `*.pages.dev` address. If its settings are missing it refuses everything (fails closed).
-- Settings are plain values in `wrangler.toml`: the Access team domain and the application tag(s). Owners can be listed in an `ADMIN_EMAILS` setting. Everyone else sees only the organizations listed for their email.
+- Settings are plain values in `wrangler.toml`: the Access team domain and the application tag(s). Owners are listed in the `OWNER_EMAILS` secret (below). Everyone else sees only the organizations listed for their email.
 - When an admin session runs out, the admin pages reload once so Access can sign the person back in.
 - Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" on the fairwayslive.com app has an External Evaluation rule: after someone signs in with the one-time PIN, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization (or is an owner in `admin_users`), and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. Chris's own "ME" policy and the emails listed in "Organizers" still work on their own. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
 
 ## Who is owner (FL-43)
 
-- The owner sees every organization and every owner-only screen. Owners are the emails in `ADMIN_EMAILS` in `wrangler.toml` `[vars]`, plus anyone with an `admin_users` row whose role is `owner`.
-- `ADMIN_EMAILS` is set to the same address as `MAIL_TO_ADDRESS`. While it is set, nobody can become owner just by being first into the admin.
-- Add a second owner: make it a comma list (`ADMIN_EMAILS = "a@x.com, b@y.com"`) and push to main. That email also has to be allowed by the Access policy.
-- With `ADMIN_EMAILS` empty (local dev, a fresh preview), only a brand new database with no organizers hands owner to the first person in. If organizers exist and no owner is set up, the admin answers 403 "Owner not set up" instead.
+- The owner sees every organization and every owner-only screen. Owners are the emails in the `OWNER_EMAILS` secret on the Pages project, plus anyone with an `admin_users` row whose role is `owner`. The same list lets an owner through the Access "Organizers" check. (`ADMIN_EMAILS` is the older name, read only when `OWNER_EMAILS` is unset; don't put it back in `wrangler.toml`.)
+- Chris is owner through his `admin_users` owner row. `OWNER_EMAILS` is optional: set it (Production and Preview, because previews use the live database) only if that row is ever missing, with the email he signs in to Access with.
+- Nobody becomes owner by being first in on the live site or a preview, list or no list (FL-85). With no owner list and no owner row, the admin answers 403 "Owner not set up" to everyone except organizers, who still see their own organizations.
+- Add a second owner: edit the secret to a comma list (`a@x.com, b@y.com`) in Workers & Pages, golf-platform, Settings, Variables and Secrets, for both environments, then redeploy. That email also has to be allowed by the Access policy.
+- Only on this computer (`localhost`), on a brand new database with no organizers, is the first person in made owner, so local dev can get in.
+
+## Secrets (FL-85)
+The repo is public. Anything private is a Cloudflare secret, never a line in `wrangler.toml`, a doc or a test. Tests use made-up values; `tests/alert-settings.test.mjs` fails if a personal address, a topic or one of these names comes back into a tracked `wrangler.toml`. `tests/alert-settings-gaps.test.mjs` covers what happens when a secret is missing or pasted wrong.
+
+| Secret | Where | What |
+|---|---|---|
+| `ALERT_TOPIC_SECRET` | golf-platform Pages (Production) and the fairways-ops Worker, same value | ntfy topic for error and outage alerts: random, 24 to 64 letters, digits, `-` or `_`, no quotes |
+| `OWNER_EMAILS` (optional) | golf-platform Pages (Production and Preview) | site owners, comma list (FL-43); only needed if Chris's owner row is missing |
+
+Request emails need no secret: they go to the public brand address (see Request emails).
+
+Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Secrets (type Secret), or `npx wrangler pages secret put NAME --project-name golf-platform`; the site uses it from its next deploy. Set a Worker secret in Workers & Pages, the Worker, Settings, Variables and Secrets, or from its folder with `npx wrangler secret put NAME`; on a Worker that deploys at once. fairways-ops lists `ALERT_TOPIC_SECRET` under `[secrets] required`, so `wrangler deploy` refuses to deploy it without the secret (an API upload doesn't check, and must keep secret bindings).
+
+**Is the outage monitor's copy working?** `SELECT * FROM monitor_state WHERE check_id = 'alerts'`: `ok` = a proof push to this alert name was accepted, `unproved` = a name is set but its proof push hasn't been accepted yet (tried again every 5 minutes), `off` = the secret is missing or pasted wrong. The proof push is one quiet (low priority, may make no sound) message, "Fairways Live: outage alerts on", sent once per alert name: a new name gets its own. It is never sent while the database can't be read or saved. `ok` proves ntfy took the push, not that it is the name on Chris's phone: only the phone proves that.
+
+**Changing the alert topic** (if it ever leaks): pick a new random name, subscribe to it in the ntfy app first, set it as `ALERT_TOPIC_SECRET` on both places, redeploy the site, run the `/alert-test` check, wait for "outage alerts on" from the monitor, then unsubscribe from the old one. Old topics in git history then reach nobody.
+
+**Undo of the FL-85 release.** Alerts wrong: fix the `ALERT_TOPIC_SECRET` value. Mail wrong: roll the fairways-mail Worker back one version in Cloudflare (it has no secret; its lock is in its settings). Outage monitor wrong: roll fairways-ops back one version. Each Worker keeps its own old settings. Owner locked out: set `OWNER_EMAILS` and redeploy the site. The site wrong: roll back in Cloudflare to the deployment just before FL-85 (no database change in this release). Reverting the commit also works but puts the old alert topic back in the public files. Before any undo, subscribe to the old alert topic again in the ntfy app, because the old code sends there.
+
+**What old commits still show.** Commits before FL-85 hold the first alert topic and Chris's personal address. Git history is not rewritten (Chris's call). Once Chris unsubscribes from the old topic and nothing sends to it, reading or posting to it reaches no one. The personal address stays readable in old commits for good; it is a contact address, not a password, and changing that would mean rewriting history or a new address.
 
 ## Alerts
 - Every API error is logged in the Cloudflare dashboard (Workers & Pages, golf-platform, Logs).
-- On the live site errors also go to Chris's phone through ntfy (errors only; requests come by email, below). The topic name is set in `wrangler.toml`; don't copy it anywhere else.
+- On the live site errors also go to Chris's phone through ntfy (errors only; requests come by email, below). The topic is the `ALERT_TOPIC_SECRET` secret (below). Anyone who knows an ntfy topic can read its alerts and post fake ones, so the topic name is the only lock: never write it in the repo, a doc, a commit, Jira or GitHub.
+- Secret missing, or shorter than 24 characters, or with characters ntfy doesn't allow: phone alerts are off, errors are still logged, nothing crashes, and the log says so once. The old `ALERT_NTFY_TOPIC` setting is not read any more, so a leftover old value can't send to the old public topic.
+- To check alerts after a change: on the live site, the browser crash report with page `/alert-test` waits for the push and answers `{"sent": true}` (or why not). It never shows the topic.
 - To keep the phone quiet: the same error once per 10 minutes, at most 6 alerts per 10 minutes, preview deploys never alert, scorecard link keys are masked.
 - ntfy is for errors only (FL-31). No names, emails, phones or notes ever go to it. Booking, upgrade and Free-start pushes were removed, and so was the LEAD_WEBHOOK_URL post.
 
 ## Request emails (FL-31)
 - Booking and upgrade requests are always saved in the admin page (Booking requests card).
 - When switched on, Chris also gets an email for each one (`functions/_mail.js`). Subjects carry no names ("New booking request", "Upgrade request: Crew"); details are in the body. Only Chris is emailed; the person asking never is.
-- It is on (Dec 18, 2026). Pages builds refuse `send_email` bindings, so mail goes through a small separate Worker, `fairways-mail`, reached only by the `MAIL_WORKER` service binding in `wrangler.toml` (it has no workers.dev address and no routes). That Worker holds a `send_email` binding locked to Chris's verified Email Routing destination, so it can't mail anyone else. Sending to a verified destination is free. Its code is in `workers/fairways-mail/worker.js`; it was deployed through the Cloudflare API, not by the Pages build.
+- It is on (Dec 18, 2026). Pages builds refuse `send_email` bindings, so mail goes through a small separate Worker, `fairways-mail`, reached only by the `MAIL_WORKER` service binding in `wrangler.toml` (it has no workers.dev address and no routes). That Worker holds a `send_email` binding locked by `destination_address` to the public brand address chris@fairwayslive.com, which Email Routing forwards to Chris's inbox; Cloudflare refuses any other recipient on it, and the recipient never comes from the request. (Without the lock, on Workers Paid with fairwayslive.com set up for Email Sending, a binding can send to any address.) These mails count in the 3,000 a month included with Workers Paid: no charge at our volume. Its `/health` answers 503 if the binding is missing, so the daily mail check notices. A mail failure passes on only Cloudflare's error code, never an address. Its code is in `workers/fairways-mail/worker.js`; it was deployed through the Cloudflare API, not by the Pages build.
 - To switch emails off, set `MAIL_ENABLED = "false"` in `wrangler.toml` and push.
 - The admin Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 

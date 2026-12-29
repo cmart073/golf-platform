@@ -14,6 +14,8 @@
 // The signing key pair is made on first use and kept in D1
 // (access_eval_keys). Only the public half is ever served.
 
+import { ownerEmails } from './_secrets.js';
+
 const TABLE_SQL = `CREATE TABLE IF NOT EXISTS access_eval_keys (
   id TEXT PRIMARY KEY,
   private_jwk TEXT NOT NULL,
@@ -121,12 +123,12 @@ export async function verifyEvalToken(token, { teamDomain, aud = [], fetchImpl =
 
 // Who may pass the Organizers policy: anyone listed in org_members for an
 // organization, an owner row in admin_users, or an owner named in
-// ADMIN_EMAILS (FL-43). What each person then sees is still decided by
+// the OWNER_EMAILS secret (FL-43, FL-85). What each person then sees is still decided by
 // functions/_org_access.js.
 export async function isOrganizerEmail(db, email, env = {}) {
   const e = String(email || '').trim().toLowerCase();
   if (!e || !e.includes('@')) return false;
-  const owners = String(env.ADMIN_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const owners = ownerEmails(env);
   if (owners.includes(e)) return true;
   const m = await db.prepare('SELECT 1 AS ok FROM org_members WHERE lower(email) = ? LIMIT 1').bind(e).first();
   if (m) return true;

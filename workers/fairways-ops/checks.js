@@ -16,6 +16,7 @@ export const LABELS = {
   admin: 'admin lock (Access)',
   sweep: 'Free 72-hour sweep',
   mail: 'request email Worker',
+  alerts: 'phone alerts setting',
 };
 
 export function short(text) {
