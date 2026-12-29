@@ -72,6 +72,7 @@ async function playAndFinish(page, strokes) {
   await noWrongWords(page);
 }
 
+const par = (names) => Object.fromEntries(names.map((n) => [n, 4]));
 const T = (a, b, c, d) => ({ 'Team 1': a, 'Team 2': b, 'Team 3': c, 'Team 4': d });
 
 test('a trip plays all four days from its own scorecard link', async ({ page }) => {
@@ -92,7 +93,6 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
     await playAndFinish(page, plays[d - 1]);
     cards.push(card(await context(tok)));
     expect(cards[d - 1]['Team 1']).toEqual({ 1: plays[d - 1]['Team 1'] });
-    await page.screenshot({ path: `test-results/pic-day${d}-done.png`, fullPage: true });
     if (d === 4) break;
     await page.getByRole('button', { name: `Start Day ${d + 1}`, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
@@ -128,7 +128,6 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
   // par 4 first hole: Team 1 is -1 +1 E E.
   await expect(row('Team 1').locator('td')).toHaveText([/T?\d/, 'Team 1', '-1', '+1', 'E', 'E', 'E']);
   await expect(row('Team 2').locator('td')).toHaveText([/1/, 'Team 2', 'E', 'E', '-1', 'E', '-1']);
-  await page.screenshot({ path: 'test-results/pic-total.png', fullPage: true });
   await page.getByRole('tab', { name: 'Round 1' }).click();
   await expect(row('Team 1').locator('.lb-to-par')).toHaveText('-1', { timeout: 15000 });
   errs.check();
@@ -138,7 +137,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await bookTrip(page, 'trip2p', NAMES.slice(0, 6), { teams: false });
   await openCard(page);
   const tok = tokenOf(page);
-  await playAndFinish(page, { [NAMES[0]]: 4 });
+  await playAndFinish(page, par(NAMES.slice(0, 6)));
   const other = await browser.newContext();
   const phone2 = await other.newPage();
   await phone2.goto(page.url());
@@ -157,7 +156,6 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   // Day 1's link now leads to Day 2, and never starts another day.
   await phone2.goto(`/match/${tok}`);
   await expect(phone2.getByRole('button', { name: /^Start Day/ })).toHaveCount(0);
-  await phone2.screenshot({ path: 'test-results/pic-open.png', fullPage: true });
   await phone2.getByRole('link', { name: 'Open Day 2' }).click();
   await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
@@ -176,7 +174,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
 test('another course on Day 2, picked date, no signal first', async ({ page, context: phone }) => {
   await bookTrip(page, 'tripcourse', NAMES.slice(0, 4), { teams: false });
   const c1 = await openCard(page);
-  await playAndFinish(page, { [NAMES[0]]: 4 });
+  await playAndFinish(page, par(NAMES.slice(0, 4)));
   const date = page.getByLabel('Day 2 date');
   await expect(date).toHaveValue(addDays(c1.event.date, 1));
 
@@ -191,7 +189,6 @@ test('another course on Day 2, picked date, no signal first', async ({ page, con
   await page.getByLabel('Course name').fill('zz Dunes');
   await page.getByLabel('Day 2 holes').selectOption('18');
   await page.getByLabel('Hole 1 par').selectOption('5');
-  await page.screenshot({ path: 'test-results/pic-course.png', fullPage: true });
 
   // No signal: says so, and one Day 2 starts once it's back.
   await phone.setOffline(true);
@@ -213,7 +210,7 @@ test('another course on Day 2, picked date, no signal first', async ({ page, con
 test('after the week is over the trip stays readable, with no way to start a day', async ({ page }) => {
   await bookTrip(page, 'tripweek', NAMES.slice(0, 4), { teams: false });
   const c1 = await openCard(page);
-  await playAndFinish(page, { [NAMES[0]]: 4 });
+  await playAndFinish(page, par(NAMES.slice(0, 4)));
   await must('PATCH', `/api/admin/events/${c1.event.id}`, { body: { date: addDays(c1.event.date, -8) } });
   await page.reload();
   await expect(page.getByText(/within one week of the first day/)).toBeVisible({ timeout: 15000 });
@@ -232,7 +229,7 @@ test('a Day 2 the organizer added opens and starts from the scorecard', async ({
   trackEvent(r2.id);
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto(`/match/${ev.scorer_token}`);
-  await playAndFinish(page, { 'zz Al': 4 });
+  await playAndFinish(page, par(['zz Al', 'zz Bo']));
   await page.getByRole('link', { name: 'Open Day 2' }).click();
   await page.getByRole('button', { name: 'Start the round' }).click();
   await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });

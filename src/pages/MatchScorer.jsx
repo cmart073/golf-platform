@@ -356,6 +356,9 @@ export default function MatchScorer() {
   const drafts = useDrafts(scorerToken);
   const saving = useSaving(drafts);
 
+  // FL-86: another round's card (the trip's next day) opens on hole 1.
+  useEffect(() => { setSelectedHole(1); }, [scorerToken]);
+
   // FL-18: a paid group's phone remembers its scorecard so the season
   // page can offer Rematch on earlier rounds.
   const paidGroup = !!(ctx?.group_round && !ctx.self_serve && !ctx.group);
