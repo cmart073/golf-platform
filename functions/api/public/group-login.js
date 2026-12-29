@@ -1,12 +1,12 @@
 // POST /api/public/group-login { code } — FL-14. A golf group types its
 // group code on /login and gets back the scorer link of its newest round.
-// FL-52: every group plan (Free, Foursome, Crew, League, Trip pass) can use a code;
+// FL-52: every group plan (Free, Foursome, Crew, League) can use a code;
 // outing and Full-access organizers sign in through /admin.
 // Every miss gets the same answer, and lookups are rate limited.
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { normalizeCode, looksLikeCode, hashCode, GROUP_PLAN_SQL } from '../../_group_code.js';
-import { GROUP_PLAN_IDS, planFor } from '../../_season.js';
+import { GROUP_PLAN_IDS } from '../../_season.js';
 import { freeStatus } from '../../_free_retention.js';
 
 const MISS = "We couldn't find that code. Check the spelling, or open your saved scorecard link.";
@@ -39,15 +39,11 @@ export async function onRequestPost(context) {
 
   // FL-19: skip rounds already past their 72 hours.
   const { results: rounds } = await db.prepare(
-    `SELECT id, slug, scorer_token, status, round_number FROM events
+    `SELECT id, slug, scorer_token, status FROM events
       WHERE org_id = ? AND scorer_token IS NOT NULL
       ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC
       LIMIT 10`
   ).bind(org.id).all();
-  // FL-86: days an organizer added ahead of time open in playing order, not
-  // the last one made first.
-  const trip = !!planFor(org.group_plan).trip;
-  if (trip) rounds?.sort((a, b) => (a.status === 'draft' && b.status === 'draft' ? (a.round_number || 1) - (b.round_number || 1) : 0));
   let round = null;
   for (const r of rounds || []) {
     let st = { free: false };
@@ -60,7 +56,7 @@ export async function onRequestPost(context) {
     // group scorer link) still gets in: its season page, and a note to ask
     // the organizer for today's card. Free keeps its own answer (FL-19).
     if (org.group_plan !== 'group_free') {
-      return json({ ok: true, group: org.name, status: null, scorer_url: null, season_url: trip ? null : seasonUrl });
+      return json({ ok: true, group: org.name, status: null, scorer_url: null, season_url: seasonUrl });
     }
     return err('Your group has no rounds right now. Start a new one free on the home page.', 404);
   }
