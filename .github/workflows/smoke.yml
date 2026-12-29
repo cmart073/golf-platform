@@ -24,7 +24,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Local-only settings (never production)
         run: printf 'ADMIN_AUTH_DISABLED=1\n' > .dev.vars
-      - run: npm run test:smoke
+      - run: npx playwright test offline.spec -g "5g group" --repeat-each=160 --workers=6
       - name: Keep screenshots and traces of failures
         if: failure()
         uses: actions/upload-artifact@v4
