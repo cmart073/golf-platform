@@ -42,8 +42,11 @@ export async function checkServer() {
 const createdEvents = new Set();
 export function trackEvent(id) { if (id) createdEvents.add(id); }
 
+// Numbered, because one worker can run a file's beforeAll twice (it depends on
+// how the tests are shared out), and an address can be used once.
+let orgCount = 0;
 export async function seedOrg(tag, { plan } = {}) {
-  const slug = `zz-smoke-${tag}-${RUN}`;
+  const slug = `zz-smoke-${tag}-${RUN}-${++orgCount}`;
   const org = await must('POST', '/api/admin/orgs', { body: { name: `zz-smoke ${tag} ${RUN}`, slug } });
   org.slug = org.slug || slug;
   if (plan) {
