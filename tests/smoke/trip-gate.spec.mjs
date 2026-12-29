@@ -57,7 +57,7 @@ test('a cart phone with an unsent Day 1 score, while the captain starts Day 2', 
   const cap = await Phone.start(browser, g); const cart = await Phone.start(browser, g);
   try {
     await cap.open(); await cart.open();
-    await cap.save(1, 4);
+    await score(g.token, 1, 4); await cap.lookAgain();
     await cart.noSignal();
     await cart.save(2, 7, { who: 1 });
     await finish(cap.page);
@@ -86,7 +86,7 @@ test('Day 2 works with no signal right after it starts', async ({ browser }) => 
   const p = await Phone.start(browser, g);
   try {
     await p.openSeenBefore();
-    await p.save(1, 4);
+    await score(g.token, 1, 4); await p.lookAgain();
     await finish(p.page);
     await p.page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
     await expect.poll(() => tokenOf(p.page)).not.toBe(g.token);
@@ -111,7 +111,7 @@ test('Start Day 2 got there but the answer was lost', async ({ browser }) => {
   const g = await trip(NAMES);
   const p = await Phone.start(browser, g);
   try {
-    await p.open(); await p.save(1, 4); await finish(p.page);
+    await p.open(); await score(g.token, 1, 4); await p.lookAgain(); await finish(p.page);
     const lost = p.air.rule((r) => r.method === 'POST' && r.body?.action === 'next_day', 'lose-reply');
     await p.page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
     await expect(p.page.getByRole('link', { name: 'Open Day 2' })).toBeVisible({ timeout: 30000 });
@@ -181,8 +181,7 @@ for (const plan of ['outing', 'crew', 'league']) {
   test(`${plan}: Add round 2 in the admin, with roster links and play groups on`, async ({ page }) => {
     const org = await seedOrg(`gate${plan}`, plan === 'outing' ? {} : { plan });
     if (plan === 'outing') await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { group_plan: 'outing' } });
-    const { ev } = await seedEvent(org, `gate${plan}`, { holes: 9, teams: ['A', 'B', 'C', 'D'].map((x) => ({ team_name: `zz ${x}`, players: [`zz ${x}1`] })) });
-    await must('PATCH', `/api/admin/events/${ev.id}`, { body: { team_size: 2 } });
+    const { ev } = await seedEvent(org, `gate${plan}`, { holes: 9, teams: ['A', 'B', 'C', 'D'].map((x) => ({ team_name: `zz ${x}`, players: [`zz ${x}`] })) });
     const links = await must('POST', `/api/admin/events/${ev.id}/roster-links`, { body: {} });
     const pg = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { mode: 'auto', size: 2 } });
     console.log(`    SETUP ${plan}: roster links ${links.made}, play groups ${pg.status}`);
