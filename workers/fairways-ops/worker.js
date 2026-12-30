@@ -10,12 +10,16 @@
 //
 // State goes to D1 table monitor_state (migration 0037) so the ops watch
 // routine can read it. Two failures in a row push one ntfy alert, then one
-// "back up" push (checks.js). ntfy is for errors and outages only (FL-31):
+// "back up" push (checks.js). An alert ntfy refuses is kept and sent again
+// every 5 minutes until accepted (push.js), and after each release the
+// monitor tests the site's own alerts (site-test.js). ntfy is for errors and outages only (FL-31):
 // no personal details, no tokens, no response bodies.
 
 import { runSweep, logCounts } from '../../functions/_free_retention.js';
 import { runBackup } from './backup.js';
 import { alertTopic } from '../../functions/_secrets.js';
+import { pushAlert, deliver, sendWaiting, recordQueue, _resetPush } from './push.js';
+import { testSiteAlerts, _resetSiteTest } from './site-test.js';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
 
 const TIMEOUT_MS = 10000;
@@ -27,7 +31,7 @@ const SWEEP_LIMIT = 50;
 const memory = new Map();
 let warnedNoTable = false;
 
-export function _resetMemory() { memory.clear(); warnedNoTable = false; proofSentFor = null; }
+export function _resetMemory() { memory.clear(); warnedNoTable = false; proofSentFor = null; _resetPush(); _resetSiteTest(); }
 
 export async function loadState(env, checkId) {
   try {
@@ -52,26 +56,7 @@ export async function saveState(env, s) {
   } catch { /* memory copy above */ }
 }
 
-export async function pushAlert(env, alert, fetcher = fetch) {
-  const topic = alertTopic(env);
-  console.log(`[fairways-ops] ${alert.title}: ${alert.body}`);
-  if (!topic) return { skipped: 'no topic' };
-  try {
-    const r = await fetcher(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-      method: 'POST',
-      headers: {
-        Title: alert.title,
-        Priority: alert.priority || 'high',
-        Tags: (alert.title.endsWith('back up') || alert.title.endsWith('alerts on')) ? 'white_check_mark,golf' : 'warning,golf',
-      },
-      body: alert.body,
-    });
-    return { ntfy: r.status };
-  } catch (e) {
-    console.error('[fairways-ops] ntfy failed:', short(e?.message || e));
-    return { ntfy_error: short(e?.message || e) };
-  }
-}
+export { pushAlert };
 
 async function get(fetcher, url, init = {}) {
   try {
@@ -93,11 +78,13 @@ async function record(env, checkId, result, nowIso, fetcher) {
   const prev = await loadState(env, checkId);
   const { state, alert } = nextState(checkId, prev, result, nowIso);
   await saveState(env, state);
-  if (alert) await pushAlert(env, alert, fetcher);
+  if (alert) await deliver(env, checkId, alert, fetcher, nowIso);
   return { state, alert };
 }
 
 export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toISOString() } = {}) {
+  // Alerts ntfy refused earlier go first, before anything new.
+  const queue = await sendWaiting(env, fetcher, nowIso);
   const site = String(env.SITE || 'https://fairwayslive.com').replace(/\/$/, '');
   const board = String(env.MONITOR_BOARD || '');
   const [home, lb, admin] = await Promise.all([
@@ -115,6 +102,13 @@ export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toIS
   const out = {};
   for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso, fetcher);
   out.alerts = await recordAlertsSetting(env, nowIso, fetcher);
+  if (results.home.ok && alertTopic(env)) {
+    out.site_alerts = await testSiteAlerts(env, {
+      site, mark: await fingerprint(alertTopic(env)), fetcher, nowIso,
+      tell: (alert) => deliver(env, 'site_alerts', alert, fetcher, nowIso),
+    });
+  }
+  out.alert_queue = await recordQueue(env, queue, nowIso);
   return out;
 }
 
@@ -235,7 +229,7 @@ export async function runJobs(cron, env, deps = {}) {
       if (job === 'checks') out.checks = await runChecks(env, deps);
       if (job === 'sweep') out.sweep = await runSweepJob(env, deps);
       if (job === 'mail') out.mail = await runMailJob(env, deps);
-      if (job === 'backup') out.backup = await runBackup(env);
+      if (job === 'backup') out.backup = await runBackup(env, deps.fetcher ? { fetchFn: deps.fetcher } : {});
     } catch (e) {
       console.error(`[fairways-ops] ${job} failed:`, short(e?.message || e));
     }
