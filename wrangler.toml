@@ -11,18 +11,18 @@ database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 # preview deployments. ACCESS_AUD lists two Access application tags: the
 # app that protects fairwayslive.com and golf-platform.pages.dev /admin and
 # /api/admin, then the Pages preview-deployment app.
-# THIS REPO IS PUBLIC. Nothing private goes in this file (FL-85). These are
-# Cloudflare secrets on the golf-platform Pages project instead
+# THIS REPO IS PUBLIC. Nothing private goes in this file (FL-85). This is a
+# Cloudflare secret on the golf-platform Pages project instead
 # (Settings > Variables and Secrets, type Secret), read in
 # functions/_secrets.js:
-#   ALERT_TOPIC_SECRET  the ntfy topic error alerts go to (Production).
 #   OWNER_EMAILS        optional: site owners, comma list (Production AND
 #                       Preview; previews share the live database). Only
 #                       needed if Chris's admin_users owner row is missing.
 #                       Nobody becomes owner by being first in, except on
 #                       localhost (FL-43, FL-85).
-# See docs/operations.md "Secrets (FL-85)". ntfy carries errors only, never
-# personal details (FL-31).
+# See docs/operations.md "Secrets (FL-85)".
+# Error alerts go by email through MAIL_WORKER below, with or without
+# MAIL_ENABLED (functions/_alert.js, FL-90).
 # MAIL_ENABLED switches booking/upgrade request emails to Chris
 # (functions/_mail.js). Pages builds refuse send_email bindings, so the
 # mail goes through the small "fairways-mail" Worker (service binding

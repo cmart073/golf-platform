@@ -55,9 +55,8 @@ export function Privacy() {
       <h2>5. Who we share it with</h2>
       <p>We share information only with providers that help us run Fairways Live, and only what they need:</p>
       <ul>
-        <li><strong>Cloudflare:</strong> hosting, database, security, organizer sign-in, and delivering request emails to our own mailbox.</li>
-        <li><strong>Google:</strong> hosts our email, so booking and upgrade requests we email ourselves are stored there. Our pages also load fonts from Google Fonts, which sees your IP address and browser when the fonts load.</li>
-        <li><strong>ntfy:</strong> sends error alerts to our own phone. Alerts never include names, emails, phone numbers or anything you typed.</li>
+        <li><strong>Cloudflare:</strong> hosting, database, security, organizer sign-in, and delivering request emails and error alerts to our own mailbox.</li>
+        <li><strong>Google:</strong> hosts our email, so booking and upgrade requests and error alerts we email ourselves are stored there. Error alerts never include names, emails, phone numbers or anything you typed. Our pages also load fonts from Google Fonts, which sees your IP address and browser when the fonts load.</li>
         <li><strong>GolfCourseAPI and OpenStreetMap:</strong> receive course names and locations when an organizer looks up a course, never player information.</li>
       </ul>
       <p>We may also share information if the law requires it, to protect people's safety or our rights, or as part of moving the business to a company we form or a buyer, who must keep this policy's promises.</p>
@@ -70,7 +69,8 @@ export function Privacy() {
         <li><strong>Free rounds:</strong> Free rounds are deleted 72 hours after the last score, and an empty Free group with them, unless the group has asked to upgrade (then they are kept up to 14 more days while we set it up). A Free round with no scores is deleted 72 hours after it was started. Upgrading to a paid plan keeps the group's rounds. After a delete we keep only a note that the round existed, with no names or scores, for 90 days so an old link can say it was cleared.</li>
         <li><strong>Organizer events, teams and scores:</strong> while the organization uses Fairways Live, so organizers can view and export results, or until the organizer asks us to delete them.</li>
         <li><strong>Booking and upgrade requests:</strong> up to 24 months after our last contact, unless you become a customer.</li>
-        <li><strong>Abuse-prevention fingerprints and error reports:</strong> a short time, usually less than a day for fingerprints.</li>
+        <li><strong>Abuse-prevention fingerprints:</strong> a short time, usually less than a day.</li>
+        <li><strong>Error reports:</strong> a few days in our database. Error alert emails stay in our mailbox until we delete them.</li>
       </ul>
       <p>When you ask us to delete an event, a Free round or a request, we delete it within 30 days.</p>
 

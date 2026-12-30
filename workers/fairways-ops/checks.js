@@ -1,9 +1,9 @@
 // FL-38: pure checks and alert state for the fairways-ops monitor.
 // No network, no database: worker.js does the fetching and storing.
 //
-// Alert rule: two failures in a row turn a check "down" and send ONE push;
+// Alert rule: two failures in a row turn a check "down" and send ONE alert;
 // the first good run after that turns it "ok" again and sends ONE "back up"
-// push. An admin page that answers without the Access redirect is down at
+// alert. An admin page that answers without the Access redirect is down at
 // once (immediate), because that would show the admin to anyone.
 
 export const CHECK_IDS = ['home', 'board', 'admin', 'sweep', 'mail'];
@@ -16,9 +16,9 @@ export const LABELS = {
   admin: 'admin lock (Access)',
   sweep: 'Free 72-hour sweep',
   mail: 'request email Worker',
-  alerts: 'phone alerts setting',
+  alerts: 'alert email setting',
   site_alerts: 'site alert test',
-  alert_queue: 'alerts waiting for ntfy',
+  alert_queue: 'alerts waiting to be emailed',
 };
 
 export function short(text) {

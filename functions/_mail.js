@@ -1,8 +1,8 @@
 // FL-31: request emails to Chris only, through Cloudflare's send_email
 // binding (Email Routing to his own verified address, free).
 //
-// Personal details (a booking's name, email, phone, note) never go to ntfy;
-// they go here, by email to Chris. The recipient is fixed by the
+// A booking's details (name, email, phone, note) go only here, never into an
+// error alert (functions/_alert.js). The recipient is fixed by the
 // fairways-mail Worker's binding (destination_address, the brand address
 // chris@fairwayslive.com, which Email Routing forwards to his inbox), so
 // this code can't email anyone else and the public forms can't be used to
@@ -19,13 +19,16 @@
 // land in the admin page's Booking requests card (Chris's "no ping" choice).
 // Never blocks a request: sending runs in waitUntil and failures are logged
 // with reportError without the email body.
+//
+// A failed request email is never reported by another email: that could go
+// round and round, and use up the sending limit both share. It is kept as a
+// waiting alert (functions/_alert_queue.js) and goes out once mail works.
 import { reportError } from './_alert.js';
+import { MAIL_FROM, MAIL_TO, rawMessage } from './_mail_raw.js';
+
+export { MAIL_FROM, MAIL_TO, rawMessage };
 
 const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
-export const MAIL_FROM = 'alerts@fairwayslive.com';
-export const MAIL_FROM_NAME = 'Fairways Live';
-// Same address as the mail Worker's binding lock (workers/fairways-mail).
-export const MAIL_TO = 'chris@fairwayslive.com';
 const MAX_SUBJECT = 80;
 const MAX_BODY = 4000;
 
@@ -52,27 +55,6 @@ export function mailBody(lines) {
 
 function hostOf(context) {
   try { return new URL(context.request.url).hostname; } catch { return ''; }
-}
-
-// A plain-text message as raw MIME (what EmailMessage takes). The "To" is
-// the brand address; the mail Worker's binding (destination_address) decides
-// who really gets it, and it is the same address.
-export function rawMessage({ subject, text, to }) {
-  const id = `<${crypto.randomUUID()}@fairwayslive.com>`;
-  const b64 = btoa(unescape(encodeURIComponent(text)));
-  const wrapped = b64.replace(/.{1,76}/g, '$&\r\n');
-  return [
-    `From: "${MAIL_FROM_NAME}" <${MAIL_FROM}>`,
-    `To: ${to}`,
-    `Subject: ${subject}`,
-    `Message-ID: ${id}`,
-    `Date: ${new Date().toUTCString()}`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    wrapped,
-  ].join('\r\n');
 }
 
 async function defaultMakeMessage(from, to, raw) {
@@ -120,8 +102,9 @@ export function emailChris(context, { subject, lines }, deps = {}) {
     .then(() => make(MAIL_FROM, to, rawMessage({ subject, text, to })))
     .then((msg) => binding.send(msg))
     .then(() => ({ sent: true }))
-    .catch((e) => {
-      reportError(context, 'mail', new Error(String(e?.message || e).slice(0, 200)));
+    .catch(async (e) => {
+      const why = `A booking or upgrade email did not go out (${String(e?.message || e).slice(0, 200)}). The request itself is saved in the admin page.`;
+      await reportError(context, 'request email', Object.assign(new Error(why), { stack: why }), { keepOnly: true });
       return { mail_error: true };
     });
   if (context?.waitUntil) context.waitUntil(send);

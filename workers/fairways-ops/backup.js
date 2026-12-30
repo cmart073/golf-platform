@@ -11,7 +11,7 @@
 //   - app_settings: may hold an API key. Never copy secrets.
 //
 // Restore: scripts/restore-backup.mjs, steps in docs/operations.md
-// "Backups and restore". The ntfy push carries counts only, no names.
+// "Backups and restore". The alert email carries counts only, no names.
 import { PAID_ORGS_SQL } from '../../functions/_free_retention.js';
 import { deliver } from './push.js';
 
@@ -92,9 +92,9 @@ export function backupKey(nowMs = Date.now()) {
   return `backup/${new Date(nowMs).toISOString().slice(0, 10)}.json.gz`;
 }
 
-// Kept and sent again if ntfy refuses it (push.js); never breaks the job.
-async function ntfy(env, title, body, fetchFn, nowIso) {
-  try { await deliver(env, 'backup', { title, body, priority: 'default', tags: 'floppy_disk' }, fetchFn, nowIso); } catch { /* logged there */ }
+// Kept and sent again if our mail doesn't take it (push.js); never breaks the job.
+async function alertEmail(env, title, body, nowIso) {
+  try { await deliver(env, 'backup', { title, body, priority: 'default' }, nowIso); } catch { /* logged there */ }
 }
 
 async function saveState(db, ok, detail, nowIso) {
@@ -113,9 +113,9 @@ async function saveState(db, ok, detail, nowIso) {
   }
 }
 
-// One weekly run. A weekly job pushes on every failure (a missed week is
+// One weekly run. A weekly job sends an alert on every failure (a missed week is
 // worth knowing about), never on success.
-export async function runBackup(env, { nowMs = Date.now(), fetchFn = fetch } = {}) {
+export async function runBackup(env, { nowMs = Date.now() } = {}) {
   const nowIso = new Date(nowMs).toISOString();
   try {
     if (!env.DB || !env.BACKUPS) throw new Error('DB or BACKUPS binding missing');
@@ -125,7 +125,7 @@ export async function runBackup(env, { nowMs = Date.now(), fetchFn = fetch } = {
     if (bytes.byteLength > MAX_BYTES) {
       const detail = `backup too big: ${bytes.byteLength} bytes, ${rows} rows, nothing written`;
       await saveState(env.DB, false, detail, nowIso);
-      await ntfy(env, 'Fairways Live: backup too big', detail, fetchFn, nowIso);
+      await alertEmail(env, 'Fairways Live: backup too big', detail, nowIso);
       return { ok: false, detail };
     }
     const key = backupKey(nowMs);
@@ -139,7 +139,7 @@ export async function runBackup(env, { nowMs = Date.now(), fetchFn = fetch } = {
   } catch (e) {
     const detail = `backup failed: ${String(e?.message || e).slice(0, 150)}`;
     if (env.DB) await saveState(env.DB, false, detail, nowIso);
-    await ntfy(env, 'Fairways Live: backup failed', detail, fetchFn, nowIso);
+    await alertEmail(env, 'Fairways Live: backup failed', detail, nowIso);
     return { ok: false, detail };
   }
 }

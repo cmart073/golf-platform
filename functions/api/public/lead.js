@@ -1,7 +1,7 @@
 // POST /api/public/lead — booking request from the landing page.
 // Stores the request in D1 (the admin page lists it) and, when request
 // emails are switched on, emails Chris the details (FL-31). Nothing goes to
-// ntfy or any other outside webhook: those carry errors only.
+// an outside webhook, and error alerts carry errors only.
 import { newId, json, err, now } from '../../_shared.js';
 import { leadSummary } from '../../_alert.js';
 import { termsLine } from '../../_terms.js';

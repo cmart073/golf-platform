@@ -2,7 +2,7 @@
 // A group asks to move to a bigger group plan from its season page (Free
 // to Foursome or Crew; FL-58: any group plan to one above it).
 // Saved as a lead (source season_upgrade) tied to that group. When request
-// emails are on, Chris gets one (FL-31); nothing goes to ntfy. No payment,
+// emails are on, Chris gets one (FL-31). No payment,
 // no plan change, no email to the person asking. FL-36: while the request
 // is open the group's Free rounds are kept (up to 14 days).
 import { newId, json, err, now } from '../../../../_shared.js';

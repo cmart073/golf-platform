@@ -1,25 +1,18 @@
-// FL-85: the repo is public, so the alert topic, the owner list and the
-// request-mail address are Cloudflare secrets, never tracked values.
+// FL-85: the repo is public, so the owner list is a Cloudflare secret and
+// mail goes to the public brand address, never a tracked private value.
 // These tests run the real code paths with made-up values and a fake
-// network: what gets sent, where, and what happens with no secret.
-// Never sends anything anywhere.
+// network. Never sends anything anywhere. Alerts themselves: alert-mail,
+// alert-retry (FL-90).
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import './helpers/cf-email-stub.mjs';
 import { reportError } from '../functions/_alert.js';
-import { alertTopic, ownerEmails, _resetWarned } from '../functions/_secrets.js';
-import { onRequestPost as clientError } from '../functions/api/public/client-error.js';
-import { pushAlert } from '../workers/fairways-ops/worker.js';
-import { runBackup } from '../workers/fairways-ops/backup.js';
+import { ownerEmails } from '../functions/_secrets.js';
 import { resolveAccess } from '../functions/_org_access.js';
 import { isOrganizerEmail } from '../functions/_access_eval.js';
 
 const mailWorker = (await import('../workers/fairways-mail/worker.js')).default;
-
-// Made-up topics, long and random-looking like the real one must be.
-const NEW_TOPIC = 'madeup-alerts-Qx7Lm2Vt9Rk4Hp8Zs3Nd';
-const OLD_STYLE = 'madeup-oldname-Wb5Jy1Uc6Ef0Gt2Ka9Lq';
 
 let failed = 0;
 let passed = 0;
@@ -28,113 +21,19 @@ async function test(name, fn) {
 }
 
 const realFetch = globalThis.fetch;
-const sent = [];
-globalThis.fetch = async (url, init) => { sent.push({ url: String(url), init }); return new Response('{}', { status: 200 }); };
-const logs = [];
-console.error = (...a) => logs.push(a.join(' '));
-console.warn = (...a) => logs.push(a.join(' '));
-const ntfySends = () => sent.filter((c) => c.url.startsWith('https://ntfy.sh/'));
+const asked = [];
+globalThis.fetch = async (url) => { asked.push(String(url)); return new Response('{}'); };
+console.error = () => {};
+console.warn = () => {};
 
-// A fake D1 good enough for the rate limiter in client-error.
-const rlDb = { prepare: () => ({ bind() { return this; }, first: async () => ({ count: 1, n: 1 }), run: async () => ({}), all: async () => ({ results: [] }) }) };
-
-function crashReport(env, page = '/alert-test', host = 'fairwayslive.com') {
-  const request = new Request(`https://${host}/api/public/client-error`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: `https://${host}`, 'CF-Connecting-IP': `10.0.0.${Math.floor(Math.random() * 250)}` },
-    body: JSON.stringify({ page, message: `boom ${Math.random()}`, stack: 'at x' }),
-  });
-  return clientError({ request, env: { DB: rlDb, ...env }, waitUntil: () => {} });
-}
-
-// 1. The alert goes to the topic in the secret, through the real crash-report
-//    endpoint on the live host.
-await test('live crash report pushes to the topic from ALERT_TOPIC_SECRET', async () => {
-  sent.length = 0;
-  const res = await crashReport({ ALERT_TOPIC_SECRET: NEW_TOPIC });
-  const out = await res.json();
-  assert.equal(out.sent, true, JSON.stringify(out));
-  assert.equal(ntfySends().length, 1);
-  assert.equal(ntfySends()[0].url, `https://ntfy.sh/${NEW_TOPIC}`);
-  assert.ok(!JSON.stringify(out).includes(NEW_TOPIC), 'the answer never shows the topic');
-});
-
-// 2. The old setting name is ignored: nothing ever goes to it.
-await test('old ALERT_NTFY_TOPIC alone sends nothing', async () => {
-  sent.length = 0;
-  _resetWarned();
-  const res = await crashReport({ ALERT_NTFY_TOPIC: OLD_STYLE });
-  const out = await res.json();
-  assert.equal(out.sent, false);
-  assert.equal(ntfySends().length, 0, 'sent to the old topic');
-});
-
-await test('with both set, only the secret topic gets the push', async () => {
-  sent.length = 0;
-  await (await crashReport({ ALERT_TOPIC_SECRET: NEW_TOPIC, ALERT_NTFY_TOPIC: OLD_STYLE })).json();
-  assert.deepEqual(ntfySends().map((c) => c.url), [`https://ntfy.sh/${NEW_TOPIC}`]);
-});
-
-// 3. No secret: the endpoint answers, nothing crashes, nothing is sent, and
-//    the log says alerts are off (once).
-await test('secret missing: no crash, no push, one log line', async () => {
-  sent.length = 0;
-  logs.length = 0;
-  _resetWarned();
-  const res = await crashReport({});
-  assert.equal(res.status, 200);
-  const out = await res.json();
-  assert.equal(out.sent, false);
-  assert.equal(out.skipped, 'no destination');
-  await crashReport({});
-  const plain = await crashReport({}, '/some-page');
-  assert.equal(plain.status, 204);
-  assert.equal(ntfySends().length, 0);
-  assert.equal(logs.filter((l) => /ALERT_TOPIC_SECRET is not set/.test(l)).length, 1);
+// The old alert settings are gone (FL-90): a value left behind in
+// Cloudflare until it is deleted there does nothing.
+await test('a leftover alert name is not read: nothing is sent to an outside service', async () => {
+  const env = { ALERT_TOPIC_SECRET: 'madeup-alerts-Qx7Lm2Vt9Rk4Hp8Zs3Nd', ALERT_NTFY_TOPIC: 'madeup-oldname-Wb5Jy1Uc6Ef0Gt2Ka9Lq' };
+  const r = await reportError({ request: new Request('https://fairwayslive.com/api/x'), env }, 'GET /api/x', new Error('boom'));
+  assert.equal(r.skipped, 'no destination');
+  assert.deepEqual(asked, []);
   assert.doesNotThrow(() => reportError(undefined, 'x', new Error('no context')));
-});
-
-// 4. A short, guessable or odd value is treated as not set.
-await test('weak or odd topics are refused', async () => {
-  for (const bad of ['alerts', 'fairways', 'a'.repeat(23), `${'a'.repeat(30)}/x`, `${'a'.repeat(30)}?x=1`, 'a'.repeat(65), 'with space in the name abcdefghij', 42, null]) {
-    sent.length = 0;
-    assert.equal(alertTopic({ ALERT_TOPIC_SECRET: bad }), null, String(bad));
-    await (await crashReport({ ALERT_TOPIC_SECRET: bad })).json();
-    assert.equal(ntfySends().length, 0, `sent with ${bad}`);
-  }
-});
-
-await test('a pasted secret with spaces or a newline still works', async () => {
-  sent.length = 0;
-  await (await crashReport({ ALERT_TOPIC_SECRET: `  ${NEW_TOPIC}\n` })).json();
-  assert.deepEqual(ntfySends().map((c) => c.url), [`https://ntfy.sh/${NEW_TOPIC}`]);
-});
-
-await test('preview hosts still never push, secret or not', async () => {
-  sent.length = 0;
-  await (await crashReport({ ALERT_TOPIC_SECRET: NEW_TOPIC }, '/alert-test', 'abc123.golf-platform.pages.dev')).json();
-  assert.equal(ntfySends().length, 0);
-});
-
-// 5. The fairways-ops Worker: outage pushes and backup pushes.
-await test('ops monitor push: secret topic only, quiet without it', async () => {
-  const calls = [];
-  const f = async (u) => { calls.push(String(u)); return new Response('', { status: 200 }); };
-  const alert = { title: 'Fairways Live: home page down', body: 'home failed twice: HTTP 502' };
-  assert.deepEqual(await pushAlert({ ALERT_TOPIC_SECRET: NEW_TOPIC }, alert, f), { ntfy: 200 });
-  assert.deepEqual(await pushAlert({ ALERT_NTFY_TOPIC: OLD_STYLE }, alert, f), { skipped: 'no topic' });
-  assert.deepEqual(await pushAlert({}, alert, f), { skipped: 'no topic' });
-  assert.deepEqual(calls, [`https://ntfy.sh/${NEW_TOPIC}`]);
-});
-
-await test('backup failure push: secret topic only, job still finishes without it', async () => {
-  const brokenDb = { prepare() { throw new Error('db down'); } };
-  for (const [env, want] of [[{ ALERT_TOPIC_SECRET: NEW_TOPIC }, [`https://ntfy.sh/${NEW_TOPIC}`]], [{ ALERT_NTFY_TOPIC: OLD_STYLE }, []], [{}, []]]) {
-    const calls = [];
-    const r = await runBackup({ DB: brokenDb, ...env }, { fetchFn: async (u) => { calls.push(String(u)); return new Response(''); } });
-    assert.equal(r.ok, false);
-    assert.deepEqual(calls, want, JSON.stringify(env));
-  }
 });
 
 // 6. Owners come from the OWNER_EMAILS secret (made-up addresses).
@@ -244,93 +143,6 @@ await test('localhost on a brand new database still lets the first person in (lo
   assert.equal((await resolveAccess(db, 'next@local.example', {}, { allowBootstrap: true })).owner, false);
 });
 
-// 7c. The ops Worker shows whether phone alerts are on, where Ops Watch reads.
-function stateDb() {
-  const rows = new Map();
-  const stmt = (sql, args = []) => ({
-    bind: (...a) => stmt(sql, a),
-    first: async () => (/FROM monitor_state WHERE check_id/.test(sql) ? rows.get(args[0]) || null : null),
-    run: async () => { if (/INSERT INTO monitor_state/.test(sql)) { const [check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at] = args; rows.set(check_id, { check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at }); } return {}; },
-    all: async () => ({ results: [...rows.values()] }),
-  });
-  return { prepare: (sql) => stmt(sql), rows };
-}
-await test('ops: alerts row is off without a working topic, on with one; one proof push only', async () => {
-  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
-  _resetMemory();
-  const db = stateDb();
-  const calls = [];
-  const f = async (u, i) => { calls.push([String(u), i.headers.Title]); return new Response('{}'); };
-  for (const bad of [undefined, 'short', `"${NEW_TOPIC}"`, `https://ntfy.sh/${NEW_TOPIC}`]) {
-    const s = await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: bad }, '2026-12-28T00:00:00Z', f);
-    assert.equal(s.status, 'off', String(bad));
-  }
-  assert.equal(db.rows.get('alerts').status, 'off');
-  assert.equal(calls.length, 0);
-  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC }, '2026-12-28T00:05:00Z', f);
-  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC }, '2026-12-28T00:10:00Z', f);
-  assert.equal(db.rows.get('alerts').status, 'ok');
-  assert.deepEqual(calls, [[`https://ntfy.sh/${NEW_TOPIC}`, 'Fairways Live: outage alerts on']]);
-  assert.ok(!JSON.stringify([...db.rows.values()]).includes(NEW_TOPIC), 'the topic is never stored');
-});
-
-await test('ops: database down or not saving never sends "nothing is wrong"', async () => {
-  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
-  const calls = [];
-  const f = async (u) => { calls.push(String(u)); return new Response('{}'); };
-  _resetMemory();
-  const down = { prepare() { throw new Error('D1 down'); } };
-  for (let i = 0; i < 4; i++) assert.equal((await recordAlertsSetting({ DB: down, ALERT_TOPIC_SECRET: NEW_TOPIC }, `2026-12-28T01:0${i}:00Z`, f)).status, 'unproved');
-  _resetMemory();
-  const noSave = stateDb();
-  const realPrepare = noSave.prepare;
-  noSave.prepare = (sql) => (/INSERT/.test(sql) ? { bind: () => ({ run: async () => { throw new Error('read only'); } }) } : realPrepare(sql));
-  for (let i = 0; i < 4; i++) await recordAlertsSetting({ DB: noSave, ALERT_TOPIC_SECRET: NEW_TOPIC }, `2026-12-28T02:0${i}:00Z`, f);
-  assert.deepEqual(calls, [], 'pushed while the state was unknown or could not be saved');
-});
-
-await test('ops: a refused proof push is tried again; ok only after ntfy accepts', async () => {
-  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
-  _resetMemory();
-  const db = stateDb();
-  let accept = false;
-  const calls = [];
-  const f = async (u) => { calls.push(String(u)); return new Response('{}', { status: accept ? 200 : 429 }); };
-  const env = { DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC };
-  assert.equal((await recordAlertsSetting(env, '2026-12-28T03:00:00Z', f)).status, 'unproved');
-  assert.match(db.rows.get('alerts').last_detail, /refused \(HTTP 429\)/);
-  _resetMemory();
-  accept = true;
-  assert.equal((await recordAlertsSetting(env, '2026-12-28T03:05:00Z', f)).status, 'ok');
-  _resetMemory();
-  await recordAlertsSetting(env, '2026-12-28T03:10:00Z', f);
-  assert.equal(calls.length, 2, 'one refused, one accepted, then none');
-});
-
-await test('ops: a new alert name gets its own proof push', async () => {
-  const { recordAlertsSetting, _resetMemory } = await import('../workers/fairways-ops/worker.js');
-  _resetMemory();
-  const db = stateDb();
-  const calls = [];
-  const f = async (u) => { calls.push(String(u)); return new Response('{}'); };
-  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: NEW_TOPIC }, '2026-12-28T04:00:00Z', f);
-  _resetMemory();
-  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: OLD_STYLE }, '2026-12-28T04:05:00Z', f);
-  _resetMemory();
-  await recordAlertsSetting({ DB: db, ALERT_TOPIC_SECRET: OLD_STYLE }, '2026-12-28T04:10:00Z', f);
-  assert.deepEqual(calls, [`https://ntfy.sh/${NEW_TOPIC}`, `https://ntfy.sh/${OLD_STYLE}`]);
-  assert.ok(!JSON.stringify([...db.rows.values()]).includes(OLD_STYLE), 'the topic is never stored');
-});
-
-// 7d. /alert-test shows only a status, never the push service's own text.
-await test('/alert-test answer holds only sent, a status code and a skip reason', async () => {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async () => new Response('topic secret-looking-text refused', { status: 429 });
-  const out = await (await crashReport({ ALERT_TOPIC_SECRET: NEW_TOPIC })).json();
-  globalThis.fetch = saved;
-  assert.deepEqual(out, { sent: false, ntfy: 429 });
-});
-
 // 8. Guard for tracked files (the card asks for this search; behaviour is
 //    proved above). Generic patterns only: no real value is written here.
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter((f) => f && existsSync(f));
@@ -354,10 +166,11 @@ await test('no wrangler.toml sets a topic, owner list or mail address', () => {
   }
 });
 
-await test('code never writes a literal ntfy topic', () => {
-  // ntfy's health address is the one exception: it is no alert name (FL-87).
-  const hits = tracked.filter((f) => /^(functions|workers|src|scripts)\//.test(f) && /ntfy\.sh\/[A-Za-z0-9_-]/.test(text(f).replaceAll("https://ntfy.sh/v1/health'", '')));
+await test('nothing in the code, settings or docs uses ntfy any more', () => {
+  const hits = tracked.filter((f) => (/^(functions|workers|src|scripts|docs|public|migrations)\//.test(f) || /^[^/]+\.(toml|js|html|json)$/.test(f)) && /ntfy|ALERT_NTFY/i.test(text(f)));
   assert.deepEqual(hits, []);
+  const code = tracked.filter((f) => /^(functions|workers|src|scripts)\//.test(f) && /ALERT_TOPIC_SECRET/.test(text(f)));
+  assert.deepEqual(code, [], 'the old alert secret is still read or required');
 });
 
 // Where git history is there (local runs; CI checks out one commit), take

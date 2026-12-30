@@ -61,7 +61,10 @@ t('money terms: 15 days, 14 days, 50%', () => {
 });
 
 t('privacy lists the providers the code uses', () => {
-  for (const name of ['Cloudflare', 'Google Fonts', 'ntfy', 'GolfCourseAPI', 'OpenStreetMap']) assert.ok(legal.includes(name), name);
+  for (const name of ['Cloudflare', 'Google Fonts', 'GolfCourseAPI', 'OpenStreetMap']) assert.ok(legal.includes(name), name);
+  assert.doesNotMatch(legal, /ntfy/i);
+  assert.match(legal, /Error alerts never include names, emails, phone numbers or anything you typed/);
+  assert.match(legal, /Error alert emails stay in our mailbox until we delete them/);
   assert.match(legal, /up to 24 months after our last contact, unless you become a customer/);
 });
 
