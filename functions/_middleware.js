@@ -5,7 +5,12 @@
 // - Reports 5xx answers from the API.
 // - Adds security headers to every API answer (static pages get theirs
 //   from public/_headers).
+// - Keeps the owner's own host to the owner area (FL-91): no API, board or
+//   customer area answers there. (Plain files that no Function serves, such as
+//   the public site's empty page and its logos, still load: they hold nothing.)
 import { reportError } from './_alert.js';
+import { areaOf, isApiPath, isOwnerHost } from './_areas.js';
+import { apiNotFound, pageNotFound } from './_not_found.js';
 
 const API_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -33,13 +38,17 @@ function plain(status, message) {
 
 export async function onRequest(context) {
   const { request } = context;
-  const path = new URL(request.url).pathname;
+  const { pathname: path, hostname } = new URL(request.url);
+  const api = isApiPath(path);
+  if (isOwnerHost(hostname) && path !== '/' && areaOf(path) !== 'owner') {
+    return api ? withHeaders(apiNotFound()) : pageNotFound(context);
+  }
   try {
     const res = await context.next();
-    if (res.status >= 500 && path.startsWith('/api/')) {
+    if (res.status >= 500 && api) {
       reportError(context, `${request.method} ${path}`, new Error(`answered ${res.status}`));
     }
-    return path.startsWith('/api/') ? withHeaders(res) : res;
+    return api ? withHeaders(res) : res;
   } catch (e) {
     if (e instanceof SyntaxError || e?.name === 'SyntaxError') {
       return plain(400, 'The request could not be read. Please try again.');

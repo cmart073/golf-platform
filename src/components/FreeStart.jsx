@@ -291,7 +291,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
           <label>Group name (optional)<input value={form.group} onChange={set('group')} maxLength={60} placeholder="Tuesday Two" /></label>
         </div>
         {teamMode && filled > 0 && (
-          <p className="lp-book-fine">Scramble, one score per team. Teams go in the order typed: {Array.from({ length: entries }, (_, t) => `Team ${t + 1}`).join(', ')}. You can rename them in the admin.</p>
+          <p className="lp-book-fine">Scramble, one score per team. Teams go in the order typed: {Array.from({ length: entries }, (_, t) => `Team ${t + 1}`).join(', ')}. You can rename them once you sign in as the organizer.</p>
         )}
         {!teamMode && !matchOk && <p className="lp-book-fine">Match play is for up to 4 players, so bigger groups play stroke play.</p>}
         {/* FL-78: match play among 3 or 4 doesn't read like a 1v1 match. */}

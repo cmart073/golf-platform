@@ -1,7 +1,7 @@
 // Fairways Live service worker: lets a scorecard or leaderboard reopen with
-// no signal. It only handles players' pages and their data. Admin pages,
-// admin API calls and Cloudflare Access are never touched, so sign-in keeps
-// working exactly as before.
+// no signal. It only handles players' pages and their data. Pages behind a
+// sign-in, their API and Cloudflare Access are never touched, so signing in
+// works as if this file weren't here.
 //
 // The saved page and its files are kept as a set (FL-84): the page is only
 // replaced once every file the new one needs is saved too. So a phone that
@@ -168,7 +168,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     const p = url.pathname;
-    if (p.startsWith('/admin') || p.startsWith('/api/admin') || p.startsWith('/cdn-cgi')) return;
+    if (p.startsWith('/manage') || p.startsWith('/cdn-cgi')) return;
     // The leaderboard embed (FL-20) runs inside other websites: network only.
     if (p.startsWith('/embed/')) return;
     if (request.mode === 'navigate') {

@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import './helpers/cf-email-stub.mjs';
 import { reportError } from '../functions/_alert.js';
 import { ownerEmails } from '../functions/_secrets.js';
-import { resolveAccess } from '../functions/_org_access.js';
+import { resolveOwner, resolveMember } from '../functions/_org_access.js';
 import { isOrganizerEmail } from '../functions/_access_eval.js';
 
 const mailWorker = (await import('../workers/fairways-mail/worker.js')).default;
@@ -58,18 +58,18 @@ function ownerDb({ owners = [], members = [] } = {}) {
 await test('OWNER_EMAILS makes the owner, and blocks the first-in claim', async () => {
   const db = ownerDb({ members: [{ email: 'pat@club.example', org_id: 'org_a' }] });
   const env = { OWNER_EMAILS: 'Boss@Owner.example' };
-  assert.equal((await resolveAccess(db, 'boss@owner.example', env)).owner, true);
-  const stranger = await resolveAccess(db, 'stranger@else.example', env);
+  assert.equal((await resolveOwner(db, 'boss@owner.example', env)).owner, true);
+  const stranger = await resolveOwner(db, 'stranger@else.example', env);
   assert.equal(stranger.owner, false);
   assert.equal(db.admin.size, 0, 'nobody was saved as owner');
   const fresh = ownerDb();
-  assert.equal((await resolveAccess(fresh, 'stranger@else.example', env)).owner, false, 'brand new database still refuses a stranger');
+  assert.equal((await resolveOwner(fresh, 'stranger@else.example', env)).owner, false, 'brand new database still refuses a stranger');
   assert.equal(fresh.admin.size, 0);
 });
 
-await test('OWNER_EMAILS lets the owner past the Access organizer check', async () => {
+await test('OWNER_EMAILS gives nobody a way past the organizers Access rule (FL-91)', async () => {
   const db = ownerDb();
-  assert.equal(await isOrganizerEmail(db, 'boss@owner.example', { OWNER_EMAILS: 'boss@owner.example' }), true);
+  assert.equal(await isOrganizerEmail(db, 'boss@owner.example', { OWNER_EMAILS: 'boss@owner.example' }), false);
   assert.equal(await isOrganizerEmail(db, 'stranger@else.example', { OWNER_EMAILS: 'boss@owner.example' }), false);
 });
 
@@ -124,7 +124,7 @@ await test('mail Worker health is ok only with its EMAIL binding', async () => {
 await test('empty owner list: nobody is saved as owner on a deployed host', async () => {
   for (const list of [undefined, '', '  ', ',', ' , ']) {
     const db = ownerDb();
-    const a = await resolveAccess(db, 'first@else.example', { OWNER_EMAILS: list }, { allowBootstrap: false });
+    const a = await resolveOwner(db, 'first@else.example', { OWNER_EMAILS: list }, { allowBootstrap: false });
     assert.equal(a.owner, false, String(list));
     assert.equal(a.ownerMissing, true, String(list));
     assert.equal(db.admin.size, 0, `saved as owner with ${list}`);
@@ -133,14 +133,15 @@ await test('empty owner list: nobody is saved as owner on a deployed host', asyn
 
 await test('empty owner list: organizers keep their own organizations', async () => {
   const db = ownerDb({ members: [{ email: 'pat@club.example', org_id: 'org_a' }] });
-  const pat = await resolveAccess(db, 'pat@club.example', {}, { allowBootstrap: false });
-  assert.deepEqual([pat.owner, pat.orgIds, pat.ownerMissing], [false, ['org_a'], undefined]);
+  const pat = await resolveMember(db, 'pat@club.example');
+  assert.deepEqual([pat.owner, pat.orgIds], [false, ['org_a']]);
+  assert.equal((await resolveOwner(db, 'pat@club.example', {}, { allowBootstrap: false })).owner, false);
 });
 
 await test('localhost on a brand new database still lets the first person in (local dev)', async () => {
   const db = ownerDb();
-  assert.equal((await resolveAccess(db, 'dev@local.example', {}, { allowBootstrap: true })).claimed, true);
-  assert.equal((await resolveAccess(db, 'next@local.example', {}, { allowBootstrap: true })).owner, false);
+  assert.equal((await resolveOwner(db, 'dev@local.example', {}, { allowBootstrap: true })).claimed, true);
+  assert.equal((await resolveOwner(db, 'next@local.example', {}, { allowBootstrap: true })).owner, false);
 });
 
 // 8. Guard for tracked files (the card asks for this search; behaviour is

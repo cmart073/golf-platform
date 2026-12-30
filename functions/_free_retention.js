@@ -10,7 +10,7 @@
 // one answers 410 { expired: true }. Deleting is a separate step that only
 // runs when FREE_RETENTION_ENABLED is "1" (wrangler.toml). It runs from
 // ordinary traffic at most once per 10 minutes (maybeSweep), or from the
-// Access-protected admin (api/admin/free-retention). Every delete statement
+// owner area (owner/api/free-retention). Every delete statement
 // re-checks group_plan = 'group_free' in SQL, so a paid or upgraded group
 // is never touched, even if it upgraded a second ago.
 //

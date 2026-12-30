@@ -7,7 +7,7 @@ import { listFormatsForUI } from '../../../functions/_format_registry.js';
 const GAME_TITLE = (k) => (GAME_GUIDE[k]?.title || k).toLowerCase();
 
 // Games step. Game cards with how-to-play rules, the scoring setup in
-// plain words, and the handicap switch. /api/admin/formats tells us which
+// plain words, and the handicap switch. The area's API /formats tells us which
 // scoring setups the picked games support.
 
 const ICONS = {

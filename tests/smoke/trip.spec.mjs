@@ -152,7 +152,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   expect(tokenOf(page)).not.toBe(tok);
   const c = await context(tokenOf(page));
   trackEvent(c.event.id);
-  const { rounds } = await must('GET', `/api/admin/events/${c.event.id}/rounds`);
+  const { rounds } = await must('GET', `/owner/api/events/${c.event.id}/rounds`);
   expect(rounds.map((r) => r.round_number)).toEqual([1, 2]);
   // Day 1's link now leads to Day 2, and never starts another day.
   await phone2.goto(`/match/${tok}`);
@@ -204,7 +204,7 @@ test('another course on Day 2, picked date, no signal first', async ({ page, con
   expect(c2.holes.length).toBe(18);
   expect(c2.holes[0].par).toBe(5);
   // Day 1's own pars didn't move.
-  const back = await must('GET', `/api/admin/events/${c1.event.id}/rounds`);
+  const back = await must('GET', `/owner/api/events/${c1.event.id}/rounds`);
   expect(back.rounds.length).toBe(2);
 });
 
@@ -212,7 +212,7 @@ test('after the week is over the trip stays readable, with no way to start a day
   await bookTrip(page, 'tripweek', NAMES.slice(0, 4), { teams: false });
   const c1 = await openCard(page);
   await playAndFinish(page, par(NAMES.slice(0, 4)));
-  await must('PATCH', `/api/admin/events/${c1.event.id}`, { body: { date: addDays(c1.event.date, -8) } });
+  await must('PATCH', `/owner/api/events/${c1.event.id}`, { body: { date: addDays(c1.event.date, -8) } });
   await page.reload();
   await expect(page.getByText(/within one week of the first day/)).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole('button', { name: /^Start Day/ })).toHaveCount(0);
@@ -233,7 +233,7 @@ test('a hole tried when booking does not use up the trip', async ({ page }) => {
     await expect(page.getByText(`Hole ${hole} saved`)).toBeVisible({ timeout: 15000 });
   };
   await fill(1);
-  await must('PATCH', `/api/admin/events/${c1.event.id}`, { body: { date: addDays(today, -35) } });
+  await must('PATCH', `/owner/api/events/${c1.event.id}`, { body: { date: addDays(today, -35) } });
   await page.reload();
   await page.locator('.hole-selector .hole-btn').nth(1).click();
   await fill(2);
@@ -252,7 +252,7 @@ for (const days of [9, 31]) {
     await expect(page.getByText('Your week starts with your first score', { exact: false }).last()).toBeVisible();
     const c1 = await openCard(page);
     const today = c1.event.date;
-    await must('PATCH', `/api/admin/events/${c1.event.id}`, { body: { date: addDays(today, -days) } });
+    await must('PATCH', `/owner/api/events/${c1.event.id}`, { body: { date: addDays(today, -days) } });
     await page.reload();
     await expect(page.locator('.ms-event-meta')).toContainText(addDays(today, -days), { timeout: 15000 });
     await playAndFinish(page, par(NAMES.slice(0, 4)));
@@ -302,7 +302,7 @@ test('a Day 2 the organizer added opens and starts from the scorecard', async ({
   const org = await seedOrg('tripadmin', { plan: 'trip' });
   const { ev } = await seedEvent(org, 'tripadmin', { holes: 9, games: ['match_play'], teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });
   await setStatus(ev.id, 'live');
-  const r2 = await must('POST', `/api/admin/events/${ev.id}/rounds`, { body: {} });
+  const r2 = await must('POST', `/owner/api/events/${ev.id}/rounds`, { body: {} });
   trackEvent(r2.id);
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto(`/match/${ev.scorer_token}`);
@@ -310,7 +310,7 @@ test('a Day 2 the organizer added opens and starts from the scorecard', async ({
   await page.getByRole('link', { name: 'Open Day 2' }).click();
   await page.getByRole('button', { name: 'Start the round' }).click();
   await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
-  const { rounds } = await must('GET', `/api/admin/events/${ev.id}/rounds`);
+  const { rounds } = await must('GET', `/owner/api/events/${ev.id}/rounds`);
   expect(rounds.map((r) => r.status)).toEqual(['completed', 'live']);
 });
 
