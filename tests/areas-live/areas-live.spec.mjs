@@ -126,8 +126,9 @@ test('a new organizer on a phone: sign in, make an event, run it, print it', asy
   const anon = await context.browser().newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 800 } }); const g = await anon.newPage();
   await g.goto(`${SITE}/score/${key}`); await g.getByLabel('Strokes on hole 1', { exact: true }).fill('3'); await g.locator('.save-row button').click(); await expect(g.locator('.toast')).toContainText('Saved', { timeout: 15000 }); await anon.close();
   await page.reload(); await settle(page);
-  for (const [link, words] of [['QR', 'QR signs'], ['Audit', 'Audit log'], ['Print', 'Wizard Day']]) {
-    await page.goto(`${SITE}/manage/event/${id}`); const l = page.locator('a', { hasText: new RegExp(link, 'i') }).first(); if (await l.count()) { await l.click(); await settle(page); if (context.pages().length > 1) note(link, 'opens a new tab'); expect.soft(await body(page), link).toContain(words); } else note('no link', link);
+  for (const [link, words] of [['/qr-pack', 'QR signs'], ['/audit', 'Audit log'], ['/print', 'Wizard Day']]) {
+    await page.goto(`${SITE}/manage/event/${id}`); await settle(page); const l = page.locator(`a[href$="${link}"]`).first(); expect(await l.count(), link).toBe(1);
+    const before = context.pages().length; await l.click(); await page.waitForTimeout(800); const t = context.pages().at(-1); await settle(t); note('job', link, context.pages().length > before ? 'opens a new tab' : 'same tab', t.url().replace(id, 'ID')); expect.soft(await body(t), link).toContain(words); if (link === '/qr-pack') expect.soft(await body(t)).toContain('Eagles'); if (t !== page) await t.close();
   }
   await page.goto(`${SITE}/manage/event/${id}`); await page.getByRole('button', { name: /Lock & Complete/ }).click(); await expect(page.getByRole('button', { name: /Reopen/ })).toBeVisible({ timeout: 15000 });
   note('organizer BAD', [...new Set(bad)].join(' | ') || 'none');
@@ -189,7 +190,7 @@ test('a golfer scores through the release and the undo, on the phone app saved b
   const key = D.live.teams[0].access_token; const saved = async () => { const e = await own('GET', `/events/${D.live.id}`); return e; };
   const put = async (h, v, wait = true) => { await page.getByLabel(`Strokes on hole ${h}`, { exact: true }).fill(String(v)); await page.locator('.save-row button').click(); if (wait) await expect(page.locator('.toast')).toContainText(/Saved/, { timeout: 15000 }); await page.waitForTimeout(700); };
   const server = async () => { const r = await send('GET', 'fairwayslive.com', `/api/score/${key}/context`); return JSON.stringify(Object.entries(r.data.scores || {}).map(([h, s]) => [Number(h), s?.strokes ?? s])); };
-  const goto = async (h) => { for (let i = 0; i < 20 && !(await page.getByLabel(`Strokes on hole ${h}`, { exact: true }).count()); i++) { await page.getByRole('button', { name: /next/i }).first().click().catch(() => {}); await page.waitForTimeout(250); } };
+  const goto = async (h) => { await page.locator('.hole-selector .hole-btn').nth(h - 1).click(); await page.waitForTimeout(200); };
   try {
     await control('/?step=before'); await page.goto(`${SITE}/score/${key}`); await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1)); await page.reload(); await put(1, 4);
     await context.setOffline(true); await goto(2); await put(2, 5, false); await page.reload().catch((e) => note('offline reload', e.message)); await settle(page); expect(await body(page)).toContain('Hole');
@@ -229,7 +230,7 @@ test('Chris helps a customer from the owner area on a phone; the customer sees i
 });
 
 test('the same print and QR screens in the version live today, for width', async ({ page }) => {
-  try { await control('/?step=before'); await page.goto(`${SITE}/admin`); await signIn(page, OWNER); for (const p of ['print', 'qr-pack']) { await page.goto(`${SITE}/admin/event/${D.live.id}/${p}`); await settle(page); note('today', p, 'too wide by', await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)); } } finally { await control('/?step=live'); }
+  try { await control('/?step=before'); await page.goto(`${SITE}/admin`); await signIn(page, OWNER); for (const p of ['print', 'qr-pack']) { await page.goto(`${SITE}/admin/event/${D.live.id}/${p}`); await settle(page); const w = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); note('today', p, 'too wide by', await w()); if (p === 'qr-pack') { await page.locator('select').first().selectOption('cards'); await settle(page); note('today qr cards too wide by', await w()); } } } finally { await control('/?step=live'); }
 });
 
 test('public pages with no sign-in', async ({ page }) => {
