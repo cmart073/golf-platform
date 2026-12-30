@@ -15,7 +15,7 @@ const ID = '[A-Za-z0-9_-]+';
 // Pure: map a customer API path + method to the check it needs.
 // Returns { kind: 'any' | 'none' | 'org' | 'event' | 'course', id? }
 export function routeScope(pathname, method = 'GET') {
-  const p = String(pathname || '').replace(/\/+$/, '');
+  const p = String(pathname || '').replace(/\/$/, '');
   const m = (re) => new RegExp(`^${MANAGE_PATH}/api${re}$`).exec(p);
   const M = String(method).toUpperCase();
   let r;
