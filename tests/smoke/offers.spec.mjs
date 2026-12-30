@@ -94,7 +94,7 @@ async function start(page, names) {
   await page.getByLabel('Your buddy *', { exact: true }).fill(names[1]);
   await page.getByRole('button', { name: 'Start our round' }).click();
   await expect(page.getByText("You're on the tee.")).toBeVisible({ timeout: 15000 });
-  return page.locator('.lp-book-done').innerText();
+  return page.locator('.lp-book-done').last().innerText(); // the ready screen itself
 }
 
 test('a group that just booked Foursome is never told to upgrade', async ({ page }) => {
