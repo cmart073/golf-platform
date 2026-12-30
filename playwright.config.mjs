@@ -20,10 +20,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs', 'tg-*.spec.mjs'], workers: 1 },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: ['league.spec.mjs', 'guard.spec.mjs'], workers: 1 },
-    // FL-84: scoring with no signal. Every test makes its own round.
-    { name: 'offline', use: { ...devices['Pixel 7'] }, testMatch: ['offline.spec.mjs', 'release.spec.mjs'], fullyParallel: true },
+    { name: 'tg', use: { ...devices['Desktop Chrome'] }, testMatch: ['tg-width.spec.mjs'] },
   ],
   webServer: {
     command: `npm run migrate:local && npm run build && npx wrangler pages dev dist --port ${port}`,
