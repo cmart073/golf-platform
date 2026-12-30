@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql } from '../functions/_multiday.js';
+import { combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql, nextRoundName, redatedName } from '../functions/_multiday.js';
 
 const t = (name, to_par, holes = 18, extra = {}) => ({ team_name: name, to_par, holes_completed: holes, ...extra });
 
@@ -44,6 +44,19 @@ assert.equal(eventRowForRound({ ...root, scorer_token: null }, { id: 'x', slug: 
 const tm = teamRowForRound({ id: 'tm_1', event_id: 'evt_1', team_name: 'A', access_token: 'secret', locked_at: 'x', handicap_strokes: 4, flight: 'B' },
   { id: 'tm_2', eventId: 'evt_2', token: 'tok', createdAt: 'now' });
 assert.deepEqual(tm, { team_name: 'A', handicap_strokes: 4, flight: 'B', id: 'tm_2', event_id: 'evt_2', access_token: 'tok', created_at: 'now' });
+
+// FL-86: links and groups that belong to one round never copy.
+assert.deepEqual(teamRowForRound({ team_name: 'A', roster_token: 'r', play_group_id: 'pg_1' }, { id: 'x', eventId: 'e', token: 't', createdAt: 'n' }),
+  { team_name: 'A', id: 'x', event_id: 'e', access_token: 't', created_at: 'n' });
+// A round named for its day: the next one gets its own day.
+assert.equal(nextRoundName('Round on Dec 28', 2, '2026-12-29'), 'Round 2 on Dec 29');
+assert.equal(nextRoundName('Round on Dec 28', 3, null), 'Round 3');
+assert.equal(nextRoundName('Club Champ', 2, '2027-06-02'), 'Club Champ - Round 2');
+assert.equal(nextRoundName('Round on Us', 2, '2027-06-02'), 'Round on Us - Round 2');
+assert.equal(redatedName('Round on Dec 28', '2027-01-09'), 'Round on Jan 9');
+assert.equal(redatedName('Round 2 on Dec 28', '2027-01-09'), 'Round 2 on Jan 9');
+for (const n of ['Club Champ', 'Round on Us', 'Fun on Dec 28', '']) assert.equal(redatedName(n, '2027-01-09'), n);
+assert.equal(redatedName('Round on Dec 28', null), 'Round on Dec 28');
 
 assert.equal(roundSlug('club-champ', 2), 'club-champ-r2');
 assert.equal(roundSlug('club-champ-r2', 3), 'club-champ-r3');

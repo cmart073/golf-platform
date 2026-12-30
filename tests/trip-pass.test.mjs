@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GROUP_PLANS, GROUP_PLAN_IDS } from '../functions/_season.js';
-import { formatReasons, teamCapFor, planInfo, featureDenyBody, tripDatesProblem, GROUP_LADDER, TRIP_TEAM_CAP } from '../functions/_plan_limits.js';
+import { formatReasons, teamCapFor, planInfo, featureDenyBody, tripDatesProblem, tripNextDay, playersUpgrade, featureUpgrade, GROUP_LADDER, TRIP_TEAM_CAP } from '../functions/_plan_limits.js';
 import { packageInfo, invoiceAmount, APPROVE_PLANS } from '../functions/_welcome.js';
 import { NONPROFIT_PACKAGES } from '../functions/_pricing.js';
 import { STARTABLE, tripOverAt } from '../functions/_plan_hold.js';
@@ -63,4 +63,38 @@ t('kept 30 days after the last day, then read-only', () => {
   const last = '2027-06-12';
   assert.equal(tripOverAt(last, Date.parse('2027-07-01T12:00:00Z')), false);
   assert.equal(tripOverAt(last, Date.parse('2027-07-14T12:00:00Z')), true);
+});
+
+// FL-86: the next day, from the scorecard.
+const days = (...dates) => dates.map((date, i) => ({ round_number: i + 1, date }));
+t('next day: today, or tomorrow when the last day is today; never past the week', () => {
+  assert.deepEqual(tripNextDay(trip, days('2027-06-10'), '2027-06-10'), { day: 2, date: '2027-06-11', min: '2027-06-10', max: '2027-06-16' });
+  assert.deepEqual(tripNextDay(trip, days('2027-06-10'), '2027-06-13'), { day: 2, date: '2027-06-13', min: '2027-06-10', max: '2027-06-16' });
+  assert.equal(tripNextDay(trip, days('2027-06-10', '2027-06-16'), '2027-06-16').date, '2027-06-16');
+  // Over a month and a year end.
+  assert.deepEqual(tripNextDay(trip, days('2026-12-29', '2026-12-31'), '2026-12-31'), { day: 3, date: '2027-01-01', min: '2026-12-31', max: '2027-01-04' });
+  // The week starts on Day 1's date, whatever a later day says.
+  assert.equal(tripNextDay(trip, days('2027-06-10', '2027-06-02'), '2027-06-11').max, '2027-06-16');
+  // An event with no date counts from today.
+  assert.equal(tripNextDay(trip, days(null), '2027-06-10').max, '2027-06-16');
+});
+
+t('next day refused in plain words: four days in, or the week is over', () => {
+  const four = tripNextDay(trip, days('2027-06-10', '2027-06-11', '2027-06-12', '2027-06-13'), '2027-06-13');
+  assert.equal(four.problem, 'days');
+  const late = tripNextDay(trip, days('2027-06-10'), '2027-06-17');
+  assert.equal(late.problem, 'window');
+  assert.match(late.message, /ended on Jun 16, 2027/);
+  for (const r of [four, late]) assert.doesNotMatch(r.message, /foursome|upgrade/i);
+});
+
+t('a Trip pass is never pointed at a season plan', () => {
+  for (const f of ['branding', 'double_points', 'best_rounds', 'custom_points', 'rematch', 'leagues']) {
+    const b = featureDenyBody(trip, f);
+    assert.match(b.error, /^The Trip pass doesn't include [a-z]/);
+    assert.doesNotMatch(b.error, /Foursome|Crew|League plan/);
+    assert.equal(b.upgrade, undefined);
+    assert.deepEqual(featureUpgrade(trip, f), {});
+  }
+  assert.deepEqual(playersUpgrade(trip), {});
 });

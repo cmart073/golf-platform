@@ -81,7 +81,9 @@ export function nextGroupPlan(id) {
 export function featureUpgrade(plan, feature) {
   const p = planOf(plan);
   if (feature === 'sponsors') return { book_plan: 'outing', group_plan: !!p.group };
-  if (!p.group) return {};
+  // FL-86: a Trip pass is one trip, not a rung of the season ladder. Never
+  // point its buyer at a season plan (Foursome costs less than they paid).
+  if (!p.group || p.trip) return {};
   const i = GROUP_LADDER.indexOf(p.id);
   const up = GROUP_LADDER.slice(i + 1).find((id) => PLAN_FEATURES[id]?.[feature]);
   return up ? { upgrade: up, current_plan: p.id } : {};
@@ -90,7 +92,7 @@ export function featureUpgrade(plan, feature) {
 // Fields for a player-cap 403: the first group plan with room for more.
 export function playersUpgrade(plan) {
   const p = planOf(plan);
-  if (!p.group || p.players == null) return {};
+  if (!p.group || p.trip || p.players == null) return {};
   const i = GROUP_LADDER.indexOf(p.id);
   const up = GROUP_LADDER.slice(i + 1).find((id) => {
     const n = planFor(id).players;
@@ -100,7 +102,12 @@ export function playersUpgrade(plan) {
 }
 
 export function featureDenyBody(plan, feature) {
-  return { error: featureNote(planOf(plan).name, feature), plan_limit: true, ...featureUpgrade(plan, feature) };
+  const p = planOf(plan);
+  const label = FEATURE_LABEL[feature];
+  const note = p.trip && feature !== 'sponsors'
+    ? `The Trip pass doesn't include ${label.charAt(0).toLowerCase()}${label.slice(1)}.`
+    : featureNote(p.name, feature);
+  return { error: note, plan_limit: true, ...featureUpgrade(plan, feature) };
 }
 
 export function playersDenyBody(plan) {
@@ -233,6 +240,8 @@ export async function seasonPlanCheck(context, plan, next, before) {
 // The owner is never blocked. Returns a 403 Response or null.
 export const OUTING_LIMIT_NOTE = 'Your Outing covers one event. Book another outing to run a second one.';
 
+export const TRIP_LIMIT_NOTE = 'Your Trip pass covers one trip. Book another Trip pass for the next one.';
+
 export function seasonEndedNote(endsOn) {
   return `Your Course Season ended on ${longDate(endsOn)}. Every event and result is still here. Renew to set up new events.`;
 }
@@ -263,7 +272,10 @@ export async function checkEventLimit(context, orgId, action, eventId = null, no
 
   if (plan.event_limit) {
     // FL-58: season_link adds the Course Season line under the note.
-    const refuse = () => new Response(JSON.stringify({ error: OUTING_LIMIT_NOTE, plan_limit: true, book_plan: plan.id, season_link: true }), {
+    // FL-86: a Trip pass says trip, and hears nothing about Course Season.
+    const refuse = () => new Response(JSON.stringify(plan.trip
+      ? { error: TRIP_LIMIT_NOTE, plan_limit: true }
+      : { error: OUTING_LIMIT_NOTE, plan_limit: true, book_plan: plan.id, season_link: true }), {
       status: 403, headers: { 'Content-Type': 'application/json' },
     });
     if (action === 'create') {
@@ -305,14 +317,45 @@ export function tripDatesProblem(plan, dates, roundCount) {
   return span > p.trip_window_days - 1 ? 'window' : null;
 }
 
+// FL-86: the trip's next day, for the scorecard link. rounds: every day so
+// far, [{ round_number, date }]. today: YYYY-MM-DD in Central time.
+// Returns { day, date, min, max } (date is the suggested one: today, or
+// tomorrow when the last day is today's) or { problem, message }.
+const moveDate = (ymd, n) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+export function tripNextDay(plan, rounds, today) {
+  const p = planOf(plan);
+  if (rounds.length >= p.trip_days) {
+    return { problem: 'days', message: `That's all ${p.trip_days} days of your Trip pass. Every day stays on the leaderboard.` };
+  }
+  const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+  const dates = rounds.map((r) => r.date).filter(isDate).sort();
+  // The week starts on Day 1's date (the day it was played, see _trip.js).
+  const day1 = rounds.find((r) => (Number(r.round_number) || 1) === 1)?.date;
+  const first = isDate(day1) ? day1 : dates[0] || today;
+  const last = dates[dates.length - 1] || today;
+  const max = moveDate(first, p.trip_window_days - 1);
+  if (today > max) {
+    return { problem: 'window', message: `${TRIP_WINDOW_NOTE} This trip's week ended on ${longDate(max)}.` };
+  }
+  const next = today > last ? today : moveDate(last, 1);
+  return { day: Math.max(...rounds.map((r) => Number(r.round_number) || 1)) + 1, date: next > max ? max : next, min: last, max };
+}
+
 // For the round routes: a 403 when a trip's rounds would break the window.
 export async function checkTripDates(context, db, rootId, { addDate, addRound = false, changeId = null, changeDate } = {}) {
   if (isOwner(context)) return null;
   const plan = await eventPlan(db, rootId);
   if (!plan.trip) return null;
-  const { results } = await db.prepare('SELECT id, date FROM events WHERE id = ? OR parent_event_id = ?').bind(rootId, rootId).all();
+  const { results } = await db.prepare(
+    `SELECT e.id, e.date, EXISTS (SELECT 1 FROM hole_scores hs JOIN teams t ON t.id = hs.team_id WHERE t.event_id = e.id) AS played
+       FROM events e WHERE e.id = ? OR e.parent_event_id = ?`
+  ).bind(rootId, rootId).all();
   const rows = results || [];
-  const dates = rows.map((r) => (changeId && r.id === changeId ? changeDate : r.date));
+  // FL-86: a day that passed with no score hasn't been played, so its date
+  // (the day the trip was set up) doesn't hold the others to that week.
+  const today = ctToday();
+  const dates = rows.map((r) => (changeId && r.id === changeId ? changeDate : !r.played && r.date < today ? null : r.date));
   if (addRound) dates.push(addDate || null);
   const problem = tripDatesProblem(plan, dates, rows.length + (addRound ? 1 : 0));
   return problem ? denyBody({ error: TRIP_WINDOW_NOTE, plan_limit: true }) : null;
