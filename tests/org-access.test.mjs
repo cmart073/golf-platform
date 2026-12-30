@@ -35,7 +35,7 @@ test('every customer route has a rule', () => {
   walk('functions/manage/api');
   assert.ok(files.length > 40, 'routes found');
   for (const f of files) {
-    if (!f.endsWith('.js') || f.endsWith('[[path]].js')) continue;
+    if (!f.endsWith('.js') || f.endsWith('[[path]].js') || f.endsWith('_middleware.js')) continue;
     const route = '/' + f.replace(/^functions\//, '').replace(/\.js$/, '').replace(/\/index$/, '').replace(/\[[^\]]+\]/g, 'X');
     assert.notEqual(routeScope(route, 'GET').kind, 'none', `${route} has no rule in functions/_org_access.js, so it answers "not found"`);
   }

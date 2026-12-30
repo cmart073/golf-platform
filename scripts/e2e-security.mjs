@@ -212,6 +212,25 @@ async function main() {
     const r = await call(v, `/manage/api/${p}`, { as: ORG_A_USER, body: bodyFor(v) });
     ok(r.status === 404, `the customers' API answers ${v} ${p} -> ${r.status}`);
   }
+  // 1c. One address, one spelling. The runtime finds a Function whatever the
+  // capitals, so every other spelling must answer "not found" for everyone:
+  // every customer and owner route, and the reads that would show org A.
+  const SPELL = [(p) => p.replace('/api', '/API'), (p) => p.replace('/api', '/Api'), (p) => p.replace(/^\/(\w)/, (_, c) => `/${c.toUpperCase()}`), (p) => p.toUpperCase().replace(/^(\/\w+\/\w+)(.*)/, (_, a) => a + p.slice(a.length)),
+    (p) => p.replace('/api', '//api'), (p) => `/${p}`, (p) => p.replace('/api', '/%61pi'), (p) => p.replace('/api', '/api.'), (p) => p.replace('/api', '/api;x'), (p) => p.replace('/api/', '/api//'), (p) => p.replace('/api/', '/api%2f')];
+  const spelled = [];
+  for (const [path, verb] of [...routes('manage'), ...ownerRoutes]) for (const how of SPELL) for (const as of [ORG_B_USER, ORG_A_USER, STRANGER]) spelled.push([verb, how(path), as]);
+  while (spelled.length) {
+    await Promise.all(spelled.splice(0, 24).map(async ([verb, path, as]) => {
+      const r = await call(verb, path, { as, body: bodyFor(verb) });
+      // An address that doesn't begin with /manage or /owner as written can miss
+      // every Function: then it is the site's empty page, or a 405 for a write.
+      const empty = typeof r.data === 'string' && !r.data.includes('zz-sec');
+      ok(r.status === 404 || ((r.status === 200 || r.status === 405) && empty && !/^\/(manage|owner)(\/|$)/.test(path)), `${as} got ${r.status} for ${verb} ${path} ${JSON.stringify(r.data).slice(0, 80)}`);
+    }));
+  }
+  const still = await must('GET', `~/events/${A.ev.id}`, {});
+  ok(JSON.stringify(still).includes('zz-sec team a'), "org A's team is gone after the spelling checks");
+
   // The owner's email has no owner rights in the customer area.
   const own = await call('GET', `/manage/api/orgs/${A.org.id}`, { headers: { 'x-dev-email': OWNER } });
   ok(own.status === 403, `the owner's email opened a customer's group at /manage -> ${own.status}`);

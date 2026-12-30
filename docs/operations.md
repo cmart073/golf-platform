@@ -47,7 +47,8 @@ Commit that with its own message and push. (If other work has gone live since, u
 | App in the browser | the site's own (`src/`) | one of its own (`src/owner`, built into `dist/owner`) |
 
 - Access signs people in and adds a signed token to every request. The code checks it again (`functions/_area_gate.js`): the host, a token made for that area's own Access application, and the person. So an area stays shut if its Access application is edited or removed. With a setting missing, or the same tag in both, it refuses everything (fails closed).
-- An area answers only on its own address. On `*.pages.dev`, `live.cmart073.com` and the other area's address its pages are the ordinary "page not found" and its API answers 404.
+- An area answers only on its own address, spelled exactly so: other capitals, encoded letters or doubled slashes are "not found" (`areaKind` in `functions/_areas.js`). The code behind the lock runs only once the gate has checked the person, and `functions/<area>/api/_middleware.js` refuses a call that comes without that check.
+- An area answers on its own host only. On `*.pages.dev`, `live.cmart073.com` and the other area's address its pages are the ordinary "page not found" and its API answers 404.
 - Nobody has owner rights in the customer area, the owner included. To help a customer, Chris opens their group from his own area: it has the same screens and every customer call (`functions/owner/api` points to the same code).
 - A new customer call needs three things: its file under `functions/manage/api`, a rule in `routeScope` (`functions/_org_access.js`), and its one-line twin under `functions/owner/api`. Tests fail until all three are there. A new owner-only call goes in `functions/owner/api` alone, and its name in `OWNER_ONLY` in `tests/areas.test.mjs`.
 - Browser code only the owner needs goes in `src/owner`, or behind `OWNER_AREA` (`src/area.js`) in a shared screen. `tests/areas.test.mjs` builds both apps and checks the site's files.
@@ -55,13 +56,13 @@ Commit that with its own message and push. (If other work has gone live since, u
 - When a session runs out, the page reloads once so Access can sign the person back in.
 - Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" has an External Evaluation rule: after someone signs in, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization, and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
 
-**To change an address:** `functions/_areas.js` holds them all. A new path also needs its folder under `functions/` renamed, `public/_routes.json`, `public/_headers`, `public/robots.txt`, and the Access application; `tests/areas.test.mjs` says what is left. To put the owner area on the main address (`fairwayslive.com/owner`), set `OWNER_HOST = SITE_HOST` and give the owner's Access application those two paths instead. Two Access applications on one address keep their sign-in in a cookie of the same name, so whoever uses both areas in one browser may have to sign in again when changing over.
+**To change an address:** `functions/_areas.js` holds them all. A new path also needs its folder under `functions/` renamed, `public/_routes.json`, `public/robots.txt`, and the Access application; `tests/areas.test.mjs` says what is left. To put the owner area on the main address (`fairwayslive.com/owner`), set `OWNER_HOST = SITE_HOST` and give the owner's Access application those two paths instead. Two Access applications on one address keep their sign-in in a cookie of the same name, so whoever uses both areas in one browser may have to sign in again when changing over.
 
 ### Release and undo of FL-91
-No database change, no new secret, no cost: one custom domain, one DNS record and one Access application, all in the plans we have. FL-90 has to be live first, or go in the same release. Every step in Cloudflare needs Chris's yes. Steps 1 to 3 change nothing for anyone; the switch is step 5.
+No database change, no new secret, no cost: one custom domain, one DNS record and one Access application, all in the plans we have. FL-90 goes live first, on an evening of its own, and is seen healthy the next morning; never both in one release, because the undo below goes back to FL-90's deployment. Then bring this branch up to what is live and run every check again. Every step in Cloudflare needs Chris's yes. Do steps 1 to 6 back to back on one evening. Steps 1 to 3 change nothing for customers; the switch is step 4. Until then the new address shows the version before, so give it to nobody: a booking made there is saved but not emailed.
 
 1. **The address.** Workers & Pages, golf-platform, Custom domains, Set up a domain: `owner.fairwayslive.com`, then Activate. Cloudflare adds the DNS record. Do this before step 2: Pages can't take a domain that already has Access on it.
-   - Check: it says Active, and `https://owner.fairwayslive.com` shows the public home page (the version before this one answers there until step 5).
+   - Check: it says Active, and `https://owner.fairwayslive.com` shows the public home page (the version before this one answers there until step 4).
 2. **The owner's sign-in.** Zero Trust, Access, Applications, Add, Self-hosted.
    - Name `Fairways owner`. Session 24 hours.
    - Two destinations: `owner.fairwayslive.com` path `owner`, and `owner.fairwayslive.com` path `owner/*`. Not the whole host: Cloudflare has to reach it to renew the certificate.
@@ -72,16 +73,25 @@ No database change, no new secret, no cost: one custom domain, one DNS record an
    - Check in a private window: `https://owner.fairwayslive.com/owner` shows the Cloudflare sign-in, and `kid=` in the address is the new tag, not the one in `ACCESS_AUD_MANAGE`. Chris's email gets through (to a page the old version doesn't know yet). Another email gets no code or is refused.
 3. **The customers' sign-in.** Same place, application `fairwayslive.com`: add the destinations `fairwayslive.com` path `manage`, and `fairwayslive.com` path `manage/*`. Leave its policies, and leave every `/admin` and `/api/admin` destination: the version before this one, its monitor and an undo need them.
    - Check: `https://fairwayslive.com/manage` shows the sign-in with `kid=` the tag in `ACCESS_AUD_MANAGE`. `https://fairwayslive.com/admin` still signs Chris in, and the home page and a leaderboard open with no sign-in.
-4. **The code.** Put the owner's tag in `ACCESS_AUD_OWNER` in `wrangler.toml`, run `npm test`, and make one commit on `main` with its own message (the test branch's messages start with `[CF-Pages-Skip]`, which stops the build). Write down the live deployment's id first.
+4. **The code.** Put the owner's tag in `ACCESS_AUD_OWNER` in `wrangler.toml`, run `npm test`, and make one commit on `main` with its own message (the test branch's messages start with `[CF-Pages-Skip]`, which stops the build). Write down the live deployment's id and the version id of `fairways-ops` first; the undo needs both.
 5. **Check the site** when the build is green.
    - Chris opens `https://owner.fairwayslive.com`, signs in, sees Booking requests and opens one group.
-   - A test organizer signs in at `https://fairwayslive.com/manage` and sees one organization. In the same browser `https://owner.fairwayslive.com` asks for a sign-in again and doesn't let that email in.
+   - A test organizer, for the next two checks. This adds rows to the live database, so it needs Chris's yes: in his own area he makes a made-up organization (+ New Org) and adds a spare email of his own under Organizer logins. Right after the checks he removes that login. Deleting the made-up organization is a delete of live data, with its own yes.
+   - That email signs in at `https://fairwayslive.com/manage` and sees the one made-up organization. In the same browser, `https://owner.fairwayslive.com` must not let it in: one sign-in counts for every Access application of the team, so it may be refused at once, with no new question.
+   - Still signed in with it, `https://fairwayslive.com/manage/API/orgs/<id of another organization>` (capitals as written) and the same with `/manage/api/` show "Not found" and "You do not have access to this."
+   - `https://www.fairwayslive.com/manage` ends up at `fairwayslive.com/manage`, or shows "page not found".
    - `https://fairwayslive.com/admin/x` signed in shows "page not found". `https://fairwayslive.com/owner` and `https://golf-platform.pages.dev/manage` show it with no sign-in.
    - The home page, `/login`, a leaderboard and a scorecard open as before.
-6. **The monitor.** Deploy `fairways-ops` (see Monitoring). Until then the old one keeps checking `/admin`, which still goes to the sign-in, so nothing alerts. Check after two runs: `monitor_state` has `manage` and `owner`, both `ok`. The old `admin` row stays as it was and means nothing; ops watch skips it.
-7. **After a quiet week**, on Chris's yes: remove the `/admin` and `/api/admin` destinations (`fairwayslive.com` and `golf-platform.pages.dev`) and the "ME" policy from the `fairwayslive.com` application. From then on `/admin` is "page not found" with no sign-in first. Deploy the new monitor before this, and don't go back past this release after it without putting them back.
+6. **The monitor**, the same evening. Deploy `fairways-ops` (see Monitoring). Until then the old one keeps checking `/admin`, which still goes to the sign-in, so nothing alerts. Check after two runs: `monitor_state` has `manage` and `owner`, both `ok`. The old `admin` row stays as it was and means nothing; ops watch skips it.
+7. **After a quiet week**, on Chris's yes: in the `fairwayslive.com` application remove the `fairwayslive.com` destinations for `/admin` and `/api/admin`, and the "ME" policy. Leave the `golf-platform.pages.dev` destinations and the application for its copies: older versions of the site stay reachable there. From then on `fairwayslive.com/admin` is "page not found" with no sign-in first.
 
-**Undo.** Site: Workers & Pages, golf-platform, Deployments, the one noted in step 4, Rollback. `/admin` works again at once, because its sign-in was never taken away. `/manage` and the owner address then show nothing useful, so tell anyone who got a welcome email in between. Monitor: it can stay, since both sign-in pages are still there; or put back its version from before by its id. The address and the Access application can stay too. To take them away, delete the Access application last, after the custom domain. Don't go back further than FL-90's own deployment without its undo.
+**Undo.** Something small: fix forward. If anyone sees what isn't theirs, or can't get in:
+1. If step 7 is done, put those destinations and the policy back first.
+2. The site: Workers & Pages, golf-platform, Deployments, the id noted in step 4 (FL-90's own), Rollback. `/admin` works again at once, because its sign-in was never taken away.
+3. The monitor: `fairways-ops` back to the version id noted in step 4. The new one doesn't watch `/admin`.
+4. `/manage` and the owner address then show nothing useful, so write to anyone who got a welcome email in between. The new address and its Access application can stay. To take them away: the custom domain first, its Access application last.
+
+Never go back further than FL-90's deployment without FL-90's own undo.
 
 ## Who is owner (FL-43)
 
@@ -160,7 +170,7 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 
 ## Security headers and caching
 - Every API answer gets strict headers from `functions/_middleware.js` (no framing, no sniffing, no referrer).
-- Pages get theirs from `public/_headers`. Scorecard and admin pages are marked not to be indexed.
+- Pages get theirs from `public/_headers`. Scorecard pages are marked not to be indexed; the signed-in areas are by `functions/_area_gate.js`.
 - The home page, `sw.js` and `/assets/*` are served `no-cache` so a deploy reaches phones straight away (this fixed the Dec 17 unstyled-site incident).
 - API replies are built with the helpers in `functions/_shared.js` (`json`, `err`, `replyWith` for a route-specific `Cache-Control`). Every function must import them; a test fails if a file makes its own copy.
 - The public leaderboard and sponsors replies are also kept in Cloudflare's edge cache (`functions/_edge_cache.js`, FL-37): 5 seconds for the leaderboard, 30 for sponsors, keyed by the path only, so a made-up query string can't force a fresh database read. A 404 or 410 is cached for 5 seconds too. Every reply carries `X-Board-Cache: hit`, `miss` or `off`. This works on fairwayslive.com only; on `*.pages.dev` every reply is a miss.

@@ -30,8 +30,6 @@
 /roster/*
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
-/manage*
-  X-Robots-Tag: noindex, nofollow
 /o/:org/season
   X-Robots-Tag: noindex, nofollow
 /o/:org/e/:event/results

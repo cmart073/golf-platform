@@ -33,9 +33,9 @@ const pat = { ...good, aud: [customers], email: 'pat@club.com' };
 const OWNER = 'https://owner.fairwayslive.com/owner/api/orgs', MANAGE = 'https://fairwayslive.com/manage/api/orgs';
 const on = (more = {}) => ({ ACCESS_TEAM_DOMAIN: team, ACCESS_AUD_OWNER: aud, ACCESS_AUD_MANAGE: customers, DB: fakeDb(), ASSETS: { fetch: async () => new Response('<html><div id="root"></div></html>') }, ...more });
 const jwt = (t) => ({ 'Cf-Access-Jwt-Assertion': t });
-async function run(name, { headers = {}, env = on(), method = 'GET', url = OWNER, owner }, expect) {
+async function run(name, { headers = {}, env = on(), method = 'GET', url = OWNER, owner, next }, expect) {
   const area = new URL(url).pathname.split('/')[1];
-  const ctx = { request: new Request(url, { method, headers }), env, data: {}, next: async () => new Response('{"ok":1}', { status: 200 }) };
+  const ctx = { request: new Request(url, { method, headers }), env, data: {}, next: async () => { if (next === 'never') throw new Error('reached the code behind the lock'); return new Response('{"ok":1}', { status: 200 }); } };
   const res = await areaGate(area)(ctx);
   const ok = res.status === expect && (owner === undefined || ctx.data.access?.owner === owner);
   if (!ok) process.exitCode = 1;
@@ -82,6 +82,37 @@ for (const host of ['fairwayslive.com', 'www.fairwayslive.com', 'golf-platform.p
 for (const host of ['owner.fairwayslive.com', 'golf-platform.pages.dev', 'live.cmart073.com']) {
   await run(`customer API on ${host}`, { url: `https://${host}/manage/api/orgs`, headers: jwt(P) }, 404);
   await run(`customer page on ${host}`, { url: `https://${host}/manage`, headers: jwt(P) }, 404);
+}
+
+// One address, one spelling. Cloudflare finds a Function whatever the
+// capitals, so any other spelling of an area's address must be "not found",
+// whoever asks. next() stands for the code behind the lock.
+const SPELLINGS = ['/AREA/API/orgs', '/AREA/Api/orgs', '/AREA/aPi/events/evt_a', '/AREA/API', '/AREA//api/orgs', '//AREA/api/orgs', '/AREA/api//orgs', '/AREA/%61pi/orgs', '/AREA/%2561pi/orgs', '/AREA/api%2forgs', '/AREA/api/%6frgs', '/AREA/api./orgs', '/AREA/api;x/orgs', '/AREA/api/orgs.', '/AREA/api/orgs/org_a%2f', '/Area/api/orgs', '/UPPER/api/orgs', '/UPPER/API/orgs', '/Area', '/AREA//org/x', '/AREA/%'];
+for (const [area, host, tok] of [['manage', 'fairwayslive.com', P], ['owner', 'owner.fairwayslive.com', T]]) {
+  for (const shape of SPELLINGS) {
+    const path = shape.replace('AREA', area).replace('Area', area[0].toUpperCase() + area.slice(1)).replace('UPPER', area.toUpperCase());
+    for (const headers of [jwt(tok), {}]) {
+      let reached = false;
+      const ctx = { request: new Request(`https://${host}${path}`, { headers }), env: on(), data: {}, next: async () => { reached = true; return new Response('data'); } };
+      const res = await areaGate(area)(ctx);
+      const ok = res.status === 404 && !reached;
+      if (!ok) process.exitCode = 1;
+      console.log(ok ? 'PASS' : 'FAIL', `${area}: ${path} ${Object.keys(headers).length ? 'signed in' : 'no sign-in'}`, res.status, reached ? 'REACHED THE CODE' : '');
+    }
+  }
+}
+await run('a customer page needs no organization, and never runs the code behind the lock', { url: 'https://fairwayslive.com/manage/org/x', headers: jwt(await token({ ...pat, email: 'nobody@x.com' })) , next: 'never' }, 200);
+await run('writing to a page address', { url: 'https://fairwayslive.com/manage/org/x', method: 'POST', headers: jwt(P), next: 'never' }, 404);
+await run('a broken sign-in cookie is a refusal, not an error', { url: MANAGE, headers: { Cookie: 'CF_Authorization=%E0%A4%A' } }, 401);
+
+// The second check, in front of every API file: no answer from the gate on who
+// is asking, or an answer for the other area, and nothing runs.
+for (const [area, access, want] of [['manage', undefined, 404], ['manage', { owner: true, orgIds: [] }, 404], ['manage', { owner: false, orgIds: ['org_a'] }, 200],
+  ['owner', undefined, 404], ['owner', { owner: false, orgIds: ['org_a'] }, 404], ['owner', { owner: true, orgIds: [] }, 200]]) {
+  const { onRequest } = await import(`../functions/${area}/api/_middleware.js`);
+  const res = await onRequest({ data: access ? { access } : {}, next: async () => new Response('data') });
+  if (res.status !== want) process.exitCode = 1;
+  console.log(res.status === want ? 'PASS' : 'FAIL', `${area} API after the lock said ${JSON.stringify(access)}`, res.status);
 }
 
 // Local development.

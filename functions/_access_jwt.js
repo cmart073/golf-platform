@@ -36,7 +36,8 @@ export function readToken(request) {
   if (header) return header;
   const cookie = request.headers.get('Cookie') || '';
   const m = cookie.match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return null; }
 }
 
 export async function verifyAccessJwt(token, { teamDomain, aud }) {

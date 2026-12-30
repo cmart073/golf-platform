@@ -8,8 +8,9 @@
 // - Keeps the owner's own host to the owner area (FL-91): no API, board or
 //   customer area answers there. (Plain files that no Function serves, such as
 //   the public site's empty page and its logos, still load: they hold nothing.)
+// - Refuses every spelling of a signed-in area's address but its own.
 import { reportError } from './_alert.js';
-import { areaOf, isApiPath, isOwnerHost } from './_areas.js';
+import { areaKind, areaOf, isApiPath, isOwnerHost, looseArea } from './_areas.js';
 import { apiNotFound, pageNotFound } from './_not_found.js';
 
 const API_HEADERS = {
@@ -40,6 +41,8 @@ export async function onRequest(context) {
   const { request } = context;
   const { pathname: path, hostname } = new URL(request.url);
   const api = isApiPath(path);
+  const area = looseArea(path);
+  if (area && !areaKind(area, path)) return api ? withHeaders(apiNotFound()) : pageNotFound(context);
   if (isOwnerHost(hostname) && path !== '/' && areaOf(path) !== 'owner') {
     return api ? withHeaders(apiNotFound()) : pageNotFound(context);
   }
