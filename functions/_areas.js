@@ -49,14 +49,24 @@ export function areaOf(path) {
 // read as an area's, and isn't written exactly as the area writes it, is
 // "not found".
 //
-// looseArea: the area some program might read this path as.
+// looseArea: the area some program might read this path as. It runs on every
+// request, before any sign-in, so it reads the path once from the front and
+// stops at the first part that says something. No pattern with a look-ahead
+// or an open end here: on a long run of dots those start over at each one
+// (tests/address-speed.test.mjs).
+const ENDING = /[.\s\0]/; // one character that programs drop at the end of a part
 export function looseArea(path) {
   let p = String(path || '');
   for (let i = 0; i < 3 && p.includes('%'); i++) {
     p = p.replace(/%[0-9a-f]{2}/gi, (c) => String.fromCharCode(parseInt(c.slice(1), 16)));
   }
-  p = p.toLowerCase().replace(/\\/g, '/').replace(/;[^/]*/g, '').replace(/[.\s\0]+(?=\/|$)/g, '').replace(/\/+/g, '/');
-  return areaOf(p);
+  for (const part of p.replace(/\\/g, '/').split('/')) {
+    const semi = part.indexOf(';');
+    let end = semi < 0 ? part.length : semi;
+    while (end > 0 && ENDING.test(part[end - 1])) end -= 1;
+    if (end) return areaOf(`/${part.slice(0, end).toLowerCase()}`);
+  }
+  return null;
 }
 
 const PLAIN = /^(\/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)+\/?$/;
