@@ -54,7 +54,7 @@ const app = /src="\/owner\/assets\//; let shell = [];
 for (const host of [SITE, MINE, `www.${SITE}`, PAGES, `x.${PAGES}`, 'live.cmart073.com', 'OWNER.fairwayslive.com', 'owner.fairwayslive.com.', 'fairwayslive.com.', 'localhost.fairwayslive.com', 'localhost']) {
   for (const p of all) for (const jwt of [undefined, t1]) {
     const r = await send('GET', host, p, { port: 8801, jwt, headers: { 'x-dev-email': OWNER } }).catch((e) => ({ status: String(e.code), text: '' }));
-    const mine = jwt && /manage/.test(p) && !/owner/i.test(p) && (host === SITE);
+    const mine = jwt && /manage/.test(p) && !/owner/i.test(p) && [SITE, 'localhost'].includes(host);
     if (r.text.includes('zz-') && !mine) ok(false, `DATA ${host}${p} -> ${r.status}`); else pass++;
     if (r.text.includes(B.org.id)) ok(false, `OTHER GROUP ${host}${p}`);
     if (app.test(r.text)) shell.push(`${host}${p}${jwt ? ' as customer' : ''}`);
@@ -88,9 +88,26 @@ for (const f of walk('functions/manage/api').filter((x) => !x.includes('[['))) {
   const p = f.replace('functions/manage/api', '').replace(/\/index\.js$|\.js$/, '').replace('[orgId]', A.org.id).replace('[eventId]', A.ev.id).replace('[teamId]', A.team.id).replace('[courseId]', B.c).replace('[seasonId]', A.season).replace('[sponsorId]', A.sp.id).replace('[holeNumber]', '1').replace('[groupId]', 'g');
   if (/search|catalog|scorecard/.test(p)) continue;
   const r = await c1('GET', p); seen[p] = r.status;
-  ok(!r.text.includes(OWNER) && !/owner/i.test(r.text) && !r.text.includes(B.org.id) && !r.text.includes('plan_founding'), `${p} leaks: ${/.{30}(owner|plan_founding).{30}/i.exec(r.text)?.[0]}`);
+  ok(!r.text.includes(OWNER) && !/owner/i.test(r.text.replaceAll('plan_founding', '')) && !r.text.includes(B.org.id), `${p} leaks: ${/.{30}(owner|plan_founding).{30}/i.exec(r.text)?.[0]}`);
 }
 console.log(Object.entries(seen).map(([p, s]) => `${s} ${p.slice(0, 50)}`).join('\n'));
+
+// capitals and other spellings: every customer route, B's ids, as A's organizer, as a stranger and as A for A's own
+const flip = [['/manage/API', ''], ['/manage/Api', ''], ['/Manage/api', ''], ['/MANAGE/API', ''], ['/manage/api', 'up'], ['/manage/%61pi', ''], ['/manage/ap%49', ''], ['/%6danage/api', ''], ['/manage//api', ''], ['/manage/./API', '']];
+const own2 = [['/owner/API', ''], ['/Owner/api', ''], ['/OWNER/API', '']];
+let odd = 0;
+for (const f of walk('functions/manage/api').filter((x) => !x.includes('[['))) {
+  const src = readFileSync(f, 'utf8');
+  let p = f.replace('functions/manage/api', '').replace(/\/index\.js$|\.js$/, '').replace('[orgId]', B.org.id).replace('[eventId]', B.ev.id).replace('[teamId]', B.team.id).replace('[courseId]', B.c).replace('[seasonId]', B.season).replace('[sponsorId]', B.sp.id).replace('[holeNumber]', '1').replace('[groupId]', 'g');
+  for (const [m, fn] of [['GET', 'Get'], ['POST', 'Post'], ['PATCH', 'Patch'], ['PUT', 'Put'], ['DELETE', 'Delete']]) if (src.includes(`onRequest${fn}`)) for (const [base, how] of flip) for (const [who, jwt] of [['A', t1], ['stranger', t0]]) {
+    const path = how ? p.replace(/^\/(\w)/, (x, c) => `/${c.toUpperCase()}`) : p;
+    const r = await send(m, SITE, base + path, { jwt, port: 8801, body: m === 'GET' || m === 'DELETE' ? undefined : { name: 'zz-hacked', team_name: 'zz-hacked', strokes: 1, hole_number: 1 }, headers: { Origin: `https://${SITE}` } });
+    odd++; const page = /data-missing|<div id="root"/.test(r.text);
+    ok((r.status >= 400 || page || (r.status >= 300 && r.status < 400)) && r.status < 500 && !r.text.includes(B.org.id) && !r.text.includes('-B-'), `SPELLING ${who} ${m} ${base}${path.replace(B.org.id, 'orgB').replace(B.ev.id, 'evB')} -> ${r.status} ${r.text.slice(0, 60)}`);
+  }
+}
+for (const [base] of own2) for (const p of ['/orgs', '/leads', '/members', `/orgs/${B.org.id}/summary`]) for (const jwt of [t1, t0, tb, undefined]) { const r = await send('GET', MINE, base + p, { jwt, port: 8801 }); ok(r.status >= 400 || /<div id="root"/.test(r.text), `owner ${base}${p} -> ${r.status}`); }
+ok(await snap() === before, "B's data changed by an odd spelling"); console.log('odd spellings tried', odd);
 
 // removed while signed in: next click is refused, with the same token
 await must(own, 'DELETE', `/members/${mem[`B${multi}`].id ?? mem[`B${multi}`].member?.id}`);

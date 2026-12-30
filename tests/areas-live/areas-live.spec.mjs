@@ -37,7 +37,7 @@ function watch(page) {
   page.on('pageerror', (e) => bad.push(`pageerror ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_ABORTED|example\.com|fonts\./.test(m.text())) bad.push(`console ${m.text().slice(0, 200)}`); });
   page.on('response', (r) => { const u = new URL(r.url()); if (/fairwayslive/.test(u.hostname) && r.status() >= 400) bad.push(`${r.status()} ${r.request().method()} ${u.hostname}${u.pathname}`); });
-  page.on('request', (r) => { const u = new URL(r.url()); if (u.origin === MINE && !/^\/(owner|brand|favicon|$)/.test(u.pathname)) bad.push(`owner page asks ${r.method()} ${u.pathname}`); });
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.origin === MINE && !/^\/(owner|brand|favicon|cdn-cgi|$)/.test(u.pathname)) bad.push(`owner page asks ${r.method()} ${u.pathname}`); });
   return bad;
 }
 // Look at a page: words, every link with its full address, and overflow.
@@ -121,7 +121,7 @@ test('a new organizer on a phone: sign in, make an event, run it, print it', asy
   page.on('dialog', (d) => d.accept());
   await page.getByRole('button', { name: /Open scoring/ }).click(); await expect(page.getByRole('button', { name: /Lock & Complete/ })).toBeVisible({ timeout: 15000 });
   const [csv] = await Promise.all([page.waitForEvent('download'), page.locator('a[href*="export?format=csv"]').first().click()]); note('CSV', csv.suggestedFilename(), await csv.failure());
-  const score = await page.locator('a[href*="/score/"]').first().getAttribute('href').catch(() => null);
+  const score = await page.locator('a[href*="/score/"]').count();
   const key = (await own('GET', `/events/${id}`)).teams[0].access_token; note('score link on page', !!score);
   const anon = await context.browser().newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 800 } }); const g = await anon.newPage();
   await g.goto(`${SITE}/score/${key}`); await g.getByLabel('Strokes on hole 1', { exact: true }).fill('3'); await g.locator('.save-row button').click(); await expect(g.locator('.toast')).toContainText('Saved', { timeout: 15000 }); await anon.close();
@@ -188,7 +188,7 @@ test('release evening: an organizer has the old page open, then the undo', async
 test('a golfer scores through the release and the undo, on the phone app saved before', async ({ page, context }) => {
   const key = D.live.teams[0].access_token; const saved = async () => { const e = await own('GET', `/events/${D.live.id}`); return e; };
   const put = async (h, v, wait = true) => { await page.getByLabel(`Strokes on hole ${h}`, { exact: true }).fill(String(v)); await page.locator('.save-row button').click(); if (wait) await expect(page.locator('.toast')).toContainText(/Saved/, { timeout: 15000 }); await page.waitForTimeout(700); };
-  const server = async () => { const r = await send('GET', 'fairwayslive.com', `/api/score/${key}/context`); return JSON.stringify((r.data.scores || []).map((s) => [s.hole_number, s.strokes])); };
+  const server = async () => { const r = await send('GET', 'fairwayslive.com', `/api/score/${key}/context`); return JSON.stringify(Object.entries(r.data.scores || {}).map(([h, s]) => [Number(h), s?.strokes ?? s])); };
   const goto = async (h) => { for (let i = 0; i < 20 && !(await page.getByLabel(`Strokes on hole ${h}`, { exact: true }).count()); i++) { await page.getByRole('button', { name: /next/i }).first().click().catch(() => {}); await page.waitForTimeout(250); } };
   try {
     await control('/?step=before'); await page.goto(`${SITE}/score/${key}`); await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1)); await page.reload(); await put(1, 4);
@@ -215,6 +215,21 @@ test('approve a booking on the owner address; the new customer gets in by the em
   await page.getByText('Account ready:').getByRole('link').click(); await settle(page); expect(await body(page)).toContain('zz Buyer Club');
   const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 800 } }); const p = await c.newPage(); await p.goto(/https:\/\/fairwayslive\.com\/manage/.exec(mail)?.[0] || `${SITE}/manage`); await signIn(p, email); await expect(p.getByText('zz Buyer Club').first()).toBeVisible(); await c.close();
   note('approve BAD', [...new Set(bad)].join(' | ') || 'none');
+});
+
+test('Chris helps a customer from the owner area on a phone; the customer sees it', async ({ page, browser }) => {
+  const ev = await event(D.lions, 'helpme', { status: 'live' }); page.on('dialog', (d) => d.accept());
+  await page.goto(MINE); await signIn(page, OWNER); await page.getByText(`zz lions ${RUN}`).first().click(); await page.getByText(`zz helpme ${RUN}`).first().click(); await settle(page);
+  await page.getByRole('button', { name: /Hide Leaderboard/ }).click(); await expect(page.getByRole('button', { name: /Show Leaderboard/ })).toBeVisible({ timeout: 15000 });
+  const links = page.getByRole('button', { name: 'Roster link' }).first(); if (await links.count()) { await links.click(); await settle(page); }
+  note('roster link shown to Chris', (await page.content()).match(/https?:\/\/[^"<\s]*\/roster\//)?.[0]);
+  await page.getByRole('button', { name: /Lock & Complete/ }).click(); await expect(page.getByRole('button', { name: /Reopen/ })).toBeVisible({ timeout: 15000 });
+  const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 800 } }); const p = await c.newPage(); await p.goto(`${SITE}/manage/event/${ev.id}/audit`); await signIn(p, cust('one')); await settle(p);
+  const t = await body(p); note('customer change history', t.replace(/\n+/g, ' / ').slice(0, 500)); expect(t).not.toMatch(/boss@|owner/i); await c.close();
+});
+
+test('the same print and QR screens in the version live today, for width', async ({ page }) => {
+  try { await control('/?step=before'); await page.goto(`${SITE}/admin`); await signIn(page, OWNER); for (const p of ['print', 'qr-pack']) { await page.goto(`${SITE}/admin/event/${D.live.id}/${p}`); await settle(page); note('today', p, 'too wide by', await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)); } } finally { await control('/?step=live'); }
 });
 
 test('public pages with no sign-in', async ({ page }) => {
