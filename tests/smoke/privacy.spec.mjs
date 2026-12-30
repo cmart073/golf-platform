@@ -12,7 +12,7 @@ for (const width of [412, 320]) {
     await expect(page.getByText('Last updated December 30, 2026')).toBeVisible();
     await expect(page.locator('body')).not.toContainText(/ntfy/i);
     const google = page.locator('li', { hasText: 'hosts our email' });
-    await expect(google).toContainText('Error alerts never include names, emails, phone numbers or anything you typed.');
+    await expect(google).toContainText('a page\'s address can contain a group or event name, and a crash report from a browser can quote something from the page.');
     const kept = page.locator('li', { hasText: 'Error alert emails stay in our mailbox until we delete them.' });
     await expect(kept).toHaveCount(1);
     const wide = await page.evaluate(() => {
