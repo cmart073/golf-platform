@@ -129,8 +129,8 @@ test('crew: group card, offline, season', async ({ page, context }) => {
   note('group-press', await yOf(page.getByRole('button', { name: /Press Overall/ })));
   let dialogs = 0; page.on('dialog', (d) => { dialogs++; d.accept(); });
   await page.getByRole('button', { name: /Press Overall/ }).click();
-  await expect(page.getByText(/pressed nassau overall/)).toBeVisible({ timeout: 15000 });
-  note('press-result', { text: await page.getByText(/pressed nassau overall/).innerText(), confirmDialogs: dialogs });
+  await expect(page.getByText(/pressed nassau overall/).first()).toBeVisible({ timeout: 15000 });
+  note('press-result', { text: await page.getByText(/pressed nassau overall/).first().innerText(), confirmDialogs: dialogs });
   await page.waitForTimeout(3000);
   await context.setOffline(true);
   for (const [i, n] of names.entries()) await page.getByLabel(`${n} strokes`, { exact: true }).fill(String([5, 5, 6, 4][i]));

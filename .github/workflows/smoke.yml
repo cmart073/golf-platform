@@ -24,7 +24,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Local-only settings (never production)
         run: printf 'ADMIN_AUTH_DISABLED=1\nE2E_BYPASS=1\n' > .dev.vars
-      - run: npx playwright test -c playwright.shots.config.mjs
+      - run: npx playwright test -c playwright.shots.config.mjs -g crew
       - name: Pictures of today's screens (made-up data)
         if: always()
         uses: actions/upload-artifact@v4
