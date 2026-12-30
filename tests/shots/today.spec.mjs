@@ -15,7 +15,9 @@ const note = (k, v) => { facts[k] = v; fs.writeFileSync(`${OUT}/facts-${process.
 
 async function snap(page, name, { full = true } = {}) {
   await page.waitForTimeout(700);
-  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
+  const buf = await page.screenshot({ type: 'jpeg', quality: 52, fullPage: full });
+  fs.writeFileSync(`${OUT}/${name}.jpg`, buf);
+  const b = buf.toString('base64'); for (let i = 0, k = 0; i < b.length; i += 3000, k++) console.log(`PIC ${name} ${k} ${b.slice(i, i + 3000)}`);
   const m = await page.evaluate(() => ({
     h: document.documentElement.scrollHeight, vh: window.innerHeight, w: window.innerWidth, sw: document.documentElement.scrollWidth,
     controls: [...document.querySelectorAll('button,a[href],input,select,textarea')].filter((e) => e.offsetParent).length,
@@ -56,6 +58,8 @@ test('outing: admin, team card, board', async ({ page }) => {
     TEAMS.map((t, i) => ({ team_name: t, players: PPL, starting_hole: i + 1 })));
   const slug = ev.slug;
   await must('PUT', `/api/admin/events/${ev.id}/announcement`, { body: { text: 'Lunch is at the turn.' } });
+  await must('POST', '/api/admin/members', { body: { org_id: o.id, email: `dana-${RUN}@example.com` } });
+  await siteHeader(page, 'x-dev-email', `dana-${RUN}@example.com`);
   await page.goto(`/admin/event/${ev.id}`);
   await expect(page.getByText('Bogey Bunch').first()).toBeVisible({ timeout: 15000 });
   await snap(page, 'p-event-draft');
@@ -156,11 +160,11 @@ test('login, start, owner admin, wizard', async ({ page }) => {
   await snap(page, 'p-login-error');
   await page.goto('/?plan=free#book'); await page.waitForTimeout(1500);
   await page.getByLabel('You *', { exact: true }).fill('Mike'); await page.getByLabel('Your buddy *', { exact: true }).fill('Dave');
-  await page.locator('form.lp-book-form').screenshot({ path: `${OUT}/p-start-form.png` });
+  await snap(page, 'p-start-form', { full: false });
   note('start-form', await yOf(page.locator('form.lp-book-form')));
   await page.getByRole('button', { name: 'Start our round' }).click();
   await expect(page.getByText("You're on the tee.")).toBeVisible({ timeout: 15000 });
-  await page.locator('.lp-book-done').screenshot({ path: `${OUT}/p-start-ready.png` });
+  await snap(page, 'p-start-ready', { full: false });
   const L = [
     ['Outing', { name: 'Dana Reyes', organization: 'Oak Hill Boosters', event_name: 'Boosters Outing', event_date: '2027-06-12', course: 'Willow Bend', teams: 18, notes: 'Shotgun at 9. First time running one.' }],
     ['Group: Crew', { name: 'Sam Lund', organization: 'Sunday Dawn Patrol' }],
@@ -176,14 +180,14 @@ test('login, start, owner admin, wizard', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 }); await page.goto('/admin'); await expect(page.getByText('Booking requests').first()).toBeVisible({ timeout: 15000 });
   await snap(page, 'd-owner');
   await page.setViewportSize({ width: 412, height: 839 });
-  await page.goto('/admin/wizard'); await expect(page.getByText('What are you running?')).toBeVisible({ timeout: 15000 });
-  await snap(page, 'p-wiz-1');
-  await page.locator('.wiz-preset-card').first().click(); await page.waitForTimeout(800);
-  await snap(page, 'p-wiz-2');
   // An organizer with one event: what /admin looks like for them.
   const o = await org('Maple Street School', 'outing'); const cid = await course(o); await event(o, cid, 'School Scramble', { team_size: 4 }, []);
   await must('POST', '/api/admin/members', { body: { org_id: o.id, email: `org-${RUN}@example.com` } });
   await page.unrouteAll(); await siteHeader(page, 'x-dev-email', `org-${RUN}@example.com`);
   await page.goto('/admin'); await expect(page.getByText('Maple Street School').first()).toBeVisible({ timeout: 15000 });
   await snap(page, 'p-organizer-home');
+  await page.goto('/admin/wizard'); await expect(page.getByText('What are you running?')).toBeVisible({ timeout: 15000 });
+  await snap(page, 'p-wiz-1');
+  await page.locator('.wiz-preset-card').first().click(); await page.waitForTimeout(800);
+  await snap(page, 'p-wiz-2');
 });
