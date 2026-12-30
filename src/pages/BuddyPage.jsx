@@ -25,7 +25,7 @@ export default function BuddyPage() {
     <div className="page-shell buddy-page">
       <h1>{page.heading}</h1>
       <p className="buddy-intro">{page.intro}</p>
-      {page.plan_note && <p>{page.plan_note}</p>}
+      {page.plan_note && <p className="buddy-plan">{page.plan_note}</p>}
       <p className="buddy-cta">
         <a className="btn btn-primary" href={primary.href}>{primary.label}</a>
         {second && <a className="btn btn-secondary" href="/?plan=free#book">{second}</a>}
