@@ -9,16 +9,17 @@
 // Every Monday : FL-40 weekly backup of paid data into KV (backup.js).
 //
 // State goes to D1 table monitor_state (migration 0037) so the ops watch
-// routine can read it. Two failures in a row push one ntfy alert, then one
-// "back up" push (checks.js). An alert ntfy refuses is kept and sent again
-// every 5 minutes until accepted (push.js), and after each release the
-// monitor tests the site's own alerts (site-test.js). ntfy is for errors and outages only (FL-31):
-// no personal details, no tokens, no response bodies.
+// routine can read it. Two failures in a row send one alert email, then one
+// "back up" email (checks.js), through the fairways-mail Worker (FL-90). An
+// alert our mail does not take is kept and sent again until it does
+// (push.js), and after each release the monitor tests the site's own alerts
+// (site-test.js). Alerts are for errors and outages only (FL-31): no
+// personal details, no tokens, no response bodies.
 
 import { runSweep, logCounts } from '../../functions/_free_retention.js';
 import { runBackup } from './backup.js';
-import { alertTopic } from '../../functions/_secrets.js';
-import { pushAlert, deliver, sendWaiting, recordQueue, healthCheck, mayRetry, _resetPush } from './push.js';
+import { mailReady, overLimit, takeSlot, giveBack, whyNot, _resetSlots } from '../../functions/_alert_mail.js';
+import { pushAlert, deliver, sendWaiting, recordQueue, mayRetry, _resetPush } from './push.js';
 import { testSiteAlerts, _resetSiteTest } from './site-test.js';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
 
@@ -31,7 +32,7 @@ const SWEEP_LIMIT = 50;
 const memory = new Map();
 let warnedNoTable = false;
 
-export function _resetMemory() { memory.clear(); warnedNoTable = false; proofSentFor = null; _resetPush(); _resetSiteTest(); }
+export function _resetMemory() { memory.clear(); warnedNoTable = false; proofSent = false; _resetPush(); _resetSiteTest(); _resetSlots(); }
 
 export async function loadState(env, checkId) {
   try {
@@ -59,8 +60,6 @@ export async function saveState(env, s) {
   } catch { /* memory copy above */ }
 }
 
-export { pushAlert };
-
 async function get(fetcher, url, init = {}) {
   try {
     const res = await fetcher(url, {
@@ -77,18 +76,17 @@ async function get(fetcher, url, init = {}) {
 
 const orFail = (r, check) => (r.res ? check() : { ok: false, detail: r.error || 'no answer' });
 
-async function record(env, checkId, result, nowIso, fetcher) {
+async function record(env, checkId, result, nowIso) {
   const prev = await loadState(env, checkId);
   const { state, alert } = nextState(checkId, prev, result, nowIso);
   await saveState(env, state);
-  if (alert) await deliver(env, checkId, alert, fetcher, nowIso);
+  if (alert) await deliver(env, checkId, alert, nowIso);
   return { state, alert };
 }
 
 export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toISOString() } = {}) {
-  // Alerts ntfy refused earlier go first, before anything new.
-  const healthy = healthCheck(fetcher);
-  const queue = await sendWaiting(env, fetcher, nowIso, healthy);
+  // Alerts that waited go first, before anything new.
+  const queue = await sendWaiting(env, nowIso);
   const site = String(env.SITE || 'https://fairwayslive.com').replace(/\/$/, '');
   const board = String(env.MONITOR_BOARD || '');
   const [home, lb, admin] = await Promise.all([
@@ -104,41 +102,29 @@ export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toIS
     admin: orFail(admin, () => checkAdmin(admin.res)),
   };
   const out = {};
-  for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso, fetcher);
-  out.alerts = await recordAlertsSetting(env, nowIso, fetcher, healthy);
-  if (results.home.ok && alertTopic(env)) {
-    out.site_alerts = await testSiteAlerts(env, {
-      site, mark: await fingerprint(alertTopic(env)), fetcher, nowIso, healthy,
-      tell: (alert) => deliver(env, 'site_alerts', alert, fetcher, nowIso),
-    });
+  for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso);
+  out.alerts = await recordAlertsSetting(env, nowIso);
+  if (results.home.ok && mailReady(env)) {
+    out.site_alerts = await testSiteAlerts(env, { site, fetcher, nowIso, tell: (alert) => deliver(env, 'site_alerts', alert, nowIso) });
   }
   out.alert_queue = await recordQueue(env, queue, nowIso);
   return out;
 }
 
-// FL-85: phone alerts can be off without anyone knowing (secret missing or
-// mistyped: the monitor can't push about that). So every check run writes a
-// monitor_state row 'alerts' that Ops Watch reads:
-//   ok        a working topic, and a proof push to it was accepted
-//   unproved  a topic is set, but its proof push has not been accepted yet
-//             (refused: sent again on the next run; no answer: ntfy may
-//             have taken it, so only as push.js mayRetry allows. 'fails'
-//             counts the tries that got no answer.)
-//   off       ALERT_TOPIC_SECRET missing or not a valid long topic
-// The proof push ("Fairways Live: outage alerts on") goes once per topic: a
-// short fingerprint of the topic (never the topic) is kept in last_detail,
-// so a new topic gets its own proof push. It is sent only when the row was
-// really read AND an 'unproved' row was really saved first, so a database
-// that is down or can't save never makes it repeat, and never while the
-// state is unknown.
-let proofSentFor = null; // this isolate never repeats a proof push it sent
-
-export function _resetProof() { proofSentFor = null; }
-
-async function fingerprint(topic) {
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`fairways-alerts:${topic}`));
-  return [...new Uint8Array(d)].slice(0, 4).map((x) => x.toString(16).padStart(2, '0')).join('');
-}
+// Alerts can be off without anyone knowing, since the monitor can't email
+// about that. So every check run writes a monitor_state row 'alerts' that
+// Ops Watch reads:
+//   ok        a first email was taken by our mail
+//   unproved  mail is connected, but that email has not been taken yet
+//             (refused: tried again on the next run; no clear answer: it
+//             may have arrived, so only as push.js mayRetry allows. 'fails'
+//             counts those tries.)
+//   off       the MAIL_WORKER binding is missing
+// That email ("Fairways Live: outage alerts on") goes out once. It is sent
+// only when the row was really read AND an 'unproved' row was really saved
+// first, so a database that is down or can't save never makes it repeat.
+let proofSent = false; // this copy never repeats one it sent
+const ON = 'email alerts on';
 
 async function saveAlertsRow(env, state) {
   memory.set('alerts', state);
@@ -156,7 +142,7 @@ async function saveAlertsRow(env, state) {
   }
 }
 
-export async function recordAlertsSetting(env, nowIso = new Date().toISOString(), fetcher = fetch, healthy = healthCheck(fetcher)) {
+export async function recordAlertsSetting(env, nowIso = new Date().toISOString()) {
   let prev = null;
   let readOk = true;
   try {
@@ -164,44 +150,29 @@ export async function recordAlertsSetting(env, nowIso = new Date().toISOString()
   } catch {
     readOk = false;
   }
-  const topic = alertTopic(env);
   const base = { check_id: 'alerts', fails: 0, last_ok_at: prev?.last_ok_at ?? null, last_fail_at: prev?.last_fail_at ?? null, updated_at: nowIso };
-  if (!topic) {
-    const state = { ...base, status: 'off', last_fail_at: nowIso, last_detail: 'phone alerts OFF: ALERT_TOPIC_SECRET missing or not a valid long topic' };
-    await saveAlertsRow(env, state);
-    return state;
-  }
-  const mark = await fingerprint(topic);
-  const onDetail = `phone alerts on [${mark}]`;
-  if (prev?.status === 'ok' && String(prev.last_detail || '').includes(`[${mark}]`)) {
-    const state = { ...base, status: 'ok', last_ok_at: nowIso, last_detail: onDetail };
-    await saveAlertsRow(env, state);
-    return state;
-  }
-  const maybe = prev?.status === 'unproved' && String(prev.last_detail || '').includes(`[${mark}]`) ? Number(prev.fails || 0) : 0;
-  const waiting = { ...base, status: 'unproved', fails: maybe, last_detail: `phone alerts set [${mark}], proof push not accepted yet` };
-  if (!readOk || proofSentFor === mark || !(await mayRetry(maybe, prev?.last_fail_at, nowIso, healthy))) {
-    // State unknown (database down), already sent from here, or a pause
-    // after a try that got no answer: no push.
-    await saveAlertsRow(env, waiting);
-    return waiting;
-  }
-  // Written first, as a try with no answer. Can't save: never push.
-  if (!(await saveAlertsRow(env, { ...waiting, fails: maybe + 1, last_fail_at: nowIso }))) return waiting;
-  const r = await pushAlert(env, { title: 'Fairways Live: outage alerts on', body: 'The site monitor can reach this phone. Nothing is wrong.', priority: 'low' }, fetcher);
-  if (typeof r.ntfy === 'number' && r.ntfy < 300) {
-    proofSentFor = mark;
-    const state = { ...base, status: 'ok', last_ok_at: nowIso, last_detail: onDetail };
-    await saveAlertsRow(env, state);
-    return state;
-  }
-  const why = r.ntfy ? `refused (HTTP ${r.ntfy})` : 'got no answer';
-  const failed = { ...waiting, fails: r.ntfy ? maybe : maybe + 1, last_fail_at: nowIso, last_detail: `phone alerts set [${mark}], proof push ${why}; trying again` };
-  await saveAlertsRow(env, failed);
-  return failed;
+  const save = async (state) => { await saveAlertsRow(env, state); return state; };
+  if (!mailReady(env)) return save({ ...base, status: 'off', last_fail_at: nowIso, last_detail: 'alerts OFF: the MAIL_WORKER binding is missing' });
+  const on = { ...base, status: 'ok', last_ok_at: nowIso, last_detail: ON };
+  if (prev?.status === 'ok' && prev.last_detail === ON) return save(on);
+  const maybe = prev?.status === 'unproved' && String(prev.last_detail || '').startsWith('email alerts') ? Number(prev.fails || 0) : 0;
+  const waiting = { ...base, status: 'unproved', fails: maybe, last_detail: 'email alerts set, first email not taken yet' };
+  // State unknown (database down), already sent from here, or a pause after
+  // a try with no clear answer: send nothing.
+  const limited = prev?.status === 'unproved' && overLimit(prev.last_detail) && Date.parse(nowIso) - Date.parse(prev.last_fail_at) < 55 * 60000;
+  if (limited) return save({ ...waiting, last_detail: prev.last_detail });
+  if (!readOk || proofSent || !mayRetry(maybe, prev?.last_fail_at, nowIso)) return save(waiting);
+  const slot = await takeSlot(env.DB, 'test', Date.parse(nowIso));
+  if (!slot.ok) return save(waiting);
+  // Written first, as a try with no clear answer. Can't save: never send.
+  if (!(await saveAlertsRow(env, { ...waiting, fails: maybe + 1, last_fail_at: nowIso }))) { await giveBack(slot); return waiting; }
+  const r = await pushAlert(env, { title: 'Fairways Live: outage alerts on', body: 'The outage monitor can email you. Nothing is wrong.' });
+  if (r.sent) { proofSent = true; return save(on); }
+  if (r.refused) await giveBack(slot);
+  return save({ ...waiting, fails: r.refused ? maybe : maybe + 1, last_fail_at: nowIso, last_detail: `email alerts set, first email ${r.refused ? 'refused' : 'got no clear answer'} (${whyNot(r)}); trying again` });
 }
 
-export async function runSweepJob(env, { fetcher = fetch, nowIso = new Date().toISOString(), sweep = runSweep } = {}) {
+export async function runSweepJob(env, { nowIso = new Date().toISOString(), sweep = runSweep } = {}) {
   let result;
   try {
     const counts = await sweep(env, { limit: SWEEP_LIMIT });
@@ -212,11 +183,12 @@ export async function runSweepJob(env, { fetcher = fetch, nowIso = new Date().to
   } catch (e) {
     result = { ok: false, detail: `sweep error: ${short(e?.message || e)}` };
   }
-  return record(env, 'sweep', result, nowIso, fetcher);
+  return record(env, 'sweep', result, nowIso);
 }
 
-// Once a day, so one failure is enough to push.
-export async function runMailJob(env, { fetcher = fetch, nowIso = new Date().toISOString() } = {}) {
+// Once a day, so one failure is enough. While our mail is down the alert
+// about it can only wait; Ops Watch reads the 'mail' row every morning.
+export async function runMailJob(env, { nowIso = new Date().toISOString() } = {}) {
   let result;
   if (!env.MAIL_WORKER?.fetch) {
     result = { ok: false, detail: 'MAIL_WORKER binding missing', immediate: true };
@@ -229,7 +201,7 @@ export async function runMailJob(env, { fetcher = fetch, nowIso = new Date().toI
       result = { ok: false, detail: `no answer: ${short(e?.message || e)}`, immediate: true };
     }
   }
-  return record(env, 'mail', result, nowIso, fetcher);
+  return record(env, 'mail', result, nowIso);
 }
 
 export async function runJobs(cron, env, deps = {}) {
@@ -239,7 +211,7 @@ export async function runJobs(cron, env, deps = {}) {
       if (job === 'checks') out.checks = await runChecks(env, deps);
       if (job === 'sweep') out.sweep = await runSweepJob(env, deps);
       if (job === 'mail') out.mail = await runMailJob(env, deps);
-      if (job === 'backup') out.backup = await runBackup(env, deps.fetcher ? { fetchFn: deps.fetcher } : {});
+      if (job === 'backup') out.backup = await runBackup(env);
     } catch (e) {
       console.error(`[fairways-ops] ${job} failed:`, short(e?.message || e));
     }

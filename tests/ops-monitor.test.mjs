@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, CRONS } from '../workers/fairways-ops/checks.js';
 import { runChecks, runSweepJob, runMailJob, runJobs, _resetMemory } from '../workers/fairways-ops/worker.js';
 import worker from '../workers/fairways-ops/worker.js';
+import { readMail } from './helpers/read-mail.mjs';
 
 console.log = () => {};
 console.warn = () => {};
@@ -122,8 +123,14 @@ function fakeDb({ missing = false } = {}) {
               if (missing) throw new Error('no such table: monitor_state');
               return sql.startsWith('SELECT') ? (rows.get(a[0]) || null) : null;
             },
+            async all() { // the daily numbers (rate_limits) always have room here
+              if (missing) throw new Error('no such table: monitor_state');
+              return { results: /rate_limits/.test(sql) ? [{ n: 1 }] : [] };
+            },
             async run() {
               if (missing) throw new Error('no such table: monitor_state');
+              if (!/monitor_state/.test(sql)) return { meta: { changes: 1 } };
+              if (/'waiting'/.test(sql)) { rows.set(a[0], { check_id: a[0], status: 'waiting', fails: 1, last_fail_at: a[1], last_detail: a[2], updated_at: a[3] }); return { meta: { changes: 1 } }; }
               const [check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at] = a;
               rows.set(check_id, { check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at });
               return { meta: { changes: 1 } };
@@ -139,7 +146,6 @@ function fakeFetch(map) {
   const calls = [];
   const fn = async (url, init = {}) => {
     calls.push({ url: String(url), init });
-    if (String(url).startsWith('https://ntfy.sh/')) return new Response('', { status: 200 });
     const h = map(String(url), init);
     if (h instanceof Error) throw h;
     return h;
@@ -148,10 +154,12 @@ function fakeFetch(map) {
   return fn;
 }
 
-// FL-85: the first check run with a working topic also sends one "outage
-// alerts on" proof push and writes an 'alerts' row; outage counts skip it.
-const outage = (f) => f.calls.filter((c) => c.url.startsWith('https://ntfy.sh/') && c.init.headers?.Title !== 'Fairways Live: outage alerts on');
-const env = (db, extra = {}) => ({ DB: db, ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1', SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
+// The first check run also sends one "outage alerts on" email and writes an
+// 'alerts' row; outage counts skip it.
+const inbox = [];
+const MAIL = { fetch: async (u, i = {}) => { if (i.method === 'POST') inbox.push(readMail(i.body)); return new Response(i.method === 'POST' ? 'sent' : 'ok'); } };
+const outage = () => inbox.filter((m) => m.subject !== 'Fairways Live: outage alerts on');
+const env = (db, extra = {}) => ({ DB: db, MAIL_WORKER: MAIL, SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
 const healthy = (url) => {
   if (url.endsWith('/admin')) return new Response(null, { status: 302, headers: { Location: 'https://cmart.cloudflareaccess.com/cdn-cgi/access/login' } });
   if (url.endsWith('/leaderboard')) return new Response(JSON.stringify({ event: {} }), { status: 200 });
@@ -159,50 +167,49 @@ const healthy = (url) => {
 };
 
 await test('runChecks: healthy site writes ok rows, no push, never follows the Access redirect', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   const f = fakeFetch(healthy);
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
   assert.deepEqual([...db.rows.keys()].sort(), ['admin', 'alerts', 'board', 'home']);
   for (const r of db.rows.values()) assert.equal(r.status, 'ok');
-  assert.equal(outage(f).length, 0);
+  assert.equal(outage().length, 0);
   const adminCall = f.calls.find((c) => c.url.endsWith('/admin'));
   assert.equal(adminCall.init.redirect, 'manual');
   assert.ok(!f.calls.some((c) => c.url.includes('cloudflareaccess.com')), 'Access redirect followed');
   for (const c of f.calls) assert.ok(!c.init.headers?.Cookie && !c.init.headers?.Authorization, 'monitor sends no cookies or tokens');
 });
 
-await test('runChecks: board down twice pushes one ntfy with no URL or body', async () => {
-  _resetMemory();
+await test('runChecks: board down twice sends one email with no URL or body', async () => {
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   const broken = (url) => (url.endsWith('/leaderboard') ? new Response('<html>error 1101 secret stack</html>', { status: 502 }) : healthy(url));
   const f = fakeFetch(broken);
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
   await runChecks(env(db), { fetcher: f, nowIso: T5 });
   await runChecks(env(db), { fetcher: f, nowIso: T10 });
-  const pushes = outage(f);
+  const pushes = outage();
   assert.equal(pushes.length, 1);
-  assert.equal(pushes[0].url, 'https://ntfy.sh/madeup-test-topic-Rt8Kp3Wn6Yb1');
-  assert.match(pushes[0].init.headers.Title, /live leaderboard API down/);
-  assert.ok(!/secret|https?:\/\//.test(pushes[0].init.body), `push body: ${pushes[0].init.body}`);
+  assert.match(pushes[0].subject, /live leaderboard API down/);
+  assert.ok(!/secret|https?:\/\//.test(pushes[0].text), `alert text: ${pushes[0].text}`);
   assert.equal(db.rows.get('board').status, 'down');
   await runChecks(env(db), { fetcher: fakeFetch(healthy), nowIso: T30 });
   assert.equal(db.rows.get('board').status, 'ok');
 });
 
 await test('runChecks: empty MONITOR_BOARD turns the board check off, no fetch, no push', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   const f = fakeFetch(healthy);
   for (const t of [T0, T5, T10]) await runChecks(env(db, { MONITOR_BOARD: '' }), { fetcher: f, nowIso: t });
   assert.equal(db.rows.get('board').status, 'ok');
   assert.equal(db.rows.get('board').last_detail, 'off: no event set');
   assert.ok(!f.calls.some((c) => c.url.includes('/leaderboard')), 'board fetched with no MONITOR_BOARD');
-  assert.equal(outage(f).length, 0);
+  assert.equal(outage().length, 0);
 });
 
 await test('runChecks: timeouts and network errors count as failures', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   const f = fakeFetch((url) => (url.endsWith('/') ? Object.assign(new Error('timed out'), { name: 'TimeoutError' }) : healthy(url)));
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
@@ -211,17 +218,17 @@ await test('runChecks: timeouts and network errors count as failures', async () 
 });
 
 await test('runChecks: without the monitor_state table it keeps state in memory and still alerts', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb({ missing: true });
   const broken = (url) => (url.endsWith('/') ? new Response('down', { status: 503 }) : healthy(url));
   const f = fakeFetch(broken);
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
   await runChecks(env(db), { fetcher: f, nowIso: T5 });
-  assert.equal(outage(f).length, 1);
+  assert.equal(outage().length, 1);
 });
 
 await test('sweep job runs the FL-19 sweep (limit 50) and records counts, no slugs', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   let seen = null;
   const sweep = async (e, o) => { seen = { e, o }; return { enabled: true, expired: 3, rounds_removed: 2, groups_removed: 1 }; };
@@ -232,19 +239,21 @@ await test('sweep job runs the FL-19 sweep (limit 50) and records counts, no slu
   assert.equal(db.rows.get('sweep').last_detail, 'cleared 2 rounds, 1 groups');
 });
 
-await test('sweep errors push after two runs in a row', async () => {
-  _resetMemory();
+await test('sweep errors: kept for the daily summary after two runs in a row, no email now', async () => {
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   const f = fakeFetch(healthy);
   const sweep = async () => { throw new Error('D1 overloaded'); };
-  await runSweepJob(env(db), { fetcher: f, nowIso: T0, sweep });
-  assert.equal(f.calls.length, 0);
-  await runSweepJob(env(db), { fetcher: f, nowIso: T5, sweep });
-  assert.equal(outage(f).length, 1);
+  await runSweepJob(env(db), { nowIso: T0, sweep });
+  assert.equal(db.rows.get('waiting:ops:sweep'), undefined);
+  await runSweepJob(env(db), { nowIso: T5, sweep });
+  assert.equal(outage().length, 0);
+  assert.equal(db.rows.get('sweep').status, 'down');
+  assert.match(db.rows.get('waiting:ops:sweep').last_detail, /D1 overloaded/);
 });
 
 await test('sweep job against a real database shape runs the real sweep in test mode', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   // The real runSweep with the delete switched off only reads; give it an
   // empty answer for its queries.
@@ -259,8 +268,8 @@ await test('sweep job against a real database shape runs the real sweep in test 
   assert.equal(db.rows.get('sweep').last_detail, 'test mode: 0 expired, nothing deleted');
 });
 
-await test('mail job: health ok is ok; a broken mail Worker pushes at once', async () => {
-  _resetMemory();
+await test('mail job: health ok is ok; a broken mail Worker is down at once, and its alert waits for mail to work', async () => {
+  _resetMemory(); inbox.length = 0;
   const db = fakeDb();
   const f = fakeFetch(healthy);
   const asked = [];
@@ -272,11 +281,12 @@ await test('mail job: health ok is ok; a broken mail Worker pushes at once', asy
   const bad = { fetch: async () => new Response('bad', { status: 500 }) };
   await runMailJob(env(db, { MAIL_WORKER: bad }), { fetcher: f, nowIso: T5 });
   assert.equal(db.rows.get('mail').status, 'down');
-  assert.equal(outage(f).length, 1);
+  assert.equal(outage().length, 0);
+  assert.match(db.rows.get('waiting:ops:mail').last_detail, /request email Worker down/);
 });
 
 await test('scheduled() runs the job for its cron; fetch answers 404', async () => {
-  _resetMemory();
+  _resetMemory(); inbox.length = 0;
   const waits = [];
   const db = fakeDb();
   const prevFetch = globalThis.fetch;

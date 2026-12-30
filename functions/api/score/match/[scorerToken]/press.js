@@ -1,6 +1,6 @@
-import { newId, json, err, now } from '../../../../_shared.js';
+import { newId, json, err, now, isText } from '../../../../_shared.js';
 import { addOnce, cleanOpId } from '../../../../_typed.js';
-import { limitScoreWrite } from '../../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
@@ -10,10 +10,11 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
-  const body = await context.request.json();
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const { team_id, game_type, hole_number } = body;
 
-  if (!team_id || !game_type || !hole_number) return err('team_id, game_type, hole_number required');
+  if (!isText(team_id) || !isText(game_type, 40) || !hole_number) return err('team_id, game_type, hole_number required');
 
   const scorer = await loadScorer(db, scorerToken, (col) => `SELECT id, holes, status, locked_at FROM events WHERE ${col} = ?`);
   const event = scorer?.event || null;

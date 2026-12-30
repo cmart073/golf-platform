@@ -80,7 +80,7 @@ await t('the 11 named routes use the shared limiter', () => {
   ];
   for (const n of names) {
     const text = readFileSync(join(root, n), 'utf8');
-    assert.match(text, /import \{ limitScoreWrite \} from '(\.\.\/)+_rate_limit\.js';/, n);
+    assert.match(text, /import \{ limitScoreWrite(?:, readBody, BAD_BODY)? \} from '(\.\.\/)+_rate_limit\.js';/, n);
     assert.match(text, /limitScoreWrite\(context, context\.params\.(accessToken|scorerToken)\)/, n);
   }
 });

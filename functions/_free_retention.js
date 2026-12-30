@@ -17,7 +17,7 @@
 // What is kept after a delete: one tombstone row in removed_rounds (group
 // and round slugs, a hash of the scorer link, the time), so an old link can
 // say "this Free round was cleared" instead of "not found". Tombstones go
-// after 90 days. Counts go to the Worker log only (ntfy is for errors).
+// after 90 days. Counts go to the Worker log only (alerts are for errors).
 //
 // FL-36: a Free group that asked to upgrade is "held". While it has an open
 // upgrade request (lead source season_upgrade, status new or contacted), its
@@ -403,7 +403,7 @@ export async function runSweep(env, { nowMs = Date.now(), limit = SWEEP_LIMIT } 
   return out;
 }
 
-// Counts only, in the Worker log (FL-31: ntfy is for errors only).
+// Counts only, in the Worker log (FL-31: alerts are for errors only).
 export function logCounts(counts) {
   if (counts.rounds_removed || counts.groups_removed) {
     console.log(`[free-retention] cleared ${counts.rounds_removed} Free round(s) and ${counts.groups_removed} empty Free group(s)`);

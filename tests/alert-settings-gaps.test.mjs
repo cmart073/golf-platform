@@ -1,5 +1,5 @@
 // FL-85, Test Guy's release check. What a customer, an organizer or Chris
-// would feel when one of the three secrets is missing or pasted wrong. Real
+// would feel when a secret or a binding is missing or pasted wrong. Real
 // endpoints and Workers, a real SQLite database built from migrations/,
 // made-up values, a fake network. Never sends anything anywhere.
 // Run: node tests/alert-settings-gaps.test.mjs
@@ -9,21 +9,19 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './helpers/cf-email-stub.mjs';
-import { _resetWarned } from '../functions/_secrets.js';
 import { onRequest as adminGate } from '../functions/api/admin/_middleware.js';
 import { onRequestPost as book } from '../functions/api/public/lead.js';
 import { runJobs, _resetMemory } from '../workers/fairways-ops/worker.js';
 
 const mailWorker = (await import('../workers/fairways-mail/worker.js')).default;
 const root = fileURLToPath(new URL('..', import.meta.url));
-const TOPIC = 'madeup-gap-topic-Zr6Tn1Xc8Mw3Jh5Q';
 const BOSS = 'boss@owner.example';
 const TEAM = 'team.example.cloudflareaccess.com';
 const AUD = 'aud-made-up';
 
 let passed = 0; let failed = 0;
 async function test(name, fn) {
-  _resetWarned(); _resetMemory(); logs.length = 0; pushes.length = 0;
+  _resetMemory(); logs.length = 0; outside.length = 0;
   try { await fn(); passed++; console.log('PASS', name); } catch (e) { failed++; console.log('FAIL', name, '\n  ', e.message); }
 }
 const logs = [];
@@ -53,11 +51,11 @@ const withOrganizer = () => {
 const ALG = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 const pair = await crypto.subtle.generateKey({ ...ALG, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify']);
 const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
-const pushes = [];
+const outside = [];
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u.startsWith(`https://${TEAM}/`)) return Response.json({ keys: [jwk] });
-  if (u.startsWith('https://ntfy.sh/')) { pushes.push({ url: u, body: String(init?.body || '') }); return new Response('{}'); }
+  outside.push(u);
   throw new Error('unexpected request');
 };
 async function signedIn(email, env, host = 'fairwayslive.com') {
@@ -128,7 +126,7 @@ async function bookOne(mail, env = {}) {
     waitUntil: (p) => waits.push(p),
   });
   await Promise.all(waits);
-  return { status: res.status, saved: db.raw.prepare('SELECT name, phone FROM leads').all() };
+  return { db, status: res.status, saved: db.raw.prepare('SELECT name, phone FROM leads').all() };
 }
 
 await test('booking is saved and answered whatever state the secrets are in', async () => {
@@ -139,17 +137,19 @@ await test('booking is saved and answered whatever state the secrets are in', as
   }
 });
 
-await test('booking email that cannot go out pushes an alert with no personal details', async () => {
-  const mail = mailEnv(`"${BOSS}"`);
-  const r = await bookOne({ ...mail, EMAIL: { send: async () => { throw new Error('mail down'); } } }, { ALERT_TOPIC_SECRET: TOPIC });
-  assert.equal(r.saved.length, 1);
-  assert.deepEqual(pushes.map((p) => p.url), [`https://ntfy.sh/${TOPIC}`]);
-  assert.ok(!/pat|555|private note|owner\.example/i.test(pushes[0].body), pushes[0].body);
+await test('booking email that cannot go out: saved, kept as an alert with no personal details, no other email or service tried', async () => {
+  const mail = mailEnv(undefined); let tries = 0;
+  const r = await bookOne({ ...mail, EMAIL: { send: async () => { tries++; throw new Error('mail down'); } } });
+  assert.equal(r.saved.length, 1); assert.equal(tries, 1); assert.deepEqual(outside, []);
+  const kept = r.db.raw.prepare("SELECT last_detail FROM monitor_state WHERE check_id LIKE 'waiting:%'").all();
+  assert.equal(kept.length, 1);
+  assert.match(kept[0].last_detail, /booking or upgrade email did not go out/);
+  assert.ok(!/pat|555|private note|owner\.example/i.test(kept[0].last_detail), kept[0].last_detail);
 });
 
 await test('a typo in REQUEST_MAIL_TO never sends a customer\'s details to a stranger', async () => {
   const mail = mailEnv('boss@ownr.example');
-  await bookOne(mail, { ALERT_TOPIC_SECRET: TOPIC });
+  await bookOne(mail);
   assert.ok(!mail.to.includes('boss@ownr.example'), 'name, email, phone and note went to the mistyped address, with no error');
 });
 
@@ -157,7 +157,7 @@ await test('daily mail check is not "ok" while booking emails cannot be sent', a
   const mail = mailEnv(undefined);
   const post = await mailWorker.fetch(new Request('https://m/', { method: 'POST', body: 'From: x <alerts@fairwayslive.com>\r\n\r\nhi' }), mail);
   const db = d1();
-  await runJobs('17 11 * * *', { DB: db, ALERT_TOPIC_SECRET: TOPIC, MAIL_WORKER: { fetch: (u, i) => mailWorker.fetch(new Request(u, i), mail) } }, { fetcher: fetch });
+  await runJobs('17 11 * * *', { DB: db, MAIL_WORKER: { fetch: (u, i) => mailWorker.fetch(new Request(u, i), mail) } });
   const row = db.raw.prepare("SELECT status FROM monitor_state WHERE check_id = 'mail'").get();
   assert.ok(post.status < 400 || row.status !== 'ok', `booking email answers ${post.status}, the daily check says ${row.status}`);
 });
@@ -167,27 +167,11 @@ const up = async (u) => (String(u).endsWith('/admin')
   ? new Response(null, { status: 302, headers: { Location: `https://${TEAM}/cdn-cgi/access/login` } })
   : new Response('<!doctype html><div id="root"></div><script src="/assets/index-a1.js"></script>', { status: 200 }));
 
-await test('ops: no working topic shows up before the first outage, where Ops Watch looks', async () => {
-  // The site has /alert-test. The ops Worker has no address, so without a
-  // sign in monitor_state a missing secret is found out by missing an outage.
-  for (const secret of [undefined, 'short', `"${TOPIC}"`]) {
-    const db = d1(); _resetMemory();
-    await runJobs('*/5 * * * *', { DB: db, SITE: 'https://fairwayslive.com', MONITOR_BOARD: '', ALERT_TOPIC_SECRET: secret }, { fetcher: up });
-    const rows = db.raw.prepare('SELECT check_id, status, last_detail FROM monitor_state').all();
-    assert.ok(rows.some((r) => /alert/i.test(`${r.check_id} ${r.last_detail}`) && r.status !== 'ok'), `secret ${secret ? 'pasted wrong' : 'missing'}: ${rows.map((r) => `${r.check_id}=${r.status}`).join(' ')}, nothing says alerts are off`);
-  }
-});
-
-await test('ops: real outage still pushes once, and once when back, to the secret topic only', async () => {
-  const db = d1(); const sent = []; let down = true;
-  const f = async (u, i) => { if (String(u).startsWith('https://ntfy.sh/')) { sent.push([String(u), i.headers.Title]); return new Response('{}'); } return down && !String(u).endsWith('/admin') ? new Response('', { status: 502 }) : up(u); };
-  const env = { DB: db, SITE: 'https://fairwayslive.com', MONITOR_BOARD: '', ALERT_TOPIC_SECRET: TOPIC, ALERT_NTFY_TOPIC: 'madeup-leftover-old-topic-1234' };
-  for (let i = 0; i < 3; i++) await runJobs('*/5 * * * *', env, { fetcher: f });
-  down = false;
-  for (let i = 0; i < 2; i++) await runJobs('*/5 * * * *', env, { fetcher: f });
-  assert.ok(sent.every(([u]) => u === `https://ntfy.sh/${TOPIC}`), 'something went to another topic');
-  const home = sent.filter(([, t]) => /home page/.test(t));
-  assert.equal(home.length, 2, JSON.stringify(sent.map(([, t]) => t)));
+await test('ops: alerts that can not go out show up before the first outage, where Ops Watch looks', async () => {
+  const db = d1();
+  await runJobs('*/5 * * * *', { DB: db, SITE: 'https://fairwayslive.com', MONITOR_BOARD: '' }, { fetcher: up });
+  const row = db.raw.prepare("SELECT status, last_detail FROM monitor_state WHERE check_id = 'alerts'").get();
+  assert.equal(row.status, 'off'); assert.match(row.last_detail, /MAIL_WORKER/);
 });
 
 console.log(`alert-settings gaps: ${passed} passed, ${failed} failed`);

@@ -4,7 +4,7 @@ import { json, err, now } from '../../../../_shared.js';
 import { holeCell } from '../../../../_cells.js';
 import { writeTyped, upsertHoleScore, savedHole } from '../../../../_typed.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
-import { limitScoreWrite } from '../../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
@@ -15,7 +15,8 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
-  const body = await context.request.json();
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const { hole_number, scores } = body;
 
   if (!hole_number || !Array.isArray(scores) || scores.length === 0) {

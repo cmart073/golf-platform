@@ -76,12 +76,12 @@ test('weekly run: gzip in KV for 60 days, read back, state saved', async () => {
   };
   const pushes = [];
   const nowMs = Date.parse('2026-12-21T09:29:00Z');
-  const r = await runBackup({ DB: d1(db), BACKUPS, ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1' }, { nowMs, fetchFn: async (...a) => pushes.push(a) });
+  const r = await runBackup({ DB: d1(db), BACKUPS, MAIL_WORKER: { fetch: async (...a) => { pushes.push(a); return new Response('sent'); } } }, { nowMs });
   assert.equal(r.ok, true, r.detail);
   assert.equal(puts[0].k, 'backup/2026-12-21.json.gz');
   assert.equal(puts[0].o.expirationTtl, BACKUP_TTL_SEC);
   assert.equal(BACKUP_TTL_SEC, 60 * 24 * 3600);
-  assert.equal(pushes.length, 0, 'no push on success');
+  assert.equal(pushes.length, 0, 'no email on success');
   const back = JSON.parse(gunzipSync(kv.get('backup/2026-12-21.json.gz')).toString('utf8'));
   assert.equal(back.version, 1);
   const st = db.prepare(`SELECT * FROM monitor_state WHERE check_id = 'backup'`).get();
@@ -89,12 +89,12 @@ test('weekly run: gzip in KV for 60 days, read back, state saved', async () => {
   assert.match(st.last_detail, /rows/);
 });
 
-test('failure pushes once with counts only, and too-big refuses to write', async () => {
+test('failure sends one email with counts only, and too-big refuses to write', async () => {
   const pushes = [];
-  const r = await runBackup({ DB: d1(freshDb()), ALERT_TOPIC_SECRET: 'madeup-test-topic-Rt8Kp3Wn6Yb1' }, { fetchFn: async (u, o) => pushes.push(o) });
+  const r = await runBackup({ DB: d1(freshDb()), MAIL_WORKER: { fetch: async (u, o) => { pushes.push(o); return new Response('sent'); } } });
   assert.equal(r.ok, false);
   assert.equal(pushes.length, 1);
-  assert.match(pushes[0].headers.Title, /backup failed/);
+  assert.match(pushes[0].body, /^Subject: Fairways Live: backup failed\r$/m);
   assert.ok(MAX_BYTES <= 25 * 1024 * 1024);
 });
 

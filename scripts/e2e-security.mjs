@@ -468,7 +468,7 @@ async function main() {
   ok(oldFree.status === 409 && /Refresh the page/.test(oldFree.data?.error || ''), `old Free email sign-up -> ${oldFree.status} (should ask to refresh, not save)`);
   const notJson = await fetch(BASE + '/api/public/lead', { method: 'POST', body: 'nope' });
   ok(notJson.status === 400, `non-JSON lead -> ${notJson.status}`);
-  // FL-31: a real booking is still saved (shown in admin) with ntfy off for
+  // FL-31: a real booking is still saved (shown in admin) with no alert for
   // requests, and the 24-month list is count + rows, never a delete.
   const leadIp = { 'CF-Connecting-IP': `198.51.100.${Math.floor(Math.random() * 200)}` };
   const leadMail = `zz-sec-lead-${RUN}@example.com`;

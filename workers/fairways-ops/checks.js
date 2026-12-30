@@ -1,9 +1,9 @@
 // FL-38: pure checks and alert state for the fairways-ops monitor.
 // No network, no database: worker.js does the fetching and storing.
 //
-// Alert rule: two failures in a row turn a check "down" and send ONE push;
+// Alert rule: two failures in a row turn a check "down" and send ONE alert;
 // the first good run after that turns it "ok" again and sends ONE "back up"
-// push. An admin page that answers without the Access redirect is down at
+// alert. An admin page that answers without the Access redirect is down at
 // once (immediate), because that would show the admin to anyone.
 
 export const CHECK_IDS = ['home', 'board', 'admin', 'sweep', 'mail'];
@@ -16,9 +16,9 @@ export const LABELS = {
   admin: 'admin lock (Access)',
   sweep: 'Free 72-hour sweep',
   mail: 'request email Worker',
-  alerts: 'phone alerts setting',
+  alerts: 'alert email setting',
   site_alerts: 'site alert test',
-  alert_queue: 'alerts waiting for ntfy',
+  alert_queue: 'alerts waiting to be emailed',
 };
 
 export function short(text) {
@@ -86,7 +86,10 @@ export function nextState(checkId, prev, result, nowIso) {
   }
   const fails = Number(base.fails || 0) + 1;
   const state = { ...base, check_id: checkId, fails, last_fail_at: nowIso, last_detail: short(result.detail), updated_at: nowIso };
-  if (base.status === 'down') return { state: { ...state, status: 'down' }, alert: null };
+  // Down already: nothing new to say, unless it is now the urgent kind (the
+  // admin page failed first, and then opened without the sign-in).
+  const nowUrgent = result.priority === 'urgent' && base.last_detail !== state.last_detail;
+  if (base.status === 'down' && !nowUrgent) return { state: { ...state, status: 'down' }, alert: null };
   if (result.immediate || fails >= FAILS_TO_ALERT) {
     const why = result.immediate ? short(result.detail) : `failed twice in a row: ${short(result.detail)}`;
     return {

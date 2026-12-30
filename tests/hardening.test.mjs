@@ -242,25 +242,26 @@ console.log('All hardening tests passed');
   });
 }
 
-// FL-31: ntfy carries errors only. One place in functions/ talks to ntfy.sh
-// (pushNtfy in _alert_queue.js), and only _alert.js may use it: for errors
-// and for the monitor's fixed-text test message.
+// FL-31, FL-90: alerts are for errors only. One place sends an alert email
+// (sendAlertMail in _alert_mail.js), and on the site only _alert.js may use
+// it: for errors and for the monitor's fixed-text test.
 {
   const { readdirSync, readFileSync, statSync } = await import('node:fs');
   const { join } = await import('node:path');
   const files = [];
   const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.js')) files.push(p); } };
   walk(new URL('../functions', import.meta.url).pathname);
-  t('only _alert.js sends to ntfy, and only for errors', () => {
+  t('only _alert.js sends alert emails, and only for errors', () => {
     for (const f of files) {
       const src = readFileSync(f, 'utf8');
-      if (f.endsWith('/functions/_alert_queue.js')) {
-        assert.equal((src.match(/fetcher\(`https:\/\/ntfy\.sh/g) || []).length, 1, '_alert_queue.js has more than one ntfy send');
+      if (f.endsWith('/functions/_alert_mail.js')) {
+        assert.equal((src.match(/MAIL_WORKER\.fetch\(/g) || []).length, 1, '_alert_mail.js has more than one send');
+        assert.ok(!/reportError|_alert\.js'/.test(src), 'a failed alert email must never report itself');
       } else if (f.endsWith('/functions/_alert.js')) {
-        assert.equal((src.match(/pushNtfy\(/g) || []).length, 2, '_alert.js: one send for errors, one for the test message');
-        assert.ok(!/export function notify/.test(src), '_alert.js exports a request push again');
+        assert.equal((src.match(/sendAlertMail\(/g) || []).length, 2, '_alert.js: one send for errors, one for the test');
+        assert.ok(!/export function notify/.test(src), '_alert.js exports a request alert again');
       } else {
-        assert.ok(!src.includes('ntfy.sh') && !src.includes('pushNtfy'), `${f} talks to ntfy`);
+        assert.ok(!src.includes('sendAlertMail('), `${f} sends alert emails`);
         assert.ok(!src.includes('LEAD_WEBHOOK_URL'), `${f} posts leads to an outside webhook`);
       }
     }

@@ -70,7 +70,7 @@ can add them today; add them as organizers the same day.
 
 ## 4. Event day
 
-- Error alerts go to Chris's phone through ntfy. The day-of monitor (FL-38) adds checks when it is live.
+- Error and outage alerts come by email to chris@fairwayslive.com. During a live round an email is easy to miss, so check the inbox between holes. Crashes in players' browsers only come in the next morning's summary. Set `MONITOR_BOARD` to the event's leaderboard first (docs/operations.md, Monitoring).
 - Organizers reach Chris at chris@fairwayslive.com, or the phone number in their welcome note (no phone number lives in the repo).
 - If scoring stops: put the TV on the last printed board, tell teams to keep paper scorecards, and enter scores later. Print cart signs and scorecards from the QR pack (event page, QR signs) before the day.
 - A team's card is locked: event page, that team's card, Unlock.

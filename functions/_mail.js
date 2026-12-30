@@ -1,8 +1,8 @@
 // FL-31: request emails to Chris only, through Cloudflare's send_email
 // binding (Email Routing to his own verified address, free).
 //
-// Personal details (a booking's name, email, phone, note) never go to ntfy;
-// they go here, by email to Chris. The recipient is fixed by the
+// A booking's details (name, email, phone, note) go only here, never into an
+// error alert (functions/_alert.js). The recipient is fixed by the
 // fairways-mail Worker's binding (destination_address, the brand address
 // chris@fairwayslive.com, which Email Routing forwards to his inbox), so
 // this code can't email anyone else and the public forms can't be used to
@@ -18,14 +18,20 @@
 // is "true", and the request is on the live site. Until then requests still
 // land in the admin page's Booking requests card (Chris's "no ping" choice).
 // Never blocks a request: sending runs in waitUntil and failures are logged
-// with reportError without the email body.
-import { reportError } from './_alert.js';
+// without the email body.
+//
+// A failed request email is never reported by another email: that could go
+// round and round, and use up the sending limit both share. It is kept as a
+// waiting alert of its own (functions/_alert_queue.js) and the monitor sends
+// it within minutes, or as soon as mail works. The send has a time limit, so
+// no answer at all is written down too, before Cloudflare ends the request.
+import { reportMailTrouble } from './_alert.js';
+import { SEND_TIMEOUT_MS } from './_alert_mail.js';
+import { MAIL_FROM, MAIL_TO, rawMessage } from './_mail_raw.js';
+
+export { MAIL_FROM, MAIL_TO, rawMessage };
 
 const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
-export const MAIL_FROM = 'alerts@fairwayslive.com';
-export const MAIL_FROM_NAME = 'Fairways Live';
-// Same address as the mail Worker's binding lock (workers/fairways-mail).
-export const MAIL_TO = 'chris@fairwayslive.com';
 const MAX_SUBJECT = 80;
 const MAX_BODY = 4000;
 
@@ -54,27 +60,6 @@ function hostOf(context) {
   try { return new URL(context.request.url).hostname; } catch { return ''; }
 }
 
-// A plain-text message as raw MIME (what EmailMessage takes). The "To" is
-// the brand address; the mail Worker's binding (destination_address) decides
-// who really gets it, and it is the same address.
-export function rawMessage({ subject, text, to }) {
-  const id = `<${crypto.randomUUID()}@fairwayslive.com>`;
-  const b64 = btoa(unescape(encodeURIComponent(text)));
-  const wrapped = b64.replace(/.{1,76}/g, '$&\r\n');
-  return [
-    `From: "${MAIL_FROM_NAME}" <${MAIL_FROM}>`,
-    `To: ${to}`,
-    `Subject: ${subject}`,
-    `Message-ID: ${id}`,
-    `Date: ${new Date().toUTCString()}`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    wrapped,
-  ].join('\r\n');
-}
-
 async function defaultMakeMessage(from, to, raw) {
   const { EmailMessage } = await import('cloudflare:email');
   return new EmailMessage(from, to, raw);
@@ -88,8 +73,11 @@ function workerSender(worker) {
         method: 'POST',
         headers: { 'content-type': 'message/rfc822' },
         body: msg.raw,
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`mail worker ${res.status}: ${(await res.text()).slice(0, 120)}`);
+      if (res.ok) return;
+      const code = /^E_[A-Z_]{3,50}$/.exec((await res.text()).trim())?.[0];
+      throw Object.assign(new Error('mail refused'), { code: code || `HTTP ${res.status}`, refused: !!code && code !== 'E_INTERNAL_SERVER_ERROR' });
     },
   };
 }
@@ -120,8 +108,9 @@ export function emailChris(context, { subject, lines }, deps = {}) {
     .then(() => make(MAIL_FROM, to, rawMessage({ subject, text, to })))
     .then((msg) => binding.send(msg))
     .then(() => ({ sent: true }))
-    .catch((e) => {
-      reportError(context, 'mail', new Error(String(e?.message || e).slice(0, 200)));
+    .catch(async (e) => {
+      const code = /^(E_[A-Z_]{3,50}|HTTP \d{3})$/.test(e?.code || '') ? e.code : e?.name === 'TimeoutError' ? 'no answer in time' : 'no answer';
+      await reportMailTrouble(context, code, { unsure: !e?.refused && !!env.MAIL_WORKER });
       return { mail_error: true };
     });
   if (context?.waitUntil) context.waitUntil(send);
