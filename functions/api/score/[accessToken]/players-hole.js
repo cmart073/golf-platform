@@ -14,7 +14,7 @@ import { teamScoreFromPlayers } from '../../../_setup_checks.js';
 import { newId, json, err } from '../../../_shared.js';
 import { holeCell, playerCell } from '../../../_cells.js';
 import { writeTyped, typedTime, savedHole, savedPlayer } from '../../../_typed.js';
-import { limitScoreWrite } from '../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { lockedWriteReply } from '../../../_plan_hold.js';
 import { datePlayedDay } from '../../../_trip.js';
@@ -24,8 +24,8 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const accessToken = context.params.accessToken;
-  let body;
-  try { body = await context.request.json(); } catch { return err('Invalid JSON'); }
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const holeNum = parseInt(body.hole_number);
   if (isNaN(holeNum)) return err('hole_number required');
   if (!Array.isArray(body.strokes) || body.strokes.length === 0 || body.strokes.length > 8) return err('strokes must be a list of player scores');

@@ -20,18 +20,29 @@ export const clock = { now: Date.UTC(2027, 0, 5, 18, 0) }; // noon in Peoria
 const RealDate = Date;
 globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(clock.now); } static now() { return clock.now; } };
 
+// What Cloudflare's database takes in bind(), and the error it gives for
+// anything else. That error quotes the value.
+function bindable(v) {
+  if (v === null || typeof v === 'number' || typeof v === 'string') return v;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (Array.isArray(v) && v.every((b) => typeof b === 'number' && b >= 0 && b < 256)) return new Uint8Array(v);
+  throw new Error(`D1_TYPE_ERROR: Type '${typeof v}' not supported for value '${v}'`);
+}
+
 export function d1() {
   const db = new DatabaseSync(':memory:');
   for (const f of readdirSync(`${R}/migrations`).filter((x) => x.endsWith('.sql')).sort()) db.exec(readFileSync(`${R}/migrations/${f}`, 'utf8'));
   const o = { raw: db, broken: null };
   const g = (s, a) => { if (o.broken?.(s, a)) throw new Error('D1 down'); };
+  const like = (s, a) => { if (/ LIKE \?/.test(s) && a.some((v) => typeof v === 'string' && v.includes('%') && new TextEncoder().encode(v).length > 50)) throw new Error('D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR'); };
   const st = (s, a = []) => ({
-    bind: (...b) => st(s, b),
+    bind: (...b) => { const v = b.map(bindable); like(s, v); return st(s, v); },
     first: async (c) => { await 0; g(s, a); const r = db.prepare(s).get(...a) ?? null; return c && r ? r[c] : r; },
     all: async () => { await 0; g(s, a); return { results: db.prepare(s).all(...a) }; },
+    any: async () => { await 0; g(s, a); const q = db.prepare(s); return /^\s*(SELECT|WITH)|RETURNING/i.test(s) ? { results: q.all(...a) } : { results: [], meta: { changes: Number(q.run(...a).changes) } }; },
     run: async () => { await 0; g(s, a); const r = db.prepare(s).run(...a); return { meta: { changes: Number(r.changes) }, results: [] }; },
   });
-  o.prepare = (s) => st(s); o.batch = async (l) => Promise.all(l.map((s) => s.run()));
+  o.prepare = (s) => st(s); o.batch = async (l) => { const out = []; for (const s of l) out.push(await s.any()); return out; };
   return o;
 }
 

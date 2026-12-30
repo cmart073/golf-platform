@@ -15,7 +15,7 @@
 //             row one alert email says so.
 // Written before each test: when the row can't be read or saved, no test
 // is sent, so a broken database never makes the email repeat.
-import { CAPPED } from '../../functions/_alert_mail.js';
+import { CAPPED, overLimit } from '../../functions/_alert_mail.js';
 import { makeKey } from '../../functions/_alert_key.js';
 import { mayRetry } from './push.js';
 import { short } from './checks.js';
@@ -75,7 +75,7 @@ async function ask(site, key, build, fetcher) {
     if (a.sent === true) return { status: 'ok' };
     if (a.skipped === 'no destination') return { status: 'off', why: 'mail is not connected on the site' };
     if (a.skipped === CAPPED) return { status: 'unproved', why: 'the daily number of test emails was used up', later: true };
-    if (a.refused) return { status: 'unproved', why: `mail refused it: ${a.refused}` };
+    if (a.refused) return { status: 'unproved', why: `mail refused it: ${a.refused}`, later: overLimit(a.refused) };
     if (a.unsure) return { status: 'unproved', why: 'mail gave no clear answer', maybe: true };
     return { status: 'unproved', why: 'unexpected answer' };
   } catch (e) {

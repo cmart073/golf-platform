@@ -60,8 +60,20 @@ export async function readJson(request, maxBytes = 20000) {
   let text;
   try { text = await request.text(); } catch { return undefined; }
   if (text.length > maxBytes) return undefined;
-  try { return JSON.parse(text); } catch { return undefined; }
+  try { return JSON.parse(text, plainValues); } catch { return undefined; }
 }
+
+// Names JavaScript itself uses to turn a value into text. Nobody's form
+// sends them, and with them String(value) would throw.
+const plainValues = (key, value) => (key === 'toString' || key === 'valueOf' || key === 'toJSON' ? undefined : value);
+
+// The same for a route that needs an object with fields: undefined for
+// anything else (nothing, a list, plain text).
+export async function readBody(request, maxBytes = 20000) {
+  const body = await readJson(request, maxBytes);
+  return body && typeof body === 'object' && !Array.isArray(body) ? body : undefined;
+}
+export const BAD_BODY = 'The request could not be read. Please try again.';
 
 // Score saves (FL-25). Every public score write route calls this first,
 // before any other database read, so a leaked link or a stuck retry loop

@@ -9,7 +9,7 @@
 // Alerts and request emails share one sending limit at Cloudflare, so each
 // kind of alert has its own small number of emails a day (LIMITS), counted
 // in the database (table rate_limits). A day runs from midnight UTC, 6 PM CT
-// (7 PM in summer).
+// (7 PM in summer); the summary's from early morning.
 import { MAIL_FROM, MAIL_TO, rawMessage } from './_mail_raw.js';
 
 // Short enough to save the alert before Cloudflare ends a request's
@@ -22,9 +22,9 @@ export const MAX_BODY_BYTES = 8000; // the mail Worker takes 20,000 with headers
 // that came in between.
 export const LIMITS = {
   error: { day: 10 },               // errors on the server
-  outage: { day: 5, hourly: true }, // down, back up, backup failed
+  outage: { day: 5, hourly: true }, // down, back up, backup failed, a booking email that failed
   test: { day: 4 },                 // "alerts on" after a release
-  summary: { day: 1 },              // the once-a-day summary
+  summary: { day: 1, turns: 13 },   // the once-a-day summary; its day turns at 13:00 UTC, before 8 AM CT
   urgent: { day: 3, hourly: true }, // the admin page is open; not part of the 20
 };
 export const CAPPED = 'daily limit';
@@ -70,9 +70,10 @@ export async function sendAlertMail(env, { title, body, urgent = false }, timeou
 }
 
 export const whyNot = (r) => r.refused || r.unsure || r.skipped || '';
-// Cloudflare's own sending limit is reached: leave it alone for an hour, so
-// kept alerts don't take the first places that booking emails need.
-export const overLimit = (why) => /^E_(DAILY|RATE)_LIMIT/.test(String(why || ''));
+// Cloudflare's own daily sending limit is reached: leave it alone for an
+// hour, so kept alerts don't take the first places that booking emails need.
+// (E_RATE_LIMIT_EXCEEDED is about a short burst: that one goes again soon.)
+export const overLimit = (why) => /E_DAILY_LIMIT/.test(String(why || ''));
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -101,7 +102,8 @@ export async function takeSlot(db, kind, nowMs = Date.now()) {
   const sec = Math.floor(nowMs / 1000);
   const windows = [[LIMITS[kind].day, DAY], ...(LIMITS[kind].hourly ? [[1, HOUR]] : [])];
   for (const [limit, len] of windows) {
-    const start = sec - (sec % len);
+    const shift = len === DAY ? (LIMITS[kind].turns || 0) * HOUR : 0;
+    const start = sec - ((sec - shift) % len);
     const k = `alert-mail:${kind}:${len}|${start}`;
     const got = await take(db, k, limit, start + len);
     if (got) return { ok: true, k, db, hourly: len === HOUR };
@@ -133,7 +135,7 @@ export async function isLast(slot, kind) {
   if (!slot?.db) return false;
   try { return Number((await slot.db.prepare('SELECT n FROM rate_limits WHERE k = ?').bind(slot.k).first())?.n) >= LIMITS[kind].day; } catch { return false; }
 }
-export const LAST_LINE = 'This is the last error email for today, so alerts never crowd out booking emails. More errors are kept and sent tomorrow.';
+export const LAST_LINE = 'This is the last error email for today, so alerts never crowd out booking emails. More errors are kept and sent after 6 PM (7 PM in summer).';
 
 // The same error is emailed once in 3 hours, whichever copy of the site it
 // happens on. True the first time, and when the database can't say.

@@ -18,7 +18,7 @@
 
 import { runSweep, logCounts } from '../../functions/_free_retention.js';
 import { runBackup } from './backup.js';
-import { mailReady, takeSlot, giveBack, whyNot, _resetSlots } from '../../functions/_alert_mail.js';
+import { mailReady, overLimit, takeSlot, giveBack, whyNot, _resetSlots } from '../../functions/_alert_mail.js';
 import { pushAlert, deliver, sendWaiting, recordQueue, mayRetry, _resetPush } from './push.js';
 import { testSiteAlerts, _resetSiteTest } from './site-test.js';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
@@ -159,6 +159,8 @@ export async function recordAlertsSetting(env, nowIso = new Date().toISOString()
   const waiting = { ...base, status: 'unproved', fails: maybe, last_detail: 'email alerts set, first email not taken yet' };
   // State unknown (database down), already sent from here, or a pause after
   // a try with no clear answer: send nothing.
+  const limited = prev?.status === 'unproved' && overLimit(prev.last_detail) && Date.parse(nowIso) - Date.parse(prev.last_fail_at) < 55 * 60000;
+  if (limited) return save({ ...waiting, last_detail: prev.last_detail });
   if (!readOk || proofSent || !mayRetry(maybe, prev?.last_fail_at, nowIso)) return save(waiting);
   const slot = await takeSlot(env.DB, 'test', Date.parse(nowIso));
   if (!slot.ok) return save(waiting);

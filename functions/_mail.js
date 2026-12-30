@@ -18,12 +18,15 @@
 // is "true", and the request is on the live site. Until then requests still
 // land in the admin page's Booking requests card (Chris's "no ping" choice).
 // Never blocks a request: sending runs in waitUntil and failures are logged
-// with reportError without the email body.
+// without the email body.
 //
 // A failed request email is never reported by another email: that could go
 // round and round, and use up the sending limit both share. It is kept as a
-// waiting alert (functions/_alert_queue.js) and goes out once mail works.
-import { reportError } from './_alert.js';
+// waiting alert of its own (functions/_alert_queue.js) and the monitor sends
+// it within minutes, or as soon as mail works. The send has a time limit, so
+// no answer at all is written down too, before Cloudflare ends the request.
+import { reportMailTrouble } from './_alert.js';
+import { SEND_TIMEOUT_MS } from './_alert_mail.js';
 import { MAIL_FROM, MAIL_TO, rawMessage } from './_mail_raw.js';
 
 export { MAIL_FROM, MAIL_TO, rawMessage };
@@ -70,8 +73,11 @@ function workerSender(worker) {
         method: 'POST',
         headers: { 'content-type': 'message/rfc822' },
         body: msg.raw,
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`mail worker ${res.status}: ${(await res.text()).slice(0, 120)}`);
+      if (res.ok) return;
+      const code = /^E_[A-Z_]{3,50}$/.exec((await res.text()).trim())?.[0];
+      throw Object.assign(new Error('mail refused'), { code: code || `HTTP ${res.status}`, refused: !!code && code !== 'E_INTERNAL_SERVER_ERROR' });
     },
   };
 }
@@ -103,8 +109,8 @@ export function emailChris(context, { subject, lines }, deps = {}) {
     .then((msg) => binding.send(msg))
     .then(() => ({ sent: true }))
     .catch(async (e) => {
-      const why = `A booking or upgrade email did not go out (${String(e?.message || e).slice(0, 200)}). The request itself is saved in the admin page.`;
-      await reportError(context, 'request email', Object.assign(new Error(why), { stack: why }), { keepOnly: true });
+      const code = /^(E_[A-Z_]{3,50}|HTTP \d{3})$/.test(e?.code || '') ? e.code : e?.name === 'TimeoutError' ? 'no answer in time' : 'no answer';
+      await reportMailTrouble(context, code, { unsure: !e?.refused && !!env.MAIL_WORKER });
       return { mail_error: true };
     });
   if (context?.waitUntil) context.waitUntil(send);

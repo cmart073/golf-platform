@@ -1,7 +1,7 @@
 import { newId, json, err, now } from '../../../../_shared.js';
 import { wolfCell } from '../../../../_cells.js';
 import { writeTyped } from '../../../../_typed.js';
-import { limitScoreWrite } from '../../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
@@ -11,7 +11,8 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
-  const body = await context.request.json();
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const { hole_number, wolf_team_id, partner_team_id } = body;
 
   if (!hole_number || !wolf_team_id) return err('hole_number and wolf_team_id required');

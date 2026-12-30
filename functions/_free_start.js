@@ -296,14 +296,16 @@ export function cleanCourseQuery(q) {
   return s.length >= 3 ? s : null;
 }
 
+// Part of a name, upper or lower case. Not LIKE: the database refuses a LIKE
+// pattern over 50 bytes with an error.
 export async function searchSavedCourses(db, q, limit = 10) {
   const term = cleanCourseQuery(q);
   if (!term) return [];
   const { results } = await db.prepare(
-    `${SAVED_COURSE_SQL} AND c.name LIKE ?
+    `${SAVED_COURSE_SQL} AND instr(lower(c.name), lower(?)) > 0
        AND (SELECT COUNT(*) FROM course_holes h WHERE h.course_id = c.id) IN (9, 18)
      ORDER BY c.name LIMIT ?`
-  ).bind(`%${term}%`, Math.min(10, limit)).all();
+  ).bind(term, Math.min(10, limit)).all();
   const out = [];
   for (const c of results || []) {
     const card = await savedCourseCard(db, c.id);

@@ -5,7 +5,7 @@
 import { json, err, now } from '../../../_shared.js';
 import { yourHoleCell } from '../../../_cells.js';
 import { writeTyped, setYourHole } from '../../../_typed.js';
-import { limitScoreWrite } from '../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { lockedWriteReply } from '../../../_plan_hold.js';
 
@@ -14,7 +14,8 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const accessToken = context.params.accessToken;
-  const body = await context.request.json();
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const { hole_number, player_index } = body;
 
   const holeNum = parseInt(hole_number);

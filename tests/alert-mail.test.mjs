@@ -88,6 +88,32 @@ for (const code of ['E_DELIVERY_FAILED', 'E_DAILY_LIMIT_EXCEEDED', 'none', 'cras
     assert.equal(w.rows().length, 0); assert.equal(w.row('alert_queue').status, 'ok');
   });
 }
+await test('three booking emails fail while the error emails are used up: one email about it, with the number', async () => {
+  const w = await start(); await w.until(18); await w.tick(); w.inbox.length = 0;
+  for (let i = 0; i < 12; i++) { clock.now += 3 * 60000; await w.crash(uniq('noise')); }
+  w.mail = 'E_DELIVERY_FAILED'; for (let i = 0; i < 3; i++) await w.book(); w.mail = 'ok'; w.inbox.length = 0;
+  await w.tick(); await w.tick();
+  const news = w.find(/booking or upgrade email/); assert.equal(news.length, 1);
+  assert.equal(news[0].subject, 'Fairways Live: a booking email did not go out'); assert.match(news[0].text, /3 such emails failed in all/);
+  assert.doesNotMatch(news[0].text, /Pat|club\.example|555/);
+});
+await test('more new errors in ten minutes than go out at once: the others are kept and come within the day\'s number', async () => {
+  const w = await start(); const all = []; for (let i = 0; i < 9; i++) { all.push(uniq('burst')); await w.crash(all[i], `/api/y${i}`); }
+  assert.equal(w.count(/burst/), 6);
+  await w.tick(); for (const e of all) assert.equal(w.count(new RegExp(e)), 1, e);
+  assert.doesNotMatch(w.inbox.at(-1).text, /Sent late/);
+});
+await test('one error on many groups\' and events\' pages is one email', async () => {
+  const w = await start(); const boom = uniq('season trouble'); for (let i = 0; i < 12; i++) await w.crash(boom, `/api/public/org/group-${i}/event/round-${i}/leaderboard`);
+  assert.equal(w.inbox.length, 1); for (let i = 0; i < 12; i++) await w.tick(); assert.equal(w.inbox.length, 1);
+});
+await test('the database refuses a value and quotes it: the email has the kind of error and the place in the code only', async () => {
+  const w = await start();
+  for (let i = 0; i < 14; i++) await w.site(new Request('https://fairwayslive.com/api/score/match/SecretLink001/x', { method: 'POST' }), () => w.db.prepare('SELECT ? AS x').bind([`${i} zz marked\n\ntext evil.example/page 555 0100`]).first());
+  assert.equal(w.inbox.length, 1); assert.match(w.inbox[0].text, /D1_TYPE_ERROR: Type 'object' not supported/); assert.match(w.inbox[0].text, /\nat .*:\d+:\d+\)/);
+  const real = uniq('real trouble'); await w.crash(real); assert.equal(w.count(new RegExp(real)), 1);
+  assert.doesNotMatch(JSON.stringify([w.inbox, w.rows()]), /marked|evil|555 0100|SecretLink/);
+});
 await test('refused tries do not use up the day: after hours of refusals an error still goes right away', async () => {
   const w = await start(); w.mail = 'E_DELIVERY_FAILED'; await w.crash(uniq('a')); for (let i = 0; i < 40; i++) await w.tick();
   w.mail = 'ok'; await w.tick(); const m = uniq('fresh'); await w.crash(m); assert.equal(w.count(new RegExp(m)), 1);
