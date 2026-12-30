@@ -236,7 +236,7 @@ test('the same print and QR screens in the version live today, for width', async
 for (const who of ['owner', 'customer']) test(`every page opens with a slash at the end, reloads, goes back and prints: ${who}`, async ({ page }) => {
   const bad = watch(page); const base = who === 'owner' ? `${MINE}/owner` : `${SITE}/manage`; const e = `/event/${D.done.id}`;
   await page.goto(who === 'owner' ? MINE : `${SITE}/manage/`); await signIn(page, who === 'owner' ? OWNER : cust('full')); await settle(page); expect(await body(page)).toContain(`zz bears ${RUN}`);
-  const want = { '/': `zz bears ${RUN}`, [`/org/${D.bears.id}/`]: 'done', '/wizard/': 'What are you running?', [`${e}/`]: 'Hawks', [`${e}/qr-pack/`]: 'Hawks', [`${e}/audit/`]: 'Audit log', [`${e}/print/`]: 'Hawks', [`${e}/sponsor-report/`]: 'zz done' };
+  const want = { '/': `zz bears ${RUN}`, [`/org/${D.bears.id}/`]: 'done', '/wizard/': 'What are you running?', [`${e}/`]: 'Hawks', [`${e}/qr-pack/`]: 'Hawks', [`${e}/audit/`]: 'Audit log', [`${e}/print/`]: 'Hawks', [`${e}/sponsor-report/`]: 'This event has no sponsors yet' };
   for (const [p, words] of Object.entries(want)) {
     for (const u of [p, p.replace(/\/$/, '')]) { const r = await page.goto(base + u); expect.soft(r.status(), u).toBe(200); await settle(page); expect.soft(await body(page), u).toContain(words); }
     const r = await page.reload(); expect.soft(r.status(), `reload ${p}`).toBe(200); await settle(page); expect.soft(await body(page), `reload ${p}`).toContain(words);
