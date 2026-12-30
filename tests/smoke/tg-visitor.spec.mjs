@@ -99,9 +99,10 @@ test('V5 what a visitor reads, whole', async ({ page }) => {
 test('V6 in-page: Free start keeps its three games; paid ready screen, clicked through to Rematch', async ({ page }) => {
   const errs = watchErrors(page); await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto('/nassau'); await page.getByRole('link', { name: 'Start a free match play round' }).click();
-  expect(await page.locator('label', { hasText: /^Game/ }).locator('option').allInnerTexts()).toEqual(['Match play', 'Stroke play']);
+  const games = page.locator('label', { hasText: /^Game/ }); await games.waitFor();
+  expect(await games.locator('option').allInnerTexts()).toEqual(['Match play', 'Stroke play']); await expect(games.locator('select')).toHaveValue('match_play'); await expect(page.getByLabel('Play skins too')).toBeVisible();
   await page.goto('/nassau'); await page.locator('.buddy-cta .btn-primary').last().click();
-  const req = page.locator('form.lp-book-form input[required]');
+  const req = page.locator('form.lp-book-form input[required]'); await req.first().waitFor();
   for (let i = 0; i < await req.count(); i++) await req.nth(i).fill((await req.nth(i).getAttribute('type')) === 'email' ? `zz-tgr-${RUN}@example.com` : 'zz rematch');
   await page.getByRole('button', { name: 'Get started' }).click(); await expect(page.getByText('Your group can play now')).toBeVisible({ timeout: 15000 });
   await page.getByLabel('You *', { exact: true }).fill('zzA'); await page.getByLabel('Your buddy *', { exact: true }).fill('zzB'); await page.getByRole('button', { name: 'Start our round' }).click();
@@ -148,11 +149,13 @@ for (const width of [320, 360, 412, 768, 1024, 1280, 1440]) test(`L ${width}: no
   note(`NEW ONLY: ${fresh.join(' ; ') || 'none'}`); note(`also before: ${found.new.filter((x) => found.old.includes(x)).join(' ; ') || 'none'}`);
 });
 
-const shots = [['nassau', '/nassau', null, [320, 412, 1280]], ['groups', '/golf-groups', null, [320, 1280]], ['home', '/', null, [320, 412, 1280]], ['how', '/', '#how', [320, 1280]], ['feat', '/', '#features', [1280]], ['games', '/', '#games', [320, 1280]], ['points', '/', '.lp-group-points', [320, 1280]], ['bud', '/', '.lp-buddy-features', [320, 1280]], ['price', '/', '.lp-price-grid', [320, 1280]], ['form', '/?plan=season#book', '.lp-plan-pick', [320, 1280]], ['privacy', '/privacy', null, [320]]];
-for (const [name, path, at, widths] of shots) for (const width of widths) test(`P ${name} ${width}`, async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width, height: at ? 860 : 1100 } }); const page = await ctx.newPage();
-  await page.goto(path); await page.locator('h1').first().waitFor(); await page.evaluate(() => document.fonts.ready.then(() => 1)); await sleep(900);
-  const o = { type: 'jpeg', quality: 50, scale: 'css' }; const b = (await (at ? page.locator(at).first().screenshot(o) : page.screenshot(o))).toString('base64');
-  for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name}-${width} ${i / 6000} ${b.slice(i, i + 6000)}`);
-  await ctx.close();
+// The top bar's last button: how far past the edge, before and now, first and later visits.
+test('N top bar by width', async ({ browser }) => {
+  for (const width of [320, 360, 390, 412, 430, 500, 600, 768, 820, 900]) { const row = [];
+    for (const which of ['old', 'new']) { const air = await startRelay(); if (which === 'old') air.site(OLD);
+      const ctx = await browser.newContext({ baseURL: air.url, viewport: { width, height: 860 }, isMobile: width < 700, hasTouch: width < 700 }); const page = await ctx.newPage();
+      for (const visit of ['first', 'later']) { await page.goto('about:blank'); await page.goto('/'); await page.locator('.lp-nav-cta').waitFor(); await page.evaluate(() => document.fonts.ready.then(() => 1)); await sleep(1500);
+        row.push(`${which} ${visit} ${await page.evaluate(() => Math.round(document.querySelector('.lp-nav-cta').getBoundingClientRect().right - document.documentElement.clientWidth))}`); }
+      await ctx.close(); air.close(); }
+    note(`${width}: ${row.join(', ')}`); }
 });
