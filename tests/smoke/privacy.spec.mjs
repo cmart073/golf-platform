@@ -9,7 +9,7 @@ for (const width of [412, 320]) {
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
-    await expect(page.getByText('Last updated December 30, 2026')).toBeVisible();
+    await expect(page.getByText('Last updated December 31, 2026')).toBeVisible();
     await expect(page.locator('body')).not.toContainText(/ntfy/i);
     const google = page.locator('li', { hasText: 'hosts our email' });
     await expect(google).toContainText('a page\'s address can contain a group or event name, and a crash report from a browser can quote something from the page.');
@@ -30,6 +30,6 @@ for (const width of [412, 320]) {
 }
 test('the Terms page shows the same date and no ntfy', async ({ page }) => {
   await page.goto('/terms');
-  await expect(page.getByText('Last updated December 30, 2026')).toBeVisible();
+  await expect(page.getByText('Last updated December 31, 2026')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/ntfy/i);
 });
