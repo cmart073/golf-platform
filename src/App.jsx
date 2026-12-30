@@ -1,14 +1,9 @@
+import { AREA } from './area.js';
 import BuddyPage from './pages/BuddyPage.jsx';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
-import AdminHome from './pages/AdminHome';
-import OrgDetail from './pages/OrgDetail';
-import EventDetail from './pages/EventDetail';
-import EventWizard from './pages/EventWizard';
-import AuditLog from './pages/AuditLog';
-import PrintResults from './pages/PrintResults';
-import SponsorReport from './pages/SponsorReport';
-import QRPack from './pages/QRPack';
+import ManageHome from './pages/ManageHome';
+import { areaRoutes } from './AreaRoutes.jsx';
 import ScoreEntry from './pages/ScoreEntry';
 import MatchScorer from './pages/MatchScorer';
 import Leaderboard from './pages/Leaderboard';
@@ -20,7 +15,6 @@ import ResultsRecap from './pages/ResultsRecap';
 import RosterFill from './pages/RosterFill';
 import EmbedLeaderboard from './pages/EmbedLeaderboard';
 import { Privacy, Terms, NotFound } from './pages/Legal';
-import { usePageTitle } from './lib/usePageTitle.js';
 
 // Viewer pages (leaderboard, season) link the logo home. Scoring pages
 // keep it plain so a player can't leave a round by a stray tap.
@@ -33,18 +27,9 @@ function PublicBar({ home = false }) {
   );
 }
 
-function AdminBar() {
-  usePageTitle('Admin');
-  return (
-    <div className="top-bar top-bar-admin no-print">
-      <Link to="/admin" style={{ display: 'flex', alignItems: 'center' }}>
-        <img src="/brand/fairways-live-logo-dark.svg" alt="Fairways Live" width="186" height="42" style={{ height: '42px', width: 'auto' }} />
-      </Link>
-    </div>
-  );
-}
-
-export default function App() {
+// missing: the server said there is nothing here (functions/_not_found.js).
+export default function App({ missing = false }) {
+  if (missing) return <BrowserRouter><NotFound /></BrowserRouter>;
   return (
     <BrowserRouter>
       <Routes>
@@ -57,17 +42,10 @@ export default function App() {
         {/* Leaderboard embed for organizers' own sites (FL-20) — no chrome */}
         <Route path="/embed/o/:orgSlug/e/:eventSlug" element={<EmbedLeaderboard />} />
 
-        {/* Admin routes — admin nav */}
-        <Route path="/admin" element={<><AdminBar /><AdminHome /></>} />
-        <Route path="/admin/org/:orgId" element={<><AdminBar /><OrgDetail /></>} />
-        <Route path="/admin/wizard" element={<><AdminBar /><EventWizard /></>} />
-        <Route path="/admin/event/:eventId" element={<><AdminBar /><EventDetail /></>} />
-        <Route path="/admin/event/:eventId/qr-pack" element={<><AdminBar /><QRPack /></>} />
-        <Route path="/admin/event/:eventId/audit" element={<><AdminBar /><AuditLog /></>} />
-        <Route path="/admin/event/:eventId/print" element={<PrintResults />} />
-        <Route path="/admin/event/:eventId/sponsor-report" element={<SponsorReport />} />
+        {/* The customer area (FL-91). The owner area is an app of its own: src/owner */}
+        {areaRoutes(<ManageHome />)}
 
-        {/* Log in: Free groups by code or saved round; organizers go on to /admin */}
+        {/* Log in: Free groups by code or saved round; organizers go on to the customer area */}
         <Route path="/login" element={<><PublicBar home /><Login /></>} />
 
         {/* Public routes — clean public nav */}

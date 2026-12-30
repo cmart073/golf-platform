@@ -1,3 +1,4 @@
+import { AREA } from '../area.js';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -47,7 +48,7 @@ export default function RoundsCard({ eventId, onToast }) {
               <strong style={{ minWidth: 70 }}>Round {r.round_number}</strong>
               {r.id === eventId
                 ? <span>{r.name} (this page)</span>
-                : <Link to={`/admin/event/${r.id}`}>{r.name}</Link>}
+                : <Link to={`${AREA}/event/${r.id}`}>{r.name}</Link>}
               <span style={{ color: 'var(--slate-500)' }}>{r.date || 'No date'} · {r.status}</span>
             </div>
           ))}

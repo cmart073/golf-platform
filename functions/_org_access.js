@@ -1,46 +1,47 @@
-// Who may see what in the admin.
+// Who may see what in the two signed-in areas (FL-91).
 //
-// The owner (Chris) sees everything. An organizer sees only the
-// organizations listed for their email in org_members, and the events,
-// teams, scores, seasons and courses under them. Anything this file does not
-// know about is owner-only, so a new admin route is private until it is
-// added here on purpose.
+// Owner area: the owner (Chris) sees everything, and nobody else gets in.
+// Customer area: an organizer sees only the organizations listed for their
+// email in org_members, and the events, teams, scores, seasons and courses
+// under them. Nobody is owner there. An address this file does not know
+// about is refused, so a new customer route is closed until it is added
+// here on purpose.
 
 import { ownerEmails } from './_secrets.js';
+import { MANAGE_PATH } from './_areas.js';
 
 const ID = '[A-Za-z0-9_-]+';
 
-// Pure: map an admin API path + method to the check it needs.
-// Returns { kind: 'any' | 'owner' | 'org' | 'event' | 'course', id? }
+// Pure: map a customer API path + method to the check it needs.
+// Returns { kind: 'any' | 'none' | 'org' | 'event' | 'course', id? }
 export function routeScope(pathname, method = 'GET') {
   const p = String(pathname || '').replace(/\/+$/, '');
-  const m = (re) => new RegExp(`^/api/admin${re}$`).exec(p);
+  const m = (re) => new RegExp(`^${MANAGE_PATH}/api${re}$`).exec(p);
   const M = String(method).toUpperCase();
   let r;
-  if (m('/me') || m('/formats')) return { kind: 'any' };
+  if (m('/(me|formats)')) return { kind: 'any' };
   if (m('/courses/(catalog|scorecard|search)')) return { kind: 'any' };
   if ((r = m(`/courses/(${ID})`))) return M === 'GET' ? { kind: 'any' } : { kind: 'course', id: r[1] };
-  if (m('/orgs')) return M === 'GET' ? { kind: 'any' } : { kind: 'owner' };
+  if (m('/orgs')) return M === 'GET' ? { kind: 'any' } : { kind: 'none' };
   if ((r = m(`/orgs/(${ID})(?:/.*)?`))) return { kind: 'org', id: r[1] };
   if ((r = m(`/events/(${ID})(?:/.*)?`))) return { kind: 'event', id: r[1] };
-  return { kind: 'owner' };
+  return { kind: 'none' };
 }
 
-
-// Works out the signed-in person's access.
+// Is this person an owner? Used by the owner area only.
 //
 // Owners: every email in the OWNER_EMAILS secret (FL-85; ADMIN_EMAILS is
 // the fallback name, see functions/_secrets.js), plus anyone with an
 // admin_users row whose role is 'owner'.
 //
 // Bootstrap (FL-85): only on this computer (opts.allowBootstrap, which the
-// admin lock sets for localhost alone) AND only on a brand new database
+// lock sets for localhost alone) AND only on a brand new database
 // (owner list empty, no owner row, no organizer in org_members) is the first
-// person to open the admin saved as owner, so local dev can get in. Anywhere
+// person to open the owner area saved as owner, so local dev can get in. Anywhere
 // else, the live site and previews included, an empty owner list with no
 // owner row is refused ("Owner not set up") instead of handing owner to
 // whoever signs in first.
-export async function resolveAccess(db, email, env = {}, opts = {}) {
+export async function resolveOwner(db, email, env = {}, opts = {}) {
   const e = String(email || '').toLowerCase();
   const owners = ownerEmails(env);
   if (e && owners.includes(e)) return { email: e, owner: true, orgIds: [] };
@@ -54,7 +55,7 @@ export async function resolveAccess(db, email, env = {}, opts = {}) {
     if (!Number(any?.n)) {
       const members = opts.allowBootstrap ? await db.prepare('SELECT COUNT(*) AS n FROM org_members').first() : null;
       if (!opts.allowBootstrap || Number(members?.n)) {
-        console.warn('admin: no owner set up and OWNER_EMAILS is empty; refusing to auto-claim owner');
+        console.warn('owner area: no owner set up and OWNER_EMAILS is empty; refusing to auto-claim owner');
         ownerMissing = true;
       } else {
         await db.prepare("INSERT OR IGNORE INTO admin_users (email, role) VALUES (?, 'owner')").bind(e).run();
@@ -64,22 +65,21 @@ export async function resolveAccess(db, email, env = {}, opts = {}) {
     }
   }
 
+  return { email: e, owner: false, orgIds: [], ...(ownerMissing ? { ownerMissing: true } : {}) };
+}
+
+// The organizations this person organizes. Used by the customer area only,
+// which never gives owner rights, whoever signs in.
+export async function resolveMember(db, email) {
+  const e = String(email || '').toLowerCase();
   const { results } = e
     ? await db.prepare('SELECT org_id FROM org_members WHERE email = ?').bind(e).all()
     : { results: [] };
-  const orgIds = (results || []).map((r) => r.org_id);
-  // FL-85: with no owner set up, organizers still reach their own
-  // organizations; only someone with none is told "Owner not set up".
-  if (ownerMissing && !orgIds.length) return { email: e, owner: false, orgIds, ownerMissing: true };
-  return { email: e, owner: false, orgIds };
+  return { email: e, owner: false, orgIds: (results || []).map((r) => r.org_id) };
 }
 
 // Returns null when allowed, else { status, message }.
 export async function checkScope(db, access, scope) {
-  if (access.owner) return null;
-  if (access.ownerMissing) {
-    return { status: 403, message: 'Owner not set up. Add the owner email to the OWNER_EMAILS secret.' };
-  }
   if (!access.orgIds.length) {
     return { status: 403, message: 'Your email is not set up for any organization yet. Ask Fairways Live to add you.' };
   }
@@ -101,6 +101,6 @@ export async function checkScope(db, access, scope) {
       if (!c) return { status: 404, message: 'Course not found' };
       return null;
     }
-    default: return deny;
+    default: return { status: 404, message: 'Not found' };
   }
 }

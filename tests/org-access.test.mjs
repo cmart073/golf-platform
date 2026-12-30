@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { routeScope, resolveAccess, checkScope } from '../functions/_org_access.js';
-import { onRequestPost as addMember, seatCap } from '../functions/api/admin/members/index.js';
+import { routeScope, resolveOwner, resolveMember, checkScope } from '../functions/_org_access.js';
+import { onRequestPost as addMember, seatCap } from '../functions/owner/api/members/index.js';
 
 let failed = 0;
 const queue = [];
@@ -12,34 +12,32 @@ const test = (name, fn) => queue.push([name, fn]);
 
 test('route rules', () => {
   const s = (p, m) => routeScope(p, m);
-  assert.deepEqual(s('/api/admin/me'), { kind: 'any' });
-  assert.deepEqual(s('/api/admin/orgs', 'GET'), { kind: 'any' });
-  assert.deepEqual(s('/api/admin/orgs', 'POST'), { kind: 'owner' });
-  assert.deepEqual(s('/api/admin/orgs/org_a1/events', 'POST'), { kind: 'org', id: 'org_a1' });
-  assert.deepEqual(s('/api/admin/orgs/org_a1/seasons/s1', 'DELETE'), { kind: 'org', id: 'org_a1' });
-  assert.deepEqual(s('/api/admin/events/evt_9/teams/tm_1/unlock', 'POST'), { kind: 'event', id: 'evt_9' });
-  assert.deepEqual(s('/api/admin/courses/catalog'), { kind: 'any' });
-  assert.deepEqual(s('/api/admin/courses/crs_1', 'GET'), { kind: 'any' });
-  assert.deepEqual(s('/api/admin/courses/crs_1', 'PATCH'), { kind: 'course', id: 'crs_1' });
-  assert.equal(s('/api/admin/leads').kind, 'owner');
-  assert.equal(s('/api/admin/settings/course-data', 'GET').kind, 'owner');
-  assert.equal(s('/api/admin/members', 'GET').kind, 'owner');
-  assert.equal(s('/api/admin/something-new').kind, 'owner');
+  assert.deepEqual(s('/manage/api/me'), { kind: 'any' });
+  assert.deepEqual(s('/manage/api/orgs', 'GET'), { kind: 'any' });
+  assert.deepEqual(s('/manage/api/orgs', 'POST'), { kind: 'none' });
+  assert.deepEqual(s('/manage/api/orgs/org_a1/events', 'POST'), { kind: 'org', id: 'org_a1' });
+  assert.deepEqual(s('/manage/api/orgs/org_a1/seasons/s1', 'DELETE'), { kind: 'org', id: 'org_a1' });
+  assert.deepEqual(s('/manage/api/events/evt_9/teams/tm_1/unlock', 'POST'), { kind: 'event', id: 'evt_9' });
+  assert.deepEqual(s('/manage/api/courses/catalog'), { kind: 'any' });
+  assert.deepEqual(s('/manage/api/courses/crs_1', 'GET'), { kind: 'any' });
+  assert.deepEqual(s('/manage/api/courses/crs_1', 'PATCH'), { kind: 'course', id: 'crs_1' });
+  // Not in the customers' API: owner work, a new route nobody listed, and
+  // anything outside /manage/api.
+  for (const p of ['leads', 'settings/course-data', 'members', 'free-retention', 'something-new', 'orgs/../leads', '']) assert.equal(s(`/manage/api/${p}`).kind, 'none', p);
+  for (const p of ['/owner/api/orgs', '/owner/api/orgs/org_a1', '/api/admin/orgs', '/x/manage/api/orgs', '/manage/apiorgs']) assert.equal(s(p).kind, 'none', p);
 });
 
-// Every admin route file must map to a rule on purpose: anything that falls
-// to 'owner' by default is listed here, so a new route is never opened by
-// accident and never closed without notice.
-test('every admin route has a known rule', () => {
-  const ownerOnly = new Set(['/api/admin/leads', '/api/admin/free-retention', '/api/admin/settings/course-data', '/api/admin/members', '/api/admin/members/X', '/api/admin/leads/X/approve', '/api/admin/leads/X/welcome']);
+// Every customer route file must map to a rule on purpose, so a new route is
+// never opened by accident and never shut without notice.
+test('every customer route has a rule', () => {
   const files = [];
   const walk = (d) => readdirSync(d).forEach((f) => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); });
-  walk('functions/api/admin');
+  walk('functions/manage/api');
+  assert.ok(files.length > 40, 'routes found');
   for (const f of files) {
-    if (!f.endsWith('.js') || f.includes('_middleware')) continue;
+    if (!f.endsWith('.js') || f.endsWith('[[path]].js')) continue;
     const route = '/' + f.replace(/^functions\//, '').replace(/\.js$/, '').replace(/\/index$/, '').replace(/\[[^\]]+\]/g, 'X');
-    const kind = routeScope(route, 'GET').kind;
-    if (kind === 'owner') assert.ok(ownerOnly.has(route), `${route} is owner-only by default; add a rule or list it`);
+    assert.notEqual(routeScope(route, 'GET').kind, 'none', `${route} has no rule in functions/_org_access.js, so it answers "not found"`);
   }
 });
 
@@ -67,33 +65,29 @@ function fakeDb({ owners = [], members = [], events = {}, courses = {} } = {}) {
 
 test('on localhost, first person in becomes the owner; the next does not', async () => {
   const db = fakeDb();
-  const a = await resolveAccess(db, 'Chris@Example.com', {}, { allowBootstrap: true });
+  const a = await resolveOwner(db, 'Chris@Example.com', {}, { allowBootstrap: true });
   assert.equal(a.owner, true);
   assert.equal(a.claimed, true);
-  const b = await resolveAccess(db, 'someone@else.com', {}, { allowBootstrap: true });
+  const b = await resolveOwner(db, 'someone@else.com', {}, { allowBootstrap: true });
   assert.equal(b.owner, false);
-  assert.deepEqual(b.orgIds, []);
 });
 
 test('ADMIN_EMAILS names the owners and stops the first-in claim', async () => {
   const db = fakeDb();
-  const a = await resolveAccess(db, 'stranger@x.com', { ADMIN_EMAILS: 'boss@x.com' });
+  const a = await resolveOwner(db, 'stranger@x.com', { ADMIN_EMAILS: 'boss@x.com' });
   assert.equal(a.owner, false);
   assert.equal(db.admin.size, 0);
-  assert.equal((await resolveAccess(db, 'BOSS@x.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, true);
+  assert.equal((await resolveOwner(db, 'BOSS@x.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, true);
 });
 
 test('FL-43: no owner row and organizers exist: nobody is made owner', async () => {
   const db = fakeDb({ members: [{ email: 'pat@club.com', org_id: 'org_a' }] });
-  const stranger = await resolveAccess(db, 'stranger@x.com');
+  const stranger = await resolveOwner(db, 'stranger@x.com');
   assert.equal(stranger.owner, false);
   assert.equal(stranger.ownerMissing, true);
   assert.equal(db.admin.size, 0, 'nothing inserted');
-  const blocked = await checkScope(db, stranger, { kind: 'any' });
-  assert.equal(blocked.status, 403);
-  assert.match(blocked.message, /Owner not set up/);
-  const pat = await resolveAccess(db, 'pat@club.com');
-  assert.equal(pat.owner, false);
+  assert.equal((await resolveOwner(db, 'pat@club.com')).owner, false);
+  const pat = await resolveMember(db, 'Pat@Club.com');
   assert.deepEqual(pat.orgIds, ['org_a'], 'FL-85: organizers keep their own organization');
   assert.equal(await checkScope(db, pat, { kind: 'org', id: 'org_a' }), null);
   assert.equal(db.admin.size, 0);
@@ -101,7 +95,7 @@ test('FL-43: no owner row and organizers exist: nobody is made owner', async () 
 
 test('FL-85: away from localhost, an empty database still makes nobody owner', async () => {
   const db = fakeDb();
-  const a = await resolveAccess(db, 'first@x.com');
+  const a = await resolveOwner(db, 'first@x.com');
   assert.equal(a.owner, false);
   assert.equal(a.ownerMissing, true);
   assert.equal(db.admin.size, 0);
@@ -109,33 +103,34 @@ test('FL-85: away from localhost, an empty database still makes nobody owner', a
 
 test('FL-43: ADMIN_EMAILS set and no owner row: listed email is owner, another email is not inserted', async () => {
   const db = fakeDb({ members: [{ email: 'pat@club.com', org_id: 'org_a' }] });
-  assert.equal((await resolveAccess(db, 'boss@x.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, true);
-  const pat = await resolveAccess(db, 'pat@club.com', { ADMIN_EMAILS: 'boss@x.com' });
-  assert.equal(pat.owner, false);
-  assert.deepEqual(pat.orgIds, ['org_a']);
+  assert.equal((await resolveOwner(db, 'boss@x.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, true);
+  assert.equal((await resolveOwner(db, 'pat@club.com', { ADMIN_EMAILS: 'boss@x.com' })).owner, false);
   assert.equal(db.admin.size, 0);
 });
 
 test('FL-85: the owner list is a secret, not a wrangler.toml value (repo is public)', async () => {
   const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   assert.ok(!/^\s*(ADMIN_EMAILS|OWNER_EMAILS|MAIL_TO_ADDRESS)\s*=/m.test(toml), 'owner list or mail address written in wrangler.toml');
-  assert.equal((await resolveAccess(fakeDb({}), 'boss@x.com', { OWNER_EMAILS: 'boss@x.com' })).owner, true);
+  assert.equal((await resolveOwner(fakeDb({}), 'boss@x.com', { OWNER_EMAILS: 'boss@x.com' })).owner, true);
 });
 
 test('organizer sees only their organization', async () => {
   const db = fakeDb({ owners: ['chris@x.com'], members: [{ email: 'pat@club.com', org_id: 'org_a' }], events: { evt_a: 'org_a', evt_b: 'org_b' }, courses: { crs_b: 'org_b' } });
-  const pat = await resolveAccess(db, 'pat@club.com');
+  const pat = await resolveMember(db, 'pat@club.com');
   assert.deepEqual(pat, { email: 'pat@club.com', owner: false, orgIds: ['org_a'] });
   assert.equal(await checkScope(db, pat, { kind: 'org', id: 'org_a' }), null);
   assert.equal((await checkScope(db, pat, { kind: 'org', id: 'org_b' })).status, 403);
   assert.equal(await checkScope(db, pat, { kind: 'event', id: 'evt_a' }), null);
   assert.equal((await checkScope(db, pat, { kind: 'event', id: 'evt_b' })).status, 403);
-  assert.equal((await checkScope(db, pat, { kind: 'owner' })).status, 403);
+  assert.equal((await checkScope(db, pat, { kind: 'none' })).status, 404);
   assert.equal(await checkScope(db, pat, { kind: 'course', id: 'crs_b' }), null);
-  const nobody = await resolveAccess(db, 'nobody@x.com');
+  const nobody = await resolveMember(db, 'nobody@x.com');
   assert.equal((await checkScope(db, nobody, { kind: 'any' })).status, 403);
-  const chris = await resolveAccess(db, 'chris@x.com');
-  assert.equal(await checkScope(db, chris, { kind: 'event', id: 'evt_b' }), null);
+  // FL-91: the owner has no special rights in the customer area.
+  const chris = await resolveMember(db, 'chris@x.com');
+  assert.equal(chris.owner, false);
+  assert.equal((await checkScope(db, chris, { kind: 'event', id: 'evt_b' })).status, 403);
+  for (const scope of [{ kind: 'event', id: 'evt_b' }, { kind: 'org', id: 'org_b' }]) assert.equal((await checkScope(db, { ...pat, owner: true }, scope)).status, 403, 'an owner flag changes nothing here');
 });
 
 test('organizer logins stop at the Access seat cap', async () => {
@@ -153,7 +148,7 @@ test('organizer logins stop at the Access seat cap', async () => {
     st.run = async () => { inserted++; emails.add(st.a[2]); return {}; };
     return st;
   } };
-  const post = (email) => addMember({ env: { DB: db, ACCESS_SEAT_CAP: '3' }, request: new Request('https://x/api/admin/members', { method: 'POST', body: JSON.stringify({ org_id: 'org_a', email }) }) });
+  const post = (email) => addMember({ env: { DB: db, ACCESS_SEAT_CAP: '3' }, request: new Request('https://x/owner/api/members', { method: 'POST', body: JSON.stringify({ org_id: 'org_a', email }) }) });
   assert.equal((await post('c@x.com')).status, 201);
   assert.equal((await post('d@x.com')).status, 409);
   assert.equal((await post('a@x.com')).status, 201, 'an email that already has a seat can join another org');

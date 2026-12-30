@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { computeGameResults, getHoleOrder, readSkinsCarryover, setSkinsCarryover } from '../functions/_game_scoring.js';
 import { cleanStart, createGroupRound } from '../functions/_free_start.js';
 import { GAME_GUIDE, guideFor } from '../functions/_game_guide.js';
-import { onRequestPost as saveGameSettings } from '../functions/api/admin/events/[eventId]/game-settings.js';
+import { onRequestPost as saveGameSettings } from '../functions/manage/api/events/[eventId]/game-settings.js';
 
 let failed = 0;
 async function test(name, fn) {
