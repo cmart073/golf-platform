@@ -17,7 +17,7 @@ if (import.meta.env.PROD) {
   const report = (message, stack) => {
     if (sent >= 3) return;
     sent += 1;
-    const body = JSON.stringify({ page: location.pathname.replace(/\/(score|match)\/[^/]+/, '/$1/…'), message: String(message).slice(0, 500), stack: String(stack || '').slice(0, 1000) });
+    const body = JSON.stringify({ page: location.pathname.replace(/\/(score|match|roster)\/[^/]+/, '/$1/…'), message: String(message).slice(0, 500), stack: String(stack || '').slice(0, 1000) });
     try {
       if (!navigator.sendBeacon?.('/api/public/client-error', new Blob([body], { type: 'application/json' }))) {
         fetch('/api/public/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});

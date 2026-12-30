@@ -29,10 +29,10 @@ let sentInWindow = 0;
 
 const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
 
-// Scorer and match links are bearer tokens: never put them in an alert.
+// Scorer, match and roster links are bearer tokens: never put them in an alert.
 export function maskTokens(text) {
   return String(text)
-    .replace(/\/(score|match)\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, kind, sub) => `/${kind}/${sub || ''}…`)
+    .replace(/\/(score|match|roster)\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, kind, sub) => `/${kind}/${sub || ''}…`)
     .replace(/\/api\/score\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, sub) => `/api/score/${sub || ''}…`);
 }
 
@@ -54,7 +54,7 @@ function hostOf(context) {
 // hold: false = don't keep a refused alert (tests of the alerts themselves).
 export function reportError(context, where, error, { hold = true } = {}) {
   const detail = maskTokens(String(error?.stack || error?.message || error).slice(0, 1500));
-  const place = maskTokens(where);
+  const place = maskTokens(where).slice(0, 300); // a huge address must not push the error out
   console.error(`[fairways-live] ${place}: ${detail}`);
 
   const env = context?.env || {};

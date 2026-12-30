@@ -2,9 +2,8 @@
 // own tests don't cover. The real endpoints and the real monitor on a real
 // SQLite database, a made-up clock and a made-up ntfy. Nothing leaves here.
 //
-// On b9af3cc: FAIL "slow ntfy" (blocks the release) and two that can wait
-// (version file, 3-day limit). Everything else passes. Not in `npm test`
-// yet: add it there with the fix.
+// On b9af3cc five failed: "slow ntfy" (three), the version file and the
+// 3-day limit. All pass since the fix, and it is part of `npm test`.
 // Run: node tests/alert-retry-gaps.test.mjs
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
