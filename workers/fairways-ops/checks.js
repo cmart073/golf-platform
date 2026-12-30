@@ -17,6 +17,8 @@ export const LABELS = {
   sweep: 'Free 72-hour sweep',
   mail: 'request email Worker',
   alerts: 'phone alerts setting',
+  site_alerts: 'site alert test',
+  alert_queue: 'alerts waiting for ntfy',
 };
 
 export function short(text) {

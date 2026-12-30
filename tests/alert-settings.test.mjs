@@ -355,7 +355,8 @@ await test('no wrangler.toml sets a topic, owner list or mail address', () => {
 });
 
 await test('code never writes a literal ntfy topic', () => {
-  const hits = tracked.filter((f) => /^(functions|workers|src|scripts)\//.test(f) && /ntfy\.sh\/[A-Za-z0-9_-]/.test(text(f)));
+  // ntfy's health address is the one exception: it is no alert name (FL-87).
+  const hits = tracked.filter((f) => /^(functions|workers|src|scripts)\//.test(f) && /ntfy\.sh\/[A-Za-z0-9_-]/.test(text(f).replaceAll("https://ntfy.sh/v1/health'", '')));
   assert.deepEqual(hits, []);
 });
 

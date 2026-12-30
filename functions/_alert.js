@@ -15,7 +15,11 @@
 // To keep the phone quiet: the same error is sent once per 10 minutes, at
 // most 6 alerts go out per 10 minutes per Worker instance, scorecard links
 // are masked, and preview deployments never push.
+//
+// An alert ntfy does not take is kept in the database and sent again by the
+// fairways-ops monitor until ntfy accepts it (functions/_alert_queue.js).
 import { alertTopic } from './_secrets.js';
+import { pushNtfy, holdSiteAlert, accepted, whyNot } from './_alert_queue.js';
 
 const recent = new Map();
 const QUIET_MS = 10 * 60 * 1000;
@@ -25,10 +29,10 @@ let sentInWindow = 0;
 
 const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
 
-// Scorer and match links are bearer tokens: never put them in an alert.
+// Scorer, match and roster links are bearer tokens: never put them in an alert.
 export function maskTokens(text) {
   return String(text)
-    .replace(/\/(score|match)\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, kind, sub) => `/${kind}/${sub || ''}…`)
+    .replace(/\/(score|match|roster)\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, kind, sub) => `/${kind}/${sub || ''}…`)
     .replace(/\/api\/score\/(match\/)?[A-Za-z0-9_-]{6,}/g, (_, sub) => `/api/score/${sub || ''}…`);
 }
 
@@ -47,9 +51,10 @@ function hostOf(context) {
   try { return new URL(context.request.url).hostname; } catch { return ''; }
 }
 
-export function reportError(context, where, error) {
+// hold: false = don't keep a refused alert (tests of the alerts themselves).
+export function reportError(context, where, error, { hold = true } = {}) {
   const detail = maskTokens(String(error?.stack || error?.message || error).slice(0, 1500));
-  const place = maskTokens(where);
+  const place = maskTokens(where).slice(0, 300); // a huge address must not push the error out
   console.error(`[fairways-live] ${place}: ${detail}`);
 
   const env = context?.env || {};
@@ -62,25 +67,12 @@ export function reportError(context, where, error) {
   const text = `${place}\n${detail.slice(0, 600)}`;
   const sends = [];
   if (topic) {
-    sends.push(fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-      method: 'POST',
-      headers: {
-        Title: 'Fairways Live error',
-        Priority: 'high',
-        Tags: 'warning,golf',
-        Click: 'https://dash.cloudflare.com/',
-      },
-      body: text,
-    }).then(async (r) => {
-      const out = { ntfy: r.status };
-      if (!r.ok) {
-        out.ntfy_body = (await r.text()).slice(0, 300);
-        console.error(`[fairways-live] ntfy answered ${r.status}: ${out.ntfy_body}`);
+    sends.push(pushNtfy(env, { title: 'Fairways Live error', body: text, click: 'https://dash.cloudflare.com/' }).then(async (r) => {
+      if (!accepted(r)) {
+        console.error(`[fairways-live] ntfy did not take an alert: ${r.ntfy_error || whyNot(r)}`);
+        if (hold && env.DB) r.held = await holdSiteAlert(env.DB, { place, text, why: whyNot(r) });
       }
-      return out;
-    }).catch((e) => {
-      console.error(`[fairways-live] ntfy failed: ${e?.message || e}`);
-      return { ntfy_error: String(e?.message || e).slice(0, 200) };
+      return r;
     }));
   }
   if (hook) {
@@ -94,6 +86,19 @@ export function reportError(context, where, error) {
   const all = Promise.all(sends).then((rs) => Object.assign({}, ...rs));
   if (context?.waitUntil) context.waitUntil(all);
   return all;
+}
+
+// The monitor's test after each release: one quiet push that says the site's
+// own alerts reach the phone. Same sending code and alert name as a real
+// error; live site only, never kept.
+export function sendAlertTest(context) {
+  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  return pushNtfy(context?.env || {}, {
+    title: 'Fairways Live: site alerts on',
+    body: 'The website can reach this phone. Nothing is wrong.',
+    priority: 'low',
+    tags: 'white_check_mark,golf',
+  });
 }
 
 // One short summary of a booking request, used in the email body to Chris

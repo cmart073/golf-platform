@@ -13,7 +13,7 @@
 // Restore: scripts/restore-backup.mjs, steps in docs/operations.md
 // "Backups and restore". The ntfy push carries counts only, no names.
 import { PAID_ORGS_SQL } from '../../functions/_free_retention.js';
-import { alertTopic } from '../../functions/_secrets.js';
+import { deliver } from './push.js';
 
 export const BACKUP_TTL_SEC = 60 * 24 * 3600;
 export const MAX_BYTES = 20 * 1024 * 1024; // KV values cap at 25 MiB
@@ -92,12 +92,9 @@ export function backupKey(nowMs = Date.now()) {
   return `backup/${new Date(nowMs).toISOString().slice(0, 10)}.json.gz`;
 }
 
-async function ntfy(env, title, body, fetchFn) {
-  const topic = alertTopic(env);
-  if (!topic) return;
-  try {
-    await fetchFn(`https://ntfy.sh/${encodeURIComponent(topic)}`, { method: 'POST', headers: { Title: title, Tags: 'floppy_disk' }, body });
-  } catch { /* alerting must never break the job */ }
+// Kept and sent again if ntfy refuses it (push.js); never breaks the job.
+async function ntfy(env, title, body, fetchFn, nowIso) {
+  try { await deliver(env, 'backup', { title, body, priority: 'default', tags: 'floppy_disk' }, fetchFn, nowIso); } catch { /* logged there */ }
 }
 
 async function saveState(db, ok, detail, nowIso) {
@@ -128,7 +125,7 @@ export async function runBackup(env, { nowMs = Date.now(), fetchFn = fetch } = {
     if (bytes.byteLength > MAX_BYTES) {
       const detail = `backup too big: ${bytes.byteLength} bytes, ${rows} rows, nothing written`;
       await saveState(env.DB, false, detail, nowIso);
-      await ntfy(env, 'Fairways Live: backup too big', detail, fetchFn);
+      await ntfy(env, 'Fairways Live: backup too big', detail, fetchFn, nowIso);
       return { ok: false, detail };
     }
     const key = backupKey(nowMs);
@@ -142,7 +139,7 @@ export async function runBackup(env, { nowMs = Date.now(), fetchFn = fetch } = {
   } catch (e) {
     const detail = `backup failed: ${String(e?.message || e).slice(0, 150)}`;
     if (env.DB) await saveState(env.DB, false, detail, nowIso);
-    await ntfy(env, 'Fairways Live: backup failed', detail, fetchFn);
+    await ntfy(env, 'Fairways Live: backup failed', detail, fetchFn, nowIso);
     return { ok: false, detail };
   }
 }
