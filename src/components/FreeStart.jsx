@@ -106,9 +106,7 @@ export function FreeRoundReady({ round, onAnother }) {
         When you're done, tap Finish round to lock the scores.{' '}
         {round.plan === 'trip'
           ? 'Then start the next day from the same scorecard, up to 4 days within one week. Playing later? Your week starts with your first score.'
-          : round.held_until
-            ? 'Your rounds stay all season. Next time, tap Rematch on the same scorecard.'
-            : 'Next time, start a new free round, or upgrade to keep your group and its season.'}
+          : 'Next time, start a new free round, or upgrade to keep your group and its season.'}
         {onAnother && <> Not your group? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
       </p>
       {round.held_until
