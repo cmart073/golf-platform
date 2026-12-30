@@ -1,7 +1,9 @@
 // FL-71: FAQ and the pages people search for. Run: node tests/buddy-pages.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { SEO_PAGES, SEO_PATHS } from '../functions/_seo_pages.js';
+import { SEO_PAGES, SEO_PATHS, FREE_ROUND_GAMES, FOURSOME_CTA } from '../functions/_seo_pages.js';
+import { FREE_GAMES, FREE_MAX_PLAYERS } from '../functions/_free_start.js';
+import { GROUP_PLANS } from '../functions/_season.js';
 import { GAME_GUIDE } from '../functions/_game_guide.js';
 
 const t = (name, fn) => { fn(); console.log('PASS', name); };
@@ -21,6 +23,23 @@ t('five pages, each with its own title and description', () => {
     assert.ok(existsSync(new URL(`../functions${p}.js`, import.meta.url)), `${p} function`);
   }
   assert.match(SEO_PAGES['/golf-trips'].description, /\$99/);
+});
+
+// FL-92: Nassau and wolf aren't in Free, so no page may offer them as free.
+t('each page sends people to a plan that has its games', () => {
+  assert.deepEqual([...FREE_ROUND_GAMES].sort(), [...FREE_GAMES, 'skins'].sort(), 'the same games the Free start takes');
+  assert.equal(FOURSOME_CTA, `Get Foursome, $${GROUP_PLANS.foursome.price} a season`);
+  for (const p of SEO_PATHS) {
+    const pg = SEO_PAGES[p];
+    if (pg.cta === 'free') assert.ok(FREE_ROUND_GAMES.includes(pg.games[0]), `${p} is about a game Free has`);
+    const paid = pg.games.filter((g) => !FREE_ROUND_GAMES.includes(g));
+    if (pg.cta !== 'trip' && paid.length) {
+      assert.ok(pg.description.includes(`$${GROUP_PLANS.foursome.price} a season`), `${p} says what ${paid} costs`);
+    }
+    if (pg.cta === 'foursome') assert.ok(pg.plan_note.includes('Free rounds have'), p);
+  }
+  assert.equal(FREE_MAX_PLAYERS, 4);
+  assert.equal(SEO_PAGES['/nassau'].cta, 'foursome');
 });
 
 t('sitemap, routes and the app router list them; no noindex', () => {
