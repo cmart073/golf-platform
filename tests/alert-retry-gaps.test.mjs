@@ -2,9 +2,8 @@
 // own tests don't cover. The real endpoints and the real monitor on a real
 // SQLite database, a made-up clock and a made-up ntfy. Nothing leaves here.
 //
-// On b9af3cc: FAIL "slow ntfy" (blocks the release) and two that can wait
-// (version file, 3-day limit). Everything else passes. Not in `npm test`
-// yet: add it there with the fix.
+// On b9af3cc five failed: "slow ntfy" (three), the version file and the
+// 3-day limit. All pass since the fix, and it is part of `npm test`.
 // Run: node tests/alert-retry-gaps.test.mjs
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -29,16 +28,24 @@ function d1() {
   o.prepare = (s) => st(s); return o;
 }
 function world({ build = 'aaa1111-k1', siteTopic = TOPIC } = {}) {
-  const w = { db: d1(), ntfy: 200, home: 200, build, version: null, phone: [], tried: 0, siteTopic, t: Math.max(clock ?? 0, Date.UTC(2027, 0, 5, 18, 0)) + 36e5, ip: 0, opsTopic: TOPIC };
+  const w = { asked: 0, health: undefined, db: d1(), ntfy: 200, home: 200, build, version: null, phone: [], tried: 0, siteTopic, t: Math.max(clock ?? 0, Date.UTC(2027, 0, 5, 18, 0)) + 36e5, ip: 0, opsTopic: TOPIC };
   clock = w.t;
   w.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
+    // The health question is no message: own answer (w.health), own count.
+    if (u.hostname === 'ntfy.sh' && u.pathname === '/v1/health') {
+      w.asked++; assert.ok(!JSON.stringify([String(url), init]).includes('madeup'), 'the alert name is in the health question');
+      const h = w.health ?? (['late', 'none'].includes(w.ntfy) ? 'none' : typeof w.ntfy === 'number' ? w.ntfy : 200);
+      if (h === 'none') throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+      return new Response('{}', { status: h });
+    }
     if (u.hostname === 'ntfy.sh') {
       w.tried++; const p = { topic: u.pathname.slice(1), title: init.headers.Title, pr: init.headers.Priority, body: String(init.body), at: (clock - w.t0) / 60000 };
       const a = typeof w.ntfy === 'function' ? w.ntfy(p) : w.ntfy;
       await new Promise((r) => setImmediate(r));
       if (a === 'late') { w.phone.push(p); throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); }
       if (a === 'none') throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+      if (a >= 9000) { w.phone.push(p); return new Response('{}', { status: a - 9000 }); } // took it, then said it failed
       if (a < 300) w.phone.push(p);
       return new Response('{}', { status: a });
     }
@@ -142,6 +149,49 @@ await test('alert name changed while alerts wait: they go to the new name only',
   const w = await start(); w.ntfy = 522; await w.crash(`moved ${++k}`);
   w.opsTopic = 'madeup-second-topic-Kd8Wq2Lp5Zx7Vb'; w.ntfy = 200; await w.tick(5, true);
   assert.deepEqual(w.phone.filter((p) => /moved \d/.test(p.body)).map((p) => p.topic), [w.opsTopic]);
+});
+
+// ---- Recheck of c451060: pauses, health question, longer waits --------------------
+const known = async (name, fn) => { try { await fn(); say('PASS', name, '(was known to fail, can move up)'); } catch (e) { say('KNOWN, can wait:', name, '\n  ', e.message.split('\n')[0]); } };
+const times = (w, re) => w.phone.filter((p) => re.test(`${p.title}\n${p.body}`)).map((p) => p.at);
+
+for (const hours of [0.5, 2, 5, 13, 25]) {
+  await test(`ntfy silent for ${hours} hours, then fine: outage and error arrive within 10 minutes, once`, async () => {
+    const w = await start(); w.ntfy = 'none'; w.home = 503; await w.crash(`quiet ${++k}`);
+    for (let i = 0; i < hours * 12; i++) await w.tick(5, i % 3 === 0);
+    const back = (clock - w.t0) / 60000; w.ntfy = 200; for (let i = 0; i < 80; i++) await w.tick();
+    for (const re of [/page down/, /quiet \d/]) { const a = times(w, re); assert.equal(a.length, 1); assert.ok(a[0] - back <= 10, `${re} ${a[0] - back} min late`); }
+  });
+}
+await test('health fine but messages never answered: at most 12 copies the first day, 4 a day after', async () => {
+  const w = await start(); w.ntfy = 'late'; w.health = 200; w.home = 503; for (let i = 0; i < 864; i++) await w.tick(5, i % 3 === 0);
+  const a = times(w, /page down/); const per = [0, 1, 2].map((d) => a.filter((x) => x >= d * 1440 && x < (d + 1) * 1440).length);
+  assert.ok(per[0] <= 12 && per[1] <= 4 && per[2] <= 4, per.join(', '));
+});
+await test('an old alert in its long pause never holds back a new outage or its "back up"', async () => {
+  const w = await start(); w.ntfy = 'none'; w.health = 200; await w.crash(`old ${++k}`); w.home = 503; for (let i = 0; i < 100; i++) await w.tick();
+  w.ntfy = 200; w.health = 'none'; w.home = 200; const t = (clock - w.t0) / 60000; await w.tick();
+  const last = w.phone.at(-1); assert.match(last.title, /home page back up/); assert.match(last.body, /failed twice/); assert.equal(last.at - t, 5);
+});
+await test('longest wait of all (8 unanswered tries, then ntfy fine): never more than 6 hours', async () => {
+  const w = await start(); w.ntfy = 'none'; w.health = 200; w.home = 503; for (let i = 0; i < 144; i++) await w.tick();
+  const t = (clock - w.t0) / 60000; w.ntfy = 200; for (let i = 0; i < 80; i++) await w.tick(); const a = times(w, /page down/);
+  assert.equal(a.length, 1); assert.ok(a[0] - t <= 360, `${a[0] - t} min`);
+});
+await test('a monitor run that starts while the last one is still sending: at most one extra copy', async () => {
+  const w = await start(); w.ntfy = 522; await w.crash(`mid ${++k}`); w.ntfy = 200; let go; const held = new Promise((r) => { go = r; }); let first = true;
+  const slow = async (u, i) => { if (String(u).includes('madeup') && first) { first = false; await held; } return w.fetch(u, i); };
+  const run = () => { clock += 3e5; return ops.runChecks(w.env(), { fetcher: slow, nowIso: new Date(clock).toISOString() }); };
+  const a = run(); await new Promise((r) => setTimeout(r, 30)); await run(); go(); await a; await w.tick();
+  assert.ok(w.count(/mid \d/) >= 1 && w.count(/mid \d/) <= 2, `${w.count(/mid \d/)}`); assert.equal(w.rows().length, 0);
+});
+await known('ntfy takes the alert but answers with an error status (500, 502, 504): a few copies a day, not hundreds', async () => {
+  const w = await start(); w.ntfy = 9502; w.home = 503; for (let i = 0; i < 288; i++) await w.tick();
+  assert.ok(w.count(/page down/) <= 12, `${w.count(/page down/)} copies in 24 hours`);
+});
+await known('a new build whose version file can never be read does not keep saying ok', async () => {
+  const w = await start(); w.build = 'bbb2222-k2'; w.version = () => new Response('x', { status: 403 }); for (let i = 0; i < 288; i++) await w.tick();
+  assert.notEqual(w.row('site_alerts').status, 'ok', 'row says ok for the old build, last written 24 hours ago');
 });
 
 // ---- 9,000 runs of made-up trouble ---------------------------------------------------

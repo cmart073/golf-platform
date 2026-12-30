@@ -29,17 +29,20 @@ function testAnswer(result, extra = {}) {
 export async function onRequestPost(context) {
   const { request } = context;
   if (!sameOrigin(request)) return new Response(null, { status: 403 });
-  const limited = await hit(context.env.DB, `client-error:${clientIp(request)}`, 10, 600);
-  if (!limited.allowed) return new Response(null, { status: 429 });
   const body = (await readJson(request, 8000)) || {};
   const page = plain(body.page, 200);
   // The outage monitor's own test (workers/fairways-ops/site-test.js): with
-  // a valid proof that it knows the alert name, one quiet push goes out.
-  if (page === '/alert-test' && body.proof !== undefined) {
-    const proof = await checkProof(context.env, body.proof);
-    if (proof === 'match') return testAnswer(await sendAlertTest(context), { match: true });
-    return testAnswer({ skipped: proof === 'no topic' ? 'no destination' : 'proof does not match' }, { match: false });
+  // a valid proof that it knows the alert name, one quiet push goes out. It
+  // has its own limit: every Cloudflare Worker reaches the site from one
+  // shared address, so a stranger's Worker could use up the limit below.
+  const proof = page === '/alert-test' && body.proof !== undefined ? await checkProof(context.env, body.proof) : null;
+  if (proof === 'match') {
+    if (!(await hit(context.env.DB, 'alert-test:monitor', 10, 600)).allowed) return new Response(null, { status: 429 });
+    return testAnswer(await sendAlertTest(context), { match: true });
   }
+  const limited = await hit(context.env.DB, `client-error:${clientIp(request)}`, 10, 600);
+  if (!limited.allowed) return new Response(null, { status: 429 });
+  if (proof) return testAnswer({ skipped: proof === 'no topic' ? 'no destination' : 'proof does not match' }, { match: false });
   const message = plain(body.message || 'unknown', 500);
   const stack = plain(body.stack, 1000);
   const err = new Error(message);

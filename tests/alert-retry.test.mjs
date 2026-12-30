@@ -18,9 +18,14 @@ const TOPIC = 'madeup-retry-topic-Kd8Wq2Lp5Zx7Vb3N';
 const OTHER = 'madeup-other-topic-Hs4Jm9Tc6Rf1Yg8P';
 console.error = () => {}; console.warn = () => {}; console.log = ((l) => (...a) => { if (/^(PASS|FAIL|alert-retry)/.test(String(a[0]))) l(...a); })(console.log);
 
+// The site sends at most 6 alerts per 10 minutes, so each test starts 11
+// minutes after the one before.
+let ahead = 0; const RealDate = Date;
+globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + ahead); } static now() { return RealDate.now() + ahead; } };
+
 let passed = 0; let failed = 0;
 async function test(name, fn) {
-  _resetMemory();
+  _resetMemory(); ahead += 11 * 60000;
   try { await fn(); passed++; console.log('PASS', name); } catch (e) { failed++; console.log('FAIL', name, '\n  ', e.message); }
 }
 
@@ -46,14 +51,21 @@ const row = (db, id) => db.raw.prepare('SELECT * FROM monitor_state WHERE check_
 // One made-up world: the site (real endpoints), ntfy (takes or refuses) and
 // the monitor, all on one database.
 function world({ siteTopic = TOPIC, opsTopic = TOPIC, build = 'abc1234-k1' } = {}) {
-  const w = { db: d1(), ntfy: 200, home: 200, build, siteTopic, opsTopic, pushes: [], accepted: [], siteCalls: [], nip: 0, t: Date.now() };
+  const w = { db: d1(), ntfy: 200, home: 200, build, siteTopic, opsTopic, pushes: [], accepted: [], siteCalls: [], nip: 0, asked: 0, t: Date.now() };
   w.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
+    if (u.hostname === 'ntfy.sh' && u.pathname === '/v1/health') { // a question, never a message
+      w.asked++;
+      assert.ok(!init.body && !init.method, 'the health question sends nothing');
+      if (['no answer', 'late'].includes(w.ntfy)) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+      return new Response('{}', { status: typeof w.ntfy === 'number' ? w.ntfy : 200 });
+    }
     if (u.hostname === 'ntfy.sh') {
       const p = { topic: decodeURIComponent(u.pathname.slice(1)), title: init.headers.Title, priority: init.headers.Priority, body: String(init.body) };
       w.pushes.push(p);
       const answer = typeof w.ntfy === 'function' ? w.ntfy(p) : w.ntfy;
-      if (answer === 'no answer') throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+      if (answer === 'late') w.accepted.push(p); // ntfy took it, we never heard
+      if (answer === 'late' || answer === 'no answer') throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
       if (answer < 300) w.accepted.push(p);
       return new Response('{}', { status: answer });
     }
@@ -278,6 +290,82 @@ await test('the build writes a build id and says not to cache it', async () => {
   plugin.generateBundle.call({ emitFile: (f) => files.push(f) });
   assert.equal(files[0].fileName, 'version.json');
   assert.match(JSON.parse(files[0].source).build, /^[a-z0-9-]{3,40}$/);
+});
+
+// ---- After Test Guy's and Review Guy's checks (Dec 29) ------------------------
+await test('ntfy takes an alert but never answers in time: one copy while it is slow, one more when it recovers', async () => {
+  const w = world(); await settled(w); w.ntfy = 'late'; w.home = 503;
+  const msg = uniq('slow one'); await w.crash(msg);
+  for (let i = 0; i < 60; i++) { await w.tick(); if (i % 4 === 0) _resetMemory(); }
+  assert.equal(w.accepted.filter((p) => p.body.includes(msg)).length, 1, 'site error while slow');
+  assert.equal(w.accepted.filter((p) => /page down/.test(p.title)).length, 1, 'outage while slow');
+  w.ntfy = 200; for (let i = 0; i < 5; i++) await w.tick();
+  assert.ok(w.accepted.filter((p) => p.body.includes(msg)).length <= 2); assert.equal(rows(w.db, 'waiting:%').length, 0);
+});
+await test('ntfy says healthy but every push stays unanswered: at most 12 copies a day', async () => {
+  const w = world(); await settled(w); w.ntfy = (p) => 'late'; w.home = 503; const msg = uniq('odd one'); await w.crash(msg);
+  for (let i = 0; i < 288; i++) { await w.tick(); if (i % 3 === 0) _resetMemory(); }
+  for (const re of [new RegExp(msg), /page down/]) { const c = w.accepted.filter((p) => re.test(p.title + p.body)).length; assert.ok(c >= 1 && c <= 12, `${re}: ${c}`); }
+});
+await test('healthy but unanswered after a release: the two test messages stay under 12 a day as well', async () => {
+  const w = world(); w.ntfy = () => 'late';
+  for (let i = 0; i < 288; i++) { await w.tick(); if (i % 3 === 0) _resetMemory(); }
+  for (const re of [/outage alerts on/, /site alerts on/, /not proven/]) { const c = w.accepted.filter((p) => re.test(p.title)).length; assert.ok(c <= 12, `${re}: ${c}`); }
+});
+await test('no health question while nothing unanswered is waiting', async () => {
+  const w = world(); await settled(w); w.ntfy = 522; await w.crash(uniq('q')); await w.tick(); await w.tick();
+  assert.equal(w.asked, 0);
+});
+await test('a stranger using up the shared address limit does not stop the monitor testing the site', async () => {
+  const w = world(); const f = w.fetch;
+  const shared = (url, init = {}) => (String(url).includes('client-error') ? w.site(new Request(String(url), { method: init.method, body: init.body, headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '2a06:98c0:3600::103' } })) : f(url, init));
+  for (let i = 0; i < 12; i++) await shared('https://fairwayslive.com/api/public/client-error', { method: 'POST', body: JSON.stringify({ page: '/x', message: uniq('junk') }) });
+  await runChecks(w.env(), { fetcher: shared, nowIso: new Date(w.t).toISOString() });
+  assert.equal(row(w.db, 'site_alerts').status, 'ok');
+});
+await test('forged proofs still count against the stranger\'s own limit', async () => {
+  const w = world(); let last;
+  for (let i = 0; i < 12; i++) last = await w.site(new Request('https://fairwayslive.com/api/public/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.99.0.1' }, body: JSON.stringify({ page: '/alert-test', proof: { nonce: 'x', mac: 'y' } }) }));
+  assert.equal(last.status, 429); assert.equal(w.pushes.length, 0);
+});
+await test('a roster link\'s key is never in an alert, sent or waiting', async () => {
+  const w = world(); await settled(w); const KEY = 'RosterKey_9aBcDeFg';
+  await w.crash(uniq('r'), `/api/public/roster/${KEY}`); w.ntfy = 522; await w.crash(uniq('r'), `/api/public/roster/${KEY}`);
+  await w.fetch('https://fairwayslive.com/api/public/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: `/roster/${KEY}`, message: uniq('r') }) });
+  assert.equal(rows(w.db, 'waiting:site:%').length, 2);
+  assert.ok(!JSON.stringify([w.pushes, rows(w.db)]).includes(KEY));
+});
+await test('a very long address does not push the error text out of a late alert', async () => {
+  const w = world(); await settled(w); w.ntfy = 522; const msg = uniq('real reason'); await w.crash(msg, `/api/${'a'.repeat(9000)}`);
+  w.ntfy = 200; await w.tick(); assert.ok(w.accepted[0].body.includes(msg));
+});
+await test('more errors than can wait: the phone is told there were more', async () => {
+  const { holdSiteAlert } = await import('../functions/_alert_queue.js');
+  const w = world(); await settled(w); const said = [];
+  for (let i = 0; i < 25; i++) said.push(await holdSiteAlert(w.db, { place: 'GET /a', text: `GET /a\nserver #${i}#`, why: 'HTTP 522' }));
+  assert.equal(said.filter(Boolean).length, 20);
+  assert.equal(await holdSiteAlert(w.db, { place: 'GET /a', text: 'GET /a\nserver #3#', why: 'HTTP 522' }), true, 'one that waits already is still waiting');
+  for (let i = 0; i < 6; i++) await w.tick();
+  const all = w.accepted.map((p) => p.body).join('\n');
+  for (let i = 0; i < 20; i++) assert.ok(all.includes(`server #${i}#`));
+  assert.equal(all.match(/More server errors/g).length, 1);
+});
+await test('one message ntfy will not take does not hold back the others', async () => {
+  const w = world(); await settled(w); w.ntfy = 522; const bad = uniq('bad'); const good = uniq('good'); await w.crash(bad); await w.crash(good);
+  w.ntfy = (p) => (p.body.includes(bad) ? 400 : 200); await w.tick(); await w.tick();
+  assert.equal(w.accepted.filter((p) => p.body.includes(good)).length, 1); assert.equal(rows(w.db, 'waiting:%').length, 1);
+});
+await test('database and ntfy both failing: no line is lost and "down" is not the last word', async () => {
+  const w = world(); await settled(w); w.ntfy = 522; w.home = 503; await w.tick(); await w.tick(); // "down" waits in the table
+  w.db.broken = () => true; w.home = 200; await w.tick(); // "back up" only in memory
+  w.db.broken = null; w.ntfy = 200; await w.tick(); await w.tick();
+  let home = w.accepted.filter((p) => /home page/.test(p.title));
+  assert.match(home.at(-1).title, /back up/); assert.match(home.map((p) => p.body).join(), /failed twice/);
+  _resetMemory(); const v = world(); await settled(v); v.ntfy = 522; v.home = 503; await v.tick(); await v.tick();
+  v.db.broken = () => true; v.home = 200; v.ntfy = 200; await v.tick(); // "back up" gets out alone
+  v.db.broken = null; await v.tick(); await v.tick();
+  home = v.accepted.filter((p) => /home page/.test(p.title));
+  assert.match(home.at(-1).title, /back up/); assert.match(home.map((p) => p.body).join(), /failed twice/);
 });
 
 await test('runJobs still runs when the new parts throw', async () => {
