@@ -1,3 +1,4 @@
+@import './fonts/fonts.css';
 :root {
   --green-900: #14532d;
   --green-800: #166534;
@@ -2041,6 +2042,7 @@ html {
 .buddy-intro { font-size: 1.05rem; }
 .buddy-cta { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 1rem 0; }
 .buddy-game { margin: 1rem 0; }
+.buddy-paid { display: inline-block; margin: 0.25rem 0 0.5rem; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--green-800); background: var(--green-50); border: 1px solid var(--green-300); }
 .buddy-more { margin-top: 1.5rem; font-size: 0.92rem; }
 
 /* FL-84: scoring with no signal */

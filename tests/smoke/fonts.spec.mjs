@@ -116,7 +116,7 @@ test('F3 scorecard, leaderboard, TV and embed keep our letters', async ({ browse
       [`/score/${team.access_token}`, '.hole-btn', 'DM Sans'],
       [board, 'h1, h2', 'DM Serif Display'],
       [`${board}/tv`, '.tv-event-name', 'DM Serif Display'],
-      [`/embed${board}`, '.emb-page', 'DM Sans'],
+      [`/embed${board}`, '.emb-title', 'DM Sans'],
     ]) {
       await v.page.goto(p); await ours(v.page, at, family, p);
       await v.page.reload(); await ours(v.page, at, family, `${p} again`);

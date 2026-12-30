@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import {
   FOUNDING, FOUNDING_LINE, ONSITE_LINE, NONPROFIT_LINE, SEASON_ONSITE_LINE, SEASON_ONSITE_DAYS, EXTRA_ONSITE_DAY, ctToday, foundingOpen, nonprofitPrice, cleanDate,
-  defaultSeasonEnd, seasonState, endsWithin, longDate, shortDate, seasonCardNote, seasonOption,
+  defaultSeasonEnd, seasonState, endsWithin, longDate, shortDate, seasonCardNote, seasonOption, seasonCardPrice,
 } from '../functions/_pricing.js';
 import { GROUP_PLANS, planFor } from '../functions/_season.js';
 import { PLAN_FEATURES, checkEventLimit, OUTING_LIMIT_NOTE, loadPlanTerms } from '../functions/_plan_limits.js';
@@ -164,10 +164,16 @@ await t('dates, season state and labels', () => {
 await t('home page Course Season copy by date', () => {
   assert.equal(seasonCardNote(new Date('2027-02-01T12:00:00Z')), FOUNDING_LINE);
   assert.equal(seasonCardNote(new Date('2027-03-02T06:00:00Z')), null);
-  assert.deepEqual(seasonOption(new Date('2027-02-01T12:00:00Z')), { price: '$995', sub: 'Founding rate, 2027 season' });
+  // FL-92: same large price on the card and in the form, and both prices in both.
+  const [form, card] = [seasonOption(new Date('2027-02-01T12:00:00Z')), seasonCardPrice(new Date('2027-02-01T12:00:00Z'))];
+  assert.equal(form.price, '$995');
+  assert.equal(card.price, form.price);
+  assert.ok(form.sub.includes('$1,500') && form.sub.includes('March 1'), form.sub);
+  assert.ok(card.per.includes('$1,500') && card.per.includes('April 1 to October 31'), card.per);
   const after = seasonOption(new Date('2027-03-02T06:00:00Z'));
   assert.equal(after.price, '$1,500');
   assert.ok(!JSON.stringify(after).includes('995'), 'no $995 after the cutoff');
+  assert.deepEqual(seasonCardPrice(new Date('2027-03-02T06:00:00Z')), { price: '$1,500', per: 'April 1 to October 31' });
 });
 
 await t('Landing.jsx: copy comes from the pricing rules, no town, no hard-coded founding line', () => {

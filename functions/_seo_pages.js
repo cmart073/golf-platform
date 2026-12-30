@@ -5,13 +5,21 @@
 import { GROUP_PLANS } from './_season.js';
 
 const TRIP = GROUP_PLANS.trip;
+const FOURSOME = GROUP_PLANS.foursome;
+
+// FL-92: the games a Free round has (FREE_GAMES in _free_start.js, plus
+// skins). Any other game on these pages is marked "Foursome and up", and a
+// page about one sends people to Foursome (cta: 'foursome').
+// tests/buddy-pages.test.mjs keeps this list and the pages true.
+export const FREE_ROUND_GAMES = ['match_play', 'stroke_play', 'skins'];
+export const FOURSOME_CTA = `Get Foursome, $${FOURSOME.price} a season`;
 
 export const SEO_PAGES = {
   '/golf-groups': {
     title: 'Live scoring for golf groups',
-    description: 'Live scorecard and leaderboard for your golf group: match play, skins and Nassau on every phone. Free for up to 4 players, no app.',
+    description: `Live scorecard and leaderboard for your golf group: match play and skins free for up to 4 players, Nassau and wolf from $${FOURSOME.price} a season. No app.`,
     heading: 'Live scoring for your golf group',
-    intro: 'Type your names, text your buddies the leaderboard link, and everyone sees the scores, skins and who is up as you play. Free for up to four players, with no app and no account.',
+    intro: 'Type your names, text your buddies the leaderboard link, and everyone sees the scores, skins and who is up as you play. Match play, stroke play and skins are free for up to four players, with no app and no account.',
     games: ['match_play', 'skins', 'nassau', 'wolf'],
     cta: 'free',
   },
@@ -33,11 +41,12 @@ export const SEO_PAGES = {
   },
   '/nassau': {
     title: 'Nassau scoring',
-    description: 'Score a Nassau live: front 9, back 9 and overall match, with presses. On every phone in your group, no app.',
+    description: `Score a Nassau live: front 9, back 9 and overall match, with presses. On every phone in your group, no app. $${FOURSOME.price} a season.`,
     heading: 'Nassau, front, back and overall',
     intro: 'Three match play games in one round. The app keeps all three, and each press you add, as you play.',
+    plan_note: `Nassau comes with the paid group plans, from $${FOURSOME.price} a season for up to ${FOURSOME.players} players. Book now, and you can pick Nassau once Chris has set your group up. Free rounds have match play, stroke play and skins.`,
     games: ['nassau'],
-    cta: 'free',
+    cta: 'foursome',
   },
   '/golf-trips': {
     title: 'Golf trip leaderboard',

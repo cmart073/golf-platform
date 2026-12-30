@@ -121,8 +121,15 @@ export const NONPROFIT_PACKAGES = ['Outing', 'Outing + On-site', 'Course Season'
 export function seasonCardNote(now = new Date()) {
   return foundingOpen(now) ? FOUNDING_LINE : null;
 }
+// FL-92: the form and the plan card lead with the same price, and both say
+// what the season costs after the founding year.
 export function seasonOption(now = new Date()) {
   return foundingOpen(now)
-    ? { price: '$995', sub: 'Founding rate, 2027 season' }
+    ? { price: '$995', sub: 'for 2027 if you book by March 1, then $1,500' }
     : { price: '$1,500', sub: 'April 1 to October 31' };
+}
+export function seasonCardPrice(now = new Date()) {
+  return foundingOpen(now)
+    ? { price: '$995', per: 'April 1 to October 31, 2027, then $1,500 a season' }
+    : { price: '$1,500', per: 'April 1 to October 31' };
 }

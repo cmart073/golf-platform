@@ -29,7 +29,7 @@ self.addEventListener('install', (event) => {
       .then((res) => { if (!res.ok) throw new Error(`page answered ${res.status}`); return savePage(res); })
       .then(() => caches.open(SHELL))
       .then((c) => c.addAll(['/brand/fairways-live-logo-dark.svg', '/favicon.svg']))
-      .then(() => self.skipWaiting())
+      .then(() => { saveFonts().catch(() => {}); return self.skipWaiting(); })
   );
 });
 
@@ -50,6 +50,18 @@ async function savePage(res) {
     for (const f of files) if (!(await kept.match(f))) throw new Error(`could not keep ${f}`);
     await keepPage(res, html);
   } catch (e) { e.arrived = true; throw e; }
+}
+
+// FL-92: our letters, for opening a card with no signal after one visit. An
+// extra: nothing waits for them and nothing fails without them, so they are
+// not part of the set above. The page asks for them itself after that.
+async function saveFonts() {
+  const page = await (await caches.open(SHELL)).match(PAGE);
+  for (const [, file] of (await page.text()).matchAll(/href="(\/assets\/[^"]+\.css)"/g)) {
+    const css = await (await asset(new Request(file))).text();
+    const fonts = new Set(css.match(/\/assets\/dm-(sans|serif-display)-[\w-]{8}\.woff2/g));
+    await Promise.all([...fonts].map((f) => asset(new Request(f)).catch(() => {})));
+  }
 }
 
 async function keepPage(res, html) {
@@ -149,7 +161,7 @@ async function playerData(request) {
   }
 }
 
-// Logos and fonts: show the saved copy, refresh it in the background.
+// Logos: show the saved copy, refresh it in the background.
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(ASSETS);
   let cached = await cache.match(request);
@@ -178,10 +190,5 @@ self.addEventListener('fetch', (event) => {
     if (p.startsWith('/assets/')) return event.respondWith(asset(request));
     if (PLAYER_DATA.test(p)) return event.respondWith(playerData(request));
     if (/\.(png|svg|ico|webp|jpg)$/.test(p)) return event.respondWith(staleWhileRevalidate(request));
-    return;
-  }
-
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(staleWhileRevalidate(request));
   }
 });

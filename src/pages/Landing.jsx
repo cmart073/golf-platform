@@ -12,7 +12,7 @@ import FreeStart from '../components/FreeStart';
 import { saveHeldStart, readHeldStart } from '../lib/heldStart';
 import AgreeLine from '../components/AgreeLine.jsx';
 import {
-  foundingOpen, seasonCardNote, seasonOption, FOUNDING_LINE, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
+  foundingOpen, seasonCardNote, seasonCardPrice, seasonOption, FOUNDING_LINE, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
   SEASON_ONSITE_LINE, NONPROFIT_LINE, nonprofitPrice,
 } from '../../functions/_pricing.js';
 import '../styles/season.css';
@@ -54,6 +54,7 @@ const PACKAGES = [
   {
     id: 'season',
     name: 'Course Season',
+    // FL-92: while the founding rate is on, seasonCardPrice() replaces these two.
     price: '$1,500',
     per: 'April 1 to October 31',
     includes: SEASON_INCLUDES,
@@ -241,7 +242,7 @@ const FAQ = [
 
 // FL-65: what a group gets on the course. Points, never money (FL-29).
 const BUDDY_FEATURES = [
-  { title: 'Match status as you go', text: '"2 UP thru 11" after every hole, skins that carry, Nassau presses and wolf picks.' },
+  { title: 'Match status as you go', text: '"2 UP thru 11" after every hole, and skins that carry. Nassau presses and wolf picks come with Foursome and up.' },
   { title: 'Works with spotty signal', text: 'Scores wait on the phone and send when signal comes back.' },
   { title: 'No app, no account', text: 'Nobody downloads anything or signs up. The link is the scorecard.' },
   { title: 'Points tally', text: "Who's up in points at the end of the round. Points only, never money.", paid: true },
@@ -485,7 +486,7 @@ export default function Landing() {
               <em>beautifully</em> done.
             </h1>
             <p className="lp-lede">
-              Real-time leaderboards and any game you play. Free for your golf buddies, set up for you for outings, leagues and courses.
+              Real-time leaderboards for the games you play. Match play and skins are free for your golf buddies, and I set up outings, leagues and courses for you.
             </p>
             <div className="lp-audience">
               <a href="#pricing" className="lp-aud">
@@ -606,7 +607,7 @@ export default function Landing() {
                 </svg>
               </div>
               <h3>Custom games</h3>
-              <p>Skins, Wolf, match play, Nassau, bingo bango bongo — run them alongside the main event without a spreadsheet in sight.</p>
+              <p>Skins alongside the main event. Wolf, match play, Nassau and bingo bango bongo for a group on one card. No spreadsheet in sight.</p>
             </div>
 
             <div className="lp-feature">
@@ -654,14 +655,14 @@ export default function Landing() {
           <div className="lp-steps">
             <div className="lp-step">
               <div className="lp-step-num">01</div>
-              <h3>Build the event</h3>
-              <p>Drop in your course, bulk-import teams, wire up the games. Ten minutes, tops.</p>
+              <h3>Tell me about your event</h3>
+              <p>Send me your course, teams and games. On the outing plans I build the event and load your teams.</p>
             </div>
             <div className="lp-step-conn" aria-hidden="true"></div>
             <div className="lp-step">
               <div className="lp-step-num">02</div>
-              <h3>Print the QR pack</h3>
-              <p>One card per team. Hand them out at registration and head for the starter.</p>
+              <h3>Hand out the QR pack</h3>
+              <p>One printed card per team. Give them out at registration and head for the starter.</p>
             </div>
             <div className="lp-step-conn" aria-hidden="true"></div>
             <div className="lp-step">
@@ -681,7 +682,7 @@ export default function Landing() {
               <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Games &amp; side action</div>
               <h2 className="lp-h2">However you like to <em>play it.</em></h2>
               <p className="lp-lede lp-lede-sm">
-                Stroke play is just the headline. Run skins and a Nassau alongside the scramble, or Wolf and Nine Points for the Saturday group — all in one event, all scored live.
+                Stroke play is just the headline. Run skins and net skins alongside the scramble, or Nassau, Wolf and Nine Points for the Saturday group. All scored live.
               </p>
               <div className="lp-chips">
                 {['Stroke play', 'Match play', 'Scramble', 'Skins', 'Nassau', 'Wolf', 'Nine Points', 'Bingo Bango Bongo', 'Net & gross', 'Shotgun starts'].map(g => (
@@ -742,7 +743,7 @@ export default function Landing() {
             <li><strong>Scores, skins and who's up, live on every phone</strong><span>Enter each hole as you play.</span></li>
           </ol>
           <div className="lp-group-points">
-            <div className="lp-group-point"><strong>Points after every round</strong><p>Beat the field, score points. Win and you get the most, last place gets nothing. Or set your own, like 5, 3, 2, 1.</p></div>
+            <div className="lp-group-point"><strong>Points after every round</strong><p>Beat the field, score points. Win and you get the most, last place gets nothing. On League you can set your own, like 5, 3, 2, 1.</p></div>
             <div className="lp-group-point"><strong>Any game counts</strong><p>Stroke play, best ball, 2-person scrambles, skins, Nassau, wolf, bingo bango bongo. You pick which game decides the round.</p></div>
             <div className="lp-group-point"><strong>Bragging rights on record</strong><p>Head-to-head records, your best partner, form and every past season, all on one page your group can open.</p></div>
           </div>
@@ -808,10 +809,10 @@ export default function Landing() {
           <div className="lp-section-head lp-section-head-center">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> For outings and courses</div>
             <h2 className="lp-h2">One price per outing. <em>Set up for you.</em></h2>
-            <p className="lp-lede lp-lede-sm">Most outings cover it with one leaderboard sponsor. {NONPROFIT_LINE} You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
+            <p className="lp-lede lp-lede-sm">One leaderboard sponsor can cover the price. {NONPROFIT_LINE} You pay by invoice once your date is confirmed. Questions about pricing? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
           </div>
           <div className="lp-price-grid">
-            {PACKAGES.map((p) => (
+            {PACKAGES.map((p) => (p.seasonNote ? { ...p, ...seasonCardPrice() } : p)).map((p) => (
               <div key={p.id} className={`lp-price ${p.featured ? 'lp-price-featured' : ''}`}>
                 <h3>{p.name}</h3>
                 <div className="lp-price-amt">{p.price}<span>{p.per}</span></div>
