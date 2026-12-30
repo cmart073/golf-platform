@@ -122,7 +122,11 @@ export async function startRelay() {
     const file = join(dir, page ? 'index.html' : path);
     if (!existsSync(file)) return false;
     const type = page ? 'text/html' : /\.css$/.test(path) ? 'text/css' : 'text/javascript';
-    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-cache', Connection: 'close' });
+    // The security rule that build was served with, when the folder has it
+    // ("always use https" is left out, as above).
+    const csp = join(dir, 'csp.txt');
+    const rule = existsSync(csp) ? { 'Content-Security-Policy': readFileSync(csp, 'utf8').trim().replace(/;?\s*upgrade-insecure-requests/g, '') } : {};
+    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-cache', Connection: 'close', ...rule });
     res.end(readFileSync(file));
     return true;
   }

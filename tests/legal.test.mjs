@@ -61,8 +61,12 @@ t('money terms: 15 days, 14 days, 50%', () => {
 });
 
 t('privacy lists the providers the code uses', () => {
-  for (const name of ['Cloudflare', 'Google Fonts', 'GolfCourseAPI', 'OpenStreetMap']) assert.ok(legal.includes(name), name);
+  for (const name of ['Cloudflare', '<strong>Google:</strong>', 'GolfCourseAPI', 'OpenStreetMap']) assert.ok(legal.includes(name), name);
   assert.doesNotMatch(legal, /ntfy/i);
+  // FL-92: the fonts come from our own site, so Google sees no visitor.
+  assert.doesNotMatch(legal, /Google Fonts/);
+  for (const f of ['index.html', 'public/sw.js', 'src/index.css', 'src/fonts/fonts.css']) assert.doesNotMatch(read(f), /fonts\.(googleapis|gstatic)\.com/, f);
+  assert.match(legal, /the player names \(up to four\)/);
   assert.match(legal, /We don't put names, emails or phone numbers in them on purpose, but a page's address can contain a group or event name, and a crash report from a browser can quote something from the page/);
   assert.doesNotMatch(legal, /alerts never include/);
   assert.match(legal, /Error alert emails stay in our mailbox until we delete them/);
