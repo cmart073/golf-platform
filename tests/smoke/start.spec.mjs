@@ -1,0 +1,389 @@
+// FL-94: the start page. Two names and one button, every old link still
+// lands here, and a start that is refused never costs what was typed. Each
+// test does what a golfer does, then looks at the screen or at what the
+// server saved.
+import { test, expect } from '@playwright/test';
+import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, cleanup, trackEvent, watchErrors, siteHeader } from './helpers.mjs';
+
+test.use({ actionTimeout: 15000 });
+test.beforeAll(checkServer);
+test.afterAll(cleanup);
+
+const you = (page) => page.getByLabel('You', { exact: true });
+const buddy = (page) => page.getByLabel('Your buddy', { exact: true });
+const go = (page) => page.getByRole('button', { name: 'Start our round' });
+const ready = (page) => page.getByRole('heading', { name: /on the tee/ });
+const more = (page) => page.getByText('Course, holes, strokes and group name');
+const visitor = (page) => siteHeader(page, 'CF-Connecting-IP', testIp());
+
+// The round behind the ready screen's button, as the server has it.
+async function saved(page) {
+  await expect(ready(page)).toBeVisible();
+  const href = await page.getByRole('link', { name: 'Open the scorecard' }).getAttribute('href');
+  const c = await must('GET', `/api/score/match/${href.split('/match/')[1]}/context`);
+  trackEvent(c.event.id);
+  return c;
+}
+const teamsOf = (c) => c.teams.map((t) => t.team_name);
+
+test('N1 two names and one button start a round, with the code in the open', async ({ page }) => {
+  const errs = watchErrors(page);
+  await visitor(page);
+  await page.goto('/start');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Who’s playing?');
+  await expect(page.locator('main input:visible, main select:visible').filter({ hasNot: page.locator('[type=radio],[type=checkbox]') }).locator('xpath=self::*[not(@type="radio") and not(@type="checkbox")]')).toHaveCount(2);
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await go(page).click();
+  const c = await saved(page);
+  expect(teamsOf(c)).toEqual(['zz Mike', 'zz Dave']);
+  expect(c.holes.length).toBe(18);
+  expect(c.holes.reduce((n, h) => n + h.par, 0)).toBe(72);
+  // Nothing to open first: the code is on the screen, and Copy copies it.
+  const code = page.locator('.s-code');
+  await expect(code).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-[0-9]{2}$/);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy the code' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await code.innerText());
+  await expect(page.locator('main')).toContainText('72 hours after the last score');
+  await page.getByRole('link', { name: 'Open the scorecard' }).click();
+  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+  errs.check();
+});
+
+test('N2 four players, skins, nine holes, strokes, course and group name all arrive', async ({ page }) => {
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await page.getByRole('button', { name: 'Add a player' }).click();
+  await expect(page.getByLabel('Player 3 (optional)')).toBeFocused();
+  await page.keyboard.type('zz Tom');
+  await page.getByRole('button', { name: 'Add a player' }).click();
+  await page.keyboard.type('zz Joe');
+  await expect(page.getByRole('button', { name: 'Add a player' })).toHaveCount(0); // Free stops at four
+  await page.getByLabel('Stroke play').check();
+  await page.getByLabel(/^Play skins too/).check();
+  await more(page).click();
+  await page.getByLabel('9', { exact: true }).check();
+  await page.getByLabel('Course (optional)').fill('zz Muni');
+  await page.getByLabel('2 strokes').check();
+  await page.getByLabel('Who gets them?').selectOption({ label: 'zz Tom' });
+  await page.getByLabel('Nobody gets it').check();
+  await page.getByLabel('Group name (optional)').fill(`zz-smoke start ${RUN}`);
+  await go(page).click();
+  const c = await saved(page);
+  expect(teamsOf(c)).toEqual(['zz Mike', 'zz Dave', 'zz Tom', 'zz Joe']);
+  expect(c.holes.length).toBe(9);
+  const ev = await must('GET', `/api/admin/events/${c.event.id}`);
+  const text = JSON.stringify(ev);
+  expect(text).toContain('zz Muni');
+  expect(text).toContain('stroke_play');
+  expect(text).toContain('skins');
+  const teams = await must('GET', `/api/admin/events/${c.event.id}/teams`);
+  const list = Array.isArray(teams) ? teams : teams.teams;
+  expect(Object.fromEntries(list.map((t) => [t.team_name, t.handicap_strokes]))).toEqual({ 'zz Mike': 0, 'zz Dave': 0, 'zz Tom': 2, 'zz Joe': 0 });
+});
+
+test('N3 one course box: a match brings its pars, no match keeps the name', async ({ page }) => {
+  const org = await seedOrg('startcourse');
+  const name = `zz Startbox ${RUN}`;
+  const pars = HOLES.slice(0, 9).map((_, i) => [5, 3, 4, 4, 5, 3, 4, 4, 5][i]);
+  await must('POST', `/api/admin/orgs/${org.id}/courses`, { body: { name, holes: HOLES.slice(0, 9).map((h, i) => ({ ...h, par: pars[i] })), pars, force_new: true } });
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await more(page).click();
+  const box = page.getByLabel('Course (optional)');
+  await box.fill('zz nowhere at all');
+  await expect(page.getByText(/Not on our list/)).toBeVisible();
+  await box.fill(name.slice(0, 11).toLowerCase());
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(box).toHaveValue(name);
+  await expect(page.getByText('par 37, 9 holes', { exact: false })).toBeVisible();
+  await go(page).click();
+  const c = await saved(page);
+  expect(c.holes.map((h) => h.par)).toEqual(pars);
+});
+
+test('N4 what is wrong shows under its own box, and nothing typed is lost', async ({ page }) => {
+  await visitor(page);
+  let asked = 0;
+  page.on('request', (r) => { if (r.url().endsWith('/api/public/start-round')) asked += 1; });
+  await page.goto('/start');
+  await go(page).click();
+  await expect(page.locator('#p0-err')).toHaveText('Add your name.');
+  await expect(page.locator('#p1-err')).toHaveText('Add your buddy’s name. Two names start a round.');
+  await expect(you(page)).toBeFocused();
+  await you(page).fill('zz Mike');
+  await expect(page.locator('#p0-err')).toHaveCount(0);
+  await expect(page.locator('#p1-err')).toBeVisible();
+  await buddy(page).fill(' ZZ  mike ');
+  await go(page).click();
+  await expect(page.locator('#p1-err')).toHaveText('Each player needs a different name.');
+  await expect(buddy(page)).toBeFocused();
+  await expect(buddy(page)).toHaveAttribute('aria-invalid', 'true');
+  // A name the server would read as empty.
+  await buddy(page).fill('<>');
+  await go(page).click();
+  await expect(page.locator('#p1-err')).toBeVisible();
+  // Strokes for a player who was taken out again: the closed part opens.
+  await buddy(page).fill('zz Dave');
+  await page.getByRole('button', { name: 'Add a player' }).click();
+  await page.getByLabel('Player 3 (optional)').fill('zz Tom');
+  await more(page).click();
+  await page.getByLabel('2 strokes').check();
+  await page.getByLabel('Who gets them?').selectOption({ label: 'zz Tom' });
+  await more(page).click();
+  await page.getByLabel('Player 3 (optional)').fill('');
+  await go(page).click();
+  await expect(page.locator('#strokes-err')).toHaveText('Pick who gets the strokes.');
+  await expect(page.locator('#strokes-err')).toBeInViewport();
+  expect(asked, 'nothing was sent').toBe(0);
+  // A look at the Terms and back keeps the names.
+  await page.getByRole('main').getByRole('link', { name: 'Terms' }).click();
+  await expect(page).toHaveURL(/\/terms$/);
+  await page.goBack();
+  await expect(you(page)).toHaveValue('zz Mike');
+  await expect(buddy(page)).toHaveValue('zz Dave');
+});
+
+test('N5 no signal, too many tries: plain words, names kept, then it starts', async ({ page, context }) => {
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await context.setOffline(true);
+  await go(page).click();
+  await expect(page.getByRole('alert')).toContainText('No signal');
+  await expect(page.getByRole('alert')).toBeInViewport();
+  await context.setOffline(false);
+  await page.route('**/api/public/start-round', (r) => r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Too many new rounds from your network. If you already started one, open the scorecard link you saved.' }) }), { times: 1 });
+  await go(page).click();
+  await expect(page.getByRole('alert')).toContainText('Too many new rounds from your network');
+  await expect(page.getByRole('alert')).toContainText('names are still here');
+  await expect(you(page)).toHaveValue('zz Mike');
+  await expect(buddy(page)).toHaveValue('zz Dave');
+  await go(page).click();
+  expect(teamsOf(await saved(page))).toEqual(['zz Mike', 'zz Dave']);
+});
+
+test('N6 a double tap starts one round', async ({ page }) => {
+  await visitor(page);
+  let asked = 0;
+  await page.route('**/api/public/start-round', async (r) => { asked += 1; await new Promise((f) => setTimeout(f, 600)); await r.continue(); });
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await go(page).dblclick();
+  await buddy(page).press('Enter');
+  await saved(page);
+  expect(asked).toBe(1);
+});
+
+// Every address the free form has had, in ads, texts and saved boards.
+const OLD = [
+  ['/?plan=free#book', '/start'],
+  ['/?plan=free', '/start'],
+  ['/?plan=free&utm_source=ig#book', '/start?utm_source=ig'],
+  ['/?ref=g-abc&via=grp&plan=free#book', '/start'],
+  ['/?plan=free&ref=weaverridge&via=lb', '/start'],
+  ['/start?ref=g-abc&via=grp', '/start'],
+];
+for (const [from, to] of OLD) {
+  test(`N7 old link ${from}`, async ({ page }) => {
+    await page.goto('/login');
+    await page.goto(from);
+    await expect(you(page)).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe(to);
+    const ref = await page.evaluate(() => JSON.parse(sessionStorage.getItem('fl-ref') || 'null'));
+    const m = /ref=([^&#]+)&via=(\w+)/.exec(from);
+    expect(ref && { ref: ref.ref, via: ref.via }).toEqual(m ? { ref: m[1], via: m[2] } : null);
+    await page.goBack(); // Back leaves, it doesn't bounce to the form again
+    await expect(page).toHaveURL(/\/login$/);
+  });
+}
+
+for (const link of ['/?plan=free&again=1#book', '/start?again=1']) {
+  test(`N8 the same players again from ${link}`, async ({ page }) => {
+    await page.goto('/start');
+    await page.evaluate(() => localStorage.setItem('fl-free-round', JSON.stringify({ scorer_url: '/match/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', players: ['zz Mike', 'zz Dave', 'zz Tom'] })));
+    await page.goto('about:blank');
+    await page.goto(link);
+    await expect(you(page)).toHaveValue('zz Mike');
+    await expect(buddy(page)).toHaveValue('zz Dave');
+    await expect(page.getByLabel('Player 3 (optional)')).toHaveValue('zz Tom');
+  });
+}
+
+test('N9 other plans still open the booking form', async ({ page }) => {
+  for (const id of ['foursome', 'outing', 'trip']) {
+    await page.goto('about:blank');
+    await page.goto(`/?plan=${id}#book`);
+    await expect(page.locator(`input[name="plan"][value="${id}"]`)).toBeChecked();
+    expect(new URL(page.url()).pathname).toBe('/');
+  }
+  // Picking Free there leads to the page too.
+  await page.locator('.lp-plan-opt', { hasText: 'Up to 4 players' }).first().click();
+  await page.locator('#book').getByRole('link', { name: 'Start a free round' }).click();
+  await expect(you(page)).toBeVisible();
+});
+
+test('N10 every "start free" button on the site opens the start page', async ({ page }) => {
+  const org = await seedOrg('startlinks', { plan: 'foursome' });
+  const { ev } = await seedEvent(org, 'startlinks', { holes: 9, teams: ['zz Al', 'zz Bo'].map((n) => ({ team_name: n, players: [n] })) });
+  await setStatus(ev.id, 'live');
+  const found = [];
+  for (const p of ['/', '/golf-groups', '/skins', '/match-play', '/nassau', '/golf-trips', '/login', `/o/${org.slug}/e/${ev.slug}`]) {
+    await page.goto(p);
+    const links = page.getByRole('link', { name: /start.*free|free.*round|round free/i });
+    await links.first().waitFor();
+    for (const a of await links.all()) found.push([p, await a.innerText(), await a.getAttribute('href')]);
+  }
+  expect(found.length).toBeGreaterThan(9);
+  for (const [p, label, href] of found) expect(`${p} ${label}: ${href.split('?')[0]}`).toBe(`${p} ${label}: /start`);
+});
+
+test('N11 keep our rounds asks to upgrade this very round', async ({ page }) => {
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await go(page).click();
+  const c = await saved(page);
+  await page.getByRole('button', { name: 'Keep our rounds' }).click();
+  const box = page.getByRole('dialog', { name: /^Upgrade/ });
+  await expect(box).toBeVisible();
+  await box.getByLabel('Your name').fill('zz Mike');
+  await box.getByLabel('Email').fill(`zz-smoke-keep-${RUN}@example.com`);
+  await box.getByRole('button', { name: 'Send upgrade request' }).click();
+  await expect(box).toContainText('Your rounds are kept');
+  const tok = (await page.getByRole('link', { name: 'Open the scorecard' }).getAttribute('href')).split('/match/')[1];
+  const after = await must('GET', `/api/score/match/${tok}/context`);
+  expect(after.free_held_until, 'this round is kept').toBeTruthy();
+  expect(c.free_held_until).toBeFalsy();
+});
+
+async function book(page, plan, tag) {
+  await visitor(page);
+  await page.goto(`/?plan=${plan}#book`);
+  const form = page.locator('form.lp-book-form');
+  const required = form.locator('input[required]');
+  for (let i = 0; i < await required.count(); i++) {
+    const type = (await required.nth(i).getAttribute('type')) || 'text';
+    await required.nth(i).fill(type === 'email' ? `zz-smoke-${tag}-${RUN}@example.com` : `zz-smoke ${tag} ${RUN}`);
+  }
+  await form.getByRole('button', { name: 'Get started' }).click();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('You’re in');
+}
+
+test('N12 a booked Crew starts here, more than four, and a refresh keeps its place', async ({ page }) => {
+  await book(page, 'crew', 'startcrew');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('You’re in');
+  await you(page).fill('zz P1');
+  await buddy(page).fill('zz P2');
+  for (let i = 3; i <= 6; i++) { await page.getByRole('button', { name: 'Add a player' }).click(); await page.keyboard.type(`zz P${i}`); }
+  await expect(page.getByText('More than four players play stroke play.')).toBeVisible();
+  await expect(page.getByLabel('Match play')).toHaveCount(0);
+  await go(page).click();
+  const c = await saved(page);
+  expect(teamsOf(c)).toHaveLength(6);
+  await expect(page.locator('main')).toContainText('Your rounds are kept');
+  await expect(page.locator('main')).not.toContainText(/upgrade|72 hours/i);
+  // The one-time link is used: the page is the free form again.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Who’s playing?');
+});
+
+test('N13 a booked trip: teams that don’t add up are caught before anything is sent', async ({ page }) => {
+  await book(page, 'trip', 'starttrip');
+  for (let i = 1; i <= 5; i++) {
+    if (i > 2) await page.getByRole('button', { name: 'Add a player' }).click();
+    await page.getByLabel([, 'You', 'Your buddy'][i] || `Player ${i} (optional)`, { exact: true }).fill(`zz T${i}`);
+  }
+  await page.getByLabel('Teams of 3').check();
+  await go(page).click();
+  await expect(page.locator('#teams-err')).toHaveText('Teams of 3 need at least 6 players.');
+  await page.getByLabel('Teams of 2').check();
+  await expect(page.locator('#teams-err')).toHaveCount(0);
+  await go(page).click();
+  await expect(page.locator('#teams-err')).toContainText('last team would have one player');
+  await page.getByRole('button', { name: 'Add a player' }).click();
+  await page.keyboard.type('zz T6');
+  await go(page).click();
+  const c = await saved(page);
+  expect(c.teams.map((t) => t.players)).toEqual([['zz T1', 'zz T2'], ['zz T3', 'zz T4'], ['zz T5', 'zz T6']]);
+  await expect(page.locator('main')).not.toContainText(/foursome|upgrade|season|72 hours/i);
+});
+
+test('N14 a used booking link says so and still lets them play', async ({ page }) => {
+  await book(page, 'foursome', 'startused');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await page.route('**/api/public/start-round', (r) => r.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: 'That start link was already used or has run out. Your booking request is still in; Chris will reach out.' }) }), { times: 1 });
+  await go(page).click();
+  await expect(page.getByRole('alert')).toContainText('already used');
+  await page.getByRole('button', { name: 'Start a free round instead' }).click();
+  await expect(you(page)).toHaveValue('zz Mike');
+  await go(page).click();
+  expect(teamsOf(await saved(page))).toEqual(['zz Mike', 'zz Dave']);
+  await expect(page.locator('main')).toContainText('72 hours after the last score');
+});
+
+for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
+  test(`N15 at ${w} wide nothing is cut off and the button is on the first screen`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/start');
+    await expect(go(page)).toBeVisible();
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(await wide()).toBeLessThanOrEqual(0);
+    const btn = await go(page).boundingBox();
+    expect(btn.y + btn.height, 'button above the fold').toBeLessThanOrEqual(h);
+    await more(page).click();
+    await page.getByLabel(/^Play skins too/).check();
+    expect(await wide()).toBeLessThanOrEqual(0);
+    // Fingers: everything to press is at least 44 px high.
+    const small = await page.evaluate(() => [...document.querySelectorAll('main button, main .s-chip, main input:not([type=radio]):not([type=checkbox]):not([tabindex="-1"]), main select, main summary, header a, header button')]
+      .filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => `${e.tagName} ${e.textContent || e.id} ${e.getBoundingClientRect().height}`));
+    expect(small).toEqual([]);
+    if (w < 900) {
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await expect(page.getByRole('navigation').getByRole('link', { name: /Golf trips/ })).toBeVisible();
+      expect(await wide()).toBeLessThanOrEqual(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('navigation').getByRole('link', { name: /Golf trips/ })).toBeHidden();
+    }
+  });
+}
+
+test('N16 keyboard only', async ({ page }) => {
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).focus();
+  await page.keyboard.type('zz Mike');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('zz Dave');
+  await page.keyboard.press('Tab'); // Add a player
+  await page.keyboard.press('Tab'); // the game
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByLabel('Stroke play')).toBeChecked();
+  await buddy(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(ready(page)).toBeFocused();
+  await saved(page);
+});
+
+test('N17 the page has its own name for search and for a texted link', async ({ request }) => {
+  const html = await (await request.get('/start')).text();
+  expect(html).toMatch(/<title>Start a free round · Fairways Live<\/title>/);
+  expect(html).toContain('<link rel="canonical" href="https://fairwayslive.com/start"');
+  expect(html).toMatch(/<meta property="og:title" content="Start a free round/);
+});
+
+test('N18 a section link from another page lands on that section', async ({ page }) => {
+  await page.goto('/#pricing');
+  await expect(page.locator('#pricing')).toBeInViewport();
+});
