@@ -117,7 +117,7 @@ export async function startRelay() {
   function fromFolder(req, res, dir) {
     if (req.method !== 'GET') return false;
     const path = req.url.split('?')[0];
-    const page = path === '/' || /^\/(score|match)\//.test(path);
+    const page = path === '/' || /^\/(score|match)\//.test(path) || (/tg-old$/.test(dir) && req.headers['sec-fetch-mode'] === 'navigate' && !path.startsWith('/api/'));
     if (!page && path !== '/sw.js' && !path.startsWith('/assets/')) return false;
     const file = join(dir, page ? 'index.html' : path);
     if (!existsSync(file)) return false;
