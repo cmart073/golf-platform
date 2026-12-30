@@ -2,6 +2,8 @@
 // behave the same with no signal.
 //
 //   ctx     the card to draw: the server's, plus what waits on this phone
+//   of      the link ctx belongs to: for one render after the page moves to
+//           another card, ctx is still the last one's
 //   state   'loading' | 'ready' | 'nosignal' (never opened here, can't reach
 //           the server) | 'gone' (the server says this link is no good)
 //   stale   true while the card on screen is the phone's own copy
@@ -20,6 +22,7 @@ export const NEWS_MS = 6000; // how long news from other phones stays on screen
 
 export function useCard({ kind, token, onNews }) {
   const [base, setBase] = useState(null);
+  const [of, setOf] = useState(null);
   const [rows, setRows] = useState(null);
   const [state, setState] = useState('loading');
   const [error, setError] = useState(null);
@@ -43,7 +46,7 @@ export function useCard({ kind, token, onNews }) {
       if (have && isOver(have) && !isOver(ctx)) drain({ refused: true });
       have = ctx;
       readRows(); // now it's known which other links lead to this card
-      setBase(ctx); setState('ready'); setError(null); setStale(isStale);
+      setBase(ctx); setOf(token); setState('ready'); setError(null); setStale(isStale);
       if (!isStale) putCard(token, ctx).catch(() => {});
     };
     const showSaved = async (other) => {
@@ -163,7 +166,7 @@ export function useCard({ kind, token, onNews }) {
   const addOne = (route, body, lane, say) => add({ card, api: route, body, lane, say });
   const sendAll = useCallback(() => send.current(), []);
 
-  return { ctx, rows: rows || [], state: state === 'ready' && rows === null ? 'loading' : state, error, stale, refresh, patch, saveBoxes, addOne, sendAll };
+  return { ctx, of, rows: rows || [], state: state === 'ready' && rows === null ? 'loading' : state, error, stale, refresh, patch, saveBoxes, addOne, sendAll };
 }
 
 // What a Save tells the scorer.

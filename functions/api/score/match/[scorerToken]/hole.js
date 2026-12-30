@@ -8,6 +8,7 @@ import { limitScoreWrite } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
+import { datePlayedDay } from '../../../../_trip.js';
 
 export async function onRequestPost(context) {
   const limited = await limitScoreWrite(context, context.params.scorerToken);
@@ -86,6 +87,8 @@ export async function onRequestPost(context) {
   };
   const before = await readHole();
 
+  // FL-86: a trip's day takes the date it's played.
+  await datePlayedDay(db, event, ids.map((id) => typed.get(id)?.typed_at), ids.some((id) => !before.has(id)));
   const { won, stamps } = await writeTyped(db, event.id, checked.scores.map((s) => ({
     cell: holeCell(s.team_id, holeNum),
     typed_at: typed.get(s.team_id)?.typed_at,
