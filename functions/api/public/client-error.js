@@ -28,10 +28,15 @@ export async function onRequestPost(context) {
   const result = reportError(context, `browser ${page}`, err);
   // An alert test (page "/alert-test") waits for the push and says whether
   // it went out, so a test can be checked from outside. It shows only the
-  // push service's status, never the topic.
+  // push service's status code or why it was skipped: never the topic and
+  // never the push service's own error text (FL-85).
   if (page === '/alert-test') {
-    const r = await result;
-    return new Response(JSON.stringify({ sent: !!r?.ntfy && r.ntfy < 300, ...r }), {
+    const r = (await result) || {};
+    const out = { sent: !!r.ntfy && r.ntfy < 300 };
+    if (typeof r.ntfy === 'number') out.ntfy = r.ntfy;
+    if (r.ntfy_error) out.ntfy = 'no answer';
+    if (r.skipped) out.skipped = String(r.skipped);
+    return new Response(JSON.stringify(out), {
       status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
     });
   }

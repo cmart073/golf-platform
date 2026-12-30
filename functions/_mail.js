@@ -2,9 +2,12 @@
 // binding (Email Routing to his own verified address, free).
 //
 // Personal details (a booking's name, email, phone, note) never go to ntfy;
-// they go here, by email to Chris. The recipient is fixed by the binding's
-// destination_address in the Cloudflare setup, so this code can't email
-// anyone else and the public forms can't be used to send mail to strangers.
+// they go here, by email to Chris. The recipient is fixed by the
+// fairways-mail Worker's binding (destination_address, the brand address
+// chris@fairwayslive.com, which Email Routing forwards to his inbox), so
+// this code can't email anyone else and the public forms can't be used to
+// send mail to strangers. FL-85: the repo is public, so no personal address
+// is written anywhere; the To: line here is that same brand address.
 //
 // Two ways to send, either is enough:
 // - MAIL_WORKER: a service binding to the small "fairways-mail" Worker,
@@ -21,6 +24,8 @@ import { reportError } from './_alert.js';
 const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
 export const MAIL_FROM = 'alerts@fairwayslive.com';
 export const MAIL_FROM_NAME = 'Fairways Live';
+// Same address as the mail Worker's binding lock (workers/fairways-mail).
+export const MAIL_TO = 'chris@fairwayslive.com';
 const MAX_SUBJECT = 80;
 const MAX_BODY = 4000;
 
@@ -50,7 +55,8 @@ function hostOf(context) {
 }
 
 // A plain-text message as raw MIME (what EmailMessage takes). The "To" is
-// a placeholder: the binding's destination_address decides who gets it.
+// the brand address; the mail Worker's binding (destination_address) decides
+// who really gets it, and it is the same address.
 export function rawMessage({ subject, text, to }) {
   const id = `<${crypto.randomUUID()}@fairwayslive.com>`;
   const b64 = btoa(unescape(encodeURIComponent(text)));
@@ -109,7 +115,7 @@ export function emailChris(context, { subject, lines }, deps = {}) {
   if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
   if (!subjectOk(subject)) return Promise.resolve({ skipped: 'bad subject' });
   const text = mailBody(lines || []);
-  const to = String(env.MAIL_TO_ADDRESS || 'chris@fairwayslive.com');
+  const to = MAIL_TO;
   const send = Promise.resolve()
     .then(() => make(MAIL_FROM, to, rawMessage({ subject, text, to })))
     .then((msg) => binding.send(msg))

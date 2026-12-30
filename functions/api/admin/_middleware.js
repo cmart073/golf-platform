@@ -25,16 +25,19 @@
 //                       several tags to also accept the Pages preview
 //                       Access application.
 // Both are plain values (not secrets) and are set in wrangler.toml [vars].
-//   ADMIN_EMAILS        comma-separated list of site owners, set in
-//                       wrangler.toml [vars] (FL-43). Owners see
+//   OWNER_EMAILS        comma-separated list of site owners (FL-43). A
+//                       Cloudflare secret, not in wrangler.toml, because
+//                       the repo is public (FL-85, functions/_secrets.js;
+//                       ADMIN_EMAILS is the fallback name). Owners see
 //                       everything. Anyone else Access lets in sees only
 //                       the organizations listed for their email in
 //                       org_members (see functions/_org_access.js).
 //
 // An admin_users row with role 'owner' also counts as owner. Nobody can
-// claim owner while ADMIN_EMAILS is set. With it empty (local, preview),
-// only a brand new database with no organizers hands owner to the first
-// person in; otherwise the admin answers 403 "Owner not set up".
+// claim owner while OWNER_EMAILS is set. With it empty, only a request to
+// localhost on a brand new database with no organizers hands owner to the
+// first person in (FL-85); the live site and previews answer 403 "Owner not
+// set up" instead.
 //
 // Local development: set ADMIN_AUTH_DISABLED=1 in .dev.vars (never in
 // production) to skip the check when running `wrangler pages dev`.
@@ -130,7 +133,7 @@ export async function onRequest(context) {
       // person. Without it, the request runs as the owner.
       const devEmail = request.headers.get('x-dev-email');
       if (!devEmail) { context.data.access = { owner: true, orgIds: [], email: null }; return context.next(); }
-      const access = await resolveAccess(env.DB, devEmail, { ADMIN_EMAILS: env.DEV_OWNER_EMAILS || 'owner@localhost' });
+      const access = await resolveAccess(env.DB, devEmail, { OWNER_EMAILS: env.DEV_OWNER_EMAILS || 'owner@localhost' });
       const blocked = await checkScope(env.DB, access, routeScope(new URL(request.url).pathname, request.method));
       if (blocked) return deny(blocked.status, blocked.message);
       context.data.access = access;
@@ -164,9 +167,11 @@ export async function onRequest(context) {
   }
 
   const email = String(claims.email || '').toLowerCase();
+  const reqHost = new URL(request.url).hostname;
+  const allowBootstrap = reqHost === 'localhost' || reqHost === '127.0.0.1';
   let access;
   try {
-    access = await resolveAccess(env.DB, email, env);
+    access = await resolveAccess(env.DB, email, env, { allowBootstrap });
   } catch (e) {
     console.error('[admin access]', e?.message || e);
     return deny(500, 'Could not check your access. Please try again.');

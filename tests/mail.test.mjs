@@ -14,7 +14,7 @@ const sent = [];
 const binding = { send: async (m) => { sent.push(m); } };
 const makeMessage = (from, to, raw) => ({ from, to, raw });
 const ctx = (host, env) => ({ request: new Request(`https://${host}/api/public/lead`), env, waitUntil: () => {} });
-const on = { MAIL_TO_CHRIS: binding, MAIL_ENABLED: 'true', MAIL_TO_ADDRESS: 'owner@example.com' };
+const on = { MAIL_TO_CHRIS: binding, MAIL_ENABLED: 'true', };
 const msg = { subject: 'New booking request', lines: [['', 'Pat Doe, Lions Club'], ['Email', 'pat@example.com']] };
 
 await test('skips without the binding', async () => {
@@ -37,7 +37,7 @@ await test('sends on the live site to the fixed address', async () => {
   const r = await emailChris(ctx('fairwayslive.com', on), msg, { makeMessage });
   assert.equal(r.sent, true);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].to, 'owner@example.com');
+  assert.equal(sent[0].to, 'chris@fairwayslive.com', 'always the brand address (FL-85)');
   assert.equal(sent[0].from, 'alerts@fairwayslive.com');
   assert.ok(sent[0].raw.includes('Subject: New booking request\r\n'));
   assert.ok(!sent[0].raw.split('\r\n\r\n')[0].includes('pat@example.com'), 'email address in headers');
@@ -86,7 +86,7 @@ function fakeWorker(status = 200) {
 
 await test('sends the raw message through the mail Worker binding', async () => {
   const w = fakeWorker();
-  const r = await emailChris(ctx('fairwayslive.com', { MAIL_WORKER: w, MAIL_ENABLED: 'true', MAIL_TO_ADDRESS: 'owner@example.com' }), msg);
+  const r = await emailChris(ctx('fairwayslive.com', { MAIL_WORKER: w, MAIL_ENABLED: 'true' }), msg);
   assert.equal(r.sent, true);
   assert.equal(w.calls.length, 1);
   assert.equal(w.calls[0].init.method, 'POST');

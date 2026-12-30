@@ -15,6 +15,7 @@
 
 import { runSweep, logCounts } from '../../functions/_free_retention.js';
 import { runBackup } from './backup.js';
+import { alertTopic } from '../../functions/_secrets.js';
 import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
 
 const TIMEOUT_MS = 10000;
@@ -26,7 +27,7 @@ const SWEEP_LIMIT = 50;
 const memory = new Map();
 let warnedNoTable = false;
 
-export function _resetMemory() { memory.clear(); warnedNoTable = false; }
+export function _resetMemory() { memory.clear(); warnedNoTable = false; proofSentFor = null; }
 
 export async function loadState(env, checkId) {
   try {
@@ -52,7 +53,7 @@ export async function saveState(env, s) {
 }
 
 export async function pushAlert(env, alert, fetcher = fetch) {
-  const topic = env.ALERT_NTFY_TOPIC;
+  const topic = alertTopic(env);
   console.log(`[fairways-ops] ${alert.title}: ${alert.body}`);
   if (!topic) return { skipped: 'no topic' };
   try {
@@ -61,7 +62,7 @@ export async function pushAlert(env, alert, fetcher = fetch) {
       headers: {
         Title: alert.title,
         Priority: alert.priority || 'high',
-        Tags: alert.title.endsWith('back up') ? 'white_check_mark,golf' : 'warning,golf',
+        Tags: (alert.title.endsWith('back up') || alert.title.endsWith('alerts on')) ? 'white_check_mark,golf' : 'warning,golf',
       },
       body: alert.body,
     });
@@ -113,7 +114,87 @@ export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toIS
   };
   const out = {};
   for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso, fetcher);
+  out.alerts = await recordAlertsSetting(env, nowIso, fetcher);
   return out;
+}
+
+// FL-85: phone alerts can be off without anyone knowing (secret missing or
+// mistyped: the monitor can't push about that). So every check run writes a
+// monitor_state row 'alerts' that Ops Watch reads:
+//   ok        a working topic, and a proof push to it was accepted
+//   unproved  a topic is set, but its proof push has not been accepted yet
+//             (sent again on the next run)
+//   off       ALERT_TOPIC_SECRET missing or not a valid long topic
+// The proof push ("Fairways Live: outage alerts on") goes once per topic: a
+// short fingerprint of the topic (never the topic) is kept in last_detail,
+// so a new topic gets its own proof push. It is sent only when the row was
+// really read AND an 'unproved' row was really saved first, so a database
+// that is down or can't save never makes it repeat, and never while the
+// state is unknown.
+let proofSentFor = null; // this isolate never repeats a proof push it sent
+
+export function _resetProof() { proofSentFor = null; }
+
+async function fingerprint(topic) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`fairways-alerts:${topic}`));
+  return [...new Uint8Array(d)].slice(0, 4).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function saveAlertsRow(env, state) {
+  memory.set('alerts', state);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO monitor_state (check_id, status, fails, last_ok_at, last_fail_at, last_detail, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(check_id) DO UPDATE SET status = excluded.status, fails = excluded.fails,
+         last_ok_at = excluded.last_ok_at, last_fail_at = excluded.last_fail_at,
+         last_detail = excluded.last_detail, updated_at = excluded.updated_at`
+    ).bind(state.check_id, state.status, state.fails, state.last_ok_at ?? null, state.last_fail_at ?? null, state.last_detail ?? null, state.updated_at).run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function recordAlertsSetting(env, nowIso = new Date().toISOString(), fetcher = fetch) {
+  let prev = null;
+  let readOk = true;
+  try {
+    prev = await env.DB.prepare('SELECT * FROM monitor_state WHERE check_id = ?').bind('alerts').first();
+  } catch {
+    readOk = false;
+  }
+  const topic = alertTopic(env);
+  const base = { check_id: 'alerts', fails: 0, last_ok_at: prev?.last_ok_at ?? null, last_fail_at: prev?.last_fail_at ?? null, updated_at: nowIso };
+  if (!topic) {
+    const state = { ...base, status: 'off', last_fail_at: nowIso, last_detail: 'phone alerts OFF: ALERT_TOPIC_SECRET missing or not a valid long topic' };
+    await saveAlertsRow(env, state);
+    return state;
+  }
+  const mark = await fingerprint(topic);
+  const onDetail = `phone alerts on [${mark}]`;
+  if (prev?.status === 'ok' && String(prev.last_detail || '').includes(`[${mark}]`)) {
+    const state = { ...base, status: 'ok', last_ok_at: nowIso, last_detail: onDetail };
+    await saveAlertsRow(env, state);
+    return state;
+  }
+  const waiting = { ...base, status: 'unproved', last_detail: `phone alerts set [${mark}], proof push not accepted yet` };
+  if (!readOk || proofSentFor === mark) {
+    // State unknown (database down) or already sent from here: no push.
+    await saveAlertsRow(env, waiting);
+    return waiting;
+  }
+  if (!(await saveAlertsRow(env, waiting))) return waiting; // can't save: never push
+  const r = await pushAlert(env, { title: 'Fairways Live: outage alerts on', body: 'The site monitor can reach this phone. Nothing is wrong.', priority: 'low' }, fetcher);
+  if (typeof r.ntfy === 'number' && r.ntfy < 300) {
+    proofSentFor = mark;
+    const state = { ...base, status: 'ok', last_ok_at: nowIso, last_detail: onDetail };
+    await saveAlertsRow(env, state);
+    return state;
+  }
+  const refused = { ...waiting, last_fail_at: nowIso, last_detail: `phone alerts set [${mark}], proof push refused (${r.ntfy ? `HTTP ${r.ntfy}` : 'no answer'}); trying again next run` };
+  await saveAlertsRow(env, refused);
+  return refused;
 }
 
 export async function runSweepJob(env, { fetcher = fetch, nowIso = new Date().toISOString(), sweep = runSweep } = {}) {
