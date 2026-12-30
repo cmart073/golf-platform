@@ -82,6 +82,7 @@ No database change, no new secret, no cost: one custom domain, one DNS record an
    - `https://www.fairwayslive.com/manage` ends up at `fairwayslive.com/manage`, or shows "page not found".
    - `https://fairwayslive.com/admin/x` signed in shows "page not found". `https://fairwayslive.com/owner` and `https://golf-platform.pages.dev/manage` show it with no sign-in.
    - The home page, `/login`, a leaderboard and a scorecard open as before.
+   - **Tell the organizers who know the old address.** An old bookmark, an earlier welcome email or a page left open on `/admin` still asks for the sign-in, and then says "We can't find that page". That is on purpose and gives no hint. The same sign-in works at the new address. List who that is before the release (`SELECT DISTINCT m.email, o.name FROM org_members m JOIN organizations o ON o.id = m.org_id`, read only; nobody else can sign in as an organizer), and Chris writes to them that evening: "Your Fairways Live sign-in is now fairwayslive.com/manage."
 6. **The monitor**, the same evening. Deploy `fairways-ops` (see Monitoring). Until then the old one keeps checking `/admin`, which still goes to the sign-in, so nothing alerts. Check after two runs: `monitor_state` has `manage` and `owner`, both `ok`. The old `admin` row stays as it was and means nothing; ops watch skips it.
 7. **After a quiet week**, on Chris's yes: in the `fairwayslive.com` application remove the `fairwayslive.com` destinations for `/admin` and `/api/admin`, and the "ME" policy. Leave the `golf-platform.pages.dev` destinations and the application for its copies: older versions of the site stay reachable there. From then on `fairwayslive.com/admin` is "page not found" with no sign-in first.
 
@@ -89,7 +90,7 @@ No database change, no new secret, no cost: one custom domain, one DNS record an
 1. If step 7 is done, put those destinations and the policy back first.
 2. The site: Workers & Pages, golf-platform, Deployments, the id noted in step 4 (FL-90's own), Rollback. `/admin` works again at once, because its sign-in was never taken away.
 3. The monitor: `fairways-ops` back to the version id noted in step 4. The new one doesn't watch `/admin`.
-4. `/manage` and the owner address then show nothing useful, so write to anyone who got a welcome email in between. The new address and its Access application can stay. To take them away: the custom domain first, its Access application last.
+4. `/manage` and the owner address then say "page not found" the same way, so Chris writes to everyone he told the new address, and to anyone who got a welcome email in between: `/admin` again for now. The new address and its Access application can stay. To take them away: the custom domain first, its Access application last.
 
 Never go back further than FL-90's deployment without FL-90's own undo.
 
