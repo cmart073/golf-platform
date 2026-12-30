@@ -233,6 +233,19 @@ test('the same print and QR screens in the version live today, for width', async
   try { await control('/?step=before'); await page.goto(`${SITE}/admin`); await signIn(page, OWNER); for (const p of ['print', 'qr-pack']) { await page.goto(`${SITE}/admin/event/${D.live.id}/${p}`); await settle(page); const w = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); note('today', p, 'too wide by', await w()); if (p === 'qr-pack') { await page.locator('select').first().selectOption('cards'); await settle(page); note('today qr cards too wide by', await w()); } } } finally { await control('/?step=live'); }
 });
 
+for (const who of ['owner', 'customer']) test(`every page opens with a slash at the end, reloads, goes back and prints: ${who}`, async ({ page }) => {
+  const bad = watch(page); const base = who === 'owner' ? `${MINE}/owner` : `${SITE}/manage`; const e = `/event/${D.done.id}`;
+  await page.goto(who === 'owner' ? MINE : `${SITE}/manage/`); await signIn(page, who === 'owner' ? OWNER : cust('full')); await settle(page); expect(await body(page)).toContain(`zz bears ${RUN}`);
+  const want = { '/': `zz bears ${RUN}`, [`/org/${D.bears.id}/`]: 'done', '/wizard/': 'What are you running?', [`${e}/`]: 'Hawks', [`${e}/qr-pack/`]: 'Hawks', [`${e}/audit/`]: 'Audit log', [`${e}/print/`]: 'Hawks', [`${e}/sponsor-report/`]: 'zz done' };
+  for (const [p, words] of Object.entries(want)) {
+    for (const u of [p, p.replace(/\/$/, '')]) { const r = await page.goto(base + u); expect.soft(r.status(), u).toBe(200); await settle(page); expect.soft(await body(page), u).toContain(words); }
+    const r = await page.reload(); expect.soft(r.status(), `reload ${p}`).toBe(200); await settle(page); expect.soft(await body(page), `reload ${p}`).toContain(words);
+    if (/qr|print|report/.test(p)) { await page.emulateMedia({ media: 'print' }); const t = await body(page); expect.soft(t, `print ${p}`).toContain(words); const pdf = await page.pdf(); note(who, 'prints', p.split('/')[3], (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 'pages'); await page.emulateMedia({ media: null }); }
+  }
+  await page.goBack(); await page.goBack(); await settle(page); expect.soft(await body(page)).not.toContain("can't find that page");
+  note(who, 'slash and reload BAD', [...new Set(bad)].filter((b) => !/play-groups/.test(b)).join(' | ') || 'none');
+});
+
 test('public pages with no sign-in', async ({ page }) => {
   const bad = watch(page);
   for (const u of ['/', '/?plan=outing#book', '/golf-groups', '/skins', '/terms', '/privacy', '/login', `/o/${D.bears.slug}/e/${D.live.slug}`, `/o/${D.bears.slug}/e/${D.live.slug}/tv`, `/o/${D.bears.slug}/e/${D.done.slug}/results`, `/o/${D.bears.slug}/season`, `/embed/o/${D.bears.slug}/e/${D.live.slug}`]) {
