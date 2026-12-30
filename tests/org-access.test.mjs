@@ -130,7 +130,7 @@ test('organizer sees only their organization', async () => {
   const chris = await resolveMember(db, 'chris@x.com');
   assert.equal(chris.owner, false);
   assert.equal((await checkScope(db, chris, { kind: 'event', id: 'evt_b' })).status, 403);
-  assert.equal((await checkScope(db, { ...pat, owner: true }, { kind: 'event', id: 'evt_b' })).status, 403, 'an owner flag changes nothing here');
+  for (const scope of [{ kind: 'event', id: 'evt_b' }, { kind: 'org', id: 'org_b' }]) assert.equal((await checkScope(db, { ...pat, owner: true }, scope)).status, 403, 'an owner flag changes nothing here');
 });
 
 test('organizer logins stop at the Access seat cap', async () => {
