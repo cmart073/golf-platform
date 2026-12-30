@@ -15,7 +15,11 @@
 //      gives nobody owner rights, the owner included: it shows a person the
 //      organizations their email is listed for in org_members.
 //
-// It fails closed: with a setting missing, the area refuses everything.
+// It fails closed: with a setting missing, the area refuses everything. An
+// address in any spelling but the area's own is "not found" (areaKind). And
+// the code behind the lock runs only after step 3: a customer's page, which
+// needs no step 3, is answered right here. functions/<area>/api/_middleware.js
+// (needAccess) refuses once more if that is ever not so.
 //
 // Settings, plain values in wrangler.toml [vars]:
 //   ACCESS_TEAM_DOMAIN  "yourteam.cloudflareaccess.com"
@@ -28,7 +32,7 @@
 // the owner. The customer area needs to know who you are: send the header
 // x-dev-email, or put DEV_ORGANIZER_EMAIL in .dev.vars.
 
-import { areaHostOk, isApiPath, isLocalHost } from './_areas.js';
+import { areaHostOk, areaKind, isApiPath, isLocalHost } from './_areas.js';
 import { readToken, verifyAccessJwt } from './_access_jwt.js';
 import { apiNotFound, pageNotFound } from './_not_found.js';
 import { routeScope, resolveOwner, resolveMember, checkScope } from './_org_access.js';
@@ -54,15 +58,25 @@ export function areaSettings(area, env) {
   return { teamDomain, aud };
 }
 
+// These answers carry scorecard links: no cache keeps them, no search engine
+// lists them.
+function answer(res) {
+  const out = new Response(res.body, res);
+  out.headers.set('Cache-Control', 'no-store');
+  out.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return out;
+}
+
 export function areaGate(area) {
   return async function onRequest(context) {
     const { request, env } = context;
     const url = new URL(request.url);
-    const api = isApiPath(url.pathname);
+    const kind = areaKind(area, url.pathname);
+    const api = kind ? kind === 'api' : isApiPath(url.pathname);
     // A page never says why: it looks like any address that doesn't exist.
     const refuse = (status, message) => (api ? deny(status, message) : pageNotFound(context));
 
-    if (!areaHostOk(area, url.hostname)) return api ? apiNotFound() : pageNotFound(context);
+    if (!kind || !areaHostOk(area, url.hostname)) return api ? apiNotFound() : pageNotFound(context);
 
     let email;
     const local = isLocalHost(url.hostname);
@@ -92,38 +106,49 @@ export function areaGate(area) {
       if (!email) return refuse(401, 'Sign in required');
     }
 
-    // A customer's page is the same for everyone; only the API holds data.
-    // The owner's pages and files are for the owner alone.
-    if (api || area === 'owner') {
-      let access;
-      let blocked = null;
-      try {
-        if (area === 'owner') {
-          access = email === null
-            ? { email: null, owner: true, orgIds: [] } // this computer, sign-in off
-            : await resolveOwner(env.DB, email, signInOff ? { OWNER_EMAILS: env.DEV_OWNER_EMAILS || 'owner@localhost' } : env, { allowBootstrap: local && !signInOff });
-          if (!access.owner) {
-            blocked = access.ownerMissing
-              ? { status: 403, message: 'Owner not set up. Add the owner email to the OWNER_EMAILS secret.' }
-              : { status: 403, message: 'You do not have access to this.' };
-          }
-        } else {
-          access = await resolveMember(env.DB, email);
-          blocked = await checkScope(env.DB, access, routeScope(url.pathname, request.method));
-        }
-      } catch (e) {
-        console.error(`[${area} access]`, e?.message || e);
-        return refuse(500, 'Could not check your access. Please try again.');
-      }
-      if (blocked) return refuse(blocked.status, blocked.message);
-      context.data.adminEmail = email || null;
-      context.data.access = access;
+    // A customer's page is the site's own app, the same for everyone; only the
+    // API holds data. The owner's pages and files are for the owner alone.
+    if (kind === 'page' && area === 'manage') {
+      if (!['GET', 'HEAD'].includes(request.method)) return pageNotFound(context);
+      return answer(await env.ASSETS.fetch(new URL('/', request.url).toString()));
     }
 
-    const res = await context.next();
-    // These answers carry scorecard links; never let a cache keep them.
-    const out = new Response(res.body, res);
-    out.headers.set('Cache-Control', 'no-store');
-    return out;
+    let access;
+    let blocked = null;
+    try {
+      if (area === 'owner') {
+        access = email === null
+          ? { email: null, owner: true, orgIds: [] } // this computer, sign-in off
+          : await resolveOwner(env.DB, email, signInOff ? { OWNER_EMAILS: env.DEV_OWNER_EMAILS || 'owner@localhost' } : env, { allowBootstrap: local && !signInOff });
+        if (!access.owner) {
+          blocked = access.ownerMissing
+            ? { status: 403, message: 'Owner not set up. Add the owner email to the OWNER_EMAILS secret.' }
+            : { status: 403, message: 'You do not have access to this.' };
+        }
+      } else {
+        access = await resolveMember(env.DB, email);
+        blocked = await checkScope(env.DB, access, routeScope(url.pathname, request.method));
+      }
+    } catch (e) {
+      console.error(`[${area} access]`, e?.message || e);
+      return refuse(500, 'Could not check your access. Please try again.');
+    }
+    if (blocked) return refuse(blocked.status, blocked.message);
+    context.data.adminEmail = email || null;
+    context.data.access = access;
+    return answer(await context.next());
+  };
+}
+
+// In front of every API file of an area, after the gate: with no answer from
+// the gate on who is asking, nothing runs.
+export function needAccess(area) {
+  return function onRequest(context) {
+    const access = context.data?.access;
+    if (!access || access.owner !== (area === 'owner')) {
+      console.error(`[${area}] a call got past the lock without a check; refused`);
+      return apiNotFound();
+    }
+    return context.next();
   };
 }

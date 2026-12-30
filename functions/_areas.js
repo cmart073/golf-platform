@@ -43,11 +43,40 @@ export function areaOf(path) {
   return null;
 }
 
+// One address, one spelling. Cloudflare runs a Function whatever the capitals
+// in the address, and other programs read %61 as "a" or // as /. A lock that
+// decides by the address must not guess, so every address that anyone could
+// read as an area's, and isn't written exactly as the area writes it, is
+// "not found".
+//
+// looseArea: the area some program might read this path as.
+export function looseArea(path) {
+  let p = String(path || '');
+  for (let i = 0; i < 3 && p.includes('%'); i++) {
+    p = p.replace(/%[0-9a-f]{2}/gi, (c) => String.fromCharCode(parseInt(c.slice(1), 16)));
+  }
+  p = p.toLowerCase().replace(/\\/g, '/').replace(/;[^/]*/g, '').replace(/[.\s\0]+(?=\/|$)/g, '').replace(/\/+/g, '/');
+  return areaOf(p);
+}
+
+const PLAIN = /^(\/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)+\/?$/;
+
+// What a path asks of an area: 'api', 'page', or null for a spelling the area
+// doesn't use.
+export function areaKind(area, path) {
+  if (areaOf(path) !== area || !PLAIN.test(path)) return null;
+  const second = path.split('/')[2] || '';
+  if (second === 'api') return 'api';
+  return second.toLowerCase() === 'api' ? null : 'page';
+}
+
 // Does this area answer on this host? This computer serves both.
 export function areaHostOk(area, hostname) {
   return isLocalHost(hostname) || hostname === (area === 'owner' ? OWNER_HOST : SITE_HOST);
 }
 
+// For the headers and wording of an answer only, never for who may see it.
 export function isApiPath(path) {
-  return path.startsWith('/api/') || under(path, `${MANAGE_PATH}/api`) || under(path, `${OWNER_PATH}/api`);
+  const p = path.toLowerCase();
+  return p.startsWith('/api/') || under(p, `${MANAGE_PATH}/api`) || under(p, `${OWNER_PATH}/api`);
 }

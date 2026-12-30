@@ -20,7 +20,7 @@ async function test(name, fn) {
   try { await fn(); console.log('PASS', name); } catch (e) { failed += 1; console.log('FAIL', name, '\n  ', e.message); }
 }
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const routes = (area) => walk(join(root, 'functions', area, 'api')).map((f) => relative(join(root, 'functions', area, 'api'), f)).filter((f) => !f.endsWith('[[path]].js')).sort();
+const routes = (area) => walk(join(root, 'functions', area, 'api')).map((f) => relative(join(root, 'functions', area, 'api'), f)).filter((f) => !f.endsWith('[[path]].js') && !f.endsWith('_middleware.js')).sort();
 const handlers = async (area, f) => {
   const m = await import(pathToFileURL(join(root, 'functions', area, 'api', f)).href);
   return Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith('onRequest')));
@@ -55,12 +55,12 @@ await test('folders, routes, headers and robots agree with functions/_areas.js',
   const { include } = JSON.parse(read('public/_routes.json'));
   for (const p of [areas.MANAGE_PATH, areas.OWNER_PATH]) {
     assert.ok(existsSync(join(root, 'functions', p, '_middleware.js')), `functions${p} has no lock`);
+    assert.ok(existsSync(join(root, 'functions', p, 'api/_middleware.js')), `functions${p}/api has no second check`);
     assert.ok(include.includes(p) && include.includes(`${p}/*`), `${p} is not in public/_routes.json, so its lock would not run`);
   }
   assert.ok(include.includes('/'), "the owner address's front page needs its Function");
   assert.match(read('functions/manage/_middleware.js'), /areaGate\('manage'\)/);
   assert.match(read('functions/owner/_middleware.js'), /areaGate\('owner'\)/);
-  assert.ok(read('public/_headers').includes(`\n${areas.MANAGE_PATH}*\n  X-Robots-Tag: noindex`));
   assert.ok(read('public/robots.txt').includes(`Disallow: ${areas.MANAGE_PATH}\n`));
   // Public files don't point to the owner area.
   for (const f of ['public/robots.txt', 'public/_headers', 'public/sw.js', 'public/sitemap.xml', 'index.html']) assert.doesNotMatch(read(f), /owner|\/admin/i, f);
