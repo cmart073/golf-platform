@@ -56,7 +56,7 @@ export function Privacy() {
       <p>We share information only with providers that help us run Fairways Live, and only what they need:</p>
       <ul>
         <li><strong>Cloudflare:</strong> hosting, database, security, organizer sign-in, and delivering request emails and error alerts to our own mailbox.</li>
-        <li><strong>Google:</strong> hosts our email, so booking and upgrade requests and error alerts we email ourselves are stored there. Error alerts never include names, emails, phone numbers or anything you typed. Our pages also load fonts from Google Fonts, which sees your IP address and browser when the fonts load.</li>
+        <li><strong>Google:</strong> hosts our email, so booking and upgrade requests and error alerts we email ourselves are stored there. Error alerts say which page failed and what kind of error it was. We don't put names, emails or phone numbers in them on purpose, but a page's address can contain a group or event name, and a crash report from a browser can quote something from the page. We remove the keys of scorecard links. Our pages also load fonts from Google Fonts, which sees your IP address and browser when the fonts load.</li>
         <li><strong>GolfCourseAPI and OpenStreetMap:</strong> receive course names and locations when an organizer looks up a course, never player information.</li>
       </ul>
       <p>We may also share information if the law requires it, to protect people's safety or our rights, or as part of moving the business to a company we form or a buyer, who must keep this policy's promises.</p>

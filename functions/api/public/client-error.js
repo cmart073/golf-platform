@@ -4,10 +4,10 @@ import { reportError, sendAlertTest, noLinks } from '../../_alert.js';
 import { useKey } from '../../_alert_key.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 
-// Anyone can post here, so what they send is never trusted: web addresses
-// are taken out, and each network may report at most 10 errors every 10
+// Anyone can post here, so what they send is never trusted: it is cut short
+// first, web addresses are taken out, and each network may report at most 10 errors every 10
 // minutes.
-const plain = (text, max) => noLinks(text).slice(0, max);
+const plain = (text, max) => noLinks(String(text ?? '').slice(0, max + 100)).slice(0, max);
 
 // Says only whether the test went out, or Cloudflare's own code or a short
 // reason why not. Never an address or message text.

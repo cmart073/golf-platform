@@ -4,10 +4,10 @@
 // (or clears) which teammate "owned" a hole for Jeff Martin scoring.
 
 import { isEventTokenExpired } from '../../../../_tokens.js';
-import { json, err, now } from '../../../../_shared.js';
+import { json, err, now, isText } from '../../../../_shared.js';
 import { yourHoleCell } from '../../../../_cells.js';
 import { writeTyped, setYourHole } from '../../../../_typed.js';
-import { limitScoreWrite } from '../../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
@@ -17,10 +17,11 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
-  const body = await context.request.json();
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const { team_id, hole_number, player_index } = body;
 
-  if (!team_id) return err('team_id required');
+  if (!isText(team_id)) return err('team_id required');
   const holeNum = parseInt(hole_number);
   if (!Number.isFinite(holeNum)) return err('hole_number required');
 

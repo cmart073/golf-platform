@@ -117,9 +117,9 @@ await test('a very long address does not push the error text out of a late alert
 });
 await test('more errors than can wait: one line says there were more', async () => {
   const w = await start(); const said = [];
-  for (let i = 0; i < 25; i++) said.push(await holdSiteAlert(w.db, { place: 'GET /a', text: `GET /a\nserver #${i}#`, why: REFUSED }));
+  for (let i = 0; i < 25; i++) said.push(await holdSiteAlert(w.db, { kind: 'server', text: `GET /a\nserver #${i}#`, why: REFUSED }));
   assert.equal(said.filter(Boolean).length, 20);
-  assert.equal(await holdSiteAlert(w.db, { place: 'GET /a', text: 'GET /a\nserver #3#', why: REFUSED }), true, 'one that waits already is still waiting');
+  assert.equal(await holdSiteAlert(w.db, { kind: 'server', text: 'GET /a\nserver #3#', why: REFUSED }), true, 'one that waits already is still waiting');
   for (let i = 0; i < 6; i++) await w.tick(); const all = w.inbox.map((p) => p.text).join('\n');
   for (let i = 0; i < 20; i++) assert.ok(all.includes(`server #${i}#`)); assert.equal(all.match(/More server errors/g).length, 1);
 });

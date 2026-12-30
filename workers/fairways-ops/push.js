@@ -6,9 +6,12 @@
 //   its email gets out, one email has both lines, so "down" is never the
 //   last word.
 // - Waiting site errors go together, five to an email.
+// - News of a failed booking email goes like an outage: within minutes, and
+//   apart from the errors' daily number.
 // - Refused (Cloudflare said no) goes again on the next 5-minute run, and
 //   doesn't count as one of the day's emails. When our sending limit is
-//   reached, only once an hour, so booking emails come first.
+//   reached, only once an hour, so booking emails come first. An open
+//   admin page doesn't wait for that.
 // - No clear answer: the email may have gone out. It goes again after
 //   growing pauses and does count, so it can't fill the inbox.
 // - Over the daily number: outages still go, at most one email an hour with
@@ -55,9 +58,9 @@ const minutes = (fromIso, toIso) => (Date.parse(toIso) - Date.parse(fromIso)) / 
 export function mayRetry(maybe, lastIso, nowIso, pauses = PAUSES) {
   return !maybe || !(minutes(lastIso, nowIso) < pauses[Math.min(maybe, pauses.length) - 1]);
 }
-const paused = (d, lastIso, nowIso, pauses) => !mayRetry(d.maybe, lastIso, nowIso, pauses) || (overLimit(d.why) && minutes(lastIso, nowIso) < LIMIT_PAUSE);
-
 const isUrgent = (a) => a.priority === 'urgent';
+const paused = (d, lastIso, nowIso, pauses) => !mayRetry(d.maybe, lastIso, nowIso, pauses) || (overLimit(d.why) && !isUrgent(d) && minutes(lastIso, nowIso) < LIMIT_PAUSE);
+
 const kindOf = (a) => (isUrgent(a) ? 'urgent' : 'outage');
 
 export async function pushAlert(env, alert) {
@@ -84,8 +87,9 @@ function join(older, newer) {
   return { ...newer, lines: trim([...older.lines, ...newer.lines.filter((l) => !older.lines.includes(l))]), maybe: Math.max(older.maybe || 0, newer.maybe || 0), since: older.since || newer.since };
 }
 
-const lateLine = (ds) => (ds.every((d) => d.why === CAPPED) ? HELD_BACK : LATE);
-const message = (d) => ({ title: d.title, priority: d.priority, body: [...d.lines, '', lateLine([d])].join('\n') });
+// Nothing to add for one that was only waiting for this run.
+const lateLine = (ds) => (ds.every((d) => !d.why) ? '' : ds.every((d) => !d.why || d.why === CAPPED) ? HELD_BACK : LATE);
+const message = (d) => ({ title: d.title, priority: d.priority, body: [...d.lines, ...(d.n > 1 ? [`${d.n} such emails failed in all.`] : []), '', lateLine([d])].join('\n').trim() });
 
 // Send one alert for a check. Never throws and never loses it quietly.
 export async function deliver(env, check, alert, nowIso = new Date().toISOString()) {
@@ -171,8 +175,9 @@ async function note(env, row, why, refused) {
 
 const checkOf = (row) => row.check_id.slice('waiting:ops:'.length);
 const isOps = (row) => row.check_id.startsWith('waiting:ops:');
-const isDaily = (row) => (isOps(row) ? DAILY_CHECKS.includes(checkOf(row)) : !row.check_id.startsWith('waiting:site:server:'));
-const isError = (row) => !isOps(row) && !isDaily(row);
+const isMail = (row) => row.check_id.startsWith('waiting:site:mail:');
+const isError = (row) => row.check_id.startsWith('waiting:site:server:');
+const isDaily = (row) => (isOps(row) ? DAILY_CHECKS.includes(checkOf(row)) : !isError(row) && !isMail(row));
 
 // The day and hour in Peoria.
 function ct(iso) {
@@ -232,8 +237,8 @@ export async function sendWaiting(env, nowIso = new Date().toISOString()) {
   const limited = todo.some((row) => row.fails > 1 && overLimit(data(row).why) && minutes(row.last_fail_at, nowIso) < LIMIT_PAUSE);
   const isPaused = (row) => paused(data(row), row.last_fail_at, nowIso, isError(row) ? ERROR_PAUSES : PAUSES);
   const errorsWait = todo.some((row) => isError(row) && data(row).maybe && isPaused(row));
-  const due = limited ? [] : todo.filter((row) => !isPaused(row) && !(errorsWait && isError(row) && data(row).maybe));
-  const ops = due.filter((r) => isOps(r) && !isDaily(r));
+  const due = todo.filter((row) => (!limited || isUrgent(data(row))) && !isPaused(row) && !(errorsWait && isError(row) && data(row).maybe));
+  const ops = due.filter((r) => isMail(r) || (isOps(r) && !isDaily(r)));
   const daily = due.filter((r) => isDaily(r) && summaryDue(data(r).since || r.updated_at, nowIso));
   const groups = [
     ...ops.filter((r) => isUrgent(data(r))).map((r) => ({ kind: 'urgent', rows: [r] })),
@@ -299,7 +304,7 @@ function siteMessage(rows, last) {
   const ds = rows.map((r) => parse(r.last_detail));
   return {
     title: rows.length === 1 ? 'Fairways Live error' : `Fairways Live: ${rows.length} errors`,
-    body: [...fitAll(ds), lateLine(ds), ...(last ? [LAST_LINE] : [])].join('\n\n'),
+    body: [...fitAll(ds), lateLine(ds), ...(last ? [LAST_LINE] : [])].filter(Boolean).join('\n\n'),
   };
 }
 

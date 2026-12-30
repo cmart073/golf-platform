@@ -5,9 +5,9 @@
 // scorer can manage every team's mulligans.
 
 import { isEventTokenExpired } from '../../../../_tokens.js';
-import { newId, json, err, now } from '../../../../_shared.js';
+import { newId, json, err, now, isText } from '../../../../_shared.js';
 import { addOnce, cleanOpId, opDone } from '../../../../_typed.js';
-import { limitScoreWrite } from '../../../../_rate_limit.js';
+import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
@@ -23,10 +23,11 @@ export async function onRequestPost(context) {
   if (limited) return limited;
   const db = context.env.DB;
   const scorerToken = context.params.scorerToken;
-  const body = await context.request.json();
+  const body = await readBody(context.request);
+  if (!body) return err(BAD_BODY);
   const { team_id, player_index, hole_number, delta } = body;
 
-  if (!team_id) return err('team_id required');
+  if (!isText(team_id)) return err('team_id required');
   const playerIdx = parseInt(player_index);
   if (!Number.isFinite(playerIdx) || playerIdx < 0) return err('player_index required');
 

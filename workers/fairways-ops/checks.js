@@ -86,7 +86,10 @@ export function nextState(checkId, prev, result, nowIso) {
   }
   const fails = Number(base.fails || 0) + 1;
   const state = { ...base, check_id: checkId, fails, last_fail_at: nowIso, last_detail: short(result.detail), updated_at: nowIso };
-  if (base.status === 'down') return { state: { ...state, status: 'down' }, alert: null };
+  // Down already: nothing new to say, unless it is now the urgent kind (the
+  // admin page failed first, and then opened without the sign-in).
+  const nowUrgent = result.priority === 'urgent' && base.last_detail !== state.last_detail;
+  if (base.status === 'down' && !nowUrgent) return { state: { ...state, status: 'down' }, alert: null };
   if (result.immediate || fails >= FAILS_TO_ALERT) {
     const why = result.immediate ? short(result.detail) : `failed twice in a row: ${short(result.detail)}`;
     return {

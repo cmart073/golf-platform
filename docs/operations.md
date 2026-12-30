@@ -66,10 +66,10 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 
 **Release and undo of FL-90.** No database change, no new secret, and fairways-mail stays as it is.
 1. fairways-ops first: upload the bundle and keep every binding it has, the old secret too. Within 10 minutes the email "Fairways Live: outage alerts on" is in Chris's inbox and `alerts` says `ok`. `site_alerts` then says `unproved`, "doesn't send its alerts by email yet": right, until the site follows. The site's own errors still go the old way, and any that were refused there arrive by email.
-2. Drill: set `MONITOR_BOARD` to a made-up path, wait for "live leaderboard API down", set it back, wait for "back up".
+2. Drill: set `MONITOR_BOARD` to a made-up path, wait for "live leaderboard API down", set it back to empty, wait for "back up". Then read the setting back: it must be empty. Each change makes a new version of the Worker.
 3. The site. Within 10 minutes "Fairways Live: site alerts on" is in the inbox and `site_alerts` says `ok` with the new build id.
 - Look in the inbox itself, and in Spam: `ok` proves Cloudflare took the email, not that it was delivered.
-- Undo: roll fairways-ops back one version, or the site back one deployment, together or one alone. An older monitor sends what still waits to the phone and says `unproved` about a newer site. A newer monitor leaves an older site alone and emails what it could not send.
+- Undo: roll fairways-ops back to version `b762f2eb-fbb4-479d-b7f0-f9f879bb8f44` by its id, never "one back" (the drill made two more versions), or the site back to deployment `4ad54c81`, together or one alone. Those are what was live on Dec 30, 2026; read both again just before the release and use what is live then. An older monitor sends what still waits to the phone and says `unproved` about a newer site. A newer monitor leaves an older site alone and emails what it could not send.
 
 **What old commits still show.** Commits before FL-85 hold the first alert topic and Chris's personal address. Git history is not rewritten (Chris's call). Once Chris unsubscribes from the old topic and nothing sends to it, reading or posting to it reaches no one. The personal address stays readable in old commits for good; it is a contact address, not a password, and changing that would mean rewriting history or a new address.
 
@@ -82,14 +82,14 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 | Admin page open without a sign-in | At once, subject starts with URGENT |
 | Home page or live leaderboard down, then back up | After two failed checks, 5 minutes apart |
 | Weekly backup failed | At once |
-| Error on the server | At once; the same error once in 3 hours |
+| Error on the server | At once; the same error once in 3 hours, whichever group's or event's page it is on |
 | Crash in someone's browser, Free clean-up failing | One summary a day, after 8 AM CT |
 | "Alerts on" test | Once after each site release |
-| Request emails failing | Once mail works again. Until then the `alert_queue` row says so, and Ops Watch reads the `mail` row every morning |
+| A booking or upgrade email failed | Within about 5 minutes, or as soon as mail works again, with how many failed. Counts as an outage, so errors can't hold it back. Until then the `alert_queue` row says so, and Ops Watch reads the `mail` row every morning |
 
-- **A failed email never sets off another one.** An alert our mail doesn't take waits as a row in `monitor_state` (`waiting:...`) and fairways-ops sends it later; a late alert says when it happened. A request email that fails is kept the same way, never reported by email on the spot. A check that went down and came back in the meantime gives one email with both.
-- **When it is sent again.** Refused (Cloudflare gave a reason, like `E_DELIVERY_FAILED`): every 5 minutes. Cloudflare's own sending limit reached (`E_DAILY_LIMIT_EXCEEDED`, `E_RATE_LIMIT_EXCEEDED`): once an hour, so booking emails get the first places. No clear answer: the email may have gone out, so with pauses that grow from 15 minutes to 4 hours (outages) or 6 hours (site errors). An alert is given up 3 days after its newest news, only while mail is failing.
-- **At most 20 alert emails a day**, because alerts and booking emails share one sending limit: 10 for server errors, 5 for outages and backups, 4 for tests, 1 summary (`LIMITS` in `functions/_alert_mail.js`, counted in `rate_limits`; a day starts at 6 PM CT, 7 PM in summer). Refused tries don't count. Past that, outages still come, at most one email an hour with everything in it. An open admin page is counted apart: 3 a day, then one an hour. Server errors wait for the next day; the tenth email says so.
+- **A failed email never sets off another one.** An alert our mail doesn't take waits as a row in `monitor_state` (`waiting:...`) and fairways-ops sends it later; a late alert says when it happened. A request email that fails, or gets no answer in 20 seconds, is kept the same way in a row of its own (`waiting:site:mail:...`), never reported by email on the spot. A check that went down and came back in the meantime gives one email with both.
+- **When it is sent again.** Refused (Cloudflare gave a reason, like `E_DELIVERY_FAILED`): every 5 minutes. Cloudflare's own daily sending limit reached (`E_DAILY_LIMIT_EXCEEDED`): once an hour, so booking emails get the first places; an open admin page is still tried every 5 minutes. No clear answer: the email may have gone out, so with pauses that grow from 15 minutes to 4 hours (outages) or 6 hours (site errors). An alert is given up 3 days after its newest news, only while mail is failing.
+- **At most 20 alert emails a day**, because alerts and booking emails share one sending limit: 10 for server errors, 5 for outages, backups and failed booking emails, 4 for tests, 1 summary (`LIMITS` in `functions/_alert_mail.js`, counted in `rate_limits`; a day starts at 6 PM CT, 7 PM in summer; the summary's early in the morning). Refused tries don't count. Past that, outages still come, at most one email an hour with everything in it. An open admin page is counted apart: 3 a day, then one an hour. Server errors wait until the next 6 PM; the tenth email says so.
 - Strangers can report browser crashes, so those never use up another alert's place: at most 10 wait, web addresses are taken out, and they go only in the summary. At most 20 server errors wait. Past either number one line says there were more, and the rest are only in the logs.
 - Database down: a site error is emailed once an hour per running copy of the site, and the monitor keeps its own alerts in memory until Cloudflare restarts it.
 - **The site's alerts test themselves (FL-87).** Each build has a new id in `/version.json`. When it is new, fairways-ops makes the site send one email, "Fairways Live: site alerts on". Its request carries a one-time key, good for 10 minutes; only a fingerprint of it is stored, in `rate_limits`. Nobody has to test by hand after a release, and nobody else can start the test.
@@ -97,8 +97,9 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
   - `alerts` (the monitor): `ok` = our mail took its first email, `unproved` = not yet, `off` = the `MAIL_WORKER` binding is missing.
   - `site_alerts`: `ok` = this build's test email went out, `unproved` = not yet, or a build from before FL-90, or its version file can't be read for hours, `off` = the site has no `MAIL_WORKER` binding (one email says so).
   - `alert_queue`: no row or `ok` = nothing stuck, `waiting` = alerts mail didn't take or over the daily number, with the reason, `lost` = one was given up after 3 days (shown for 7 days).
-- Also: a few new errors per 10 minutes per running copy, preview deploys never alert, and scorecard, match and roster link keys are masked.
-- Alerts are for errors only (FL-31). No names, emails, phones or notes ever go in one.
+- Also: 6 new errors go out at once per 10 minutes per running copy, more wait for the monitor's next run, preview deploys never alert, and scorecard, match and roster link keys are masked.
+- Alerts are for errors only (FL-31). We never put names, emails, phones or notes in one. An email about a server error has the page's address (it can contain a group or event name), the kind of error and the place in our code; anything the error might quote is left out, and Cloudflare's logs have it. The daily summary passes on what browsers reported, cut short and without web addresses, under a line that says anyone can send that.
+- Public addresses answer 400 to values of the wrong kind, never a server error (`tests/bad-input.test.mjs` asks every one).
 - What alerts can't tell: that all of Cloudflare is down, or that an email Cloudflare took never reached the inbox.
 
 ## Request emails (FL-31)

@@ -36,6 +36,12 @@ export function replyWith(headers) {
   };
 }
 
+// An id or a short name from a request: text, not empty, not huge. The
+// database refuses anything else with an error, so check before asking it.
+export function isText(v, max = 100) {
+  return typeof v === 'string' && v !== '' && v.length <= max;
+}
+
 export function now() {
   return new Date().toISOString();
 }

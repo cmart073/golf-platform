@@ -66,8 +66,8 @@ await test('an outage that starts in hour 71 of a long mail block is not given u
 // ---- Order, floods, overlap ------------------------------------------------
 await test('many waiting: outage first, server errors 5 to an email, all arrive; browser errors wait for the morning', async () => {
   const w = await start(); w.mail = REFUSED; w.home = 503; await w.tick(); await w.tick();
-  for (let i = 0; i < 8; i++) await holdSiteAlert(w.db, { place: 'browser /o', text: `browser /o\nplayer #${i}#` });
-  for (let i = 0; i < 12; i++) await holdSiteAlert(w.db, { place: 'GET /a', text: `GET /a\nserver #${i}#`, why: REFUSED });
+  for (let i = 0; i < 8; i++) await holdSiteAlert(w.db, { kind: 'browser', text: `browser /o\nplayer #${i}#` });
+  for (let i = 0; i < 12; i++) await holdSiteAlert(w.db, { kind: 'server', text: `GET /a\nserver #${i}#`, why: REFUSED });
   w.mail = 'ok'; for (let i = 0; i < 6; i++) await w.tick();
   assert.match(w.inbox[0].subject, /home page down/); assert.equal(w.inbox.length, 4, 'one outage email and 12 errors in 3'); assert.equal(w.count(/player/), 0);
   for (let i = 0; i < 12; i++) assert.equal(w.count(new RegExp(`server #${i}#`)), 1);
