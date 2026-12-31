@@ -27,7 +27,8 @@ export function useScoring({ card, token, rules }) {
   // once more when the server's card is in, unless the scorer has begun.
   const ready = card.state === 'ready' && card.of === token && !!card.ctx;
   const fromServer = ready && !card.stale;
-  useEffect(() => { touched.current = false; stay(); setHole(null); return stay; }, [token, stay]);
+  // Another card (the next day of a trip): nothing of the last one counts.
+  useEffect(() => { touched.current = false; quiet.current = 0; stay(); setHole(null); return stay; }, [token, stay]);
   useEffect(() => {
     if (!ready || touched.current) return;
     const r = ruleOf.current(view());
