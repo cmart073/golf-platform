@@ -2,7 +2,7 @@
 //
 // usePageTitle('Log in') sets the tab to "Log in · Fairways Live" and puts
 // back the title from before it when the page goes away (the default on a
-// fresh page, "Admin" when leaving an admin sub-page), so a results page's
+// fresh page, "Manage" when leaving one of its sub-pages), so a results page's
 // title doesn't stick to the next page. An empty title shows the default.
 //
 // Scorer, match and roster pages pass a fixed word ("Scorecard",

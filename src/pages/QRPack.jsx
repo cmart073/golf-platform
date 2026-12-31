@@ -1,3 +1,4 @@
+import { AREA, AREA_NAME, publicOrigin } from '../area.js';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
@@ -5,7 +6,7 @@ import { api } from '../api';
 import { parsePlayers, sortTeamsForSigns, leaderboardUrl, eventWideSponsors } from '../lib/qrSigns';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
-// Printable QR signs for an event (admin only; each team QR carries that
+// Printable QR signs for an event (signed in only; each team QR carries that
 // team's scoring token, so this page must never be made public).
 // Two layouts: one full-page cart sign per team (default), or the older
 // 2-per-page cards. An optional clubhouse sign links to the public leaderboard.
@@ -18,7 +19,7 @@ export default function QRPack() {
   const [includeClubhouse, setIncludeClubhouse] = useState(true);
   const [groups, setGroups] = useState([]); // FL-50: one sign per group when the round is split
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const origin = publicOrigin();
 
   useEffect(() => {
     api.getEvent(eventId)
@@ -52,7 +53,7 @@ export default function QRPack() {
       <div className="no-print" style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div>
           <div className="breadcrumb">
-            <Link to="/admin">Admin</Link> / <Link to={`/admin/event/${eventId}`}>{event.name}</Link> / QR signs
+            <Link to={AREA}>{AREA_NAME}</Link> / <Link to={`${AREA}/event/${eventId}`}>{event.name}</Link> / QR signs
           </div>
           <h1 style={{ fontSize: '1.5rem', color: 'var(--green-900)' }}>QR signs and cards — {event.name}</h1>
           <p style={{ color: 'var(--slate-500)', fontSize: '0.9rem' }}>
@@ -96,7 +97,7 @@ export default function QRPack() {
       )}
 
       {teams.length === 0 ? (
-        <div className="card empty-state">No teams to print. <Link to={`/admin/event/${eventId}`}>Add teams first.</Link></div>
+        <div className="card empty-state">No teams to print. <Link to={`${AREA}/event/${eventId}`}>Add teams first.</Link></div>
       ) : layout === 'cards' ? (
         <div className="qr-pack">
           {groups.map((g) => (

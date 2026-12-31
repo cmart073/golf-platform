@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const route = (p) => import(`../functions/api/${p}`);
 const team = { hole: await route('score/[accessToken]/hole.js'), players: await route('score/[accessToken]/players-hole.js'), ctx: await route('score/[accessToken]/context.js'), yh: await route('score/[accessToken]/your-hole.js'), mul: await route('score/[accessToken]/mulligan.js') };
 const match = { hole: await route('score/match/[scorerToken]/hole.js'), bbb: await route('score/match/[scorerToken]/bbb.js'), wolf: await route('score/match/[scorerToken]/wolf.js'), press: await route('score/match/[scorerToken]/press.js'), ctx: await route('score/match/[scorerToken]/context.js') };
-const override = await route('admin/events/[eventId]/teams/[teamId]/override.js');
+const override = await route('../manage/api/events/[eventId]/teams/[teamId]/override.js');
 const { deleteStatements } = await import('../functions/_free_retention.js');
 
 let passed = 0;

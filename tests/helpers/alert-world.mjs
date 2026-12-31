@@ -54,7 +54,7 @@ const timeout = () => Object.assign(new Error('timed out'), { name: 'TimeoutErro
 // email that returns one of these.
 export function world({ build = 'aaa1111-k1', alerts = 'email', siteMail = true, opsMail = true, MAIL_ENABLED = 'true' } = {}) {
   clock.now = (Math.floor((clock.now - 18 * 3600e3) / 86400e3) + 2) * 86400e3 + 18 * 3600e3; // noon in Peoria, a later day
-  const w = { db: d1(), mail: 'ok', home: 200, admin: 302, build, alerts, version: null, inbox: [], bookings: [], tried: 0, siteCalls: [], ntfy: 0, ip: 0, t0: clock.now, siteMail, opsMail };
+  const w = { db: d1(), mail: 'ok', home: 200, admin: 302, owner: 302, build, alerts, version: null, inbox: [], bookings: [], tried: 0, siteCalls: [], ntfy: 0, ip: 0, t0: clock.now, siteMail, opsMail };
   const EMAIL = { send: async (m) => {
     const p = { ...readMail(m.raw), to: m.to, at: (clock.now - w.t0) / 60000 };
     const a = typeof w.mail === 'function' ? w.mail(p) : w.mail;
@@ -77,9 +77,13 @@ export function world({ build = 'aaa1111-k1', alerts = 'email', siteMail = true,
   w.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     if (u.hostname === 'ntfy.sh') { w.ntfy++; return new Response('{}'); }
+    // The two signed-in areas (FL-91). w.admin is what the customer area
+    // answers, w.owner what the owner area answers; 302 is the Access sign-in.
+    const area = u.hostname === 'fairwayslive.com' && ['/manage', '/manage/api/me'].includes(u.pathname) ? 'admin'
+      : u.hostname === 'owner.fairwayslive.com' && ['/owner', '/owner/api/me'].includes(u.pathname) ? 'owner' : null;
+    if (area) return new Response(w[area] === 200 ? 'open' : null, { status: w[area], headers: w[area] === 200 ? {} : { Location: `https://t.cloudflareaccess.com/x?kid=${area}` } });
     assert.equal(u.hostname, 'fairwayslive.com', `unexpected request to ${u.hostname}`);
     if (u.pathname === '/version.json') return w.version ? w.version() : Response.json(w.alerts ? { build: w.build, alerts: w.alerts } : { build: w.build });
-    if (u.pathname === '/admin') return new Response(w.admin === 200 ? 'admin' : null, { status: w.admin, headers: w.admin === 200 ? {} : { Location: 'https://t.cloudflareaccess.com/x' } });
     if (u.pathname === '/api/public/client-error') {
       w.siteCalls.push(String(init.body));
       const h = new Headers(init.headers); if (!h.has('CF-Connecting-IP')) h.set('CF-Connecting-IP', `10.0.${++w.ip >> 8}.${w.ip & 255}`);

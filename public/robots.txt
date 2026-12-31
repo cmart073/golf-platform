@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
-Disallow: /admin
+Disallow: /manage
 Disallow: /score/
 Disallow: /match/
 Disallow: /api/

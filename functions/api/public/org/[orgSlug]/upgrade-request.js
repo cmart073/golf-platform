@@ -7,6 +7,7 @@
 // is open the group's Free rounds are kept (up to 14 days).
 import { newId, json, err, now } from '../../../../_shared.js';
 import { termsLine } from '../../../../_terms.js';
+import { OWNER_URL } from '../../../../_areas.js';
 import { emailChris } from '../../../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../../../_rate_limit.js';
 import { cleanUpgrade, upgradeNotes, canMoveUp } from '../../../../_upgrade_request.js';
@@ -73,7 +74,7 @@ export async function onRequestPost(context) {
       ['Note', note],
       ['', verified ? 'Sent from the group\'s own scorecard device.' : 'Not sent from a scorecard device.'],
       ['', termsLine()],
-      ['', 'Open https://fairwayslive.com/admin to answer it.'],
+      ['', `Open ${OWNER_URL} to answer it.`],
     ],
   });
   return json({ ok: true }, 201);
