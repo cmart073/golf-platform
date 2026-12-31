@@ -9,7 +9,7 @@ function Doc({ to, children }) {
 
 // FL-30: one plain notice line under a start button. No checkbox: using the
 // service means agreeing, as the Terms say. FL-28 reuses this elsewhere.
-export default function AgreeLine({ className = 'lp-book-fine' }) {
+export default function AgreeLine({ className = 's-fine' }) {
   return (
     <p className={`agree-line ${className}`}>
       By continuing you agree to the <Doc to="/terms">Terms</Doc> and <Doc to="/privacy">Privacy policy</Doc>.

@@ -10,23 +10,10 @@ export function savedFreeRound() {
   } catch { return null; }
 }
 
-// A Free round is deleted 72 hours after its last score, so an old one isn't
-// offered: no button to a dead end. A plan's round stays.
-const FREE_GONE_MS = 72 * 3600 * 1000;
-export function roundToReturnTo(saved, nowMs = Date.now()) {
-  if (!saved) return null;
-  if (saved.held_until || saved.plan) return saved;
-  return Number(saved.saved_at) > nowMs - FREE_GONE_MS ? saved : null;
-}
-
-// Adds to what's saved for the same group, so a later save keeps the group
-// code. Another group's round starts clean: its plan, teams and code must not
-// stick to this one.
+// Merges into what's saved, so a later save keeps the group code.
 export function saveFreeRound(r) {
   try {
-    const had = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null') || {};
-    const org = orgSlugFromLinks(r);
-    const old = !org || org === orgSlugFromLinks(had) ? had : {};
+    const old = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null') || {};
     const next = { ...old, ...r, saved_at: Date.now() };
     if (!next.group_code) delete next.group_code;
     localStorage.setItem(SAVED_KEY, JSON.stringify(next));

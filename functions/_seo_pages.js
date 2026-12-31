@@ -69,4 +69,12 @@ export const PAGE_META = {
     title: START_TITLE,
     description: 'Type two names and your round is live on every phone: match play or stroke play, with skins if you like. Free for up to 4 players. No app, no email, no card.',
   },
+  '/outings': {
+    title: 'Live scoring for golf outings',
+    description: `Your outing live on every phone and the clubhouse TV. I set it up: event, QR scorecards, skins, sponsors and results. $${GROUP_PLANS.outing.price} an event, no app.`,
+  },
+  '/book': {
+    title: 'Book your outing, trip or season',
+    description: 'Tell me about your outing, golf trip, group or course. No payment now: I write back within one business day.',
+  },
 };

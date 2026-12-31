@@ -2,7 +2,7 @@
 // Reads each page and follows its buttons like a visitor does, then looks at
 // what the start form really has.
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, siteHeader } from './helpers.mjs';
+import { RUN, testIp, checkServer, siteHeader, bookPlan } from './helpers.mjs';
 
 test.beforeAll(checkServer);
 
@@ -45,7 +45,10 @@ for (const path of GAME_PAGES) {
       await page.goto('about:blank'); await page.goto(href);
       const plan = /trip/i.test(label) ? 'trip' : /foursome/i.test(label) ? 'foursome' : 'free';
       if (plan === 'free') await expect(page.getByRole('heading', { name: 'Who’s playing?' }), label).toBeVisible();
-      else await expect(page.locator(`input[name="plan"][value="${plan}"]`), label).toBeChecked();
+      else {
+        await expect(page, label).toHaveURL(new RegExp(`/book\\?plan=${plan}$`));
+        await expect(page.locator('.s-sum b'), label).toContainText(plan === 'trip' ? 'Trip pass, $' : 'Foursome, $');
+      }
     }
   });
 }
@@ -76,16 +79,19 @@ test('home: an outing is built by Chris everywhere on the page', async ({ page }
   await expect(page.locator('main')).not.toContainText(/ten minutes|bulk-import|Most outings/i);
 });
 
-test('home: Course Season shows the same two prices on its card and in the form', async ({ page }) => {
-  await page.goto('/?plan=season#book');
+test('Course Season shows the same two prices on its card and on the booking page', async ({ page }) => {
+  await page.goto('/#pricing');
   const card = page.locator('.lp-price', { has: page.getByRole('heading', { name: 'Course Season' }) });
-  const option = page.locator('.lp-plan-opt', { has: page.locator('input[value="season"]') });
   const big = (await card.locator('.lp-price-amt').innerText()).match(/\$[\d,]+/)[0];
-  await expect(option.locator('.lp-plan-opt-price'), 'the same large price').toHaveText(big);
+  const onCard = await card.innerText();
+  await card.getByRole('link').click();
+  await expect(page).toHaveURL(/\/book\?plan=season$/);
+  const sum = page.locator('.s-sum');
+  await expect(sum.locator('b'), 'the same large price').toHaveText(`Course Season, ${big}`);
   const open = Date.now() < Date.parse('2027-03-02T06:00:00Z'); // founding rate still on
-  for (const where of [card, option]) {
-    await expect(where).toContainText('$1,500');
-    if (open) await expect(where).toContainText('$995'); else await expect(where).not.toContainText('$995');
+  for (const text of [onCard, await sum.innerText()]) {
+    expect(text).toContain('$1,500');
+    if (open) expect(text).toContain('$995'); else expect(text).not.toContain('$995');
   }
 });
 
@@ -99,14 +105,7 @@ async function start(page, names) {
 
 test('a group that just booked Foursome is never told to upgrade', async ({ page }) => {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
-  await page.goto('/?plan=foursome#book');
-  const form = page.locator('form.lp-book-form');
-  const required = form.locator('input[required]');
-  for (let i = 0; i < await required.count(); i++) {
-    const type = (await required.nth(i).getAttribute('type')) || 'text';
-    await required.nth(i).fill(type === 'email' ? `zz-smoke-offer-${RUN}@example.com` : `zz-smoke offer ${RUN}`);
-  }
-  await form.getByRole('button', { name: 'Get started' }).click();
+  await bookPlan(page, 'foursome', 'offer');
   await expect(page.getByRole('heading', { name: 'You’re in. Play today if you want.' })).toBeVisible({ timeout: 15000 });
   const text = await start(page, ['zzMike', 'zzDave']);
   expect(text).not.toMatch(/upgrade|new free round/i);
