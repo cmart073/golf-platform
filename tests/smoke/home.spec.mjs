@@ -174,7 +174,7 @@ test('P10 names typed in the practice hole come along from every way to start on
     const got = [await page.getByLabel('You', { exact: true }).inputValue(), await page.getByLabel('Your buddy', { exact: true }).inputValue()];
     if (got.join() !== 'zz Al,zz Bo') lost.push(`${i} ${label}: ${got}`);
   }
-  expect(tried).toBeGreaterThan(2);
+  expect(tried).toBeGreaterThan(1); // the bottom bar and the footer: the plan cards have a page of their own now
   expect(lost).toEqual([]);
 });
 
