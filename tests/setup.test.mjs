@@ -121,6 +121,24 @@ test('trailing number is a handicap when handicaps are on', () => {
   assert.equal(rows[0].starting_hole, null);
 });
 
+test('a team or player called by a number is not a row of headings', () => {
+  for (const [word, size] of [['Team', 4], ['Group', 4], ['Player', 1], ['Team', 1], ['Division', 4], ['Flight', 2]]) {
+    for (const rest of [', Ann, Ben', '', '\tAnn\tBen', ', Ann, Ben, 7']) {
+      const raw = [1, 2, 3].map((n) => `${word} ${n}${rest}`).join('\n'); const { rows, hasHeader } = parseRoster(raw, { teamSize: size });
+      assert.equal(hasHeader, false, raw); assert.deepEqual(rows.map((r) => r.team_name), [1, 2, 3].map((n) => `${word} ${n}`), raw);
+    }
+  }
+  assert.equal(parseRoster('Team1, Ann\nTeam2, Ben').rows.length, 2); assert.equal(parseRoster('Team #1, Ann\nTeam #2, Ben').rows.length, 2);
+  assert.equal(parseRoster('Team 1, Player 1, Player 2\nTeam 2, Player 3, Player 4').rows.length, 2, 'names still to come');
+  assert.equal(parseRoster('Player 1, Player 2\nPlayer 3, Player 4', { teamSize: 2 }).rows.length, 2);
+});
+
+test('headings with numbered player columns are still headings', () => {
+  for (const [head, line] of [['Team, Player 1, Player 2', 'Oak, Ann, Ben'], ['Player 1, Player 2', 'Ann, Ben'], ['Team name\tP1\tP2\tHcp', 'Oak\tAnn\tBen\t3'], ['Player 1, Player 2, Handicap', 'Ann, Ben, 4']]) {
+    const { rows, hasHeader } = parseRoster(`${head}\n${line}`, { teamSize: 2 }); assert.equal(hasHeader, true, head); assert.equal(rows.length, 1); assert.deepEqual(rows[0].players, ['Ann', 'Ben'], head);
+  }
+});
+
 test('header row maps columns, tabs work, tee time parsed', () => {
   const raw = 'Team\tPlayer 1\tPlayer 2\tHandicap\tFlight\tTee time\nEagles\tAnn\tBo\t6\tA\t8:10';
   const { rows, hasHeader } = parseRoster(raw, { teamSize: 2 });
