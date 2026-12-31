@@ -89,5 +89,5 @@ Answer chris@fairwayslive.com within one business day. Saved answers:
 5. **Hide the leaderboard:** event page, Overview or Share, "Hide" beside "The leaderboard is showing".
 6. **Delete my event:** I can delete it on request; it can't be brought back.
 7. **Invoice question:** answer from the invoice and the Terms; never change a price by email without writing it on a new invoice.
-8. **Next day of a trip:** open the scorecard link (or type the group code at fairwayslive.com/login), tap Finish round on the day you played, then Start Day 2. Same players and teams; pick the date, and the course if it's a different one.
+8. **Next day of a trip:** open the scorecard link (or type the group code at fairwayslive.com/login, then "Keep scoring"), tap Finish round on the day you played, then Start Day 2. Same players and teams; pick the date, and the course if it's a different one.
 9. **Free vs paid:** Free is up to 4 players and rounds are deleted 72 hours after the last score; paid plans keep everything and add more players and features.
