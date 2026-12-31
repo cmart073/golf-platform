@@ -2,10 +2,9 @@
 // event wizard and one event. Each area brings its own home page.
 import React from 'react';
 import { Route, Link } from 'react-router-dom';
-import { AREA, AREA_NAME, OWNER_AREA } from './area.js';
+import { AREA, AREA_NAME } from './area.js';
 import OrgDetail from './pages/OrgDetail';
 import EventDetail from './pages/EventDetail';
-import EventPage from './pages/EventPage';
 import EventWizard from './pages/EventWizard';
 import AuditLog from './pages/AuditLog';
 import PrintResults from './pages/PrintResults';
@@ -32,7 +31,7 @@ export function areaRoutes(home) {
       {page('', home)}
       {page('/org/:orgId', <OrgDetail />)}
       {page('/wizard', <EventWizard />)}
-      {page('/event/:eventId', OWNER_AREA ? <EventDetail /> : <EventPage />)}
+      {page('/event/:eventId', <EventDetail />)}
       {page('/event/:eventId/qr-pack', <QRPack />)}
       {page('/event/:eventId/audit', <AuditLog />)}
       <Route path={`${AREA}/event/:eventId/print`} element={<PrintResults />} />
