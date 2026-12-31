@@ -3,6 +3,7 @@
 // saved and what the page says.
 import { test as base, expect } from '@playwright/test';
 import { RUN, HOLES, testIp, checkServer, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup, watchErrors, onHole } from './helpers.mjs';
+import { startRelay } from './weak-signal.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const test = base.extend({
@@ -105,13 +106,14 @@ test('H6 another course with its pars, nine holes, and strokes', async ({ page }
 });
 
 test('H7 no signal: the group page opens from the phone and says so; a start says so and works once it is back', async ({ browser }) => {
-  // A phone of its own: a page a test has looked into can't keep a copy for later.
-  const phone = await browser.newContext(); const page = await phone.newPage();
+  // Through the same stand-in as the scorecard's offline tests: the site's rule
+  // to use https only keeps a plain local address from saving its copy.
+  const air = await startRelay(); const phone = await browser.newContext({ baseURL: air.url }); const page = await phone.newPage();
   const g = await group('crew', [{ players: FOUR, scores: [4, 5, 5, 5], status: 'completed' }]); await page.goto(`/group/${g.last.scorer_token}`); await expect(page.getByRole('heading', { name: 'Mike won' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 }).toBe(true); await page.reload(); await expect(page.getByRole('heading', { name: 'Mike won' })).toBeVisible(); await sleep(800);
   await phone.setOffline(true); await page.reload(); await expect(page.getByRole('heading', { name: 'Mike won' })).toBeVisible({ timeout: 15000 }); await expect(page.getByText('This is the copy on your phone.')).toBeVisible();
   await page.getByRole('link', { name: 'Start the next round' }).click(); await page.getByRole('button', { name: 'Start our round' }).click(); await expect(page.getByRole('alert')).toContainText('No signal');
-  await phone.setOffline(false); await sleep(600); await page.getByRole('button', { name: 'Start our round' }).click(); await newRound(page); await phone.close();
+  await phone.setOffline(false); await sleep(600); await page.getByRole('button', { name: 'Start our round' }).click(); await newRound(page); await phone.close(); await air.close();
 });
 
 test('H8 a Free group and a trip have no next round here, and say what there is', async ({ page }) => {

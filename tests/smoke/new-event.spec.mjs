@@ -23,7 +23,7 @@ async function start(page, { plan, holes = 18 } = {}) {
   n += 1; const tag = `new${test.info().workerIndex}x${n}`;
   const org = await seedOrg(tag, { plan }); await must('POST', '/owner/api/members', { body: { org_id: org.id, email: who } });
   const course = `Willow ${tag} ${RUN}`;
-  await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: course, city: 'Springfield', state: 'IL', holes: HOLES.slice(0, holes), pars: Object.fromEntries(HOLES.slice(0, holes).map((h) => [h.hole_number, h.hole_number === 2 ? 3 : 4])), force_new: true } });
+  await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: course, city: 'Springfield', state: 'IL', holes, pars: Object.fromEntries(HOLES.slice(0, holes).map((h) => [h.hole_number, h.hole_number === 2 ? 3 : 4])), force_new: true } });
   await page.goto(`/manage/wizard?org=${org.id}`); await expect(heading(page, 'What kind of day is it?')).toBeVisible({ timeout: 15000 });
   return { org, course };
 }
