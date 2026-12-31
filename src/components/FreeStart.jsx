@@ -1,363 +1,239 @@
-import React, { useState } from 'react';
+// The start form: two names and a button (FL-94). Everything else has a
+// sensible answer already, and the rest sits behind one line.
+//
+// One form for everyone who starts a round here:
+// - Free (FL-68): up to four players, no email, no account.
+// - A group that just booked Foursome, Crew or Trip pass (FL-70, FL-76):
+//   heldToken is the booking's one-time link and heldPlan its plan id. The
+//   plan sets how many names the form takes; the server checks it again.
+// onReady(round) gets the server's answer; the page shows what comes next.
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
-import AgreeLine from './AgreeLine.jsx';
 import { clearHeldStart } from '../lib/heldStart';
+import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
+import AgreeLine from './AgreeLine.jsx';
+import CourseBox from './CourseBox.jsx';
 
-// FL-76: who's playing, shown short. Up to four names read "A vs B"; a
-// bigger group or Trip pass teams read as a count.
-export function whoLine(r) {
-  if (Array.isArray(r?.teams) && r.teams.length) return `${r.teams.length} teams`;
-  const p = Array.isArray(r?.players) ? r.players : [];
-  return p.length > 4 ? `${p.length} players` : p.join(' vs ');
+// What's typed so far, while this page of the site stays open: a look at the
+// Terms and back keeps it. Never stored on the phone.
+let draft = null;
+
+const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
+const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
+const inMore = (key) => key === 'strokes'; // this box sits in the closed part
+
+function Err({ id, text }) {
+  return text ? <p id={`${id}-err`} className="s-err">{text}</p> : null;
 }
 
-// FL-76: the start form's labels for each name box.
-export function playerLabel(i) {
-  return ['You *', 'Your buddy *', 'Third player (optional)', 'Fourth player (optional)'][i] || `Player ${i + 1} (optional)`;
-}
-
-// Free group start: two to four names and go (FL-68). The round is made on the spot and
-// the scorecard link is their key, so we keep it on this device too.
-const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
-// The saved round helpers live in src/lib/freeRound.js (shared with /login).
-export { savedFreeRound };
-
-function absolute(path) {
-  return typeof window === 'undefined' ? path : window.location.origin + path;
-}
-
-function CopyLink({ path, label }) {
-  const [copied, setCopied] = useState(false);
-  const url = absolute(path);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
-  };
-  const share = async () => {
-    try { await navigator.share({ title: 'Fairways Live', url }); } catch {}
-  };
+// One answer out of a few, as buttons to tap. Real radio buttons underneath,
+// so arrow keys and screen readers work as usual.
+function Pick({ legend, name, value, onChange, options, error }) {
   return (
-    <div className="fs-link">
-      <div className="fs-link-label">{label}</div>
-      <div className="fs-link-row">
-        <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label={label} />
-        <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-        {typeof navigator !== 'undefined' && navigator.share && (
-          <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={share}>Share</button>
-        )}
+    <fieldset className="s-pick" aria-describedby={error ? `${name}-err` : undefined}>
+      <legend>{legend}</legend>
+      <div>
+        {options.map(([v, label, off]) => (
+          <label key={v} className={`s-chip${value === v ? ' is-on' : ''}${off ? ' is-off' : ''}`}><input type="radio" name={name} value={v} checked={value === v} disabled={!!off} onChange={() => onChange(v)} />{label}</label>
+        ))}
       </div>
-    </div>
+      <Err id={name} text={error} />
+    </fieldset>
   );
 }
 
-// FL-14: the group's code, shown once at start. It's the way back to the
-// round on another phone (Log in on the home page).
-export function GroupCode({ code }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
-  };
+// typed: the pars typed by hand, or null for the standard card.
+function Pars({ typed, holes, onChange }) {
+  const pars = (typed || STANDARD_PARS).slice(0, holes);
+  const editing = !!typed;
   return (
-    <div className="fs-link fs-code">
-      <div className="fs-link-label">Your group code. Use it on Log in to get back to your round from any phone. Keep it to yourselves.</div>
-      <div className="fs-link-row">
-        <input readOnly value={code} onFocus={(e) => e.target.select()} aria-label="Your group code" />
-        <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-      </div>
-    </div>
-  );
-}
-
-// FL-72: the ready screen leads with two things (open the scorecard, send
-// the leaderboard); the copy boxes and the group code sit under More.
-function ShareBoard({ path }) {
-  const [done, setDone] = useState('');
-  const url = absolute(path);
-  const send = async () => {
-    try {
-      if (navigator.share) { await navigator.share({ title: 'Our round on Fairways Live', url }); return; }
-    } catch (e) { if (e?.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(url); setDone('Link copied'); setTimeout(() => setDone(''), 2000); } catch {}
-  };
-  return (
-    <button type="button" className="lp-btn lp-btn-ghost" onClick={send}>{done || 'Send your buddies the leaderboard'}</button>
-  );
-}
-
-export function FreeRoundReady({ round, onAnother }) {
-  return (
-    <div className="lp-book-done">
-      <h3>You're on the tee.</h3>
-      <p>{whoLine(round)}. Your round is live now. Open the scorecard and enter each hole as you play.</p>
-      <div className="fs-ready-actions">
-        <a className="lp-btn lp-btn-primary" href={round.scorer_url}>Open the scorecard</a>
-        <ShareBoard path={round.leaderboard_url} />
-      </div>
-      <p className="lp-book-fine">The scorecard link is your key: anyone with it can enter scores, so keep it in your group.</p>
-      {round.plan !== 'trip' && <p className="lp-book-fine">Add this to your home screen so next week is one tap.</p>}
-      <details className="fs-more">
-        <summary>More</summary>
-        <CopyLink path={round.scorer_url} label="Scorecard link. Keep it: it's your key, and anyone with it can enter scores." />
-        <CopyLink path={round.leaderboard_url} label="Leaderboard link to send your buddies (view only)" />
-        {round.group_code && <GroupCode code={round.group_code} />}
-      </details>
-      <p className="lp-book-fine">
-        When you're done, tap Finish round to lock the scores.{' '}
-        {round.plan === 'trip'
-          ? 'Then start the next day from the same scorecard, up to 4 days within one week. Playing later? Your week starts with your first score.'
-          : round.held_until
-            ? 'Your rounds stay all season. Next time, tap Rematch on the same scorecard.'
-            : 'Next time, start a new free round, or upgrade to keep your group and its season.'}
-        {onAnother && <> Not your group? <button type="button" className="fs-textbtn" onClick={onAnother}>Start a different group</button>.</>}
-      </p>
-      {round.held_until
-        ? <p className="lp-book-fine fs-retention">{round.plan === 'trip' ? 'Your trip is kept. Chris will send one invoice for the trip.' : 'Your group is kept. Chris will send one invoice for the season.'}</p>
-        : <p className="lp-book-fine fs-retention">This Free round disappears 72 hours after the last score. Upgrade to keep it.</p>}
-    </div>
-  );
-}
-
-// FL-72: pick a saved course so the pars are real. Our own list only.
-function CoursePicker({ picked, onPick }) {
-  const [q, setQ] = useState('');
-  const [hits, setHits] = useState([]);
-  const [msg, setMsg] = useState('');
-  const search = async () => {
-    setMsg('');
-    if (q.trim().length < 3) { setMsg('Type at least 3 letters of the course name.'); return; }
-    try {
-      const r = await api.searchCourses(q.trim());
-      setHits(r.courses || []);
-      if (!(r.courses || []).length) setMsg('No saved course matches. Use the standard card or enter your pars.');
-    } catch (e) { setMsg(e.message || 'Search failed. Try again.'); }
-  };
-  if (picked) {
-    return (
-      <div className="fs-pars">
-        <span>Course: <strong>{picked.name}</strong>, par {picked.par}, {picked.holes} holes.</span>{' '}
-        <button type="button" className="fs-textbtn" onClick={() => onPick(null)}>Use a different card</button>
-      </div>
-    );
-  }
-  return (
-    <div className="fs-pars">
-      <label>Find your course (optional)
-        <span className="fs-link-row">
-          <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} placeholder="Course name"
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
-          <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={search}>Search</button>
-        </span>
-      </label>
-      {msg && <small>{msg}</small>}
-      {hits.length > 0 && (
-        <ul className="fs-course-hits">
-          {hits.map((c) => (
-            <li key={c.id}><button type="button" onClick={() => { onPick(c); setHits([]); }}>
-              {c.name}{c.city ? `, ${c.city}` : ''}{c.state ? ` ${c.state}` : ''} (par {c.par}, {c.holes} holes)
-            </button></li>
+    <div className="s-f">
+      <span>Par {pars.reduce((a, b) => a + b, 0)} card{editing ? '' : ', a standard layout'}.{' '}
+        <button type="button" className="s-t" onClick={() => onChange(editing ? null : STANDARD_PARS)}>{editing ? 'Use the standard card' : 'Type in your course\u2019s pars'}</button></span>
+      {editing && (
+        <div className="s-pars">
+          {pars.map((p, i) => (
+            <label key={i}>{i + 1}
+              <select aria-label={`Hole ${i + 1} par`} value={p} onChange={(e) => onChange(typed.map((x, j) => (j === i ? Number(e.target.value) : x)))}>
+                {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );
 }
 
-// FL-70: heldToken starts a paid group (Foursome, Crew or Trip pass) on its
-// booking's one-time link; it plays now and is held for Chris's approval.
-// FL-76: heldPlan (the plan id the booking answered) sets how many name
-// boxes the form offers; the server checks the cap again from the lead.
-export default function FreeStart({ heldToken = null, planName = null, heldPlan = null } = {}) {
-  const cap = heldToken ? (GROUP_PLANS[heldPlan]?.players || 4) : 4;
+function firstForm() {
+  if (draft) return draft;
+  try {
+    // "Start a new free round" from a finished scorecard (FL-18): the names
+    // come from this phone only, nothing from the server.
+    const again = new URLSearchParams(window.location.search).get('again') === '1' && sameAgain(savedFreeRound());
+    if (again) return { ...BLANK, players: again };
+  } catch { /* no address to read */ }
+  return BLANK;
+}
+
+export default function FreeStart({ heldToken = null, planName = null, heldPlan = null, onReady, onFree }) {
+  const cap = heldToken ? (GROUP_PLANS[heldPlan]?.players || 4) : GROUP_PLANS.group_free.players;
   const isTrip = !!heldToken && heldPlan === 'trip';
-  // "Start a new free round" from a finished Free scorecard (FL-18) comes
-  // back with ?again=1: the names come from this phone only, nothing from
-  // the server, so a Free round's data still ends with that round.
-  const [form, setForm] = useState(() => {
-    const blank = { players: ['', '', '', ''], strokes_to: '1', strokes_count: '0', holes: '18', game: 'match_play', skins: false, skins_carryover: true, teams: false, team_size: '2', course: '', group: '', website: '' };
-    try {
-      if (heldToken || new URLSearchParams(window.location.search).get('again') !== '1') return blank;
-      const names = savedFreeRound()?.players;
-      // FL-68: up to four names come back from this phone.
-      if (!Array.isArray(names) || names.length < 2 || names.length > 4) return blank;
-      const players = ['', '', '', ''];
-      names.forEach((n, i) => { players[i] = String(n).slice(0, 40); });
-      return { ...blank, players };
-    } catch { return blank; }
-  });
-  const [editPars, setEditPars] = useState(false);
-  const [savedCourse, setSavedCourse] = useState(null);
-  const [pars, setPars] = useState(STANDARD_PARS);
-  const [state, setState] = useState('idle');
-  const [error, setError] = useState('');
-  const [round, setRound] = useState(null);
-  const [saved, setSaved] = useState(savedFreeRound);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-  const setPlayer = (i) => (e) => { const v = e.target.value; setForm((f) => ({ ...f, players: f.players.map((x, j) => (j === i ? v : x)) })); };
-  const addPlayer = () => setForm((f) => (f.players.length < cap ? { ...f, players: [...f.players, ''] } : f));
+  const plan = heldToken ? `Your ${planName || 'plan'}` : 'Free';
+  const [form, setForm] = useState(firstForm);
+  const [custom, setCustom] = useState(false); // "Other" strokes
+  // Open when they come back to something they put in it.
+  const [moreOpen, setMoreOpen] = useState(() => usesMore(form));
+  const [errors, setErrors] = useState({});
+  const [trouble, setTrouble] = useState(null); // { text, gone } from the server
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false);
+  const box = useRef(null);
+  const focusName = useRef(-1);
+
+  useEffect(() => { draft = form; }, [form]);
+  useEffect(() => {
+    if (focusName.current < 0) return;
+    document.getElementById(`p${focusName.current}`)?.focus();
+    focusName.current = -1;
+  }, [form.players.length]);
+
+  // Changing anything clears the message about it.
+  const put = (patch, ...about) => {
+    setForm((f) => ({ ...f, ...patch }));
+    if (about.length) setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !about.includes(k))));
+  };
+  const putName = (i, v) => put({ players: form.players.map((x, j) => (j === i ? v : x)) }, `p${i}`, 'teams', 'strokes');
+  const addPlayer = () => { focusName.current = form.players.length; put({ players: [...form.players, ''] }, 'teams'); };
+  const shape = shapeOf(form, { isTrip });
+  const names = named(form.players);
   const holes = form.holes === '9' ? 9 : 18;
-  const shownPars = pars.slice(0, holes);
-  const totalPar = shownPars.reduce((a, b) => a + b, 0);
-  // Boxes with a name (the first two count even while empty, as on the server).
-  const named = form.players.map((n, i) => ({ i, n: n.trim() })).filter((x) => x.i < 2 || x.n);
-  const filled = named.filter((x) => x.n).length;
-  const teamMode = isTrip && form.teams;
-  const teamSize = Number(form.team_size) || 2;
-  const entries = teamMode ? Math.ceil(filled / teamSize) : filled;
-  // FL-76: match play is for up to 4 entries; bigger groups play stroke play.
-  const matchOk = !teamMode && entries <= 4;
-  const game = matchOk ? form.game : 'stroke_play';
+  const strokes = Number(form.strokes_count) || 0;
+  const quick = holes === 9 ? [1, 2] : [2, 4];
+  const other = custom || (strokes > 0 && !quick.includes(strokes));
+  const pickStrokes = (v) => {
+    setCustom(v === 'other');
+    const n = v === 'other' ? strokes || quick[1] + 1 : Number(v);
+    // Most often the second player is the one who gets them.
+    const to = names.some((p) => String(p.box) === form.strokes_to) ? form.strokes_to : (names[1] || names[0] || { box: '' }).box;
+    put({ strokes_count: n, strokes_to: n ? String(to) : '' }, 'strokes');
+  };
+
+  const show = (found) => {
+    setErrors(found);
+    const key = Object.keys(found)[0];
+    if (inMore(key)) setMoreOpen(true);
+    // After React has drawn the message (and opened the part it sits in).
+    requestAnimationFrame(() => {
+      const at = box.current?.querySelector({ strokes: '#strokes-to', teams: '[name="teams"]:checked' }[key] || `#${key}`);
+      at?.focus({ preventScroll: true });
+      at?.scrollIntoView({ block: 'center' });
+    });
+  };
 
   const submit = async (e) => {
     e.preventDefault();
-    setState('sending');
-    setError('');
+    if (busy.current) return;
+    setTrouble(null);
+    const found = checkStart(form, { cap, planName: plan, isTrip });
+    if (Object.keys(found).length) { show(found); return; }
+    setErrors({});
+    busy.current = true;
+    setSending(true);
+    const offline = navigator.onLine === false;
     try {
-      const body = {
-        ...(heldToken ? { held_token: heldToken } : {}),
-        players: form.players.map((n) => n.slice(0, 40)),
-        holes, game, skins: form.skins,
-        ...(form.skins && !form.skins_carryover ? { skins_carryover: false } : {}),
-        ...(teamMode ? { team_size: teamSize } : {}),
-        course: form.course, group: form.group, website: form.website,
-      };
-      if (savedCourse) body.course_id = savedCourse.id;
-      else if (editPars) body.pars = shownPars;
-      if (!teamMode && Number(form.strokes_count) > 0) {
-        body.strokes_count = Number(form.strokes_count);
-        // Blank optional boxes are skipped on the server, so send the place among the filled names.
-        body.strokes_to = named.findIndex((x) => String(x.i) === form.strokes_to) + 1;
-      }
-      const r = await api.startFreeRound(body);
+      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken }));
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       clearHeldStart();
       saveFreeRound(r);
-      setSaved(r);
-      setRound(r);
-      setState('done');
+      draft = null;
+      onReady(r);
     } catch (ex) {
       // FL-77: a used or expired link is gone for good; stop showing it.
       if (ex?.status === 410) clearHeldStart();
-      setError(ex.message || 'Something went wrong. Please try again.');
-      setState('idle');
+      setTrouble({ text: startTrouble(ex, { offline, held: !!heldToken }), gone: ex?.status === 410 });
+      busy.current = false;
+      setSending(false);
     }
   };
 
-  if (round) return <FreeRoundReady round={round} onAnother={() => { setRound(null); setState('idle'); }} />;
-
   return (
-    <form className="lp-book-form" onSubmit={submit}>
-      {saved && (
-        <div className="fs-saved">
-          Already playing? <a href={saved.scorer_url}>Open your last scorecard</a>
-          {saved.players?.length ? ` (${whoLine(saved)})` : ''}.
-        </div>
+    <form className="s-form" onSubmit={submit} noValidate ref={box}>
+      <div className="s-names">
+        {form.players.map((v, i) => (
+          <div key={i} className={errors[`p${i}`] ? 's-f is-bad' : 's-f'}>
+            <label htmlFor={`p${i}`}>{boxLabel(i)}</label>
+            <input id={`p${i}`} value={v} onChange={(e) => putName(i, e.target.value)} maxLength={40} placeholder={HINTS[i] || ''}
+              autoComplete={i === 0 ? 'given-name' : 'off'} autoCapitalize="words" enterKeyHint="go"
+              aria-invalid={errors[`p${i}`] ? 'true' : undefined} aria-describedby={errors[`p${i}`] ? `p${i}-err` : undefined} />
+            <Err id={`p${i}`} text={errors[`p${i}`]} />
+          </div>
+        ))}
+      </div>
+      {form.players.length < cap && (
+        <p className="s-add"><button type="button" className="s-t" onClick={addPlayer}>Add a player</button>{cap > 4 && <small>Up to {cap} on your {planName || 'plan'}</small>}</p>
       )}
-      <fieldset className="lp-plan-step">
-        <legend>2. Who's playing?</legend>
-        <div className="lp-book-grid">
-          {form.players.map((n, i) => (
-            <label key={i}>{playerLabel(i)}<input value={n} onChange={setPlayer(i)} required={i < 2} maxLength={40}
-              autoComplete={i === 0 ? 'given-name' : 'off'} placeholder={['Mike', 'Dave', 'Tom', 'Joe'][i] || ''} /></label>
-          ))}
-          {form.players.length < cap && (
-            <div className="lp-book-wide">
-              <button type="button" className="lp-btn lp-btn-ghost fs-small" onClick={addPlayer}>Add a player</button>{' '}
-              <small>Up to {cap} players on your {planName || 'plan'}.</small>
+
+      {isTrip && <Pick legend="Play as teams?" name="teams" value={form.teams} onChange={(v) => put({ teams: v }, 'teams', 'strokes')} error={errors.teams}
+        options={[['1', 'No'], ['2', 'Teams of 2'], ['3', 'Teams of 3'], ['4', 'Teams of 4']]} />}
+      {shape.teams ? <p className="s-fine">A scramble, one score per team. Teams go in the order you typed the names. You can rename them once you sign in as the organizer.</p>
+        : shape.matchOk ? <Pick legend="Game" name="game" value={form.game} onChange={(v) => put({ game: v })} options={[['match_play', 'Match play'], ['stroke_play', 'Stroke play']]} />
+        : <p className="s-fine">More than four players play stroke play.</p>}
+      {shape.matchOk && form.game === 'match_play' && shape.count > 2 && (
+        <p className="s-fine">With 3 or 4 players, match play counts who wins the most holes outright.</p>
+      )}
+      <label className="s-ck"><input type="checkbox" checked={form.skins} onChange={(e) => put({ skins: e.target.checked })} />
+        <span>Play skins too. {form.skins_carryover ? 'Ties ride to the next hole.' : 'Nobody gets a tied hole.'}</span></label>
+
+      <details className="s-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+        <summary>Course, holes, strokes and group name</summary>
+        <div className="s-form">
+          <CourseBox value={form.course} onType={(v) => put({ ...(form.picked ? withCourse(form, null) : {}), course: v })} picked={form.picked} onPick={(c) => put(withCourse(form, c))} />
+          <Pick legend="Holes" name="holes" value={form.holes} onChange={(v) => put({ holes: v })}
+            options={[['18', '18', form.picked?.holes === 9], ['9', '9']]} />
+          {!form.picked && <Pars typed={form.pars} holes={holes} onChange={(p) => put({ pars: p })} />}
+          {!shape.teams && (
+            <div className="s-form">
+              <Pick legend="Give someone strokes?" name="strokes" value={other ? 'other' : String(strokes)} onChange={pickStrokes}
+                options={[['0', 'None'], ...quick.map((n) => [String(n), n === 1 ? '1 stroke' : `${n} strokes`]), ['other', 'Other']]} />
+              {(strokes > 0 || other) && (
+                <div className="s-two">
+                  {other && (
+                    <div className="s-f"><label htmlFor="strokes-n">How many?</label>
+                      <select id="strokes-n" value={strokes} onChange={(e) => put({ strokes_count: Number(e.target.value) })}>
+                        {Array.from({ length: MAX_STROKES }, (_, n) => <option key={n} value={n + 1}>{n + 1}</option>)}
+                      </select></div>
+                  )}
+                  <div className={errors.strokes ? 's-f is-bad' : 's-f'}><label htmlFor="strokes-to">Who gets them?</label>
+                    <select id="strokes-to" value={names.some((p) => String(p.box) === form.strokes_to) ? form.strokes_to : ''} onChange={(e) => put({ strokes_to: e.target.value }, 'strokes')}
+                      aria-describedby={errors.strokes ? 'strokes-err' : undefined}>
+                      <option value="">Pick a player</option>
+                      {names.map((p) => <option key={p.box} value={String(p.box)}>{p.name}</option>)}
+                    </select>
+                    <Err id="strokes" text={errors.strokes} /></div>
+                </div>
+              )}
+              {strokes > 0 && <p className="s-fine">For the whole round, scored as net. They go on the hardest holes when the course card has them, else spread evenly.</p>}
             </div>
           )}
-          {isTrip && (
-            <label className="fs-check lp-book-wide"><input type="checkbox" checked={form.teams} onChange={set('teams')} /> Play as teams (scramble)</label>
-          )}
-          {teamMode ? (
-            <label>Team size
-              <select value={form.team_size} onChange={set('team_size')}>
-                {[2, 3, 4].map((k) => <option key={k} value={String(k)}>Teams of {k}</option>)}
-              </select>
-            </label>
-          ) : (
-            <label>Game
-              <select value={game} onChange={set('game')}>
-                {matchOk && <option value="match_play">Match play</option>}
-                <option value="stroke_play">Stroke play</option>
-              </select>
-            </label>
-          )}
-          <label>Holes
-            <select value={form.holes} onChange={set('holes')}>
-              <option value="18">18 holes</option>
-              <option value="9">9 holes</option>
-            </select>
-          </label>
-          <label>Course (optional)<input value={form.course} onChange={set('course')} maxLength={80} placeholder="Where you're playing" /></label>
-          <label>Group name (optional)<input value={form.group} onChange={set('group')} maxLength={60} placeholder="Tuesday Two" /></label>
+          {form.skins && <Pick legend="Skins: when a hole is tied" name="ties" value={form.skins_carryover ? 'ride' : 'dead'} onChange={(v) => put({ skins_carryover: v === 'ride' })}
+            options={[['ride', 'The skin rides'], ['dead', 'Nobody gets it']]} />}
+          <div className="s-f"><label htmlFor="group">Group name <i>(optional)</i></label>
+            <input id="group" value={form.group} onChange={(e) => put({ group: e.target.value })} maxLength={60} placeholder="Tuesday Skins Crew" autoComplete="off" /></div>
         </div>
-        {teamMode && filled > 0 && (
-          <p className="lp-book-fine">Scramble, one score per team. Teams go in the order typed: {Array.from({ length: entries }, (_, t) => `Team ${t + 1}`).join(', ')}. You can rename them once you sign in as the organizer.</p>
-        )}
-        {!teamMode && !matchOk && <p className="lp-book-fine">Match play is for up to 4 players, so bigger groups play stroke play.</p>}
-        {/* FL-78: match play among 3 or 4 doesn't read like a 1v1 match. */}
-        {matchOk && game === 'match_play' && (filled === 3 || filled === 4) && (
-          <p className="lp-book-fine">With 3 or 4 players, match play counts who wins the most holes outright.</p>
-        )}
-        <label className="fs-check"><input type="checkbox" checked={form.skins} onChange={set('skins')} /> Play skins too</label>
-        {form.skins && (
-          <label className="fs-check"><input type="checkbox" checked={form.skins_carryover} onChange={set('skins_carryover')} /> Ties carry over to the next hole</label>
-        )}
-        {/* FL-72: strokes for net */}
-        {!teamMode && <div className="fs-strokes">
-          <label>Give strokes (optional)
-            <select value={form.strokes_count} onChange={set('strokes_count')}>
-              {Array.from({ length: 37 }, (_, n) => <option key={n} value={String(n)}>{n === 0 ? 'None' : n}</option>)}
-            </select>
-          </label>
-          {Number(form.strokes_count) > 0 && (
-            <label>to
-              <select value={form.strokes_to} onChange={set('strokes_to')}>
-                {named.map((x) => (
-                  <option key={x.i} value={String(x.i)}>{x.n || `Player ${x.i + 1}`}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {Number(form.strokes_count) > 0 && <small>Scored as net. Strokes go on the hardest holes when the course card has them, else spread evenly.</small>}
-        </div>}
-        <CoursePicker picked={savedCourse} onPick={setSavedCourse} />
-        {!savedCourse && <div className="fs-pars">
-          <span>Pars: par {totalPar} card{editPars ? '' : ' (a standard layout)'}.</span>{' '}
-          <button type="button" className="fs-textbtn" onClick={() => setEditPars((v) => !v)}>{editPars ? 'Use the standard card' : 'Enter your course\u2019s pars'}</button>
-          {editPars && (
-            <div className="fs-par-grid">
-              {shownPars.map((p, i) => (
-                <label key={i}>{i + 1}
-                  <select value={p} onChange={(e) => setPars((all) => all.map((x, j) => (j === i ? Number(e.target.value) : x)))}>
-                    {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>}
-      </fieldset>
-      <input className="lp-hp" tabIndex="-1" autoComplete="off" value={form.website} onChange={set('website')} aria-hidden="true" />
-      {error && <div className="lp-book-error">{error}</div>}
-      <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
-        {state === 'sending' ? 'Starting...' : 'Start our round'}
-      </button>
-      <AgreeLine />
-      {heldToken ? (
-        isTrip
-          ? <p className="lp-book-fine">Your Trip pass: you get a scorecard link and a group code to keep for the whole trip. Chris will send one invoice for the trip.</p>
-          : <p className="lp-book-fine">Your {planName || 'group'} plan: you get a scorecard link and a group code to keep, and your rounds stay all season. Chris will send one invoice for the season.</p>
-      ) : (
-        <>
-          <p className="lp-book-fine">
-            Free for up to 4 players. No email, no card and no login: you get a scorecard link and a group code to keep. Scores show on a public leaderboard
-            only people with the link can find.
-          </p>
-          <p className="lp-book-fine fs-retention">Free rounds disappear 72 hours after the last score. Upgrade to keep them.</p>
-        </>
+      </details>
+
+      <input className="s-hp" tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => put({ website: e.target.value })} aria-hidden="true" />
+      {trouble && (
+        <div className="s-msg" role="alert">
+          <p>{trouble.text} Your names are still here.</p>
+          {trouble.gone && <p><a href="/login">Get back to our round</a> or <button type="button" className="s-t" onClick={() => { setTrouble(null); put({ teams: '1' }); onFree?.(); }}>Start a free round instead</button></p>}
+        </div>
       )}
+      <button className="s-b" type="submit" disabled={sending}>{sending ? 'Starting your round\u2026' : 'Start our round'}</button>
+      <AgreeLine className="s-fine" />
     </form>
   );
 }
