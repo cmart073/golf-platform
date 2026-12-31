@@ -1,7 +1,7 @@
 // POST /api/public/group-login { code } — FL-14. A golf group types its
 // group code on /login and gets back the scorer link of its newest round.
 // FL-52: every group plan (Free, Foursome, Crew, League, Trip pass) can use a code;
-// outing and Full-access organizers sign in through /admin.
+// outing and Full-access organizers sign in at /manage.
 // Every miss gets the same answer, and lookups are rate limited.
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';

@@ -1,0 +1,32 @@
+// GET  /owner/api/orgs → every organization.
+// POST /owner/api/orgs { name, slug, logo_url?, brand_color? } → a new one.
+import { newId, json, err, now, cleanSlug, cleanUrl } from '../../_shared.js';
+
+export async function onRequestGet(context) {
+  const { results } = await context.env.DB.prepare('SELECT * FROM organizations ORDER BY created_at DESC').all();
+  return json(results);
+}
+
+export async function onRequestPost(context) {
+  const db = context.env.DB;
+  const body = await context.request.json();
+  const name = String(body.name || '').trim().slice(0, 120);
+  const slug = cleanSlug(body.slug || body.name);
+  const logo_url = cleanUrl(body.logo_url);
+  const brand_color = body.brand_color;
+  if (!name || !slug) return err('name and slug required');
+  if (logo_url === undefined) return err('The logo must be a web address that starts with https://');
+  if (brand_color && (typeof brand_color !== 'string' || /[;()<>]/.test(brand_color) || brand_color.length > 32)) return err('brand_color is invalid');
+
+  const id = newId('org_');
+  try {
+    await db.prepare(
+      'INSERT INTO organizations (id, slug, name, logo_url, brand_color, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(id, slug, name, logo_url || null, brand_color || null, now()).run();
+  } catch (e) {
+    if (String(e?.message || '').includes('UNIQUE')) return err('Another organization already uses that web address');
+    throw e;
+  }
+
+  return json({ id, slug, name }, 201);
+}

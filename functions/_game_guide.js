@@ -1,6 +1,6 @@
 // Game guide: how-to-play text, player-count rules and setup presets.
 //
-// Shared by the server (/api/admin/formats, public rules) and the React
+// Shared by the server (/manage/api/formats, public rules) and the React
 // admin (wizard, event page). Pure data + pure functions, no imports, so
 // Vite can bundle it into the browser build and Pages Functions can run it.
 //

@@ -24,6 +24,7 @@
 // the database and the fairways-ops monitor sends it (_alert_queue.js).
 import { sendAlertMail, takeSlot, giveBack, isLast, firstLately, mailReady, whyNot, CAPPED, LAST_LINE } from './_alert_mail.js';
 import { holdSiteAlert, shortHash } from './_alert_queue.js';
+import { isLiveHost } from './_areas.js';
 
 const recent = new Map();
 const QUIET_MS = 10 * 60 * 1000;
@@ -31,7 +32,6 @@ const MAX_PER_WINDOW = 6;
 // Browser reports are counted apart, so they never use up a server error's place.
 const windows = { server: { start: 0, n: 0 }, browser: { start: 0, n: 0 } };
 
-const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
 
 // Scorer, match and roster links are bearer tokens: never put them in an alert.
 export function maskTokens(text) {
@@ -137,7 +137,7 @@ export function reportError(context, where, error) {
   const env = context?.env || {};
   const hook = env.ALERT_WEBHOOK_URL;
   if (!mailReady(env) && !hook) return Promise.resolve({ skipped: 'no destination' });
-  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  if (!isLiveHost(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
   const kind = place.startsWith('browser ') ? 'browser' : 'server';
   // A browser report is all a visitor's words. It only goes in the daily
   // summary, under a line that says so.
@@ -171,9 +171,9 @@ export function reportError(context, where, error) {
 // apart from errors: neither their daily number nor a full line of them can
 // hold this news back. code: Cloudflare's own code or a short reason.
 export async function reportMailTrouble(context, code, { unsure = false } = {}) {
-  const text = `A booking or upgrade email did not go out${unsure ? ', as far as we can tell' : ''} (${code}). The request itself is saved in the admin page.`;
+  const text = `A booking or upgrade email did not go out${unsure ? ', as far as we can tell' : ''} (${code}). The request itself is saved on your owner page.`;
   console.error(`[fairways-live] request email: ${text}`);
-  if (!LIVE_HOSTS.has(hostOf(context))) return { skipped: 'not the live site' };
+  if (!isLiveHost(hostOf(context))) return { skipped: 'not the live site' };
   return { held: await holdSiteAlert(context?.env?.DB, { kind: 'mail', title: 'Fairways Live: a booking email did not go out', text, key: 'request email' }) };
 }
 
@@ -183,7 +183,7 @@ export async function reportMailTrouble(context, code, { unsure = false } = {}) 
 export async function sendAlertTest(context) {
   const env = context?.env || {};
   if (!mailReady(env)) return { skipped: 'no destination' };
-  if (!LIVE_HOSTS.has(hostOf(context))) return { skipped: 'not the live site' };
+  if (!isLiveHost(hostOf(context))) return { skipped: 'not the live site' };
   const slot = await takeSlot(env.DB, 'test');
   if (!slot.ok) return { skipped: CAPPED };
   const r = await sendAlertMail(env, { title: 'Fairways Live: site alerts on', body: 'The website can email you about errors. Nothing is wrong.' });

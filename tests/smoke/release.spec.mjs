@@ -21,7 +21,7 @@ let org; let foursome; const courses = {}; let n = 0;
 
 async function courseFor(o, holes) {
   const key = `${o.id}:${holes}`;
-  courses[key] ||= must('POST', `/api/admin/orgs/${o.id}/courses`, {
+  courses[key] ||= must('POST', `/owner/api/orgs/${o.id}/courses`, {
     body: { name: `zz-smoke release ${RUN} ${key}`, holes: HOLES.slice(0, holes), pars: HOLES.slice(0, holes).map((h) => h.par), force_new: true },
   }).then((c) => c.id || c.course?.id);
   return courses[key];
@@ -35,13 +35,13 @@ async function seedCard(kind, { games = ['stroke_play'], plan = false, holes = 9
     course_id: await courseFor(o, holes), enabled_games: games, scoring_mode: kind === 'group' ? 'single' : 'distributed',
   };
   if (kind === 'bestball') { body.team_size = 2; body.balls_counted = 1; }
-  const ev = await must('POST', `/api/admin/orgs/${o.id}/events`, { body });
+  const ev = await must('POST', `/owner/api/orgs/${o.id}/events`, { body });
   trackEvent(ev.id);
   const teams = [];
   const names = list || (kind === 'group'
     ? [{ team_name: 'Ann', players: ['Ann'] }, { team_name: 'Bob', players: ['Bob'] }]
     : [{ team_name: 'Eagles', players: ['Ann', 'Bob'] }]);
-  for (const t of names) teams.push(await must('POST', `/api/admin/events/${ev.id}/teams`, { body: t }));
+  for (const t of names) teams.push(await must('POST', `/owner/api/events/${ev.id}/teams`, { body: t }));
   await setStatus(ev.id, 'live');
   const token = kind === 'group' ? ev.scorer_token : teams[0].access_token;
   return { kind, token, path: kind === 'group' ? `/match/${token}` : `/score/${token}`, eventId: ev.id, teamIds: teams.map((t) => t.id) };
@@ -55,7 +55,7 @@ async function already(g, h, v) {
   return must('POST', `/api/score/match/${g.token}/hole`, { body: { hole_number: h, scores: g.teamIds.map((id) => ({ team_id: id, strokes: v })) } });
 }
 
-const override = (g, h, v) => must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: h, strokes: v } });
+const override = (g, h, v) => must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: h, strokes: v } });
 
 // Scores saved before the release have no typed time on the server. The test
 // server is the new one, so take the times off again (local test file only).
@@ -267,8 +267,8 @@ for (const kind of ALL) {
       await p.open(); await p.noSignal(); await p.save(1, 5); await p.page.close();
       const was = g.token;
       const made = kind === 'group'
-        ? await must('POST', `/api/admin/events/${g.eventId}/regen-scorer-token`, { body: {} })
-        : await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
+        ? await must('POST', `/owner/api/events/${g.eventId}/regen-scorer-token`, { body: {} })
+        : await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
       g.token = made.scorer_token || made.access_token; g.path = kind === 'group' ? `/match/${g.token}` : `/score/${g.token}`;
       // the old link's "no" is slow to come back, as it is on a weak signal
       const slow = p.air.rule((r) => r.method === 'POST' && r.path.includes(was), 'hold');
@@ -290,7 +290,7 @@ for (const kind of ALL) {
       note(`server ${await a.server(1)}, first phone shows ${await a.shown(1)}, bar: ${await bar(a)}`);
       await shot(a, `ended-elsewhere-${kind}`);
       if (kind === 'group') await setStatus(g.eventId, 'live');
-      else await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/unlock`, { body: {} });
+      else await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/unlock`, { body: {} });
       await expect.poll(() => a.server(1), { message: 'it goes in once the round is open again', timeout: 20000 }).toBe(5);
     });
 
@@ -428,12 +428,12 @@ for (const kind of ALL) for (let i = 1; i <= 2; i++) {
 test.describe('one card only', () => {
   test('L1 group: a foursome\'s own link, no signal, then a new link from the organizer', async ({ phones }) => {
     const g = await seedCard('group', { teams: ['Ann', 'Bob', 'Cat', 'Dan'].map((x) => ({ team_name: x, players: [x] })) });
-    const { groups } = await must('POST', `/api/admin/events/${g.eventId}/play-groups`, { body: { mode: 'auto', size: 2 } });
+    const { groups } = await must('POST', `/owner/api/events/${g.eventId}/play-groups`, { body: { mode: 'auto', size: 2 } });
     const mine = groups[1]; const main = g.token;
     const use = (url) => { g.path = url; g.token = url.split('/').pop(); };
     use(mine.scorer_url);
     const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5); await p.save(2, 6);
-    const r = await must('POST', `/api/admin/events/${g.eventId}/play-groups/${mine.id}/regen`, { body: {} });
+    const r = await must('POST', `/owner/api/events/${g.eventId}/play-groups/${mine.id}/regen`, { body: {} });
     await p.signalBack(); await untilRefused(p); await p.page.close();
     use(r.scorer_url); await p.open(); await p.settle(); await sleep(800);
     const c = await must('GET', `/api/score/match/${main}/context`);
@@ -487,7 +487,7 @@ test.describe('one card only', () => {
     for (let h = 1; h <= 9; h++) await already(g, h, 4);
     const p = await phones(g); await p.open(); await p.noSignal();
     await p.type(1, 5, 0); await p.card.boxOf(p.page, 1, 2).fill('6'); await p.card.saveBtn(p.page).click(); await sleep(500);
-    await must('DELETE', `/api/admin/events/${g.eventId}/teams/${g.teamIds[2]}/delete`);
+    await must('DELETE', `/owner/api/events/${g.eventId}/teams/${g.teamIds[2]}/delete`);
     await p.signalBack(); await untilRefused(p); await sleep(1500);
     expect(await p.server(1), 'Ann\'s score got in').toBe(5);
     note(`bar: ${await bar(p)}`);
@@ -501,7 +501,7 @@ test.describe('one card only', () => {
     const g = await seedCard('group', { plan: true, games: ['match_play'], teams: ['Ann', 'Bob', 'Cat'].map((x) => ({ team_name: x, players: [x] })) });
     for (let h = 1; h <= 9; h++) await already(g, h, 4);
     const p = await phones(g); await p.open(); await p.noSignal(); await p.card.boxOf(p.page, 1, 2).fill('6'); await p.card.saveBtn(p.page).click(); await sleep(500);
-    await must('DELETE', `/api/admin/events/${g.eventId}/teams/${g.teamIds[2]}/delete`);
+    await must('DELETE', `/owner/api/events/${g.eventId}/teams/${g.teamIds[2]}/delete`);
     await p.signalBack(); await untilRefused(p); await sleep(1500);
     await p.page.locator('.sync-pill').click();
     const sheet = p.page.getByRole('dialog', { name: /didn't sync/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
@@ -608,7 +608,7 @@ test.describe('one card only', () => {
 
   if (PICTURES) test('P3 team: pictures of a replaced link', async ({ phones }) => {
     const g = await seedCard('team'); const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5);
-    await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
+    await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
     await p.signalBack(); await untilRefused(p); await sleep(1500); await shot(p, 'x1-link-replaced');
   });
 });
@@ -634,8 +634,8 @@ for (const kind of ALL) {
       const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5); await p.page.close();
       const was = g.token;
       const made = kind === 'group'
-        ? await must('POST', `/api/admin/events/${g.eventId}/regen-scorer-token`, { body: {} })
-        : await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
+        ? await must('POST', `/owner/api/events/${g.eventId}/regen-scorer-token`, { body: {} })
+        : await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
       g.token = made.scorer_token || made.access_token; g.path = kind === 'group' ? `/match/${g.token}` : `/score/${g.token}`;
       const slow = p.air.rule((r) => r.method === 'POST' && r.path.includes(was), 'hold');
       await p.signalBack(); await p.open(); await sleep(1000);
@@ -667,7 +667,7 @@ for (const kind of ALL) {
       await expect(sheet).toContainText('7');
       await p.page.reload(); await expect(p.page.locator('.sync-pill'), 'also after a reload').toContainText("1 didn't sync", { timeout: 15000 });
       if (kind === 'group') await setStatus(g.eventId, 'live');
-      else await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/unlock`, { body: {} });
+      else await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/unlock`, { body: {} });
       await expect.poll(() => p.server(1), { message: 'goes in once opened again', timeout: 25000 }).toBe(7);
     });
 

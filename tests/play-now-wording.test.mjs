@@ -15,7 +15,7 @@ t('held group welcome: keep using the scorecard link or group code', () => {
   assert.match(m.text, /Your Crew group Tuesday Crew is approved/);
   assert.match(m.text, /scorecard link or group code/);
   assert.doesNotMatch(m.text, /start your first round/);
-  assert.match(m.text, /https:\/\/fairwayslive\.com\/admin/);
+  assert.match(m.text, /https:\/\/fairwayslive\.com\/manage/);
 });
 
 t('held trip welcome', () => {
@@ -31,7 +31,7 @@ t('other welcomes unchanged', () => {
   assert.match(g.text, /start your first round/);
   const o = welcomeEmail({ name: 'Al', email: 'a@x.com', orgName: 'X', plan: 'full', held: true });
   assert.equal(o.subject, 'Your Fairways Live account is ready');
-  assert.match(read('functions/api/admin/leads/[leadId]/approve.js'), /plan, held: true \}\)/);
+  assert.match(read('functions/owner/api/leads/[leadId]/approve.js'), /plan, held: true \}\)/);
 });
 
 t('booking fine print: play-now plans say play now, one invoice', () => {

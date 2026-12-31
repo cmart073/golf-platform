@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ONBOARDING_KEYS, parseOnboarding, applyOnboarding, onboardingCount } from '../functions/_onboarding.js';
-import { onRequestPatch, onRequestGet } from '../functions/api/admin/leads.js';
+import { onRequestPatch, onRequestGet } from '../functions/owner/api/leads.js';
 import { routeScope } from '../functions/_org_access.js';
 
 let failed = 0;
@@ -27,7 +27,7 @@ function fakeDb({ hasColumn = true, rows = { l1: { onboarding_json: null } } } =
     },
   };
 }
-const patch = (db, body) => onRequestPatch({ env: { DB: db }, request: new Request('https://x/api/admin/leads', { method: 'PATCH', body: JSON.stringify(body) }) });
+const patch = (db, body) => onRequestPatch({ env: { DB: db }, request: new Request('https://x/owner/api/leads', { method: 'PATCH', body: JSON.stringify(body) }) });
 
 test('8 fixed steps', () => {
   assert.deepEqual(ONBOARDING_KEYS, ['org', 'organizer', 'plan', 'access', 'login_tested', 'welcome_sent', 'invoice_sent', 'invoice_paid']);
@@ -56,7 +56,7 @@ test('round trip: tick two, untick one, read back', async () => {
   const ob = (await r.json()).onboarding;
   assert.equal(ob.org.at, at, 're-ticking keeps the first time');
   assert.deepEqual(ob.organizer, { done: false, at: null });
-  const list = await (await onRequestGet({ env: { DB: db }, request: new Request('https://x/api/admin/leads') })).json();
+  const list = await (await onRequestGet({ env: { DB: db }, request: new Request('https://x/owner/api/leads') })).json();
   assert.equal(list[0].onboarding.org.done, true);
   assert.equal(onboardingCount(list[0].onboarding), 1);
   assert.equal('onboarding_json' in list[0], false);
@@ -68,7 +68,7 @@ test('before migration 0034: PATCH says not switched on, GET has no onboarding f
   const r = await patch(db, { id: 'l1', onboarding: { org: true } });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /not switched on/);
-  const list = await (await onRequestGet({ env: { DB: db }, request: new Request('https://x/api/admin/leads') })).json();
+  const list = await (await onRequestGet({ env: { DB: db }, request: new Request('https://x/owner/api/leads') })).json();
   assert.equal(list[0].onboarding, undefined);
 });
 
@@ -84,8 +84,8 @@ test('status PATCH still works', async () => {
   assert.equal((await patch(db, { id: 'l1', status: 'bogus' })).status, 400);
 });
 
-test('leads route is owner only (organizers get 403 from the middleware)', () => {
-  assert.equal(routeScope('/api/admin/leads', 'PATCH').kind, 'owner');
+test('the leads route is not part of the customers\' API', () => {
+  assert.equal(routeScope('/manage/api/leads', 'PATCH').kind, 'none');
 });
 
 test('migration is additive', () => {

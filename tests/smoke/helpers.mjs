@@ -33,9 +33,9 @@ export async function must(method, path, opts = {}, want = [200, 201]) {
 // Fails early, with a plain reason, when the local server isn't the
 // owner-bypass dev server the smoke test needs.
 export async function checkServer() {
-  const r = await call('GET', '/api/admin/orgs');
+  const r = await call('GET', '/owner/api/orgs');
   if (r.status !== 200) {
-    throw new Error(`smoke: GET /api/admin/orgs -> ${r.status}. Run against \`wrangler pages dev\` with ADMIN_AUTH_DISABLED=1 in .dev.vars (see docs/local-dev.md).`);
+    throw new Error(`smoke: GET /owner/api/orgs -> ${r.status}. Run against \`wrangler pages dev\` with ADMIN_AUTH_DISABLED=1 in .dev.vars (see docs/local-dev.md).`);
   }
 }
 
@@ -47,40 +47,40 @@ export function trackEvent(id) { if (id) createdEvents.add(id); }
 let orgCount = 0;
 export async function seedOrg(tag, { plan } = {}) {
   const slug = `zz-smoke-${tag}-${RUN}-${++orgCount}`;
-  const org = await must('POST', '/api/admin/orgs', { body: { name: `zz-smoke ${tag} ${RUN}`, slug } });
+  const org = await must('POST', '/owner/api/orgs', { body: { name: `zz-smoke ${tag} ${RUN}`, slug } });
   org.slug = org.slug || slug;
   if (plan) {
-    await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { group_plan: plan } });
+    await must('PATCH', `/owner/api/orgs/${org.id}/season`, { body: { group_plan: plan } });
     // Group plans keep a season table; turn it on like a real group has it.
     // A Trip pass has none.
-    if (plan !== 'trip') await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { season_tracking: true } });
+    if (plan !== 'trip') await must('PATCH', `/owner/api/orgs/${org.id}/season`, { body: { season_tracking: true } });
   }
   return org;
 }
 
 export async function seedEvent(org, tag, { holes = 18, games = ['stroke_play'], teams = [] } = {}) {
-  const course = await must('POST', `/api/admin/orgs/${org.id}/courses`, {
+  const course = await must('POST', `/owner/api/orgs/${org.id}/courses`, {
     body: { name: `zz-smoke course ${tag} ${RUN}`, holes: HOLES.slice(0, holes), pars: HOLES.slice(0, holes).map((h) => h.par), force_new: true },
   });
   const slug = `zz-smoke-${tag}-ev-${RUN}`;
-  const ev = await must('POST', `/api/admin/orgs/${org.id}/events`, {
+  const ev = await must('POST', `/owner/api/orgs/${org.id}/events`, {
     body: { name: `zz-smoke ${tag} event`, slug, holes, course_id: course.id || course.course?.id, enabled_games: games },
   });
   ev.slug = ev.slug || slug;
   trackEvent(ev.id);
   const made = [];
-  for (const t of teams) made.push(await must('POST', `/api/admin/events/${ev.id}/teams`, { body: t }));
+  for (const t of teams) made.push(await must('POST', `/owner/api/events/${ev.id}/teams`, { body: t }));
   return { ev, teams: made };
 }
 
 export async function setStatus(evId, status) {
-  return must('POST', `/api/admin/events/${evId}/status`, { body: { status } });
+  return must('POST', `/owner/api/events/${evId}/status`, { body: { status } });
 }
 
 export async function cleanup() {
   for (const id of createdEvents) {
-    await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
-    await call('DELETE', `/api/admin/events/${id}`);
+    await call('POST', `/owner/api/events/${id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `/owner/api/events/${id}`);
   }
   createdEvents.clear();
 }

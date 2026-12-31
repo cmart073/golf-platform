@@ -101,10 +101,10 @@ await test('league routes keep working before the migration', () => {
   const src = readFileSync(new URL('../functions/_leagues.js', import.meta.url), 'utf8');
   assert.match(src, /LEAGUES_OFF/);
   assert.match(src, /no such column/);
-  for (const f of ['functions/api/admin/orgs/[orgId]/season-rounds.js', 'functions/api/admin/orgs/[orgId]/events.js']) {
+  for (const f of ['functions/manage/api/orgs/[orgId]/season-rounds.js', 'functions/manage/api/orgs/[orgId]/events.js']) {
     assert.match(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /checkLeague/, f);
   }
-  for (const f of ['functions/api/admin/events/[eventId]/clone.js', 'functions/api/score/match/[scorerToken]/round.js']) {
+  for (const f of ['functions/manage/api/events/[eventId]/clone.js', 'functions/api/score/match/[scorerToken]/round.js']) {
     assert.match(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /copyEventLeague/, f);
   }
 });

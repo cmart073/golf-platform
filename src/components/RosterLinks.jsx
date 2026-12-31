@@ -1,5 +1,6 @@
 // FL-6: links for teams that are missing player names. The organizer copies
 // them and sends them however they like; Fairways Live sends nothing.
+import { publicOrigin } from '../area.js';
 import React, { useState } from 'react';
 import { api } from '../api';
 import { rosterUrl, teamNames, missingNames, hasScores, copyAllText } from '../lib/roster';
@@ -12,7 +13,7 @@ async function copyText(text) {
 export default function RosterLinks({ eventId, event, teams, onUpdate, showToast, onFail }) {
   const [busy, setBusy] = useState(false);
   if (!event || event.status === 'completed') return null;
-  const origin = window.location.origin;
+  const origin = publicOrigin();
   const shown = teams.filter((t) => t.roster_token || (missingNames(event, t) && !hasScores(t)));
   const toMake = teams.filter((t) => !t.roster_token && missingNames(event, t) && !hasScores(t));
   const withLinks = teams.filter((t) => t.roster_token && missingNames(event, t));

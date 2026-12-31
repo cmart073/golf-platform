@@ -1,10 +1,11 @@
 // POST /api/public/lead — booking request from the landing page.
-// Stores the request in D1 (the admin page lists it) and, when request
+// Stores the request in D1 (the owner area lists it) and, when request
 // emails are switched on, emails Chris the details (FL-31). Nothing goes to
 // an outside webhook, and error alerts carry errors only.
 import { newId, json, err, now } from '../../_shared.js';
 import { leadSummary } from '../../_alert.js';
 import { termsLine } from '../../_terms.js';
+import { OWNER_URL } from '../../_areas.js';
 import { emailChris } from '../../_mail.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { resolveReferral } from '../../_referral.js';
@@ -152,10 +153,10 @@ export async function onRequestPost(context) {
       ['Founding rate', extra.founding ? 'yes ($995, 2027 season)' : null],
       ['Nonprofit', extra.nonprofit ? (extra.ein ? `yes, EIN ${extra.ein}` : 'yes, letter to follow') : null],
       ['Format', lead.format],
-      ['Play now', startToken ? `Offered: the group can start playing now, held ${HOLD_DAYS} days for your approval (approve or close it in the admin).` : null],
+      ['Play now', startToken ? `Offered: the group can start playing now, held ${HOLD_DAYS} days for your approval (approve or close it on your owner page).` : null],
       ['Note', lead.notes],
       ['', termsLine()],
-      ['', 'Open https://fairwayslive.com/admin to answer it.'],
+      ['', `Open ${OWNER_URL} to answer it.`],
     ],
   });
 

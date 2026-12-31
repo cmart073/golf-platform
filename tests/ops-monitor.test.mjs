@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, CRONS } from '../workers/fairways-ops/checks.js';
+import { checkHome, checkBoard, checkArea, nextState, jobsFor, CRONS } from '../workers/fairways-ops/checks.js';
 import { runChecks, runSweepJob, runMailJob, runJobs, _resetMemory } from '../workers/fairways-ops/worker.js';
 import worker from '../workers/fairways-ops/worker.js';
 import { readMail } from './helpers/read-mail.mjs';
@@ -41,7 +41,11 @@ await test('board: JSON with event passes; 502, non-JSON and no event fail', () 
   assert.equal(checkBoard(res(410), '{"expired":true}').ok, false);
 });
 
-await test('admin: redirect to Access passes; open admin fails at once; other redirects fail', () => {
+const ACCESS = 'https://cmart.cloudflareaccess.com/cdn-cgi/access/login/fairwayslive.com';
+const signIn = (tag) => ({ res: res(302, { Location: `${ACCESS}?kid=${tag}` }) });
+const checkAdmin = (page) => checkArea({ res: page }, signIn('customers'));
+
+await test('a signed-in area: redirect to Access passes; an open page fails at once; other redirects fail', () => {
   assert.equal(checkAdmin(res(302, { Location: 'https://cmart.cloudflareaccess.com/cdn-cgi/access/login/fairwayslive.com?x=1' })).ok, true);
   assert.equal(checkAdmin(res(303, { Location: 'https://cmart.cloudflareaccess.com/' })).ok, true);
   const open = checkAdmin(res(200));
@@ -51,6 +55,30 @@ await test('admin: redirect to Access passes; open admin fails at once; other re
   assert.equal(checkAdmin(res(302, { Location: 'https://cloudflareaccess.com.evil.example/' })).ok, false);
   assert.equal(checkAdmin(res(302)).ok, false);
   assert.equal(checkAdmin(res(500)).ok, false);
+});
+
+await test('a signed-in area: its API is checked too, and our own refusal still means Access is gone', () => {
+  const page = signIn('owner');
+  assert.equal(checkArea(page, signIn('owner'), 'customers').ok, true);
+  for (const status of [200, 401, 404]) {
+    const r = checkArea(page, { res: res(status) }, 'customers');
+    assert.deepEqual([r.ok, r.immediate, r.priority], [false, true, 'urgent'], `API HTTP ${status}`);
+    assert.match(r.detail, /^API /);
+  }
+  // An error or an edge block is a plain failure: two in a row, not urgent.
+  for (const status of [403, 500, 522]) {
+    const r = checkArea(page, { res: res(status) }, 'customers');
+    assert.deepEqual([r.ok, r.immediate, r.priority], [false, undefined, undefined], `API HTTP ${status}`);
+  }
+  assert.equal(checkArea(page, { res: null, error: 'timeout' }).detail, 'API: timeout');
+  assert.equal(checkArea({ res: null, error: 'timeout' }, { res: res(200) }).priority, 'urgent', 'a slow page does not hide an open API');
+});
+
+await test("the owner area on the customers' Access application is urgent", () => {
+  const r = checkArea(signIn('customers'), signIn('customers'), 'customers');
+  assert.deepEqual([r.ok, r.immediate, r.priority], [false, true, 'urgent']);
+  assert.equal(checkArea(signIn('owner'), signIn('customers'), 'customers').ok, false, 'one of the two is enough');
+  assert.equal(checkArea(signIn('customers'), signIn('customers'), '').ok, true, 'nothing to compare with');
 });
 
 await test('one failure: no alert; two: one alert; three: no repeat; recovery: one alert', () => {
@@ -88,8 +116,8 @@ await test('a single blip that recovers never pushes', () => {
   assert.equal(s.state.fails, 0);
 });
 
-await test('open admin alerts on the first failure, urgent', () => {
-  const s = nextState('admin', null, checkAdmin(res(200)), T0);
+await test('an open area alerts on the first failure, urgent', () => {
+  const s = nextState('owner', null, checkAdmin(res(200)), T0);
   assert.ok(s.alert);
   assert.equal(s.alert.priority, 'urgent');
   assert.equal(s.state.status, 'down');
@@ -160,8 +188,13 @@ const inbox = [];
 const MAIL = { fetch: async (u, i = {}) => { if (i.method === 'POST') inbox.push(readMail(i.body)); return new Response(i.method === 'POST' ? 'sent' : 'ok'); } };
 const outage = () => inbox.filter((m) => m.subject !== 'Fairways Live: outage alerts on');
 const env = (db, extra = {}) => ({ DB: db, MAIL_WORKER: MAIL, SITE: 'https://fairwayslive.com', MONITOR_BOARD: '/api/public/org/o/event/e/leaderboard', ...extra });
+const AREA_URLS = {
+  customers: ['https://fairwayslive.com/manage', 'https://fairwayslive.com/manage/api/me'],
+  owner: ['https://owner.fairwayslive.com/owner', 'https://owner.fairwayslive.com/owner/api/me'],
+};
 const healthy = (url) => {
-  if (url.endsWith('/admin')) return new Response(null, { status: 302, headers: { Location: 'https://cmart.cloudflareaccess.com/cdn-cgi/access/login' } });
+  if (AREA_URLS.customers.includes(url)) return signIn('customers').res;
+  if (AREA_URLS.owner.includes(url)) return signIn('owner').res;
   if (url.endsWith('/leaderboard')) return new Response(JSON.stringify({ event: {} }), { status: 200 });
   return new Response(SHELL, { status: 200 });
 };
@@ -171,13 +204,24 @@ await test('runChecks: healthy site writes ok rows, no push, never follows the A
   const db = fakeDb();
   const f = fakeFetch(healthy);
   await runChecks(env(db), { fetcher: f, nowIso: T0 });
-  assert.deepEqual([...db.rows.keys()].sort(), ['admin', 'alerts', 'board', 'home']);
+  assert.deepEqual([...db.rows.keys()].sort(), ['alerts', 'board', 'home', 'manage', 'owner']);
   for (const r of db.rows.values()) assert.equal(r.status, 'ok');
   assert.equal(outage().length, 0);
-  const adminCall = f.calls.find((c) => c.url.endsWith('/admin'));
-  assert.equal(adminCall.init.redirect, 'manual');
+  for (const url of [...AREA_URLS.customers, ...AREA_URLS.owner]) {
+    assert.equal(f.calls.find((c) => c.url === url)?.init.redirect, 'manual', url);
+  }
   assert.ok(!f.calls.some((c) => c.url.includes('cloudflareaccess.com')), 'Access redirect followed');
   for (const c of f.calls) assert.ok(!c.init.headers?.Cookie && !c.init.headers?.Authorization, 'monitor sends no cookies or tokens');
+});
+
+await test('runChecks: the owner address answering without its sign-in emails at once, marked URGENT', async () => {
+  _resetMemory(); inbox.length = 0;
+  const db = fakeDb();
+  // The site's own lock still says no: the page looks like any missing page.
+  const f = fakeFetch((url) => (AREA_URLS.owner.includes(url) ? new Response('nothing here', { status: 404 }) : healthy(url)));
+  await runChecks(env(db), { fetcher: f, nowIso: T0 });
+  assert.deepEqual(outage().map((m) => m.subject), ['URGENT: Fairways Live: owner sign-in (Access) down']);
+  assert.equal(db.rows.get('manage').status, 'ok');
 });
 
 await test('runChecks: board down twice sends one email with no URL or body', async () => {
@@ -295,7 +339,7 @@ await test('scheduled() runs the job for its cron; fetch answers 404', async () 
     await worker.scheduled({ cron: CRONS.CHECKS }, env(db), { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
   } finally { globalThis.fetch = prevFetch; }
-  assert.equal(db.rows.size, 4, 'home, board, admin and the alerts setting');
+  assert.equal(db.rows.size, 5, 'home, board, both signed-in areas and the alerts setting');
   assert.equal((await worker.fetch(new Request('https://x/'))).status, 404);
   const none = await runJobs('1 2 3 4 5', env(db));
   assert.deepEqual(none, {});
