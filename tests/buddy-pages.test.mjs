@@ -63,18 +63,17 @@ t('every page with its own title is routed, in the sitemap and in the app', () =
     assert.ok(sm.includes(`<loc>https://fairwayslive.com${p}</loc>`), `${p} in the sitemap`);
     assert.ok(routes.include.includes(p), `${p} reaches its function`);
     assert.match(read(`functions${p}.js`), new RegExp(`withSeoPage\\(context, '${p}'\\)`));
-    assert.ok(app.includes(`'${p}'`) || (p === '/start' && app.includes('path={START_PATH}')) || (p === '/book' && app.includes('path={BOOK_PATH}')) || app.includes(`path="${p}"`), `${p} in the app`);
+    assert.ok(app.includes(`'${p}'`) || (p === '/start' && app.includes('path={START_PATH}')), `${p} in the app`);
   }
   assert.equal(new Set(Object.values(PAGE_META).map((m) => m.title)).size, Object.keys(PAGE_META).length);
 });
 
-t('the open answers and the questions under the plans: plain, points never money', () => {
+t('FAQ: plain answers, points never money, sits above the booking form', () => {
   const landing = read('src/pages/Landing.jsx');
-  const list = (name) => landing.slice(landing.indexOf(`const ${name} = [`), landing.indexOf('];', landing.indexOf(`const ${name} = [`)));
-  assert.equal((list('FAQ').match(/q:/g) || []).length, 4);
-  assert.doesNotMatch(list('FAQ') + list('GROUP_FAQ'), /\$/);
-  assert.match(list('FAQ'), /need an app\?/);
-  assert.match(list('FAQ'), /72 hours after the last score/);
-  assert.match(list('GROUP_FAQ'), /group code/);
-  assert.ok(landing.indexOf('FAQ.map') < landing.indexOf('id="groups"'));
+  const faq = landing.slice(landing.indexOf('const FAQ = ['), landing.indexOf('];', landing.indexOf('const FAQ = [')));
+  assert.doesNotMatch(faq, /\$/);
+  assert.match(faq, /Do my buddies need an app or an account\?/);
+  assert.match(faq, /72 hours after the last score/);
+  assert.match(faq, /group code/);
+  assert.ok(landing.indexOf('id="faq"') < landing.indexOf('id="book"'));
 });
