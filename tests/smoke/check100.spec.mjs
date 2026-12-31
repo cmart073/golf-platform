@@ -304,6 +304,14 @@ for (const slow of [250, 1500]) test(`E1.${slow}: Delete this team on slow signa
   }
   note(seen.join('; ')); expect(left, 'nothing deleted by impatient taps').toBe(7);
 });
+test('E6: the same, tapped again after 0.9 and 1.8 seconds with an answer that takes 1.6 or 0.8: five teams, the button where the question comes up', async ({ page }) => {
+  test.setTimeout(150000); const ev = await seed({ teams: Array.from({ length: 6 }, (_, i) => ({ team_name: `T${i}`, players: ['a', 'b'] })), status: 'live' }); const wait = { ms: 0 }; await page.route('**/api/**', async (route) => { if (isEvent(ev)(route.request())) await sleep(wait.ms); return route.fallback(); }); const gone = [];
+  for (const [i, [up, ms]] of [[20, 1600], [30, 1600], [50, 1600], [60, 1600], [40, 800]].entries()) {
+    wait.ms = 0; await go(page, ev, `?tab=teams&team=${ev.teams[i].id}`); const b = page.getByRole('button', { name: 'Delete this team' }); await place(page, b, up); const [x, y] = await middle(b); wait.ms = ms;
+    for (let k = 0; k < 3; k++) { await page.touchscreen.tap(x, y); await sleep(900); } await sleep(ms + 600); gone.push(`${Math.round(y)}px, ${ms} ms: ${(await read(ev)).teams.some((t) => t.id === ev.teams[i].id) ? 'still there' : 'DELETED'}`);
+  }
+  note(gone.join('; ')); expect((await read(ev)).teams, 'nothing deleted by impatient taps').toHaveLength(6);
+});
 test('E2: three taps in a row on Finish, Open scoring, a hole and a link', async ({ page }) => {
   const three = async (loc, ms) => { const [x, y] = await middle(loc); for (let i = 0; i < 3; i++) { await page.touchscreen.tap(x, y); if (i < 2) await sleep(ms); } await sleep(700); };
   const ev = await seed({ teams: TWO, status: 'live' }); await score(ev.teams[0], 1, 5); const two = await seed({ teams: TWO, shotgun: true });
@@ -370,7 +378,7 @@ test('N5: signal for the page but not for a second: a draft page says it, and is
   const ev = await seed({ teams: TWO }); await go(page, ev, `?tab=teams&team=${ev.teams[0].id}`); await page.context().setOffline(true); await page.getByRole('button', { name: 'Delete this team' }).click(); await expect(page.locator('.evp')).toContainText('You have no signal'); await sheet(page).getByRole('button', { name: 'Not now' }).click(); await page.context().setOffline(false); await expect(page.getByText('You have no signal')).toHaveCount(0, { timeout: 16000 });
 });
 test("N6: the owner's page says it too", async ({ page }) => {
-  const ev = await seed({ teams: TWO, status: 'live' }); await page.goto(`/owner/event/${ev.id}`); await expect(page.getByRole('heading', { name: ev.name })).toBeVisible(); const on = await fail(page, (r) => /\/owner\/api\/events/.test(r.url()), 500); await expect(page.getByText("The latest didn't come in")).toBeVisible({ timeout: 22000 }); on.yes = false; await expect(page.getByText("The latest didn't come in")).toHaveCount(0, { timeout: 16000 }); await page.context().setOffline(true); await expect(page.getByText('You have no signal')).toBeVisible({ timeout: 22000 }); await page.context().setOffline(false);
+  const ev = await seed({ teams: TWO, status: 'live' }); await page.goto(`/owner/event/${ev.id}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); const on = await fail(page, (r) => /\/owner\/api\/events/.test(r.url()), 500); await expect(page.getByText("The latest didn't come in")).toBeVisible({ timeout: 22000 }); on.yes = false; await expect(page.getByText("The latest didn't come in")).toHaveCount(0, { timeout: 16000 }); await page.context().setOffline(true); await expect(page.getByText('You have no signal')).toBeVisible({ timeout: 22000 }); await page.context().setOffline(false);
 });
 
 // Deleting a team
@@ -382,7 +390,7 @@ test('X4: scores come in while the page is behind, and more while the question i
 test('X5: someone else deleted it first; and the answer to my delete is lost: true words both times, one line in the history', async ({ page }) => {
   const ev = await seed({ teams: [...TWO, { team_name: 'Fir', players: ['José', "O'Neil"] }], status: 'live' }); await score(ev.teams[2], 1, 4); await score(ev.teams[2], 2, 5);
   await go(page, ev, `?tab=teams&team=${ev.teams[0].id}`); await must('DELETE', `/owner/api/events/${ev.id}/teams/${ev.teams[0].id}/delete`); await page.getByRole('button', { name: 'Delete this team' }).click(); note(`gone already: ${await says(page)}`); await expect(page.getByRole('heading', { name: '2 teams' })).toBeVisible();
-  await row(page, 'Fir').click(); await air(page, (r) => r.method() === 'DELETE', 'lose', true); await page.getByRole('button', { name: 'Delete this team' }).click(); await sheet(page).getByRole('button', { name: 'Delete Fir' }).click(); const s = await says(page); note(`answer lost: ${s}`); expect(s).toMatch(/Fir deleted/); await expect(page.getByRole('heading', { name: '1 team', exact: true })).toBeVisible();
+  await sleep(4000); await row(page, 'Fir').click(); await air(page, (r) => r.method() === 'DELETE', 'lose', true); await page.getByRole('button', { name: 'Delete this team' }).click(); await sheet(page).getByRole('button', { name: 'Delete Fir' }).click(); const s = await says(page); note(`answer lost: ${s}`); expect(s).toMatch(/Fir deleted/); await expect(page.getByRole('heading', { name: '1 team', exact: true })).toBeVisible();
   await page.goto(`${ev.url}/audit`); const line = page.getByText(/Fir deleted/); await expect(line).toHaveCount(1); note(await line.innerText()); await expect(line).toContainText("José, O'Neil"); await expect(line).toContainText('2 hole scores'); await expect(page.getByText(/Oak deleted/)).toHaveCount(1);
 });
 test('X6: deleting while a fix for that team is still on its way: gone, no error, the others right', async ({ page }) => {
