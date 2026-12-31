@@ -77,17 +77,17 @@ async function api(method, path, body) {
 async function setup() {
   const run = Date.now().toString(36);
   const holes = Array.from({ length: 18 }, (_, i) => ({ hole_number: i + 1, par: [4, 4, 3, 5, 4, 4, 3, 4, 5][i % 9] }));
-  const org = await api('POST', '/api/admin/orgs', { name: `zz-load ${run}`, slug: `zz-load-${run}` });
-  const course = await api('POST', `/api/admin/orgs/${org.id}/courses`, { name: `zz-load course ${run}`, holes, pars: holes.map((h) => h.par), force_new: true });
-  const ev = await api('POST', `/api/admin/orgs/${org.id}/events`, {
+  const org = await api('POST', '/owner/api/orgs', { name: `zz-load ${run}`, slug: `zz-load-${run}` });
+  const course = await api('POST', `/owner/api/orgs/${org.id}/courses`, { name: `zz-load course ${run}`, holes, pars: holes.map((h) => h.par), force_new: true });
+  const ev = await api('POST', `/owner/api/orgs/${org.id}/events`, {
     name: `zz-load outing ${run}`, slug: `zz-load-${run}`, holes: 18,
     course_id: course.id || course.course?.id, enabled_games: ['stroke_play'],
   });
   const rows = Array.from({ length: TEAMS }, (_, i) => `Team ${i + 1}, Player A${i + 1}, Player B${i + 1}`).join('\n');
-  const bulk = await api('POST', `/api/admin/events/${ev.id}/teams/bulk`, { rows });
+  const bulk = await api('POST', `/owner/api/events/${ev.id}/teams/bulk`, { rows });
   const teams = bulk.teams || bulk.created || bulk;
-  await api('POST', `/api/admin/events/${ev.id}/leaderboard-visibility`, { visible: true });
-  await api('POST', `/api/admin/events/${ev.id}/status`, { status: 'live' });
+  await api('POST', `/owner/api/events/${ev.id}/leaderboard-visibility`, { visible: true });
+  await api('POST', `/owner/api/events/${ev.id}/status`, { status: 'live' });
   return { org: org.slug, event: ev.slug || `zz-load-${run}`, tokens: teams.map((t) => t.access_token) };
 }
 

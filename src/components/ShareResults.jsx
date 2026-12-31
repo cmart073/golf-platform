@@ -1,12 +1,13 @@
 // "Share results" card for a finished event (FL-5). Gives the organizer the
 // public results link to send however they like. Fairways Live sends nothing.
+import { publicOrigin } from '../area.js';
 import React, { useState } from 'react';
 import { resultsPath, shareText } from '../lib/recap';
 
 export default function ShareResults({ orgSlug, eventSlug, eventName }) {
   const [copied, setCopied] = useState(false);
   if (!orgSlug || !eventSlug) return null;
-  const url = `${window.location.origin}${resultsPath(orgSlug, eventSlug)}`;
+  const url = `${publicOrigin()}${resultsPath(orgSlug, eventSlug)}`;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const copy = async () => {

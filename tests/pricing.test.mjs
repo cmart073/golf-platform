@@ -14,11 +14,11 @@ import {
 import { GROUP_PLANS, planFor } from '../functions/_season.js';
 import { PLAN_FEATURES, checkEventLimit, OUTING_LIMIT_NOTE, loadPlanTerms } from '../functions/_plan_limits.js';
 import { settleDefault } from '../functions/_settle_policy.js';
-import * as eventsRoute from '../functions/api/admin/orgs/[orgId]/events.js';
-import * as statusRoute from '../functions/api/admin/events/[eventId]/status.js';
-import * as cloneRoute from '../functions/api/admin/events/[eventId]/clone.js';
-import * as seasonRoute from '../functions/api/admin/orgs/[orgId]/season.js';
-import * as summaryRoute from '../functions/api/admin/orgs/[orgId]/summary.js';
+import * as eventsRoute from '../functions/manage/api/orgs/[orgId]/events.js';
+import * as statusRoute from '../functions/manage/api/events/[eventId]/status.js';
+import * as cloneRoute from '../functions/manage/api/events/[eventId]/clone.js';
+import * as seasonRoute from '../functions/manage/api/orgs/[orgId]/season.js';
+import * as summaryRoute from '../functions/manage/api/orgs/[orgId]/summary.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let passed = 0;

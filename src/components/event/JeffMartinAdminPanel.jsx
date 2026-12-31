@@ -43,7 +43,7 @@ export default function JeffMartinAdminPanel({ eventId, holes, showToast }) {
 
   return (
     <div className="card god-card" style={{ marginBottom: '1.5rem' }}>
-      <h2>🎖️ Jeff Martin — Admin Override</h2>
+      <h2>🎖️ Jeff Martin — Organizer fixes</h2>
       <p style={{ fontSize: '0.85rem', color: 'var(--slate-500)', marginTop: '-0.25rem', marginBottom: '1rem' }}>
         Set "your hole" ownership and adjust mulligan counts for any team. Changes bypass team/event locks.
       </p>

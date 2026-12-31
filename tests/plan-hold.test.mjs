@@ -49,5 +49,5 @@ t('every score and round write checks the lock', () => {
 });
 
 t('the start link hash never goes to the admin page', () => {
-  assert.match(read('functions/api/admin/leads.js'), /const \{ start_token_hash, \.\.\.l \} = row;/);
+  assert.match(read('functions/owner/api/leads.js'), /const \{ start_token_hash, \.\.\.l \} = row;/);
 });

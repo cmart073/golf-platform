@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './helpers/cf-email-stub.mjs';
-import { onRequest as adminGate } from '../functions/api/admin/_middleware.js';
+import { areaGate } from '../functions/_area_gate.js';
 import { onRequestPost as book } from '../functions/api/public/lead.js';
 import { runJobs, _resetMemory } from '../workers/fairways-ops/worker.js';
 
@@ -17,7 +17,8 @@ const mailWorker = (await import('../workers/fairways-mail/worker.js')).default;
 const root = fileURLToPath(new URL('..', import.meta.url));
 const BOSS = 'boss@owner.example';
 const TEAM = 'team.example.cloudflareaccess.com';
-const AUD = 'aud-made-up';
+const AUD = { manage: 'aud-customers', owner: 'aud-owner' };
+const HOME = { manage: 'fairwayslive.com', owner: 'owner.fairwayslive.com' };
 
 let passed = 0; let failed = 0;
 async function test(name, fn) {
@@ -58,20 +59,20 @@ globalThis.fetch = async (url, init) => {
   outside.push(u);
   throw new Error('unexpected request');
 };
-async function signedIn(email, env, host = 'fairwayslive.com') {
+async function signedIn(email, env, area = 'manage', host = HOME[area]) {
   const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const p = `${enc({ alg: 'RS256', kid: 'k1' })}.${enc({ email, aud: [AUD], iss: `https://${TEAM}`, exp: Math.floor(Date.now() / 1000) + 600 })}`;
+  const p = `${enc({ alg: 'RS256', kid: 'k1' })}.${enc({ email, aud: [AUD[area]], iss: `https://${TEAM}`, exp: Math.floor(Date.now() / 1000) + 600 })}`;
   const sig = Buffer.from(await crypto.subtle.sign(ALG.name, pair.privateKey, new TextEncoder().encode(p))).toString('base64url');
   const data = {};
-  const res = await adminGate({
-    request: new Request(`https://${host}/api/admin/me`, { headers: { 'Cf-Access-Jwt-Assertion': `${p}.${sig}` } }),
-    env: { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ...env }, data, next: async () => new Response('in'),
+  const res = await areaGate(area)({
+    request: new Request(`https://${host}/${area}/api/me`, { headers: { 'Cf-Access-Jwt-Assertion': `${p}.${sig}` } }),
+    env: { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD_MANAGE: AUD.manage, ACCESS_AUD_OWNER: AUD.owner, ...env }, data, next: async () => new Response('in'),
   });
   return { status: res.status, owner: !!data.access?.owner };
 }
 
 // ---- Owner list ----------------------------------------------------------
-const HOSTS = ['fairwayslive.com', 'abc123.golf-platform.pages.dev'];
+const HOSTS = ['owner.fairwayslive.com', 'fairwayslive.com', 'abc123.golf-platform.pages.dev'];
 
 await test('OWNER_EMAILS missing: nobody becomes owner by being first in, live or preview', async () => {
   // Before FL-85 the list shipped in wrangler.toml with every deploy, so this
@@ -79,7 +80,7 @@ await test('OWNER_EMAILS missing: nobody becomes owner by being first in, live o
   // stays owner after the secret is fixed.
   for (const host of HOSTS) {
     const db = d1();
-    const r = await signedIn('stranger@else.example', { DB: db }, host);
+    const r = await signedIn('stranger@else.example', { DB: db }, 'owner', host);
     const saved = db.raw.prepare("SELECT email FROM admin_users WHERE role = 'owner'").all();
     assert.equal(r.owner, false, `${host}: a stranger got in as owner`);
     assert.equal(saved.length, 0, `${host}: a stranger was saved as owner for good`);
@@ -95,11 +96,11 @@ await test('OWNER_EMAILS missing: organizers still reach their own outing', asyn
 await test('OWNER_EMAILS pasted wrong: no stranger gets in, organizers unaffected', async () => {
   for (const v of [`"${BOSS}"`, `OWNER_EMAILS=${BOSS}`, `${BOSS}; two@x.example`, `Boss <${BOSS}>`]) {
     const db = withOrganizer();
-    assert.equal((await signedIn('stranger@else.example', { DB: db, OWNER_EMAILS: v })).status, 403, v);
+    for (const area of ['manage', 'owner']) assert.equal((await signedIn('stranger@else.example', { DB: db, OWNER_EMAILS: v }, area)).status, 403, `${area} ${v}`);
     const org = await signedIn('pat@club.example', { DB: db, OWNER_EMAILS: v });
     assert.deepEqual([org.status, org.owner], [200, false], v);
   }
-  assert.equal((await signedIn(BOSS, { DB: withOrganizer(), OWNER_EMAILS: ` ${BOSS.toUpperCase()},\n` })).owner, true, 'spaces, capitals and a last comma are fine');
+  assert.equal((await signedIn(BOSS, { DB: withOrganizer(), OWNER_EMAILS: ` ${BOSS.toUpperCase()},\n` }, 'owner')).owner, true, 'spaces, capitals and a last comma are fine');
 });
 
 // ---- Booking requests and their email -------------------------------------

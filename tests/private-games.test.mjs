@@ -74,13 +74,13 @@ await t('server: owner, family orgs and orgs already using it pass; everyone els
 
 await t('every route that sets games runs the check', () => {
   const routes = [
-    'functions/api/admin/orgs/[orgId]/events.js',
-    'functions/api/admin/events/[eventId]/game-settings.js',
-    'functions/api/admin/events/[eventId]/clone.js',
+    'functions/manage/api/orgs/[orgId]/events.js',
+    'functions/manage/api/events/[eventId]/game-settings.js',
+    'functions/manage/api/events/[eventId]/clone.js',
     'functions/api/score/match/[scorerToken]/round.js',
   ];
   for (const p of routes) assert.match(readFileSync(p, 'utf8'), /checkPrivateGames\(/, p);
-  assert.match(readFileSync('functions/api/admin/formats.js', 'utf8'), /showPrivate/);
+  assert.match(readFileSync('functions/manage/api/formats.js', 'utf8'), /showPrivate/);
   // The Free play-now start only offers its own short game list.
   assert.ok(!/jeff_martin/.test(readFileSync('functions/_free_start.js', 'utf8')));
 });

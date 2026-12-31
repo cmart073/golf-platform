@@ -21,9 +21,9 @@ test.beforeAll(async () => {
       { team_name: `zz-smoke Pars ${RUN}`, players: ['Cy', 'Di'] },
     ],
   }));
-  await must('POST', `/api/admin/events/${ev.id}/sponsors`, { body: { logo_url: 'https://example.com/zz-smoke.png', name: `zz-smoke Hardware ${RUN}`, hole_number: 1 } });
-  await must('PUT', `/api/admin/events/${ev.id}/announcement`, { body: { text: NOTE } });
-  await must('POST', `/api/admin/events/${ev.id}/leaderboard-visibility`, { body: { visible: true } });
+  await must('POST', `/owner/api/events/${ev.id}/sponsors`, { body: { logo_url: 'https://example.com/zz-smoke.png', name: `zz-smoke Hardware ${RUN}`, hole_number: 1 } });
+  await must('PUT', `/owner/api/events/${ev.id}/announcement`, { body: { text: NOTE } });
+  await must('POST', `/owner/api/events/${ev.id}/leaderboard-visibility`, { body: { visible: true } });
   await setStatus(ev.id, 'live');
 });
 
@@ -31,7 +31,7 @@ test.afterAll(cleanup);
 
 test('organizer opens the event in admin', async ({ page }) => {
   const errs = watchErrors(page, LOGO_NOISE);
-  await page.goto(`/admin/event/${ev.id}`);
+  await page.goto(`/owner/event/${ev.id}`);
   await expect(page.getByText('zz-smoke outing event').first()).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(teams[0].team_name || `zz-smoke Eagles ${RUN}`).first()).toBeVisible();
   errs.check();

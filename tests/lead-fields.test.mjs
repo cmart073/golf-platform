@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { cleanEin, foundingOpen } from '../functions/_pricing.js';
 import { onRequestPost, leadExtras } from '../functions/api/public/lead.js';
-import { onRequestGet as adminLeads } from '../functions/api/admin/leads.js';
+import { onRequestGet as adminLeads } from '../functions/owner/api/leads.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let passed = 0;
@@ -72,7 +72,7 @@ await t('Course Season booking saved with founding; Chris sees the chip data', a
   const r = await post(db, base('Course Season', { course: 'Pine Hills' }));
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(row(db, r.data.id).founding, foundingOpen() ? 1 : 0);
-  const list = await adminLeads({ request: new Request('https://fairwayslive.com/api/admin/leads'), env: { DB: db } });
+  const list = await adminLeads({ request: new Request('https://fairwayslive.com/owner/api/leads'), env: { DB: db } });
   const rows = await list.json();
   assert.equal(rows[0].founding, foundingOpen() ? 1 : 0);
   assert.ok('nonprofit' in rows[0] && 'ein' in rows[0]);

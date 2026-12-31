@@ -1,3 +1,4 @@
+import { AREA, AREA_NAME } from '../area.js';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
@@ -10,7 +11,7 @@ import { api } from '../api';
 const ACTOR_LABELS = {
   team: { label: 'Team', color: '#1e40af' },
   match_scorer: { label: 'Match Scorer', color: '#7c3aed' },
-  admin: { label: 'Admin', color: '#b91c1c' },
+  admin: { label: 'Organizer', color: '#b91c1c' },
   system: { label: 'System', color: '#475569' },
 };
 
@@ -84,7 +85,7 @@ export default function AuditLog() {
   return (
     <div className="page-shell">
       <div className="breadcrumb">
-        <Link to="/admin">Admin</Link> / <Link to={`/admin/event/${eventId}`}>Event</Link> / Audit log
+        <Link to={AREA}>{AREA_NAME}</Link> / <Link to={`${AREA}/event/${eventId}`}>Event</Link> / Audit log
       </div>
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>Audit log</h1>
@@ -117,7 +118,7 @@ export default function AuditLog() {
               <option value="">All</option>
               <option value="team">Team</option>
               <option value="match_scorer">Match Scorer</option>
-              <option value="admin">Admin</option>
+              <option value="admin">Organizer</option>
               <option value="system">System</option>
             </select>
           </div>

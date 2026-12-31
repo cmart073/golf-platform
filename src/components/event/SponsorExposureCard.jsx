@@ -1,3 +1,4 @@
+import { AREA, OWNER_AREA } from '../../area.js';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
@@ -5,10 +6,10 @@ import { api } from '../../api';
 /* ── Sponsor exposure (FL-32) ──
    Page opens of the leaderboard, TV mode and team scoring screens, counted
    once per device per page per hour. Counts only, no personal data. */
-export default function SponsorExposureCard({ eventId, sponsorCount = 0, plan, owner }) {
+export default function SponsorExposureCard({ eventId, sponsorCount = 0, plan }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const hasSponsorPlan = owner || plan?.features?.sponsors;
+  const hasSponsorPlan = OWNER_AREA || plan?.features?.sponsors;
 
   useEffect(() => {
     if (!sponsorCount || !hasSponsorPlan) return;
@@ -50,7 +51,7 @@ export default function SponsorExposureCard({ eventId, sponsorCount = 0, plan, o
           <p className="exposure-note">
             Counts are page opens, once per phone or screen per hour, while the event is live or finished. They are not a count of people.
           </p>
-          <Link className="btn btn-secondary" to={`/admin/event/${eventId}/sponsor-report`}>🖨 Sponsor report</Link>
+          <Link className="btn btn-secondary" to={`${AREA}/event/${eventId}/sponsor-report`}>🖨 Sponsor report</Link>
         </>
       )}
     </div>

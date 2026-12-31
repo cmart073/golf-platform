@@ -9,7 +9,7 @@ test.beforeAll(checkServer);
 const sent = (page) => page.getByRole('heading', { name: 'Got it. Here’s what happens next.' });
 const next = (page) => page.getByRole('button', { name: 'Next: how to reach you' });
 const send = (page) => page.getByRole('button', { name: 'Send my request' });
-const leads = async (tag) => { const r = await call('GET', '/api/admin/leads'); return (Array.isArray(r.data) ? r.data : r.data.leads).filter((l) => l.email === `zz-smoke-${tag}-${RUN}@example.com`); };
+const leads = async (tag) => { const r = await call('GET', '/owner/api/leads'); return (Array.isArray(r.data) ? r.data : r.data.leads).filter((l) => l.email === `zz-smoke-${tag}-${RUN}@example.com`); };
 
 test('O1 their event is on the TV board as they type, and goes along to the form', async ({ page }) => {
   const errs = watchErrors(page);
