@@ -1,7 +1,7 @@
 // FL-96: the booking page's own rules, and that they agree with the server's.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, checkBooking, needs, nonprofitLine, planOf, sentRows, twoSteps } from '../src/lib/booking.js';
+import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, bookingTrouble, checkBooking, needs, nonprofitLine, planOf, sentRows, twoSteps } from '../src/lib/booking.js';
 import { bookFromOldLink, bookLink } from '../src/lib/startLinks.js';
 import { carryEvent, keepBooking, readBooking } from '../src/lib/bookDraft.js';
 import { nonprofitPrice } from '../functions/_pricing.js';
@@ -91,6 +91,14 @@ t('the event tried on the outings page is carried in memory, nothing else touche
   for (const f of ['src/lib/bookDraft.js', 'src/pages/Book.jsx', 'src/pages/Outings.jsx', 'src/components/TvBoard.jsx']) {
     assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /localStorage|sessionStorage|dangerouslySetInnerHTML|innerHTML/, f);
   }
+});
+
+t('a lost answer never says nothing was sent, and a broken site speaks plainly', () => {
+  const lost = new TypeError('Failed to fetch');
+  assert.match(bookingTrouble(lost, { offline: true }), /nothing was sent/);
+  assert.match(bookingTrouble(lost), /may have reached us/);
+  assert.doesNotMatch(bookingTrouble(Object.assign(new Error('Expected JSON but received text/html'), { status: 502 })), /JSON|html/i);
+  assert.equal(bookingTrouble(Object.assign(new Error('Pick a plan'), { status: 400, fromServer: true })), 'Pick a plan');
 });
 
 console.log('booking page tests passed');
