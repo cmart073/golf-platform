@@ -16,7 +16,7 @@ export function staleWords(stale) {
 
 // What to say when a change failed.
 export function notSent(e) {
-  if (e?.unsure) return "That didn't go through, as far as we can see: no signal. Look again when it's back.";
+  if (e?.unsure) return e.why === 'signal' ? "That didn't go through, as far as we can see: no signal. Look again when it's back." : "That didn't go through, as far as we can see: something went wrong on our side. Look again in a moment.";
   return e?.fromServer && e.message ? `That didn't go through: ${e.message}` : "That didn't go through. Please try again.";
 }
 
@@ -30,6 +30,7 @@ export function useEvent(eventId) {
 
   const seen = useRef(0); // when the event last came in
   const [stale, setStale] = useState(null); // the page is behind: { since, why }
+  const lost = useRef('signal'); // why the last load that failed did: 'signal' or 'server'
   const asked = useRef(0); // loads started
   const shown = useRef(0); // the newest load that was answered: older ones that come later are dropped
   const [toast, setToast] = useState('');
@@ -105,11 +106,12 @@ export function useEvent(eventId) {
       }
       return d;
     } catch (e) {
+      lost.current = e.fromServer || e.status >= 500 ? 'server' : 'signal';
       if (n < shown.current) return null;
       shown.current = n; setLoading(false);
       // A refresh that fails keeps what's on screen, and says so. Not when the
       // server says this event is no longer for this person.
-      if (seen.current && !(e.fromServer && GONE.includes(e.status))) setStale({ since: seen.current, why: e.fromServer || e.status >= 500 ? 'server' : 'signal' });
+      if (seen.current && !(e.fromServer && GONE.includes(e.status))) setStale({ since: seen.current, why: lost.current });
       else { seen.current = 0; setData(null); setStale(null); setError(e.message); }
       return null;
     }
@@ -122,9 +124,12 @@ export function useEvent(eventId) {
       if (e.fromServer) throw e;
       const d = await load();
       if (d && went(d)) return null;
-      throw Object.assign(new Error('no answer'), { unsure: !d });
+      throw Object.assign(new Error('no answer'), { unsure: !d, why: lost.current });
     }
   }, [load]);
+
+  // Why nothing was changed, when load() answered null.
+  const notIn = () => (lost.current === 'server' ? "That didn't go through: something went wrong on our side." : "That didn't go through: no signal.");
 
   // Another event on the same page (the next day, a copy): start clean.
   useEffect(() => {
@@ -179,7 +184,7 @@ export function useEvent(eventId) {
   }, [enabledGames.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    data, loading, error, stale, toast, showToast, load, sure, origin, gameResults, tally, enabledGames,
+    data, loading, error, stale, toast, showToast, load, sure, notIn, origin, gameResults, tally, enabledGames,
     settings: {
       scoringMode, setScoringMode: touch(setScoringMode), scoringModeMeta,
       enabledGames, toggleGame, hasBBB,

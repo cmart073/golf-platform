@@ -40,9 +40,10 @@ export default function Settings(p) {
     await settings.saveGameSettings();
   };
   const remove = async () => {
-    const ok = await ask({ title: `Delete ${event.name}?`, yes: 'Delete it for good', danger: true, body: <p>{count(teams.length, 'team')} and {count(scoresIn, 'hole score')} go with it. This can't be undone.</p> });
+    const ok = await ask({ title: `Delete ${event.name}?`, yes: 'Delete it for good', doing: 'Deleting...', danger: true, body: <p>{count(teams.length, 'team')} and {count(scoresIn, 'hole score')} go with it. This can't be undone.</p> });
     if (!ok) return;
     try { await api.deleteEvent(event.id); go(`${AREA}/org/${event.org_id}`); } catch (e) { showToast(notSent(e)); }
+    ask(null);
   };
 
   const games = [...new Set(savedGames.map((g) => (['bingo', 'bango', 'bongo'].includes(g) ? 'Bingo Bango Bongo' : gameLabel(g).replace(/^[^A-Za-z0-9]+/, ''))))];
@@ -84,7 +85,7 @@ export default function Settings(p) {
           <h3>What people see</h3>
           <List>
             <Row title="Sponsors" note={logos.length ? (listNames(logos.map((s) => s.name).filter(Boolean)) || count(logos.length, 'logo')) : 'None yet'} {...row('sponsors')}>
-              <SponsorSection eventId={event.id} sponsors={sponsors} onUpdate={load} locked={!!plan && !plan.features?.sponsors} planName={plan?.name}
+              <SponsorSection eventId={event.id} sponsors={sponsors} onUpdate={load} ask={ask} locked={!!plan && !plan.features?.sponsors} planName={plan?.name}
                 holeCount={Number(event.holes) || 18} orgId={event.org_id || null} orgName={org?.name || ''} />
               <SponsorExposureCard eventId={event.id} sponsorCount={logos.length} plan={plan} />
             </Row>

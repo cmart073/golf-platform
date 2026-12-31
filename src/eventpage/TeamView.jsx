@@ -11,7 +11,7 @@ import { count, parText, progress } from './helpers.js';
 
 const sfPoints = (d) => (d >= 2 ? 0 : d <= -4 ? 6 : 2 - d);
 
-export default function TeamView({ event, team, holes, tab, solo, holesOn, enabledGames, gameResults, origin, showToast, saved, onFail, ask, go, load, sure }) {
+export default function TeamView({ event, team, holes, tab, solo, holesOn, enabledGames, gameResults, origin, showToast, saved, onFail, ask, go, load, sure, notIn }) {
   const [open, setOpen] = useState(null);
   const [hole, setHole] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -52,24 +52,29 @@ export default function TeamView({ event, team, holes, tab, solo, holesOn, enabl
   const remove = async () => {
     // The question says how many scores go, so look first: another phone may
     // have entered some since this page was loaded. And once more after the
-    // answer: nothing goes that the question didn't name.
-    setBusy(true);
+    // answer: nothing goes that the question didn't name. The panel is there
+    // from the first tap to the end.
     const look = async () => { const d = await load(); return d && (d.teams.find((t) => t.id === team.id) || 'gone'); };
-    let now = await look();
-    setBusy(false);
+    const inNow = (t) => Object.keys(t.scores || {}).length;
+    const leave = (said) => { ask(null); showToast(said); go(tab('teams')); };
+    let now = look();
     for (;;) {
-      const n = Object.keys((now?.scores ? now : team).scores || {}).length;
-      if (now === 'gone') { showToast(`${team.team_name} was deleted already`); go(tab('teams')); return; }
-      const ok = await ask({ title: `Delete ${team.team_name}?`, yes: `Delete ${team.team_name}`, danger: true,
-        body: <p>{n ? `Their hole scores go with them (${count(n, 'hole')} in), and so do game picks that name them. ` : ''}Their scoring link stops working. This can't be undone.</p> });
+      let n; let gone = false;
+      const ok = await ask({ title: `Delete ${team.team_name}?`, yes: `Delete ${team.team_name}`, doing: 'Deleting...', danger: true, body: <p>Looking up how many scores are in.</p> }, now.then((t) => {
+        if (t === 'gone') { gone = true; return null; }
+        n = inNow(t || team);
+        return { body: <p>{n ? `Their hole scores go with them (${count(n, 'hole')} in), and so do game picks that name them. ` : ''}Their scoring link stops working. This can't be undone.</p> };
+      }));
+      if (gone) { leave(`${team.team_name} was deleted already`); return; }
       if (!ok) return;
-      setBusy(true);
-      now = await look();
-      setBusy(false);
-      if (!now) { showToast("That didn't go through: no signal. Nothing was deleted."); return; }
-      if (now !== 'gone' && Object.keys(now.scores || {}).length === n) break;
+      const t = await look();
+      if (!t) { ask(null); showToast(`${notIn()} Nothing was deleted.`); return; }
+      if (t === 'gone') { leave(`${team.team_name} was deleted already`); return; }
+      if (inNow(t) === n) break;
+      now = Promise.resolve(t);
     }
     if (await run(() => api.deleteTeam(event.id, team.id), `${team.team_name} deleted`, (t) => !t)) go(tab('teams'));
+    ask(null);
   };
   const newLink = async () => {
     const ok = await ask({ title: 'Make a new scoring link?', yes: 'Make a new link', body: <p>The old link and the printed sign stop working right away.</p> });

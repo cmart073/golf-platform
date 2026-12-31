@@ -30,6 +30,7 @@ body:has(.evp) { background: #f6f1e7; }
 .ev-small.sc-btn { width: auto; display: inline-flex; min-height: 48px; margin-top: 10px; padding: 6px 20px; }
 .ev-btns { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .sc-btn.ev-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.sc-btn.ev-yes:disabled { background: #c9c6ba; border-color: #c9c6ba; color: #4a4a42; pointer-events: none; } /* the panel around it still feels the tap */
 .ev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
 .ev-head .ev-small { margin-top: 0; }
 
