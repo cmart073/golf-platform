@@ -19,7 +19,7 @@ export const AUD = { manage: 'a'.repeat(64), owner: 'b'.repeat(64) };
 export const SITE = 'fairwayslive.com', MINE = 'owner.fairwayslive.com', PAGES = 'golf-platform.pages.dev', TEAM = 'localhost', LOGIN = 'zzteam.cloudflareaccess.com';
 const ROOT = resolve(import.meta.dirname, '../..');
 const WORK = process.env.SIM_DIR || '/tmp/areas-sim';
-const OLD_SHA = '2fc5bfffab44c9517a0feb0dbdb9896ea1dbe2f9';
+const OLD_SHA = 'd751a736dc7b0e24a2fab5323c23fea2568add9e';
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' };
 const sh = (cmd, args, cwd) => {
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });

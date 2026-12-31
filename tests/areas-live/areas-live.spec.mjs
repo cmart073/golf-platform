@@ -246,6 +246,15 @@ for (const who of ['owner', 'customer']) test(`every page opens with a slash at 
   note(who, 'slash and reload BAD', [...new Set(bad)].filter((b) => !/play-groups/.test(b)).join(' | ') || 'none');
 });
 
+for (const who of ['owner', 'customer', 'golfer']) test(`our own fonts, on each address: ${who}`, async ({ page }) => {
+  const asked = []; page.on('request', (r) => asked.push(r.url())); const fonts = []; page.on('response', async (r) => { if (/woff2/.test(r.url())) fonts.push(`${r.status()} ${r.headers()['content-type']} ${new URL(r.url()).hostname}${new URL(r.url()).pathname}`); });
+  await page.goto(who === 'owner' ? `${MINE}/owner` : who === 'customer' ? `${SITE}/manage` : `${SITE}/score/${D.live.teams[0].access_token}`);
+  if (who !== 'golfer') await signIn(page, who === 'owner' ? OWNER : cust('full')); await settle(page);
+  const has = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family); });
+  note(who, 'fonts', [...new Set(has)].join(', '), '|', fonts.join(' | ')); expect(has.join()).toMatch(/DM Sans/); expect(fonts.length).toBeGreaterThan(0);
+  for (const f of fonts) expect(f).toMatch(/^200 font\/woff2/); expect(asked.filter((u) => /fonts\.(googleapis|gstatic)/.test(u))).toEqual([]);
+});
+
 test('public pages with no sign-in', async ({ page }) => {
   const bad = watch(page);
   for (const u of ['/', '/?plan=outing#book', '/golf-groups', '/skins', '/terms', '/privacy', '/login', `/o/${D.bears.slug}/e/${D.live.slug}`, `/o/${D.bears.slug}/e/${D.live.slug}/tv`, `/o/${D.bears.slug}/e/${D.done.slug}/results`, `/o/${D.bears.slug}/season`, `/embed/o/${D.bears.slug}/e/${D.live.slug}`]) {
