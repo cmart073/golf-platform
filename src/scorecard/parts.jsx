@@ -28,7 +28,7 @@ export function CardTable({ holes, rows, extra = [], hole, onPick }) {
           <th scope="col">Hole</th>
           {nine.map(({ hole_number: h }) => (
             <th key={h} scope="col" className={h === hole ? 'now' : undefined} data-hole={h}>
-              {onPick ? <button type="button" onClick={() => onPick(h)} aria-label={`Go to hole ${h}`}>{h}</button> : h}
+              {onPick ? <button type="button" onClick={() => onPick(h)} aria-label={`Hole ${h}`}>{h}</button> : h}
             </th>
           ))}
           <th scope="col">{nines.length > 1 ? (i ? 'In' : 'Out') : 'Tot'}</th>

@@ -113,7 +113,7 @@ test('F3 scorecard, leaderboard, TV and embed keep our letters', async ({ browse
     const board = `/o/${org.slug}/e/${ev.slug}`;
     await v.page.goto(board); await v.inCharge();
     for (const [p, at, family] of [
-      [`/score/${team.access_token}`, '.hole-btn', 'DM Sans'],
+      [`/score/${team.access_token}`, '.sc-pad button', 'DM Sans'],
       [board, 'h1, h2', 'DM Serif Display'],
       [`${board}/tv`, '.tv-event-name', 'DM Serif Display'],
       [`/embed${board}`, '.emb-title', 'DM Sans'],
@@ -131,7 +131,7 @@ test('F4 a scorecard opened once has our letters with no signal too', async ({ b
     await expect.poll(async () => (await v.saved()).filter((u) => /\/dm-(sans|serif-display)-[\w-]{8}\.woff2$/.test(u)).length, { message: 'both fonts saved on the phone', timeout: 15000 }).toBe(2);
     v.air.bad(); await v.ctx.setOffline(true);
     await v.page.goto(card);
-    await ours(v.page, '.hole-btn', 'DM Sans', 'no signal');
+    await ours(v.page, '.sc-pad button', 'DM Sans', 'no signal');
   });
 });
 
@@ -140,15 +140,15 @@ test('F5 letters that never arrive never hold up a scorecard, with or without si
     const card = `/score/${team.access_token}`;
     const lost = v.air.rule((r) => /\.woff2$/.test(r.path), 'cut'); // asked for, cut off
     await v.page.goto(card);
-    await expect(v.page.locator('.hole-selector'), 'the card is there').toBeVisible({ timeout: 10000 });
+    await expect(v.page.locator('.sc-hole'), 'the card is there').toBeVisible({ timeout: 10000 });
     await v.inCharge();
     await expect.poll(async () => (await v.saved()).some((u) => u.endsWith('/index.html')), { message: 'the card is kept for no signal' }).toBe(true);
     lost.off();
     v.air.rule((r) => /\.woff2$/.test(r.path), 'hold'); // asked for, never answered
     await v.page.goto(card, { waitUntil: 'commit' });
-    await expect(v.page.locator('.hole-selector'), 'the card does not wait for them').toBeVisible({ timeout: 10000 });
+    await expect(v.page.locator('.sc-hole'), 'the card does not wait for them').toBeVisible({ timeout: 10000 });
     v.air.bad(); await v.ctx.setOffline(true);
     await v.page.goto(card, { waitUntil: 'commit' });
-    await expect(v.page.locator('.hole-selector'), 'and opens with no signal').toBeVisible({ timeout: 10000 });
+    await expect(v.page.locator('.sc-hole'), 'and opens with no signal').toBeVisible({ timeout: 10000 });
   });
 });

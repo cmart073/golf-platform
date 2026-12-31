@@ -479,7 +479,7 @@ for (const kind of ALL) {
       await expect(pill).toBeVisible({ timeout: 10000 });
       await setStatus(g.eventId, 'live');
       await pill.click(); await sleep(1500);
-      const says = await p.page.locator('button[title="Tap for details"]').innerText().catch(() => 'nothing');
+      const says = await p.page.locator('.sync-pill').innerText({ timeout: 1500 }).catch(() => 'nothing');
       await p.settle();
       note(`after the tap the phone says "${says}", waiting on the phone: ${(await p.waiting()).length}`);
       expect(await p.server(1), 'after "tap to retry"').toBe(5);
