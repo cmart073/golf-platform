@@ -24,7 +24,17 @@ t('rows come from the plan list and feature flags', () => {
   assert.deepEqual(row('Per player'), ['$0', 'about $7 each for four', 'about $4 each for 16', '\u2014']);
 });
 
-t('groups section sits above outing pricing, and the season line is there', () => {
+t('groups section sits above outing pricing; nav keeps Pricing and Golf groups', () => {
   assert.ok(landing.indexOf('id="groups"') > 0 && landing.indexOf('id="groups"') < landing.indexOf('id="pricing"'));
+  assert.match(landing, /<a href="#pricing">Pricing<\/a>/);
+  assert.match(landing, /<a href="#groups">Golf groups<\/a>/);
+});
+
+t('buddy steps, features and season line are on the page; points never money', () => {
+  assert.match(landing, /Text your buddies the leaderboard link/);
+  assert.match(landing, /Works with spotty signal/);
+  assert.match(landing, /Foursome and up/);
   assert.match(landing, /A season runs Jan 1 to Dec 31\. Start in December and the rest of December is free\./);
+  const feats = landing.slice(landing.indexOf('const BUDDY_FEATURES'), landing.indexOf('const GROUP_PLAN_KEY'));
+  assert.doesNotMatch(feats, /\$/);
 });

@@ -34,7 +34,7 @@ test.describe('booking form', () => {
       const errs = watchErrors(page);
       await siteHeader(page, 'CF-Connecting-IP', testIp());
       await page.goto(`/?plan=${id}#book`);
-      await expect(page.locator('.s-top')).toBeVisible();
+      await expect(page.locator('.lp-nav')).toBeVisible();
       const form = page.locator('form.lp-book-form');
       await expect(form.locator(`input[name="plan"][value="${id}"]`)).toBeChecked();
       // Fill every required field by its type, the way a buyer would.

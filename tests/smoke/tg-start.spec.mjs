@@ -60,7 +60,7 @@ test('A2 four players, strokes, skins: start, score nine holes, board, finish, s
   }
   const after = await must('GET', `/api/score/match/${tokenNow(page)}/context`);
   const got = {};
-  for (const s of after.scores || []) { const t = after.teams.find((x) => x.id === s.team_id).team_name; got[t] = (got[t] || 0) + s.strokes; }
+  for (const t of after.teams) got[t.team_name] = Object.values(t.scores).reduce((n, v) => n + Number(v?.strokes ?? v), 0);
   expect(got).toEqual(total);
   // A buddy opens the texted leaderboard on another phone.
   const other = await context.newPage();
@@ -339,6 +339,23 @@ test('A17 a booked Foursome really starts on its plan, with the referral, and th
   expect(org?.name).toBe(`zz tg ${RUN}`);
   await expect(page.locator('main')).toContainText('Your rounds are kept');
   await expect(page.locator('main')).not.toContainText(/72 hours|Want to keep/);
+});
+
+test('A19 (note) a booked Foursome whose answer is lost: what a second tap says', async ({ page }) => {
+  await visitor(page);
+  await page.goto('/?plan=foursome#book');
+  await page.getByLabel(/^Your name/).fill('zz Mike');
+  await page.getByLabel(/^Email/).fill(`zz-tg19-${RUN}@example.com`);
+  await page.getByLabel(/^Group name/).fill(`zz tg19 ${RUN}`);
+  await page.locator('#book').getByRole('button', { name: 'Get started' }).click();
+  await expect(page).toHaveURL(/\/start$/);
+  await you(page).fill('zz Mike'); await buddy(page).fill('zz Dave');
+  await page.route('**/api/public/start-round', async (r) => { await r.fetch(); await r.abort('connectionreset'); }, { times: 1 });
+  await go(page).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await go(page).click();
+  await expect(page.getByRole('alert')).not.toContainText('No signal');
+  console.log('TG A19 second tap says:', await page.getByRole('alert').innerText());
 });
 
 test('A18 server trouble is told in plain words', async ({ page }) => {
