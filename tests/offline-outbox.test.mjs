@@ -278,6 +278,69 @@ await t('waiting scores are on the phone, not just in the page', async () => {
   assert.equal(disk()[0].loose, undefined);
 });
 
+// ── Undo (FL-93) ──
+// A tap with an id of its own, and taking it back. The pretend server says
+// what each tap replaced, like the real one.
+const tapIt = (h, v, id) => box.save({ card, api: 'hole', hole: h, cells: { [cell(h)]: { v, id } } });
+const back = (h, id, was, more = {}) => box.takeBack({ card, api: 'hole', hole: h, cell: cell(h), id, t: Date.now(), was, ...more });
+const okWas = (was) => (path, body) => (body ? { body: { success: true, cells: { [cell(body.hole_number)]: { v: body.strokes, t: body.typed_at, was } } } } : { body: {} });
+
+await t('Undo of a tap that got in: names the tap, comes after it, gives back what the server had', async () => {
+  await clean(); answer = okWas(6);
+  await tapIt(1, 5, 'undo-tap-0001');
+  await back(1, 'undo-tap-0001', null); // this phone never saw the 6
+  const [tap, undo] = calls.map((c) => c.body);
+  assert.deepEqual(undo.undo, ['undo-tap-0001']); assert.equal(undo.strokes, 6);
+  assert.ok(undo.typed_at > tap.typed_at); assert.notEqual(undo.tap, 'undo-tap-0001');
+});
+
+await t('Undo of a tap still on the phone: only the Undo goes, back to blank', async () => {
+  await clean(); answer = noSignal; await tapIt(1, 5, 'undo-tap-0002');
+  assert.deepEqual(await back(1, 'undo-tap-0002', null), { waiting: true });
+  assert.equal((await store.listRows()).length, 1);
+  calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
+  assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.undo]), [[null, ['undo-tap-0002']]]);
+});
+
+await t('Undo of a change to a score still on the phone: the earlier number is simply typed again', async () => {
+  await clean(); answer = noSignal; await tapIt(1, 5, 'undo-tap-0003'); await tapIt(1, 7, 'undo-tap-0004');
+  await back(1, 'undo-tap-0004', 5);
+  calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
+  assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.undo]), [[5, undefined]]);
+});
+
+await t('tap, Undo, tap, Undo with no signal: both taps are named, still blank', async () => {
+  await clean(); answer = noSignal;
+  await tapIt(1, 5, 'undo-tap-0005'); await back(1, 'undo-tap-0005', null);
+  await tapIt(1, 7, 'undo-tap-0006'); await back(1, 'undo-tap-0006', null);
+  calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
+  assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.undo]), [[null, ['undo-tap-0005', 'undo-tap-0006']]]);
+});
+
+await t('Undo while the tap is on its way: it goes next, with what the tap really replaced', async () => {
+  await clean();
+  let letGo; const held = new Promise((r) => { letGo = r; });
+  answer = async (p, b) => { if (b.strokes === 5) await held; return okWas(6)(p, b); };
+  tapIt(1, 5, 'undo-tap-0007'); await until(() => calls.length === 1, 'the tap goes');
+  const u = back(1, 'undo-tap-0007', null); await sleep(20);
+  assert.equal(calls.length, 1, 'not side by side'); letGo(); await u;
+  await until(async () => !(await store.listRows()).length, 'both in');
+  assert.deepEqual(calls.map((c) => c.body.strokes), [5, 6]);
+});
+
+await t('Undo after the box was changed again on this phone does nothing', async () => {
+  await clean(); answer = noSignal; await tapIt(1, 5, 'undo-tap-0008'); await tapIt(1, 7, 'undo-tap-0009');
+  await back(1, 'undo-tap-0008', null);
+  assert.equal((await store.listRows())[0].cells[cell(1)].v, 7);
+});
+
+await t('Undo of a refused tap takes the refusal along', async () => {
+  await clean(); answer = () => no(403, 'closed'); assert.deepEqual(await tapIt(1, 5, 'undo-tap-0010'), { refused: 'closed' });
+  answer = ok; await back(1, 'undo-tap-0010', null);
+  await until(async () => !(await store.listRows()).length, 'nothing left on the phone');
+  assert.equal(calls.at(-1).body.strokes, null);
+});
+
 await t('no room on the phone: says so, still sends, and keeps the scores already there', async () => {
   await clean(); answer = noSignal; await save(1, 5);
   phone.full = true;
