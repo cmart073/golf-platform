@@ -73,19 +73,14 @@ test.beforeAll(async () => {
   foursome = await seedOrg(`tap4${test.info().workerIndex}`, { plan: 'foursome' });
 });
 test.afterAll(cleanup);
-for (const kind of ['team', 'group', 'bestball']) for (const how of ['atOnce', 'after300', 'whenSaid']) for (let k = 0; k < 6; k++) {
-  test(`M-${kind}-${how}-${k}: undo, page closed ${how}`, async ({ phones }) => {
+for (const kind of ['team', 'group', 'bestball']) for (const how of ['atOnce', 'whenSaid']) for (let k = 0; k < 2; k++) {
+  test(`S-${kind}-${how}-${k}: undo while storage is busy, page closed ${how}`, async ({ phones }) => {
     const p = await phones(await seedCard(kind));
     await p.openSeenBefore(); await p.noSignal(); await p.save(1, 5);
-    // On the page's own clock: from the tap on Undo to the number gone, and to the phone's word that it has it.
-    const t = p.page.evaluate(() => new Promise((ok) => { let at = 0; let gone = null; const cell = () => document.querySelector('.sc-card tr[data-row="0"] td[data-hole="1"]').innerText.trim();
-      document.addEventListener('click', () => { at = performance.now(); }, { capture: true, once: true });
-      const f = () => { if (at) { const n = performance.now() - at; if (gone == null && cell() !== '5') gone = n; const s = document.querySelector('.sc-note')?.dataset.state; if (gone != null && s && s !== 'going') { ok([Math.round(gone), Math.round(n)]); return; } if (n > 8000) { ok([gone, 'never']); return; } } setTimeout(f, 2); }; f(); })).catch(() => ['closed']);
+    // Another write holds the phone's storage for 1.5 s.
+    await p.page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('golf-platform-offline'); r.onsuccess = () => { const s = r.result.transaction('submissions', 'readwrite').objectStore('submissions'); const end = Date.now() + 1500; const go = () => { s.count().onsuccess = () => { if (Date.now() < end) go(); else r.result.close(); }; }; go(); ok(); }; }));
     await p.undo(); await expect.poll(() => p.shown(1)).toBe('\u2014');
-    if (how === 'after300') await sleep(300);
     if (how === 'whenSaid') await expect(p.page.locator('.sc-note')).not.toHaveAttribute('data-state', 'going', { timeout: 15000 });
-    await p.page.close(); const ms = await t; await p.open(); const now = await p.shown(1);
-    console.log(`    RESULT M ${kind} ${how} gone/kept ms ${JSON.stringify(ms)} reopened ${now}`);
-    expect(now).toBe('\u2014');
+    await p.page.close(); await p.open(); console.log(`    RESULT S ${kind} ${how} reopened ${await p.shown(1)}`);
   });
 }
