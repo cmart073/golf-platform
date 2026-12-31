@@ -5,7 +5,7 @@ One Cloudflare D1 (SQLite) database, `golf-db`, bound to the site as `DB`. The t
 ## Who and what
 - **organizations:** a customer (outing, course, league or friend group). Has a slug used in public links, a group plan, season tracking on/off, player name aliases, and for golf groups (any group plan) a hashed group code.
 - **org_members:** which organizer emails can see which organization.
-- **admin_users:** the site owner(s) recorded on first admin visit when no owner list is set.
+- **admin_users:** the site owner(s) recorded on the first visit to the owner area on this computer, when no owner list is set.
 - **app_settings:** small site-wide settings.
 - **leads:** booking form and upgrade requests. Where each came from is in `source`. `ref_org` and `ref_via` (FL-34, migration 0029) record which outing's "Live scoring by Fairways Live" link sent the visitor (org slug, and lb, recap or embed); saved only for an existing org, never an IP or device id. Anyone can type a ref, so treat it as a hint, not proof. `org_id` (FL-36, migration 0031) ties an upgrade request to its group, so an open request can hold the Free 72-hour delete.
 

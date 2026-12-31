@@ -3,17 +3,18 @@
 //
 // Alert rule: two failures in a row turn a check "down" and send ONE alert;
 // the first good run after that turns it "ok" again and sends ONE "back up"
-// alert. An admin page that answers without the Access redirect is down at
-// once (immediate), because that would show the admin to anyone.
+// alert. A signed-in area that answers without the Access redirect is down at
+// once (immediate), because Access no longer guards it.
 
-export const CHECK_IDS = ['home', 'board', 'admin', 'sweep', 'mail'];
+export const CHECK_IDS = ['home', 'board', 'manage', 'owner', 'sweep', 'mail'];
 export const FAILS_TO_ALERT = 2;
 export const DETAIL_MAX = 200;
 
 export const LABELS = {
   home: 'home page',
   board: 'live leaderboard API',
-  admin: 'admin lock (Access)',
+  manage: 'customer sign-in (Access)',
+  owner: 'owner sign-in (Access)',
   sweep: 'Free 72-hour sweep',
   mail: 'request email Worker',
   alerts: 'alert email setting',
@@ -48,20 +49,39 @@ export function checkBoard(res, text) {
   return pass('HTTP 200');
 }
 
-// /admin, asked without following redirects: must send the browser to the
-// Cloudflare Access sign-in. Anything that answers 200 is the admin open
-// to the world: down at once, high priority.
-export function checkAdmin(res) {
-  if (!res) return fail('no answer');
-  if ([301, 302, 303, 307, 308].includes(res.status)) {
-    const loc = res.headers?.get?.('location') || '';
-    let host = '';
-    try { host = new URL(loc).hostname; } catch { host = ''; }
-    if (host === 'cloudflareaccess.com' || host.endsWith('.cloudflareaccess.com')) return pass(`HTTP ${res.status} to Access`);
-    return fail(`HTTP ${res.status} redirect not to Access`);
+// One address of a signed-in area (FL-91), asked with no sign-in and without
+// following redirects: it must send the browser to the Cloudflare Access
+// sign-in. An answer from the site itself means Access is not in front of it
+// any more: down at once, urgent, even when the site's own lock still said no
+// (401 or 404). Anything else (an error, a block at the edge) is a plain
+// failure.
+function checkGuard(what, { res, error } = {}) {
+  if (!res) return fail(`${what}: ${error || 'no answer'}`);
+  const s = res.status;
+  if ([301, 302, 303, 307, 308].includes(s)) {
+    let to = null;
+    try { to = new URL(res.headers?.get?.('location') || ''); } catch { to = null; }
+    const host = to?.hostname || '';
+    if (host === 'cloudflareaccess.com' || host.endsWith('.cloudflareaccess.com')) return { ...pass(`HTTP ${s} to Access`), tag: to.searchParams.get('kid') || '' };
+    return fail(`${what}: HTTP ${s} redirect not to Access`);
   }
-  if (res.status === 200) return fail('admin answered without the Access sign-in', { immediate: true, priority: 'urgent' });
-  return fail(`HTTP ${res.status}`);
+  const urgent = { immediate: true, priority: 'urgent' };
+  if (s >= 200 && s < 300) return fail(`${what} answered without the Access sign-in`, urgent);
+  if (s === 401 || s === 404) return fail(`${what} has no Access sign-in in front of it; the site's own lock still refused (HTTP ${s})`, urgent);
+  return fail(`${what}: HTTP ${s}`);
+}
+
+// An area's page and its API, each { res } or { error }. otherTag: the Access application the other
+// area's sign-in belongs to. Both areas on one application would let a
+// customer's sign-in through to the owner's.
+export function checkArea(page, api, otherTag = '') {
+  const both = [checkGuard('page', page), checkGuard('API', api)];
+  const bad = both.find((r) => r.priority === 'urgent') || both.find((r) => !r.ok);
+  if (bad) return bad;
+  if (otherTag && both.some((r) => r.tag === otherTag)) {
+    return fail("uses the same Access application as the customers' sign-in", { immediate: true, priority: 'urgent' });
+  }
+  return both[0];
 }
 
 function minutesBetween(fromIso, toIso) {
@@ -87,7 +107,7 @@ export function nextState(checkId, prev, result, nowIso) {
   const fails = Number(base.fails || 0) + 1;
   const state = { ...base, check_id: checkId, fails, last_fail_at: nowIso, last_detail: short(result.detail), updated_at: nowIso };
   // Down already: nothing new to say, unless it is now the urgent kind (the
-  // admin page failed first, and then opened without the sign-in).
+  // page failed first, and then answered without the sign-in).
   const nowUrgent = result.priority === 'urgent' && base.last_detail !== state.last_detail;
   if (base.status === 'down' && !nowUrgent) return { state: { ...state, status: 'down' }, alert: null };
   if (result.immediate || fails >= FAILS_TO_ALERT) {

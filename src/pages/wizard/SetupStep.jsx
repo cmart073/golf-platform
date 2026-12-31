@@ -5,7 +5,7 @@ import { useGeolocation } from '../../hooks/useGeolocation';
 
 // Setup step: org + course + event basics in one flowing panel.
 // Course picker has three modes shown as inline chips:
-//   📍 Near me  → useGeolocation → /api/admin/courses/search → list
+//   📍 Near me  → useGeolocation → /courses/search in the area's API → list
 //   ⭐ Saved    → org's existing courses
 //   ✨ New     → minimal create flow (defaults all pars to 4)
 

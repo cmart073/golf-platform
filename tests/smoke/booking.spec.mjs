@@ -11,7 +11,7 @@ const PAID = ['foursome', 'crew', 'league', 'outing', 'outing_onsite', 'season']
 // test:e2e makes many, so say so plainly instead of failing at the form.
 test.beforeAll(async () => {
   await checkServer();
-  const r = await call('GET', '/api/admin/leads');
+  const r = await call('GET', '/owner/api/leads');
   const list = Array.isArray(r.data) ? r.data : (r.data.leads || []);
   const since = Date.now() - 10 * 60 * 1000;
   const recent = list.filter((l) => Date.parse(l.created_at) >= since).length;
@@ -52,7 +52,7 @@ test.describe('booking form', () => {
   }
 
   test('the owner sees every smoke booking', async () => {
-    const r = await call('GET', '/api/admin/leads');
+    const r = await call('GET', '/owner/api/leads');
     expect(r.status).toBe(200);
     const list = Array.isArray(r.data) ? r.data : (r.data.leads || []);
     const ours = list.filter((l) => String(l.email || '').includes(RUN));

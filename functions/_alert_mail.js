@@ -17,7 +17,7 @@ import { MAIL_FROM, MAIL_TO, rawMessage } from './_mail_raw.js';
 export const SEND_TIMEOUT_MS = 20000;
 export const MAX_BODY_BYTES = 8000; // the mail Worker takes 20,000 with headers and encoding
 
-// Emails a day: 20 together. An outage, and an admin page open to anyone,
+// Emails a day: 20 together. An outage, and a signed-in area without its sign-in,
 // still get through after that: at most one an hour each, with everything
 // that came in between.
 export const LIMITS = {
@@ -25,7 +25,7 @@ export const LIMITS = {
   outage: { day: 5, hourly: true }, // down, back up, backup failed, a booking email that failed
   test: { day: 4 },                 // "alerts on" after a release
   summary: { day: 1, turns: 13 },   // the once-a-day summary; its day turns at 13:00 UTC, before 8 AM CT
-  urgent: { day: 3, hourly: true }, // the admin page is open; not part of the 20
+  urgent: { day: 3, hourly: true }, // a signed-in area has no sign-in; not part of the 20
 };
 export const CAPPED = 'daily limit';
 

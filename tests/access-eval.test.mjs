@@ -39,7 +39,7 @@ async function teamToken(payload, key = team.privateKey, kid = 'team1') {
   return `${h}.${p}.${b64urlFromBytes(s)}`;
 }
 const now = () => Math.floor(Date.now() / 1000);
-const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: `${AUD},aud-preview` };
+const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD_MANAGE: `${AUD},aud-preview` };
 
 async function checkAnswer(db, out) {
   const [h, p, s] = out.body.token.split('.');
@@ -75,8 +75,8 @@ await t('stranger gets success false', async () => {
   assert.equal((await checkAnswer(db, out)).success, false);
 });
 
-await t('owner row passes', async () => {
-  assert.equal(await isOrganizerEmail(db, 'owner@example.com'), true);
+await t('FL-91: an owner row does not pass; owners have their own application', async () => {
+  assert.equal(await isOrganizerEmail(db, 'owner@example.com'), false);
 });
 
 await t('removed member loses access', async () => {
@@ -105,12 +105,11 @@ await t('review: token with no exp is refused', async () => {
   assert.equal((await evaluate(db, env, { token: tok }, fetchCerts)).status, 403);
 });
 
-await t('review: owner named in ADMIN_EMAILS passes', async () => {
+await t('FL-91: an email on the owner list does not pass the organizers rule', async () => {
   assert.equal(await isOrganizerEmail(db, 'listed@example.com'), false);
-  assert.equal(await isOrganizerEmail(db, 'Listed@Example.com', { ADMIN_EMAILS: 'a@example.com, listed@example.com' }), true);
   const tok = await teamToken({ iss: `https://${TEAM}`, exp: now() + 60, nonce: 'n-own', identity: { email: 'listed@example.com' } });
-  const out = await evaluate(db, { ...env, ADMIN_EMAILS: 'listed@example.com' }, { token: tok }, fetchCerts);
-  assert.equal((await checkAnswer(db, out)).success, true);
+  const out = await evaluate(db, { ...env, OWNER_EMAILS: 'listed@example.com' }, { token: tok }, fetchCerts);
+  assert.equal((await checkAnswer(db, out)).success, false);
 });
 
 await t('made-up key ids force at most one certs fetch a minute', async () => {
