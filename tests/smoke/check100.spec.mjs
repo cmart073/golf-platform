@@ -5,10 +5,15 @@ import { test as base, expect } from '@playwright/test';
 import { RUN, HOLES, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup } from './helpers.mjs';
 
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = true;
-// Second round, bc5186e: everything found on bd49f89 has to pass now, so
-// nothing is marked. [case, complaint, what]
-const FOUND = [];
+const LOOKING = false;
+// ── Found on bc5186e (Dec 31, 2026) ── [case, complaint, what]
+// (All that was found on bd49f89 passes now.) Take a line out when its fix
+// lands: the run goes red if one starts passing or fails in another way.
+const FOUND = [
+  [/^E1\.1500$/, /impatient taps/, 'Delete this team on slow signal: the question comes up under the thumb and the next tap answers it'],
+  [/^E6$/, /impatient taps/, 'the same'],
+  [/^N4$/, /not/, 'a server fault while deleting a team is called no signal'],
+];
 const foundFor = (title) => FOUND.find((f) => f[0].test(title.split(':')[0]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let org; let crew; let who; let n = 0; const courses = {};
@@ -378,7 +383,7 @@ test('N5: signal for the page but not for a second: a draft page says it, and is
   const ev = await seed({ teams: TWO }); await go(page, ev, `?tab=teams&team=${ev.teams[0].id}`); await page.context().setOffline(true); await page.getByRole('button', { name: 'Delete this team' }).click(); await expect(page.locator('.evp')).toContainText('You have no signal'); await sheet(page).getByRole('button', { name: 'Not now' }).click(); await page.context().setOffline(false); await expect(page.getByText('You have no signal')).toHaveCount(0, { timeout: 16000 });
 });
 test("N6: the owner's page says it too", async ({ page }) => {
-  const ev = await seed({ teams: TWO, status: 'live' }); await page.goto(`/owner/event/${ev.id}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); const on = await fail(page, (r) => /\/owner\/api\/events/.test(r.url()), 500); await expect(page.getByText("The latest didn't come in")).toBeVisible({ timeout: 22000 }); on.yes = false; await expect(page.getByText("The latest didn't come in")).toHaveCount(0, { timeout: 16000 }); await page.context().setOffline(true); await expect(page.getByText('You have no signal')).toBeVisible({ timeout: 22000 }); await page.context().setOffline(false);
+  const ev = await seed({ teams: TWO, status: 'live' }); await page.unrouteAll(); await page.goto(`/owner/event/${ev.id}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); const on = await fail(page, (r) => /\/owner\/api\/events/.test(r.url()), 500); await expect(page.getByText("The latest didn't come in")).toBeVisible({ timeout: 22000 }); on.yes = false; await expect(page.getByText("The latest didn't come in")).toHaveCount(0, { timeout: 16000 }); await page.context().setOffline(true); await expect(page.getByText('You have no signal')).toBeVisible({ timeout: 22000 }); await page.context().setOffline(false);
 });
 
 // Deleting a team
