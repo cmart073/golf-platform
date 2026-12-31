@@ -24,11 +24,15 @@ import Login from './pages/Login';
 import ResultsRecap from './pages/ResultsRecap';
 import RosterFill from './pages/RosterFill';
 import EmbedLeaderboard from './pages/EmbedLeaderboard';
-import { Privacy, Terms, NotFound } from './pages/Legal';
+import { Privacy, Terms } from './pages/Legal';
+import NotFound from './pages/NotFound.jsx';
+import Courses from './pages/Courses.jsx';
+import Pricing from './pages/Pricing.jsx';
+import Sample from './pages/Sample.jsx';
 import { usePageTitle } from './lib/usePageTitle.js';
 import { captureReferral } from './lib/referral.js';
 import { PLAN_IDS } from './lib/booking.js';
-import { BOOK_PATH, START_PATH, bookFromOldLink, startFromOldLink } from './lib/startLinks.js';
+import { BOOK_PATH, START_PATH, bookFromOldLink, movedSection, startFromOldLink } from './lib/startLinks.js';
 
 // FL-34: catch ?ref=&via= from our own "Live scoring by" links before any
 // page rewrites the address. Runs once, on whichever page the link opens.
@@ -57,11 +61,12 @@ function AdminBar() {
 }
 
 // The home page. Old links to a form that used to be on it go on to the start
-// page (/?plan=free#book, FL-94) or the booking page (/?plan=crew#book, FL-96); the part after # never reaches the server, so it is
-// done here. replace: Back leaves the site, it doesn't bounce.
+// page (/?plan=free#book, FL-94) or the booking page (/?plan=crew#book,
+// FL-96), and its old sections are pages of their own (/#pricing, FL-99). The
+// part after # never reaches the server, so it is done here. replace: Back leaves the site, it doesn't bounce.
 function Home() {
   const { search, hash } = useLocation();
-  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS);
+  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS) || movedSection(hash);
   return to ? <Navigate to={to} replace /> : <Landing />;
 }
 
@@ -73,6 +78,9 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path={START_PATH} element={<Start />} />
         <Route path="/outings" element={<Outings />} />
+        <Route path="/courses" element={<Courses />} />
+        <Route path="/pricing" element={<Pricing />} />
+        <Route path="/sample" element={<Sample />} />
         <Route path={BOOK_PATH} element={<Book />} />
 
         {/* TV mode — no chrome at all */}
