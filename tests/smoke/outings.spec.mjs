@@ -101,6 +101,14 @@ test('O4 no signal and a full site: it says so and keeps every word', async ({ p
   await page.route('**/api/public/lead', (r) => r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'We are getting a lot of requests right now. Please try again in a few minutes.' }) }), { times: 1 });
   await send(page).click();
   await expect(page.getByRole('alert')).toContainText('a lot of requests');
+  // The answer lost on the way back: it may have arrived, so don't say it didn't.
+  await page.route('**/api/public/lead', (r) => r.abort('connectionreset'), { times: 1 });
+  await send(page).click();
+  await expect(page.getByRole('alert')).toContainText('may have reached us');
+  await page.route('**/api/public/lead', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }), { times: 1 });
+  await send(page).click();
+  await expect(page.getByRole('alert')).toContainText('on our side');
+  await expect(page.getByRole('alert')).not.toContainText('JSON');
   await expect(page.getByLabel('Your name')).toHaveValue('zz Pat');
   await expect(send(page)).toBeEnabled();
 });

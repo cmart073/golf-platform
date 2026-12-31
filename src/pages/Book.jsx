@@ -6,7 +6,7 @@ import { api } from '../api';
 import SiteFrame from '../components/SiteFrame.jsx';
 import AgreeLine from '../components/AgreeLine.jsx';
 import { Field, Pick } from '../components/FormBits.jsx';
-import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, checkBooking, needs, nonprofitLine, planOf, playsNow, sentRows, twoSteps } from '../lib/booking.js';
+import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, bookingTrouble, checkBooking, needs, nonprofitLine, planOf, playsNow, sentRows, twoSteps } from '../lib/booking.js';
 import { keepBooking, readBooking } from '../lib/bookDraft.js';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { readHeldStart, saveHeldStart } from '../lib/heldStart';
@@ -150,6 +150,7 @@ export default function Book() {
     if (two && step === 1) { setChanging(false); setParams((p) => { const q = new URLSearchParams(p); q.set('step', '2'); return q; }); return; }
     busy.current = true;
     setSending(true);
+    const offline = navigator.onLine === false;
     try {
       const r = await api.submitLead(bookingBody(form, id, readReferral()));
       const token = typeof r?.start_token === 'string' ? r.start_token : null;
@@ -162,7 +163,7 @@ export default function Book() {
       }
       setSent({ id, form, repeat: r?.start_note === 'repeat', founding: !!planOf(id).founding });
     } catch (ex) {
-      setTrouble(!ex?.status && ex?.name === 'TypeError' ? 'No signal, so nothing was sent. Try again when you have a bar.' : ex?.message || 'Something went wrong. Please try again.');
+      setTrouble(bookingTrouble(ex, { offline }));
       busy.current = false;
       setSending(false);
     }
@@ -179,7 +180,7 @@ export default function Book() {
           {held && <p className="s-msg">You’re booked, and your group can play now. <Link to={START_PATH}>Start your first round</Link></p>}
           {!plan ? (
             <>
-              <div className="s-head"><h1>What are you booking?</h1><p className="s-sub">Pick a plan and I’ll only ask what it needs. Playing just once, up to four of you? <a href={START_PATH}>Start free</a>.</p></div>
+              <div className="s-head"><h1>What are you booking?</h1><p className="s-sub">Pick a plan and I’ll only ask what it needs. Playing just once, up to four of you? <Link to={START_PATH}>Start free</Link>.</p></div>
               <PlanPicker now={null} onPick={pick} />
               <p className="s-fine">Rather email? Write to <Mail />.</p>
             </>

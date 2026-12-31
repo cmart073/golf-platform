@@ -389,3 +389,127 @@ test('N18 a section link from another page lands on that section', async ({ page
   await page.goto('/#pricing');
   await expect(page.locator('#pricing')).toBeInViewport();
 });
+
+// ── What Test Guy found (Dec 30), each as a golfer meets it ──
+async function seedCourse(tag, name, pars) {
+  const org = await seedOrg(tag);
+  await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name, holes: pars.length, pars: Object.fromEntries(pars.map((p, i) => [i + 1, p])), force_new: true } });
+}
+const NINE = [5, 3, 4, 4, 5, 3, 4, 4, 5];
+
+test('N19 a picked course, and pars typed by hand, are still there after a look at the Terms', async ({ page }) => {
+  const name = `zz Termscourse ${RUN}`;
+  await seedCourse('startterms', name, NINE);
+  const look = async () => {
+    await page.getByRole('main').getByRole('link', { name: 'Terms' }).click();
+    await expect(page).toHaveURL(/\/terms$/);
+    await page.goBack();
+    await expect(you(page)).toHaveValue('zz Mike');
+  };
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await more(page).click();
+  await page.getByLabel('Course (optional)').fill(name.slice(0, 14));
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await look();
+  // The closed part is open, so the course can be seen.
+  await expect(page.getByText('par 37, 9 holes', { exact: false })).toBeVisible();
+  await go(page).click();
+  expect((await saved(page)).holes.map((h) => h.par)).toEqual(NINE);
+
+  await page.getByRole('button', { name: 'Start another round' }).click();
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await more(page).click();
+  await page.getByLabel('9', { exact: true }).check();
+  await page.getByRole('button', { name: /Type in your course/ }).click();
+  await page.getByLabel('Hole 1 par').selectOption('5');
+  await page.getByLabel('Hole 2 par').selectOption('3');
+  await look();
+  await expect(page.getByLabel('Hole 1 par')).toHaveValue('5');
+  await go(page).click();
+  expect((await saved(page)).holes.slice(0, 3).map((h) => h.par)).toEqual([5, 3, 3]);
+});
+
+test('N20 Enter in the course box looks for the course and never starts the round', async ({ page }) => {
+  const name = `zz Entercourse ${RUN}`;
+  await seedCourse('startenter', name, NINE);
+  await visitor(page);
+  let asked = 0;
+  page.on('request', (r) => { if (r.url().endsWith('/api/public/start-round')) asked += 1; });
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await more(page).click();
+  const box = page.getByLabel('Course (optional)');
+  await box.press('Enter');
+  await box.fill(name.slice(0, 14));
+  await box.press('Enter');
+  await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+  await box.press('Enter');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await box.press('Enter');
+  await page.waitForTimeout(600);
+  expect(asked).toBe(0);
+  await expect(box).toHaveValue(name);
+});
+
+test('N21 a nine-hole course by mistake, then the right one: all 18 are played', async ({ page }) => {
+  await seedCourse('startnine', `zz Mixup Nine ${RUN}`, NINE);
+  await seedCourse('startfull', `zz Mixup Full ${RUN}`, [...NINE, ...NINE]);
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await more(page).click();
+  const box = page.getByLabel('Course (optional)');
+  await box.fill('zz Mixup');
+  await page.getByRole('button', { name: /Mixup Nine/ }).click();
+  await expect(page.getByLabel('9', { exact: true })).toBeChecked();
+  await page.getByRole('button', { name: 'Not this course' }).click();
+  await expect(page.getByLabel('18', { exact: true })).toBeChecked();
+  await box.fill('zz Mixup F');
+  await page.getByRole('button', { name: /Mixup Full/ }).click();
+  await go(page).click();
+  expect((await saved(page)).holes).toHaveLength(18);
+});
+
+test('N22 a Free round after a trip on the same phone is remembered as itself', async ({ page }) => {
+  const day = 86400000;
+  await visitor(page);
+  await page.goto('/start');
+  await page.evaluate((at) => localStorage.setItem('fl-free-round', JSON.stringify({ ok: true, group: 'zz trip', plan: 'trip', held_until: '2026-12-01T00:00:00Z', players: ['a', 'b', 'c', 'd', 'e', 'f'], teams: [{ name: 'Team 1' }, { name: 'Team 2' }, { name: 'Team 3' }], group_code: 'maple-birdie-river-47', scorer_url: `/match/${'A'.repeat(32)}`, leaderboard_url: '/o/g-x/e/y', season_url: '/o/g-x/season', saved_at: at })), Date.now() - 20 * day);
+  await page.reload();
+  await expect(page.getByText('Already playing?')).toContainText('3 teams'); // a trip stays
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await go(page).click();
+  await saved(page);
+  await page.reload();
+  await expect(page.getByText('Already playing?')).toContainText('zz Mike, zz Dave');
+  // Three days on that round is deleted, so it isn't offered.
+  await page.evaluate((at) => localStorage.setItem('fl-free-round', JSON.stringify({ ...JSON.parse(localStorage.getItem('fl-free-round')), saved_at: at })), Date.now() - 4 * day);
+  await page.reload();
+  await expect(you(page)).toBeVisible();
+  await expect(page.getByText('Already playing?')).toHaveCount(0);
+});
+
+test('N23 the round starts but its answer is lost, or the site has trouble: the words are true', async ({ page }) => {
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Mike');
+  await buddy(page).fill('zz Dave');
+  await page.route('**/api/public/start-round', async (r) => { await r.fetch(); await r.abort('connectionreset'); }, { times: 1 });
+  await go(page).click();
+  await expect(page.getByRole('alert')).toContainText('before we heard back');
+  await expect(page.getByRole('alert')).not.toContainText('nothing was sent');
+  await page.route('**/api/public/start-round', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }), { times: 1 });
+  await go(page).click();
+  await expect(page.getByRole('alert')).toContainText('Something went wrong on our side');
+  await expect(page.getByRole('alert')).not.toContainText(/JSON|html|502/);
+  await expect(you(page)).toHaveValue('zz Mike');
+  await go(page).click();
+  await saved(page);
+});

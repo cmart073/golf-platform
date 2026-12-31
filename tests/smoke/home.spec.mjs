@@ -152,3 +152,73 @@ test('P9 every word can be read against what is behind it', async ({ page }) => 
   await page.goto('/#groups');
   await expect(page.locator('#groups .lp-btn-primary').first()).toHaveCSS('color', 'rgb(246, 241, 231)');
 });
+
+// ── What Test Guy found (Dec 30) ──
+const first = (page) => card(page).getByLabel('First player\u2019s name');
+const second = (page) => card(page).getByLabel('Second player\u2019s name');
+
+test('P10 names typed in the practice hole come along from every way to start on the page', async ({ page }) => {
+  await page.goto('/');
+  await expect(card(page)).toBeVisible();
+  const count = await page.locator('a[href^="/start"]').count();
+  const lost = []; let tried = 0;
+  for (let i = 0; i < count; i++) {
+    await page.goto('about:blank');
+    await page.goto('/');
+    await first(page).fill('zz Al');
+    await second(page).fill('zz Bo');
+    const a = page.locator('a[href^="/start"]').nth(i);
+    if (!(await a.isVisible())) continue;
+    const label = await a.innerText();
+    tried += 1;
+    await a.click();
+    await expect(page.getByLabel('You', { exact: true })).toBeVisible();
+    const got = [await page.getByLabel('You', { exact: true }).inputValue(), await page.getByLabel('Your buddy', { exact: true }).inputValue()];
+    if (got.join() !== 'zz Al,zz Bo') lost.push(`${i} ${label}: ${got}`);
+  }
+  expect(tried).toBeGreaterThan(2);
+  expect(lost).toEqual([]);
+});
+
+test('P11 back home, other names typed: the newest names count', async ({ page }) => {
+  const start = page.locator('.s-bar').getByRole('link', { name: 'Start a free round' });
+  await page.goto('/');
+  await first(page).fill('zz Al');
+  await second(page).fill('zz Bo');
+  await start.click();
+  await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Al');
+  await page.goBack();
+  await first(page).fill('zz Cy');
+  await second(page).fill('zz Di');
+  await start.click();
+  await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Cy');
+  await expect(page.getByLabel('Your buddy', { exact: true })).toHaveValue('zz Di');
+  // A name changed on the form itself stays when nothing new is typed here.
+  await page.getByLabel('You', { exact: true }).fill('zz Ed');
+  await page.goBack();
+  await expect(card(page)).toBeVisible();
+  await start.click();
+  await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Ed');
+});
+
+test('P12 a double tap saves one hole', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Save hole 7' }).dblclick();
+  await page.waitForTimeout(600);
+  await expect(page.getByRole('button', { name: 'Save hole 8' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save hole 8' }).tap();
+  await page.getByRole('button', { name: 'Save hole 9' }).tap();
+  await expect(page.getByRole('button', { name: 'Save hole 9' })).toBeVisible();
+});
+
+test('P13 a saved round the page can\u2019t read never stops it from drawing', async ({ page }) => {
+  const errs = watchErrors(page);
+  await page.goto('/');
+  for (const players of ['zz Mike', 7, null, {}]) {
+    await page.evaluate((x) => localStorage.setItem('fl-free-round', JSON.stringify({ scorer_url: `/match/${'A'.repeat(32)}`, players: x, saved_at: Date.now() })), players);
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Keep scoring' })).toBeVisible();
+    await expect(card(page)).toBeVisible();
+  }
+  errs.check();
+});
