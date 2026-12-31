@@ -48,7 +48,7 @@ function PublicBar({ home = false }) {
 // part after # never reaches the server, so it is done here. replace: Back leaves the site, it doesn't bounce.
 function Home() {
   const { search, hash } = useLocation();
-  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS) || movedSection(hash);
+  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS) || movedSection(hash, search);
   return to ? <Navigate to={to} replace /> : <Landing />;
 }
 

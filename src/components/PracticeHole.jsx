@@ -1,5 +1,5 @@
 // FL-95: a hole to score before reading anything. See src/lib/practice.js.
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { START_PATH } from '../lib/startLinks.js';
 import { carryNames } from '../lib/startDraft.js';
@@ -12,6 +12,15 @@ export default function PracticeHole() {
   const { hole, par } = PRACTICE_HOLES[p.at];
   // Kept as they type, so any "start" button on the page takes the names along.
   const type = (i, v) => { const next = typed.map((x, j) => (j === i ? v : x)); setTyped(next); carryNames(next); };
+  // A double tap saves one hole. The browser counts taps itself (detail); a
+  // phone that doesn't is timed. A mouse or the keyboard is never held back.
+  const tapped = useRef(0);
+  const save = (e) => {
+    const soon = Date.now() - tapped.current < 400;
+    tapped.current = Date.now();
+    if (e.detail > 1 || (soon && e.detail && e.nativeEvent.pointerType !== 'mouse')) return;
+    setP(saveHole(p, names));
+  };
   const rows = [0, 1].map((i) => ({ name: names[i], toPar: p.toPar[i] })).sort((a, b) => a.toPar - b.toPar);
   const tied = rows[0].toPar === rows[1].toPar;
   return (
@@ -33,7 +42,7 @@ export default function PracticeHole() {
               <button type="button" aria-label={`One more for ${names[i]}`} onClick={() => setP(step(p, i, 1))}>+</button>
             </div>
           ))}
-          <button type="button" className="s-b" onClick={() => setP(saveHole(p, names))}>Save hole {hole}</button>
+          <button type="button" className="s-b" onClick={save}>Save hole {hole}</button>
         </>
       )}
       <p className={p.said ? 's-msg' : 's-quiet'} role="status">{p.said}</p>

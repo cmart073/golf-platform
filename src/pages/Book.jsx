@@ -6,7 +6,7 @@ import { api } from '../api';
 import SiteFrame from '../components/SiteFrame.jsx';
 import AgreeLine from '../components/AgreeLine.jsx';
 import { Field, Pick } from '../components/FormBits.jsx';
-import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, checkBooking, needs, nonprofitLine, planOf, playsNow, sentRows, twoSteps } from '../lib/booking.js';
+import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, bookingTrouble, checkBooking, needs, nonprofitLine, planOf, playsNow, sentRows, twoSteps } from '../lib/booking.js';
 import { keepBooking, readBooking } from '../lib/bookDraft.js';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { readHeldStart, saveHeldStart } from '../lib/heldStart';
@@ -127,6 +127,10 @@ export default function Book() {
   const step = two && params.get('step') === '2' && !Object.keys(checkBooking(form, id, 1)).length ? 2 : 1;
 
   useEffect(() => { keepBooking(form); }, [form]);
+  // A reload on step 2 comes back empty. Say so in the address too, or the
+  // first letter typed would jump to step 2.
+  const lostStep = step === 1 && params.has('step');
+  useEffect(() => { if (lostStep) setParams((p) => dropStep(p), { replace: true }); }, [lostStep, setParams]);
   useEffect(() => { window.scrollTo(0, 0); }, [step, id]);
 
   const put = (patch, ...about) => {
@@ -151,9 +155,16 @@ export default function Book() {
     if (two && step === 1) { setChanging(false); setParams((p) => { const q = new URLSearchParams(p); q.set('step', '2'); return q; }); return; }
     busy.current = true;
     setSending(true);
+    const offline = navigator.onLine === false;
     try {
       const r = await api.submitLead(bookingBody(form, id, readReferral()));
       const token = typeof r?.start_token === 'string' ? r.start_token : null;
+      if (r?.duplicate) { // FL-96: the fourth in ten minutes is not saved
+        setTrouble('This one wasn\u2019t saved: three requests from this email came in just now. Send it again in ten minutes.');
+        busy.current = false;
+        setSending(false);
+        return;
+      }
       keepBooking(EMPTY);
       if (token) {
         // FL-70: the group plays now, held for approval; one invoice later.
@@ -163,7 +174,7 @@ export default function Book() {
       }
       setSent({ id, form, repeat: r?.start_note === 'repeat', founding: !!planOf(id).founding });
     } catch (ex) {
-      setTrouble(!ex?.status && ex?.name === 'TypeError' ? 'No signal, so nothing was sent. Try again when you have a bar.' : ex?.message || 'Something went wrong. Please try again.');
+      setTrouble(bookingTrouble(ex, { offline, plays: playsNow(id) }));
       busy.current = false;
       setSending(false);
     }
@@ -180,7 +191,7 @@ export default function Book() {
           {held && <p className="s-msg">You’re booked, and your group can play now. <Link to={START_PATH}>Start your first round</Link></p>}
           {!plan ? (
             <>
-              <div className="s-head"><h1>What are you booking?</h1><p className="s-sub">Pick a plan and I’ll only ask what it needs. Playing just once, up to four of you? <a href={START_PATH}>Start free</a>.</p></div>
+              <div className="s-head"><h1>What are you booking?</h1><p className="s-sub">Pick a plan and I’ll only ask what it needs. Playing just once, up to four of you? <Link to={START_PATH}>Start free</Link>.</p></div>
               <PlanPicker now={null} onPick={pick} />
               <p className="s-fine">Rather email? Write to <Mail />.</p>
             </>
