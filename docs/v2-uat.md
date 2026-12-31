@@ -91,20 +91,21 @@ Run these against a deployment with migrations 0001–0010 applied.
 
 ## 8. Offline scoring
 
-`tests/smoke/offline.spec.mjs` and `release.spec.mjs` run these and about 200 more in a real
+`tests/smoke/offline.spec.mjs`, `release.spec.mjs` and `tap.spec.mjs` run these and about 270 more in a real
 browser on every push. By hand, on a real phone:
 
 - [ ] Open `/score/<token>` (or `/match/<token>`) with signal, then turn on
       airplane mode.
-- [ ] Save holes 1 and 2, then change hole 1. Confirm each says "Saved on
-      this phone", both show with a dotted underline, and the bar counts 2.
+- [ ] Tap a score on holes 1 and 2, then change hole 1. Confirm each says
+      "saved on this phone", both show with a dotted underline, and the chip
+      at the top counts 2.
+- [ ] Tap a score and tap **Undo**. Confirm the hole is back to what it was.
 - [ ] Close the page and open the link again, still in airplane mode.
       Confirm the card opens and shows both.
-- [ ] Turn airplane mode off. Confirm the bar goes through "Sending" to
-      "All synced" and the leaderboard has both.
-- [ ] Save a hole in airplane mode, close the round in the admin, turn
-      airplane mode off. Confirm "1 didn't sync. Tap to retry". Reopen the
-      round, tap it, and confirm the score arrives.
+- [ ] Turn airplane mode off. Confirm the chip goes through "Sending" to
+      "Saved" and the leaderboard has both.
+- [ ] Score a hole in airplane mode, close the round as the organizer, turn
+      airplane mode off. Confirm "1 didn't go in". Reopen the round, tap it, and confirm the score arrives.
 
 ## 9. CSV export
 
