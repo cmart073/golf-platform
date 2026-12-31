@@ -109,7 +109,8 @@ test('O13 what they sent fits a small phone, however long', async ({ page }) => 
   await page.getByLabel('Email').fill(`${'w'.repeat(100)}@example.com`);
   await send(page).click();
   await expect(sent(page)).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  // Against the phone's own 360: a page that is too wide makes the window wider too.
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('main *')].map((e) => Math.ceil(e.getBoundingClientRect().right))))).toBeLessThanOrEqual(360);
 });
 
 test('O14 the color the board shows is the one that is sent, tapped or not', async ({ page }) => {

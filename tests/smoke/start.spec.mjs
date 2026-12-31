@@ -404,6 +404,7 @@ test('N19 a picked course, and pars typed by hand, are still there after a look 
   const look = async () => {
     await page.getByRole('main').getByRole('link', { name: 'Terms' }).click();
     await expect(page).toHaveURL(/\/terms$/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Terms'); // really there, not only the address
     await page.goBack();
     await expect(you(page)).toHaveValue('zz Mike');
   };
