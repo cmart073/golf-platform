@@ -99,7 +99,7 @@ export function validateTemplate(t) {
   return { ok: true, normalized_games: norm.games };
 }
 
-// Build the request body shape expected by POST /api/admin/orgs/:orgId/events
+// Build the request body shape expected by POST /manage/api/orgs/:orgId/events
 // from a template. Caller supplies overrides like a new slug + date for the
 // cloned event instance.
 export function templateToCreatePayload(t, overrides = {}) {

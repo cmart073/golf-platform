@@ -20,12 +20,12 @@
 // (FL-55b, functions/_access_eval.js), so the org member Approve adds is enough.
 
 import { GROUP_PLANS } from './_season.js';
+import { isLiveHost, MANAGE_URL } from './_areas.js';
 
 export const WELCOME_FROM = 'welcome@fairwayslive.com';
 export const WELCOME_FROM_NAME = 'Fairways Live';
 export const REPLY_TO = 'chris@fairwayslive.com';
-export const SIGN_IN_URL = 'https://fairwayslive.com/admin';
-const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
+export const SIGN_IN_URL = MANAGE_URL;
 
 // Booking form plan label -> what the account gets.
 const PACKAGES = {
@@ -135,7 +135,7 @@ function hostOf(request) {
 export async function sendWelcome(context, { to, subject, text }) {
   const env = context?.env || {};
   if (!env.MAIL_WORKER || typeof env.MAIL_WORKER.fetch !== 'function') return { skipped: 'no mail worker' };
-  if (!LIVE_HOSTS.has(hostOf(context.request))) return { skipped: 'not the live site' };
+  if (!isLiveHost(hostOf(context.request))) return { skipped: 'not the live site' };
   try {
     const res = await env.MAIL_WORKER.fetch('https://fairways-mail/welcome', {
       method: 'POST',

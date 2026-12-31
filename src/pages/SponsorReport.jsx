@@ -1,9 +1,10 @@
+import { AREA } from '../area.js';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
-// Printable sponsor exposure report (FL-32) at /admin/event/:eventId/sponsor-report.
+// Printable sponsor exposure report (FL-32) /event/:eventId/sponsor-report in a signed-in area.
 // One page per sponsor. The organizer prints it or saves it as a PDF and
 // hands it over; nothing is sent from here.
 export default function SponsorReport() {
@@ -24,7 +25,7 @@ export default function SponsorReport() {
     <div className="sponsor-report">
       <div className="print-actions no-print">
         <button className="btn btn-primary" onClick={() => window.print()}>🖨 Print / Save as PDF</button>
-        <Link className="btn btn-secondary" to={`/admin/event/${eventId}`}>Back to the event</Link>
+        <Link className="btn btn-secondary" to={`${AREA}/event/${eventId}`}>Back to the event</Link>
       </div>
       {sponsors.length === 0 && <div className="card">This event has no sponsors yet.</div>}
       {sponsors.map((sp) => (

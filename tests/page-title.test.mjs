@@ -40,7 +40,7 @@ const PAGES = [
   'src/pages/Legal.jsx', 'src/pages/Login.jsx', 'src/pages/Leaderboard.jsx', 'src/pages/TVMode.jsx',
   'src/pages/ResultsRecap.jsx', 'src/pages/SeasonStandings.jsx', 'src/pages/EmbedLeaderboard.jsx',
   'src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/RosterFill.jsx',
-  'src/pages/QRPack.jsx', 'src/pages/PrintResults.jsx', 'src/pages/SponsorReport.jsx', 'src/App.jsx',
+  'src/pages/QRPack.jsx', 'src/pages/PrintResults.jsx', 'src/pages/SponsorReport.jsx', 'src/AreaRoutes.jsx',
 ];
 
 test('every listed page sets its title with usePageTitle', () => {

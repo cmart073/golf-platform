@@ -32,11 +32,11 @@ test('course season: two events in admin, leaderboards load', async ({ page }) =
   const org = await seedOrg('course');
   const a = await seedEvent(org, 'course-a', { teams: [{ team_name: 'zz-smoke course A1', players: ['A'] }] });
   const b = await seedEvent(org, 'course-b', { teams: [{ team_name: 'zz-smoke course B1', players: ['B'] }] });
-  await page.goto(`/admin/org/${org.id}`);
+  await page.goto(`/owner/org/${org.id}`);
   await expect(page.getByText('zz-smoke course-a event').first()).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('zz-smoke course-b event').first()).toBeVisible();
   for (const { ev } of [a, b]) {
-    await must('POST', `/api/admin/events/${ev.id}/leaderboard-visibility`, { body: { visible: true } });
+    await must('POST', `/owner/api/events/${ev.id}/leaderboard-visibility`, { body: { visible: true } });
     await setStatus(ev.id, 'live');
     await page.goto(`/o/${org.slug}/e/${ev.slug}`);
     const team = ev === a.ev ? 'zz-smoke course A1' : 'zz-smoke course B1';

@@ -1,3 +1,4 @@
+import { publicOrigin } from '../../area.js';
 import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../api';
@@ -67,7 +68,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, onFail, 
     setSaving(true);
     try {
       await api.overrideScore(eventId, team.id, { hole_number: holeNum, strokes: val });
-      showToast(`Hole ${holeNum} → ${val} (admin override)`);
+      showToast(`Hole ${holeNum} → ${val} (organizer's fix)`);
       setEditHole(null);
       setEditVal('');
       onUpdate();
@@ -115,7 +116,7 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, onFail, 
     } catch (e) { fail(e); }
   };
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const origin = publicOrigin();
   const scoreUrl = `${origin}/score/${team.access_token}`;
 
   return (
@@ -274,10 +275,10 @@ export default function TeamScorecard({ team, holes, eventId, onUpdate, onFail, 
                           <div
                             className="god-score-val"
                             onClick={() => { setEditHole(h.hole_number); setEditVal(strokes ? String(strokes) : ''); }}
-                            title="Click to edit (admin override)"
+                            title="Click to edit (organizer's fix)"
                           >
                             {strokes || '–'}
-                            {sc?.updated_by === 'admin' && <span className="god-admin-dot" title="Admin override">●</span>}
+                            {sc?.updated_by === 'admin' && <span className="god-admin-dot" title="Organizer's fix">●</span>}
                             {skinsWonByHole[h.hole_number] && (
                               <span title={`Skin won${skinsWonByHole[h.hole_number].carry_pot > 1 ? ` (×${skinsWonByHole[h.hole_number].carry_pot} carryover)` : ''}`}
                                 style={{ marginLeft: 2, fontSize: '0.65rem' }}>

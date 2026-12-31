@@ -1,6 +1,7 @@
 // Cloudflare Access "External Evaluation" for organizer sign-in (FL-55b).
 //
-// The Access policy "Organizers" on the fairwayslive.com app has, besides
+// The Access policy "Organizers" on the customers' application (the one for
+// /manage, FL-91) has, besides
 // its listed emails, an External Evaluation rule that points at
 //   https://fairwayslive.com/api/access/evaluate  (Evaluate URL)
 //   https://fairwayslive.com/api/access/keys      (Keys URL)
@@ -13,8 +14,6 @@
 //
 // The signing key pair is made on first use and kept in D1
 // (access_eval_keys). Only the public half is ever served.
-
-import { ownerEmails } from './_secrets.js';
 
 const TABLE_SQL = `CREATE TABLE IF NOT EXISTS access_eval_keys (
   id TEXT PRIMARY KEY,
@@ -94,7 +93,8 @@ async function getTeamKeys(teamDomain, fetchImpl, force = false) {
 }
 
 // Verifies the token Access sends: team signature, expiry, issuer, and (when
-// the token names one) an audience from ACCESS_AUD.
+// the token names one) the audience of the customers' application, so a rule
+// put on the owner's application by mistake gets no answer from us.
 export async function verifyEvalToken(token, { teamDomain, aud = [], fetchImpl = fetch }) {
   const parts = String(token || '').split('.');
   if (parts.length !== 3) throw new Error('malformed token');
@@ -122,18 +122,13 @@ export async function verifyEvalToken(token, { teamDomain, aud = [], fetchImpl =
 }
 
 // Who may pass the Organizers policy: anyone listed in org_members for an
-// organization, an owner row in admin_users, or an owner named in
-// the OWNER_EMAILS secret (FL-43, FL-85). What each person then sees is still decided by
-// functions/_org_access.js.
-export async function isOrganizerEmail(db, email, env = {}) {
+// organization. Owners have their own application and policy (FL-91). What
+// each person then sees is still decided by functions/_org_access.js.
+export async function isOrganizerEmail(db, email) {
   const e = String(email || '').trim().toLowerCase();
   if (!e || !e.includes('@')) return false;
-  const owners = ownerEmails(env);
-  if (owners.includes(e)) return true;
   const m = await db.prepare('SELECT 1 AS ok FROM org_members WHERE lower(email) = ? LIMIT 1').bind(e).first();
-  if (m) return true;
-  const o = await db.prepare("SELECT 1 AS ok FROM admin_users WHERE lower(email) = ? AND role = 'owner' LIMIT 1").bind(e).first();
-  return Boolean(o);
+  return Boolean(m);
 }
 
 export function evalEmail(claims) {
@@ -142,7 +137,7 @@ export function evalEmail(claims) {
 
 export function teamConfig(env) {
   const teamDomain = (env.ACCESS_TEAM_DOMAIN || '').trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const aud = (env.ACCESS_AUD || '').split(',').map((a) => a.trim()).filter(Boolean);
+  const aud = (env.ACCESS_AUD_MANAGE || '').split(',').map((a) => a.trim()).filter(Boolean);
   return { teamDomain, aud };
 }
 
@@ -156,7 +151,7 @@ export async function evaluate(db, env, rawBody, fetchImpl = fetch) {
   } catch {
     return { status: 403, body: { error: 'invalid token' } };
   }
-  const allowed = await isOrganizerEmail(db, evalEmail(claims), env);
+  const allowed = await isOrganizerEmail(db, evalEmail(claims));
   const now = Math.floor(Date.now() / 1000);
   const keys = await getOwnKeys(db);
   const token = await signJwt({ success: allowed, iat: now, exp: now + 60, nonce: claims.nonce }, keys);

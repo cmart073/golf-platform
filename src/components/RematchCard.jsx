@@ -1,6 +1,7 @@
 // FL-18: "Rematch" on a finished event. Makes a new draft with the same
 // setup, teams and players, dated today. Scores never carry over and every
 // team gets a new scoring link. The server checks the plan.
+import { AREA } from '../area.js';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -23,7 +24,7 @@ export default function RematchCard({ event }) {
         if (!/already exists/i.test(e.message || '')) throw e;
         made = await api.cloneEvent(event.id, { name: d.name, slug: `${d.slug}-${Date.now() % 1000}`, date: d.date, copy_teams: true });
       }
-      navigate(`/admin/event/${made.id}`);
+      navigate(`${AREA}/event/${made.id}`);
     } catch (e) {
       setError(e.message || "That didn't go through. Please try again.");
     } finally { setBusy(false); }

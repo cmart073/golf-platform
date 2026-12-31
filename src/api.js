@@ -1,15 +1,19 @@
 import { noteServerTime } from './offline/clock.js';
+import { AREA } from './area.js';
 
 const BASE = '';
 
+// The signed-in area's API (FL-91): the customers' or the owner's.
+const AREA_API = `${AREA}/api`;
+
 // Cloudflare Access session missing or expired: reload once so Access can
-// sign the organizer in, instead of showing a broken admin page.
-function reauthAdmin() {
+// sign the person in, instead of showing a broken page.
+function reauthArea() {
   if (typeof window === 'undefined') return;
   let last = 0;
-  try { last = Number(sessionStorage.getItem('fl-admin-reauth') || 0); } catch {}
+  try { last = Number(sessionStorage.getItem('fl-area-reauth') || 0); } catch {}
   if (Date.now() - last > 60_000) {
-    try { sessionStorage.setItem('fl-admin-reauth', String(Date.now())); } catch {}
+    try { sessionStorage.setItem('fl-area-reauth', String(Date.now())); } catch {}
     window.location.reload();
   }
 }
@@ -35,8 +39,8 @@ function httpError(message, status, data = null) {
   return e;
 }
 
-async function request(path, { onReply, ...options } = {}) {
-  const isAdmin = path.startsWith('/api/admin');
+export async function request(path, { onReply, ...options } = {}) {
+  const signedIn = path.startsWith(AREA_API);
   let res;
   try {
     res = await fetch(BASE + path, {
@@ -44,12 +48,12 @@ async function request(path, { onReply, ...options } = {}) {
       headers: { 'Content-Type': 'application/json', ...options.headers },
     });
   } catch (err) {
-    // Without an Access session the admin API redirects to the Access sign-in
+    // Without an Access session the area's API redirects to the Access sign-in
     // page on another origin, which fetch reports as a network error.
-    if (isAdmin) reauthAdmin();
+    if (signedIn) reauthArea();
     throw err;
   }
-  if (isAdmin && (res.status === 401 || res.redirected)) reauthAdmin();
+  if (signedIn && (res.status === 401 || res.redirected)) reauthArea();
   if (onReply) onReply(res);
   const contentType = res.headers.get('content-type') || '';
   let data = null;
@@ -115,116 +119,98 @@ export const api = {
   saveRoster: (token, names) => request(`/api/public/roster/${encodeURIComponent(token)}`, { method: 'PUT', body: JSON.stringify({ names }) }),
   groupLogin: (code) => request('/api/public/group-login', { method: 'POST', body: JSON.stringify({ code }) }),
 
-  // Admin - Booking requests
-  getLeads: () => request('/api/admin/leads'),
 
-  // Admin - Free rounds past 72 hours (FL-19)
-  getFreeRetention: () => request('/api/admin/free-retention'),
-  runFreeRetention: () => request('/api/admin/free-retention', { method: 'POST', body: '{}' }),
-  getStaleLeads: () => request('/api/admin/leads?stale=1'),
-  setLeadStatus: (id, status) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, status }) }),
-  setLeadOnboarding: (id, onboarding) => request('/api/admin/leads', { method: 'PATCH', body: JSON.stringify({ id, onboarding }) }),
-  // FL-55: approve a paid booking (account + organizer login + welcome email)
-  approveLead: (id, body) => request(`/api/admin/leads/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify(body) }),
-  resendWelcome: (id) => request(`/api/admin/leads/${encodeURIComponent(id)}/welcome`, { method: 'POST', body: '{}' }),
+  // Signed in - Orgs
+  getOrgs: () => request(`${AREA_API}/orgs`),
+  getOrg: (orgId) => request(`${AREA_API}/orgs/${orgId}`),
+  getOrgSummary: (orgId) => request(`${AREA_API}/orgs/${orgId}/summary`),
+  requestAdminUpgrade: (orgId, body) => request(`${AREA_API}/orgs/${encodeURIComponent(orgId)}/upgrade-request`, { method: 'POST', body: JSON.stringify(body) }),
+  patchOrg: (orgId, body) => request(`${AREA_API}/orgs/${orgId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
-  // Admin - Orgs
-  getOrgs: () => request('/api/admin/orgs'),
-  getOrg: (orgId) => request(`/api/admin/orgs/${orgId}`),
-  getOrgSummary: (orgId) => request(`/api/admin/orgs/${orgId}/summary`),
-  requestAdminUpgrade: (orgId, body) => request(`/api/admin/orgs/${encodeURIComponent(orgId)}/upgrade-request`, { method: 'POST', body: JSON.stringify(body) }),
-  createOrg: (body) => request('/api/admin/orgs', { method: 'POST', body: JSON.stringify(body) }),
-  patchOrg: (orgId, body) => request(`/api/admin/orgs/${orgId}`, { method: 'PATCH', body: JSON.stringify(body) }),
-
-  // Admin - Season standings
-  getSeason: (orgId, season) => request(`/api/admin/orgs/${orgId}/season${season ? `?season=${encodeURIComponent(season)}` : ''}`),
-  patchSeason: (orgId, body) => request(`/api/admin/orgs/${orgId}/season`, { method: 'PATCH', body: JSON.stringify(body) }),
-  createSeason: (orgId, body) => request(`/api/admin/orgs/${orgId}/season`, { method: 'POST', body: JSON.stringify(body) }),
-  patchSeasonById: (orgId, seasonId, body) => request(`/api/admin/orgs/${orgId}/seasons/${seasonId}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  deleteSeason: (orgId, seasonId) => request(`/api/admin/orgs/${orgId}/seasons/${seasonId}`, { method: 'DELETE' }),
-  clearGroupCode: (orgId) => request(`/api/admin/orgs/${orgId}/group-code`, { method: 'POST', body: JSON.stringify({ action: 'clear' }) }),
-  patchSeasonRound: (orgId, body) => request(`/api/admin/orgs/${orgId}/season-rounds`, { method: 'PATCH', body: JSON.stringify(body) }),
+  // Signed in - Season standings
+  getSeason: (orgId, season) => request(`${AREA_API}/orgs/${orgId}/season${season ? `?season=${encodeURIComponent(season)}` : ''}`),
+  patchSeason: (orgId, body) => request(`${AREA_API}/orgs/${orgId}/season`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createSeason: (orgId, body) => request(`${AREA_API}/orgs/${orgId}/season`, { method: 'POST', body: JSON.stringify(body) }),
+  patchSeasonById: (orgId, seasonId, body) => request(`${AREA_API}/orgs/${orgId}/seasons/${seasonId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteSeason: (orgId, seasonId) => request(`${AREA_API}/orgs/${orgId}/seasons/${seasonId}`, { method: 'DELETE' }),
+  clearGroupCode: (orgId) => request(`${AREA_API}/orgs/${orgId}/group-code`, { method: 'POST', body: JSON.stringify({ action: 'clear' }) }),
+  patchSeasonRound: (orgId, body) => request(`${AREA_API}/orgs/${orgId}/season-rounds`, { method: 'PATCH', body: JSON.stringify(body) }),
   getPublicSeason: (orgSlug, season) => request(`/api/public/org/${orgSlug}/season${season ? `?season=${encodeURIComponent(season)}` : ''}`),
 
-  // Admin - Courses
-  getCourses: (orgId) => request(`/api/admin/orgs/${orgId}/courses`),
-  getCourse: (courseId) => request(`/api/admin/courses/${courseId}`),
-  patchCourse: (courseId, body) => request(`/api/admin/courses/${courseId}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  createCourse: (orgId, body) => request(`/api/admin/orgs/${orgId}/courses`, { method: 'POST', body: JSON.stringify(body) }),
+  // Signed in - Courses
+  getCourses: (orgId) => request(`${AREA_API}/orgs/${orgId}/courses`),
+  getCourse: (courseId) => request(`${AREA_API}/courses/${courseId}`),
+  patchCourse: (courseId, body) => request(`${AREA_API}/courses/${courseId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createCourse: (orgId, body) => request(`${AREA_API}/orgs/${orgId}/courses`, { method: 'POST', body: JSON.stringify(body) }),
   findScorecard: (want) => {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(want || {})) if (v != null && v !== '') qs.set(k, v);
-    return request(`/api/admin/courses/scorecard?${qs}`);
+    return request(`${AREA_API}/courses/scorecard?${qs}`);
   },
   searchCatalog: (q, near = {}) => {
     const qs = new URLSearchParams({ q });
     if (near.lat != null) { qs.set('lat', near.lat); qs.set('lng', near.lng); }
-    return request(`/api/admin/courses/catalog?${qs}`);
+    return request(`${AREA_API}/courses/catalog?${qs}`);
   },
-  getMe: () => request('/api/admin/me'),
-  getMembers: () => request('/api/admin/members'),
-  addMember: (org_id, email) => request('/api/admin/members', { method: 'POST', body: JSON.stringify({ org_id, email }) }),
-  removeMember: (id) => request(`/api/admin/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  getCourseDataSetting: () => request('/api/admin/settings/course-data'),
-  setCourseDataKey: (api_key) => request('/api/admin/settings/course-data', { method: 'PUT', body: JSON.stringify({ api_key }) }),
+  getMe: () => request(`${AREA_API}/me`),
   searchCourses: ({ lat, lng, radiusKm = 40 }) =>
-    request(`/api/admin/courses/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=${encodeURIComponent(radiusKm)}`),
+    request(`${AREA_API}/courses/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=${encodeURIComponent(radiusKm)}`),
 
-  // Admin - Events
-  getEvents: (orgId) => request(`/api/admin/orgs/${orgId}/events`),
-  createEvent: (orgId, body) => request(`/api/admin/orgs/${orgId}/events`, { method: 'POST', body: JSON.stringify(body) }),
-  getEvent: (eventId) => request(`/api/admin/events/${eventId}`),
-  deleteEvent: (eventId) => request(`/api/admin/events/${eventId}`, { method: 'DELETE' }),
-  getGameResults: (eventId) => request(`/api/admin/events/${eventId}/game-results`),
-  updateStatus: (eventId, status) => request(`/api/admin/events/${eventId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
-  setLeaderboardVisibility: (eventId, visible) => request(`/api/admin/events/${eventId}/leaderboard-visibility`, { method: 'POST', body: JSON.stringify({ visible }) }),
-  setNameDisplay: (eventId, nameDisplay) => request(`/api/admin/events/${eventId}/name-display`, { method: 'PUT', body: JSON.stringify({ name_display: nameDisplay }) }),
-  setAnnouncement: (eventId, text) => request(`/api/admin/events/${eventId}/announcement`, { method: 'PUT', body: JSON.stringify({ text: text || '' }) }),
-  updateGameSettings: (eventId, body) => request(`/api/admin/events/${eventId}/game-settings`, { method: 'POST', body: JSON.stringify(body) }),
-  setGamePoint: (eventId, body) => request(`/api/admin/events/${eventId}/game-points`, { method: 'POST', body: JSON.stringify(body) }),
-  cloneEvent: (eventId, body) => request(`/api/admin/events/${eventId}/clone`, { method: 'POST', body: JSON.stringify(body) }),
-  getRounds: (eventId) => request(`/api/admin/events/${eventId}/rounds`),
-  addRound: (eventId, body = {}) => request(`/api/admin/events/${eventId}/rounds`, { method: 'POST', body: JSON.stringify(body) }),
-  patchEvent: (eventId, body) => request(`/api/admin/events/${eventId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  // Signed in - Events
+  getEvents: (orgId) => request(`${AREA_API}/orgs/${orgId}/events`),
+  createEvent: (orgId, body) => request(`${AREA_API}/orgs/${orgId}/events`, { method: 'POST', body: JSON.stringify(body) }),
+  getEvent: (eventId) => request(`${AREA_API}/events/${eventId}`),
+  deleteEvent: (eventId) => request(`${AREA_API}/events/${eventId}`, { method: 'DELETE' }),
+  getGameResults: (eventId) => request(`${AREA_API}/events/${eventId}/game-results`),
+  updateStatus: (eventId, status) => request(`${AREA_API}/events/${eventId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  setLeaderboardVisibility: (eventId, visible) => request(`${AREA_API}/events/${eventId}/leaderboard-visibility`, { method: 'POST', body: JSON.stringify({ visible }) }),
+  setNameDisplay: (eventId, nameDisplay) => request(`${AREA_API}/events/${eventId}/name-display`, { method: 'PUT', body: JSON.stringify({ name_display: nameDisplay }) }),
+  setAnnouncement: (eventId, text) => request(`${AREA_API}/events/${eventId}/announcement`, { method: 'PUT', body: JSON.stringify({ text: text || '' }) }),
+  updateGameSettings: (eventId, body) => request(`${AREA_API}/events/${eventId}/game-settings`, { method: 'POST', body: JSON.stringify(body) }),
+  setGamePoint: (eventId, body) => request(`${AREA_API}/events/${eventId}/game-points`, { method: 'POST', body: JSON.stringify(body) }),
+  cloneEvent: (eventId, body) => request(`${AREA_API}/events/${eventId}/clone`, { method: 'POST', body: JSON.stringify(body) }),
+  getRounds: (eventId) => request(`${AREA_API}/events/${eventId}/rounds`),
+  addRound: (eventId, body = {}) => request(`${AREA_API}/events/${eventId}/rounds`, { method: 'POST', body: JSON.stringify(body) }),
+  patchEvent: (eventId, body) => request(`${AREA_API}/events/${eventId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   getAuditLog: (eventId, params = {}) => {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString();
-    return request(`/api/admin/events/${eventId}/audit${qs ? '?' + qs : ''}`);
+    return request(`${AREA_API}/events/${eventId}/audit${qs ? '?' + qs : ''}`);
   },
-  regenTeamToken: (eventId, teamId, body = {}) => request(`/api/admin/events/${eventId}/teams/${teamId}/regen-token`, { method: 'POST', body: JSON.stringify(body) }),
-  makeRosterLink: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/roster-link`, { method: 'POST', body: JSON.stringify({}) }),
-  stopRosterLink: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/roster-link`, { method: 'DELETE' }),
-  makeRosterLinks: (eventId) => request(`/api/admin/events/${eventId}/roster-links`, { method: 'POST', body: JSON.stringify({}) }),
-  regenScorerToken: (eventId, body = {}) => request(`/api/admin/events/${eventId}/regen-scorer-token`, { method: 'POST', body: JSON.stringify(body) }),
+  regenTeamToken: (eventId, teamId, body = {}) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/regen-token`, { method: 'POST', body: JSON.stringify(body) }),
+  makeRosterLink: (eventId, teamId) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/roster-link`, { method: 'POST', body: JSON.stringify({}) }),
+  stopRosterLink: (eventId, teamId) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/roster-link`, { method: 'DELETE' }),
+  makeRosterLinks: (eventId) => request(`${AREA_API}/events/${eventId}/roster-links`, { method: 'POST', body: JSON.stringify({}) }),
+  regenScorerToken: (eventId, body = {}) => request(`${AREA_API}/events/${eventId}/regen-scorer-token`, { method: 'POST', body: JSON.stringify(body) }),
   // FL-50: playing groups inside one round, each with its own scorer link.
-  getPlayGroups: (eventId) => request(`/api/admin/events/${eventId}/play-groups`),
-  setPlayGroups: (eventId, body) => request(`/api/admin/events/${eventId}/play-groups`, { method: 'POST', body: JSON.stringify(body) }),
-  clearPlayGroups: (eventId) => request(`/api/admin/events/${eventId}/play-groups`, { method: 'DELETE' }),
-  regenPlayGroup: (eventId, groupId) => request(`/api/admin/events/${eventId}/play-groups/${groupId}/regen`, { method: 'POST', body: '{}' }),
+  getPlayGroups: (eventId) => request(`${AREA_API}/events/${eventId}/play-groups`),
+  setPlayGroups: (eventId, body) => request(`${AREA_API}/events/${eventId}/play-groups`, { method: 'POST', body: JSON.stringify(body) }),
+  clearPlayGroups: (eventId) => request(`${AREA_API}/events/${eventId}/play-groups`, { method: 'DELETE' }),
+  regenPlayGroup: (eventId, groupId) => request(`${AREA_API}/events/${eventId}/play-groups/${groupId}/regen`, { method: 'POST', body: '{}' }),
   getFormats: (selectedGames) => {
     const qs = selectedGames && selectedGames.length > 0
       ? `?games=${encodeURIComponent(selectedGames.join(','))}`
       : '';
-    return request(`/api/admin/formats${qs}`);
+    return request(`${AREA_API}/formats${qs}`);
   },
 
-  // Admin - Teams (God mode)
-  addTeam: (eventId, body) => request(`/api/admin/events/${eventId}/teams`, { method: 'POST', body: JSON.stringify(body) }),
-  importTeams: (eventId, teams) => request(`/api/admin/events/${eventId}/teams/import`, { method: 'POST', body: JSON.stringify({ teams }) }),
-  bulkImport: (eventId, rows) => request(`/api/admin/events/${eventId}/teams/bulk`, { method: 'POST', body: JSON.stringify({ rows }) }),
-  overrideScore: (eventId, teamId, body) => request(`/api/admin/events/${eventId}/teams/${teamId}/override`, { method: 'POST', body: JSON.stringify(body) }),
-  unlockTeam: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}/unlock`, { method: 'POST', body: JSON.stringify({}) }),
-  updateHandicap: (eventId, teamId, handicap_strokes) => request(`/api/admin/events/${eventId}/teams/${teamId}/handicap`, { method: 'POST', body: JSON.stringify({ handicap_strokes }) }),
-  updateStartingHole: (eventId, teamId, starting_hole) => request(`/api/admin/events/${eventId}/teams/${teamId}/starting-hole`, { method: 'PATCH', body: JSON.stringify({ starting_hole }) }),
-  patchEventHoles: (eventId, holes) => request(`/api/admin/events/${eventId}/holes`, { method: 'PATCH', body: JSON.stringify({ holes }) }),
-  updateHoleTee: (eventId, holeNumber, tee) => request(`/api/admin/events/${eventId}/holes/${holeNumber}/tee`, { method: 'PATCH', body: JSON.stringify({ tee }) }),
-  deleteTeam: (eventId, teamId) => request(`/api/admin/events/${eventId}/teams/${teamId}`, { method: 'DELETE' }),
-  updateTeam: (eventId, teamId, body) => request(`/api/admin/events/${eventId}/teams/${teamId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  // Signed in - Teams (God mode)
+  addTeam: (eventId, body) => request(`${AREA_API}/events/${eventId}/teams`, { method: 'POST', body: JSON.stringify(body) }),
+  importTeams: (eventId, teams) => request(`${AREA_API}/events/${eventId}/teams/import`, { method: 'POST', body: JSON.stringify({ teams }) }),
+  bulkImport: (eventId, rows) => request(`${AREA_API}/events/${eventId}/teams/bulk`, { method: 'POST', body: JSON.stringify({ rows }) }),
+  overrideScore: (eventId, teamId, body) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/override`, { method: 'POST', body: JSON.stringify(body) }),
+  unlockTeam: (eventId, teamId) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/unlock`, { method: 'POST', body: JSON.stringify({}) }),
+  updateHandicap: (eventId, teamId, handicap_strokes) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/handicap`, { method: 'POST', body: JSON.stringify({ handicap_strokes }) }),
+  updateStartingHole: (eventId, teamId, starting_hole) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/starting-hole`, { method: 'PATCH', body: JSON.stringify({ starting_hole }) }),
+  patchEventHoles: (eventId, holes) => request(`${AREA_API}/events/${eventId}/holes`, { method: 'PATCH', body: JSON.stringify({ holes }) }),
+  updateHoleTee: (eventId, holeNumber, tee) => request(`${AREA_API}/events/${eventId}/holes/${holeNumber}/tee`, { method: 'PATCH', body: JSON.stringify({ tee }) }),
+  deleteTeam: (eventId, teamId) => request(`${AREA_API}/events/${eventId}/teams/${teamId}`, { method: 'DELETE' }),
+  updateTeam: (eventId, teamId, body) => request(`${AREA_API}/events/${eventId}/teams/${teamId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
-  // Admin - Sponsors
-  getSponsors: (eventId) => request(`/api/admin/events/${eventId}/sponsors`),
-  addSponsor: (eventId, body) => request(`/api/admin/events/${eventId}/sponsors`, { method: 'POST', body: JSON.stringify(body) }),
-  deleteSponsor: (eventId, sponsorId) => request(`/api/admin/events/${eventId}/sponsors/${sponsorId}`, { method: 'DELETE' }),
-  updateSponsor: (eventId, sponsorId, body) => request(`/api/admin/events/${eventId}/sponsors/${sponsorId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  // Signed in - Sponsors
+  getSponsors: (eventId) => request(`${AREA_API}/events/${eventId}/sponsors`),
+  addSponsor: (eventId, body) => request(`${AREA_API}/events/${eventId}/sponsors`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteSponsor: (eventId, sponsorId) => request(`${AREA_API}/events/${eventId}/sponsors/${sponsorId}`, { method: 'DELETE' }),
+  updateSponsor: (eventId, sponsorId, body) => request(`${AREA_API}/events/${eventId}/sponsors/${sponsorId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   // Public - scorecard links. kind: 'team' (/score) or 'group' (/match).
   // Scores and side-game taps are never sent from a page: they go through
@@ -233,10 +219,10 @@ export const api = {
   postScore: (path, body, timeout) => scoreRequest(`/api/score/${path}`, { method: 'POST', body: JSON.stringify(body), timeout }).then((r) => r.data),
   submitFinal: (token) => scoreRequest(`/api/score/${token}/submit`, { method: 'POST', body: JSON.stringify({}) }).then((r) => r.data),
 
-  // Admin - Jeff Martin (god mode)
-  getJeffMartin: (eventId) => request(`/api/admin/events/${eventId}/jeff-martin`),
-  setAdminYourHole: (eventId, body) => request(`/api/admin/events/${eventId}/jeff-martin/your-hole`, { method: 'POST', body: JSON.stringify(body) }),
-  setAdminMulligan: (eventId, body) => request(`/api/admin/events/${eventId}/jeff-martin/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
+  // Signed in - Jeff Martin (god mode)
+  getJeffMartin: (eventId) => request(`${AREA_API}/events/${eventId}/jeff-martin`),
+  setAdminYourHole: (eventId, body) => request(`${AREA_API}/events/${eventId}/jeff-martin/your-hole`, { method: 'POST', body: JSON.stringify(body) }),
+  setAdminMulligan: (eventId, body) => request(`${AREA_API}/events/${eventId}/jeff-martin/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Public - Match Scorer (single scorecard for whole group)
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
@@ -245,14 +231,14 @@ export const api = {
   getMatchStakes: (scorerToken) => request(`/api/score/match/${scorerToken}/stakes`),
   saveMatchStakes: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stakes`, { method: 'PUT', body: JSON.stringify(body) }),
 
-  // Admin - Bets (presses, multipliers, values)
-  getBets: (eventId) => request(`/api/admin/events/${eventId}/bets`),
-  manageBet: (eventId, body) => request(`/api/admin/events/${eventId}/bets`, { method: 'POST', body: JSON.stringify(body) }),
-  setSettleEnabled: (eventId, enabled) => request(`/api/admin/events/${eventId}/bets`, { method: 'POST', body: JSON.stringify({ action: 'set_settle', enabled: !!enabled }) }),
+  // Signed in - Bets (presses, multipliers, values)
+  getBets: (eventId) => request(`${AREA_API}/events/${eventId}/bets`),
+  manageBet: (eventId, body) => request(`${AREA_API}/events/${eventId}/bets`, { method: 'POST', body: JSON.stringify(body) }),
+  setSettleEnabled: (eventId, enabled) => request(`${AREA_API}/events/${eventId}/bets`, { method: 'POST', body: JSON.stringify({ action: 'set_settle', enabled: !!enabled }) }),
 
   // Public - Leaderboard
   getLeaderboard: (orgSlug, eventSlug) => request(`/api/public/org/${orgSlug}/event/${eventSlug}/leaderboard`),
-  getEventViews: (eventId) => request(`/api/admin/events/${eventId}/views`),
+  getEventViews: (eventId) => request(`${AREA_API}/events/${eventId}/views`),
   getPublicSponsors: (orgSlug, eventSlug) => request(`/api/public/org/${orgSlug}/event/${eventSlug}/sponsors`),
 };
 

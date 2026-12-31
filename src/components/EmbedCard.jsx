@@ -1,6 +1,7 @@
 // "Put this leaderboard on your website" card (FL-20). Gives the organizer
-// a copy-paste iframe snippet and a link to preview the embed. (The admin
-// pages may not frame anything, so the preview opens in a new tab.)
+// a copy-paste iframe snippet and a link to preview the embed. (The event
+// page may not frame anything, so the preview opens in a new tab.)
+import { publicOrigin } from '../area.js';
 import React, { useState } from 'react';
 import { embedPath, embedSnippet } from '../lib/embed';
 
@@ -8,7 +9,7 @@ export default function EmbedCard({ orgSlug, eventSlug }) {
   const [copied, setCopied] = useState(false);
   const path = embedPath(orgSlug, eventSlug);
   if (!path) return null;
-  const snippet = embedSnippet(window.location.origin, orgSlug, eventSlug);
+  const snippet = embedSnippet(publicOrigin(), orgSlug, eventSlug);
 
   const copy = async () => {
     try {
@@ -29,7 +30,7 @@ export default function EmbedCard({ orgSlug, eventSlug }) {
       <textarea className="share-results-url" readOnly rows={3} value={snippet} onFocus={(e) => e.target.select()} aria-label="Embed code" />
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
         <button type="button" className="btn btn-primary" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</button>
-        <a className="btn btn-secondary" href={path} target="_blank" rel="noopener noreferrer">Preview</a>
+        <a className="btn btn-secondary" href={publicOrigin() + path} target="_blank" rel="noopener noreferrer">Preview</a>
       </div>
     </div>
   );

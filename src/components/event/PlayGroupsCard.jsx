@@ -1,3 +1,4 @@
+import { publicOrigin } from '../../area.js';
 import React, { useEffect, useState, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../api';
@@ -12,7 +13,7 @@ export default function PlayGroupsCard({ eventId, event, teams, showToast }) {
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState(4);
   const [qrFor, setQrFor] = useState(null);
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const origin = publicOrigin();
 
   const load = useCallback(async () => {
     try { setData(await api.getPlayGroups(eventId)); setError(''); }
