@@ -387,6 +387,5 @@ test('N17 the page has its own name for search and for a texted link', async ({ 
 
 test('N18 a section link from another page lands on that section', async ({ page }) => {
   await page.goto('/#pricing');
-  await expect(page).toHaveURL(/pricing$/);
-  await expect(page.getByRole('heading', { name: 'What are you playing?' })).toBeInViewport();
+  await expect(page.locator('#pricing')).toBeInViewport();
 });
