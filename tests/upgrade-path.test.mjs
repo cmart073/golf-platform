@@ -73,14 +73,13 @@ assert.match(api, /e\.seasonLink = true/);
 // A new existing-group request never goes to the new-customer booking form.
 assert.ok(!/plan=\$\{encodeURIComponent\(err\.upgradePlan/.test(note));
 
-// Home page: group plan cards never sell scrambles or shotgun outings, and
-// the groups section says where those live.
-const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
-const groupBlock = landing.slice(landing.indexOf('const GROUP_PLANS'), landing.indexOf('const PLAN_OPTIONS'));
-assert.ok(groupBlock.length > 100, 'found the group plan cards');
-assert.ok(!/shotgun/i.test(groupBlock), 'group cards name no shotgun');
-assert.ok(!/(?<!2-person )scramble/i.test(groupBlock), 'group cards name no scramble');
-assert.match(landing, /Charity scrambles and shotgun outings are on the Outing plan\./);
+// Group plans never sell scrambles or shotgun outings; the Trip pass and the
+// Outing plan are the ones that have them.
+const { planList, GROUP_IDS } = await import('../src/lib/planList.js');
+const group = JSON.stringify(planList().filter((p) => GROUP_IDS.includes(p.id)));
+assert.ok(group.length > 100, 'found the group plans');
+assert.ok(!/shotgun|scramble/i.test(group), 'group plans name no shotgun and no scramble');
+assert.match(JSON.stringify(planList().find((p) => p.id === 'trip')), /Scrambles, teams and shotgun starts/);
 
 // Sponsor lock names the Outing plan, not Full access.
 const sp = readFileSync(new URL('../src/components/event/SponsorSection.jsx', import.meta.url), 'utf8');

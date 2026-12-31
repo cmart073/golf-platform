@@ -1,19 +1,11 @@
 // FL-39: every paid plan on the booking form reaches the thanks screen and
-// lands in the admin Booking requests list. Local only; nothing is emailed
+// lands in the owner's Booking requests list. Local only; nothing is emailed
 // (the local server has no mail Worker binding).
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, call, watchErrors, siteHeader } from './helpers.mjs';
+import { RUN, testIp, checkServer, call, watchErrors, siteHeader, bookPlan } from './helpers.mjs';
 
-// Plan ids as Landing.jsx lists them (PLAN_OPTIONS); Free and "Not sure yet" aren't paid.
+// Plan ids as src/lib/booking.js lists them; "Not sure yet" isn't paid.
 const PAID = ['foursome', 'crew', 'league', 'outing', 'outing_onsite', 'season'];
-
-const VALUES = {
-  email: (id) => `zz-smoke-${id}-${RUN}@example.com`,
-  tel: () => '3095550100',
-  date: () => '2027-05-15',
-  number: () => '12',
-  text: (id) => `zz-smoke ${id} ${RUN}`,
-};
 
 // The site takes at most 60 booking requests in any 10 minutes (lead.js).
 // test:e2e makes many, so say so plainly instead of failing at the form.
@@ -33,22 +25,9 @@ test.describe('booking form', () => {
     test(`books ${id}`, async ({ page }) => {
       const errs = watchErrors(page);
       await siteHeader(page, 'CF-Connecting-IP', testIp());
-      await page.goto(`/?plan=${id}#book`);
-      await expect(page.locator('.lp-nav')).toBeVisible();
-      const form = page.locator('form.lp-book-form');
-      await expect(form.locator(`input[name="plan"][value="${id}"]`)).toBeChecked();
-      // Fill every required field by its type, the way a buyer would.
-      const required = form.locator('input[required]');
-      const n = await required.count();
-      expect(n).toBeGreaterThan(0);
-      for (let i = 0; i < n; i++) {
-        const input = required.nth(i);
-        const type = (await input.getAttribute('type')) || 'text';
-        await input.fill((VALUES[type] || VALUES.text)(id));
-      }
-      await form.getByRole('button', { name: 'Get started' }).click();
+      await bookPlan(page, id, id);
       // FL-70: Foursome and Crew can start playing now (each test uses its own network and email).
-      if (id !== 'foursome' && id !== 'crew') await expect(page.locator('.lp-book-done')).toBeVisible({ timeout: 15000 });
+      if (id !== 'foursome' && id !== 'crew') await expect(page.getByRole('heading', { name: 'Got it. Here’s what happens next.' })).toBeVisible({ timeout: 15000 });
       else {
         // FL-94: booking leads straight to the start page.
         const start = page.getByRole('heading', { name: 'You’re in. Play today if you want.' });
@@ -56,7 +35,7 @@ test.describe('booking form', () => {
         // FL-77: a refresh keeps the start form (this tab only).
         await page.reload();
         await expect(start).toBeVisible({ timeout: 15000 });
-        // And the home page leads back to it.
+        // And the booking page leads back to it, from an old link too.
         await page.goto('/#book');
         await page.getByRole('link', { name: 'Start your first round' }).click();
         await expect(start).toBeVisible({ timeout: 15000 });

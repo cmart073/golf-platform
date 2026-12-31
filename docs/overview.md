@@ -18,10 +18,14 @@ No app to install: it is a website that works on a phone, and it keeps working o
 ### Public (no sign-in)
 | Path | Screen | Who |
 | --- | --- | --- |
-| `/` | Home page: pitch, pricing, booking form, "Start free" round | Everyone |
-| `/login` | The way in: the round this phone knows, a group code, or a pasted scorecard link. Organizers have their own button to `/manage` | Golf groups (any group plan), organizers |
-| `/group/<link key>` | The group's page: the round that's on, past rounds, season table, code. The key is the group's main scorecard link (FL-101) | Golf groups |
-| `/group/<link key>/start` | Start the next round: who's here, game, course | Crew, League, Foursome |
+| `/` | Home page: a practice hole and the three ways in | Everyone |
+| `/start` | Start a free round, or the first round of a plan just booked | Everyone |
+| `/outings` | Outings: the organizer sees their own event on a sample TV board | Everyone |
+| `/courses` | A season of events at one course | Everyone |
+| `/pricing` | Two taps to the right plan, and every plan in a list | Everyone |
+| `/sample` | A made-up board to play with, on the phone or as the TV shows it | Everyone |
+| `/book` | Booking form for every paid plan. Old `/?plan=...#book` links land here | Everyone |
+| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/manage` | Golf groups (any group plan), organizers |
 | `/score/<link key>` | Team scorecard: one card per team | Players |
 | `/match/<link key>` | Group scorecard: one card for the whole group (match play, wolf, nassau and similar) | Players, Free groups |
 | `/o/<org>/e/<event>` (also `/leaderboard`) | Live leaderboard | Everyone |

@@ -4,7 +4,7 @@ From a booking request to a live, paid customer, and what to do on event day.
 Every booking request on the owner's home has an **Onboarding** checklist with
 the same 8 steps; tick each one as you go.
 
-Prices below match the home page. If the home page changes, `npm test` fails
+Prices below match the home and booking pages. If they change, `npm test` fails
 until this page matches (tests/onboarding.test.mjs).
 
 ## 1. Booking to live, by plan
@@ -74,20 +74,20 @@ can add them today; add them as organizers the same day.
 
 - Error and outage alerts come by email to chris@fairwayslive.com. During a live round an email is easy to miss, so check the inbox between holes. Crashes in players' browsers only come in the next morning's summary. Set `MONITOR_BOARD` to the event's leaderboard first (docs/operations.md, Monitoring).
 - Organizers reach Chris at chris@fairwayslive.com, or the phone number in their welcome note (no phone number lives in the repo).
-- If scoring stops: put the TV on the last printed board, tell teams to keep paper scorecards, and enter scores later. Print cart signs and scorecards from the event page, Share, "Cart signs and cards", before the day.
-- A team's card is locked: event page, Teams, that team, "Open their card again".
-- A wrong score: event page, Teams, that team, tap the hole, tap the right score.
+- If scoring stops: put the TV on the last printed board, tell teams to keep paper scorecards, and enter scores later. Print cart signs and scorecards from the QR pack (event page, QR signs) before the day.
+- A team's card is locked: event page, that team's card, Unlock.
+- A wrong score: the organizer edits the scorecard from the event page.
 
 ## 5. Support
 
 Answer chris@fairwayslive.com within one business day. Saved answers:
 
 1. **Can't sign in:** check their email is on the organization's Organizers list (that is what lets them in), then try a private window and the newest one-time code.
-2. **Lost scoring link:** event page, Teams, that team, "Their scoring link".
+2. **Lost scoring link:** event page, Teams, copy the team's scoring link again.
 3. **Add a helper:** send me their email and I'll add them today.
-4. **Change pars:** event page, Settings, "Course and pars"; changes apply to that event only. During play it asks first.
-5. **Hide the leaderboard:** event page, Overview or Share, "Hide" beside "The leaderboard is showing".
+4. **Change pars:** event page, holes; changes apply to that event only.
+5. **Hide the leaderboard:** event page, Hide Leaderboard button.
 6. **Delete my event:** I can delete it on request; it can't be brought back.
 7. **Invoice question:** answer from the invoice and the Terms; never change a price by email without writing it on a new invoice.
-8. **Next day of a trip:** open the scorecard link (or type the group code at fairwayslive.com/login, then "Keep scoring"), tap Finish round on the day you played, then Start Day 2. Same players and teams; pick the date, and the course if it's a different one.
+8. **Next day of a trip:** open the scorecard link (or type the group code at fairwayslive.com/login), tap Finish round on the day you played, then Start Day 2. Same players and teams; pick the date, and the course if it's a different one.
 9. **Free vs paid:** Free is up to 4 players and rounds are deleted 72 hours after the last score; paid plans keep everything and add more players and features.
