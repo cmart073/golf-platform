@@ -173,7 +173,7 @@ export default function Book() {
       }
       setSent({ id, form, repeat: r?.start_note === 'repeat', founding: !!planOf(id).founding });
     } catch (ex) {
-      setTrouble(bookingTrouble(ex, { offline }));
+      setTrouble(bookingTrouble(ex, { offline, plays: playsNow(id) }));
       busy.current = false;
       setSending(false);
     }
