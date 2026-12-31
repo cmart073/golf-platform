@@ -1,7 +1,7 @@
 import Groups from './pages/Groups.jsx';
 import Trips from './pages/Trips.jsx';
 import Game from './pages/Game.jsx';
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import ManageHome from './pages/ManageHome';
 import { areaRoutes } from './AreaRoutes.jsx';
@@ -53,10 +53,16 @@ function Home() {
 }
 
 // missing: the server said there is nothing here (functions/_not_found.js).
+// That holds for this one address: the page's own buttons lead on from it.
 export default function App({ missing = false }) {
-  if (missing) return <BrowserRouter><NotFound /></BrowserRouter>;
+  return <BrowserRouter><Site missing={missing} /></BrowserRouter>;
+}
+
+function Site({ missing }) {
+  const { pathname } = useLocation();
+  const [lost] = useState(missing ? pathname : null);
+  if (pathname === lost) return <NotFound />;
   return (
-    <BrowserRouter>
       <Routes>
         {/* Marketing landing page — no shared chrome */}
         <Route path="/" element={<Home />} />
@@ -101,6 +107,5 @@ export default function App({ missing = false }) {
         {/* Unknown URLs get a real 404 page instead of the landing page */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </BrowserRouter>
   );
 }

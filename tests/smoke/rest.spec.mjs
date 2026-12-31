@@ -1,6 +1,6 @@
 // FL-99: courses, pricing, the sample board, the legal pages and not found.
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, watchErrors, siteHeader, unreadable } from './helpers.mjs';
+import { RUN, testIp, checkServer, call, watchErrors, siteHeader, unreadable } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -117,6 +117,26 @@ test('E7 a real group code or a pasted link works from the not found page and fr
       await expect(page).toHaveURL(new RegExp(`${card.split('/match/')[1]}$`));
     }
   }
+});
+
+test('E11 the buttons work too where the server itself says there is nothing', async ({ page }) => {
+  await siteHeader(page, 'CF-Connecting-IP', testIp());
+  const { data } = await call('POST', '/api/public/start-round', { headers: { 'CF-Connecting-IP': testIp() }, body: { player1: 'zz Al', player2: 'zz Bo', holes: 9 } });
+  expect(data.scorer_url).toBeTruthy();
+  const nowhere = '/manage/zz-nope';
+  for (const [name, there] of [['Start a free round', 'Who\u2019s playing?'], ['Go to the home page', 'Tap a score. Everyone sees it.']]) {
+    await page.goto(nowhere);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('That one\u2019s out of bounds');
+    await page.locator('main').getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(there);
+  }
+  await page.goto(nowhere);
+  await page.getByLabel('Have a group code?').fill(data.scorer_url);
+  await page.getByRole('button', { name: 'Go to our round' }).click();
+  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+  // Back to the bad address: still not found.
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('That one\u2019s out of bounds');
 });
 
 for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
