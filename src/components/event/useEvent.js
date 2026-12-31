@@ -78,8 +78,11 @@ export function useEvent(eventId) {
 
   const origin = publicOrigin();
 
-  // Answers the event as the server has it now, or null.
+  // Answers the event as the server has it now, or null. Something started on
+  // an event the page has left loads nothing: it would put that one back.
+  const here = useRef(eventId); here.current = eventId;
   const load = useCallback(async () => {
+    if (here.current !== eventId) return null;
     const n = ++asked.current;
     try {
       const [d, g] = await Promise.all([api.getEvent(eventId), api.getGameResults(eventId)]);

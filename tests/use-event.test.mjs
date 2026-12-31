@@ -76,6 +76,10 @@ await t('the event the page left does not come back over the new one', async (p)
   const slow = gate(); p.now.load(); await wait(5); p.again(() => useEvent('B')); await wait(); assert.equal(p.now.data.event.id, 'B');
   slow.go(); await wait(); assert.equal(p.now.data.event.id, 'B'); assert.equal(p.now.loading, false);
 });
+await t('something started on the event the page left does not put that event back', async (p) => {
+  const old = p.now.load; p.again(() => useEvent('B')); await wait(); assert.equal(p.now.data.event.id, 'B');
+  assert.equal(await old(), null); await wait(); assert.equal(p.now.data.event.id, 'B');
+});
 
 // ── A change whose answer got lost ──
 const lost = async () => { throw new TypeError('Failed to fetch'); };
@@ -87,6 +91,10 @@ await t("the answer was lost and it isn't there: says so, no jargon", async (p) 
 });
 await t("no signal at all: it can't be sure, and says what to do", async (p) => {
   server.mode = 'down'; await assert.rejects(p.now.sure(lost, () => true), (e) => { assert.match(notSent(e), /didn't go through, as far as we can see.*signal/); return true; });
+});
+await t('trouble on our side is not called no signal', async (p) => {
+  server.mode = 500; await assert.rejects(p.now.sure(lost, () => true), (e) => { assert.match(notSent(e), /as far as we can see: something went wrong on our side/); assert.doesNotMatch(notSent(e), /signal/); return true; });
+  assert.equal(await p.now.load(), null); assert.match(p.now.notIn(), /on our side/); server.mode = 'down'; await p.now.load(); assert.match(p.now.notIn(), /no signal/);
 });
 await t('a real no from the server is passed on as it is', async (p) => {
   const no = Object.assign(new Error('Name is taken'), { status: 409, fromServer: true }); const asked = server.asked;

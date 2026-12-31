@@ -58,9 +58,10 @@ Browser files, and one line more in the history when a team is deleted: no datab
 
 Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: open an event, go through the four tabs, open scoring, tap a score on a team, delete a made-up team.
 
-**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. Customers get the one-page version again; the fixes and the history row stay. Nothing saved with the new page is lost: both versions write the same data. Only if the shared parts themselves are wrong: `git revert <the release commit>`. A deleted team doesn't come back with either.
+**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. Customers get the one-page version again; the fixes and the history row stay. Nothing saved with the new page is lost: both versions write the same data. In the same commit put `event-page.spec.mjs` in the `testIgnore` list of every project in `playwright.config.mjs` (and out of `testMatch`): it looks for the four tabs and would turn the browser run red. Only if the shared parts themselves are wrong: `git revert <the release commit>`. A deleted team doesn't come back with either.
 
 - When an answer gets lost on bad signal, the page looks at the event again before it says whether a change went in (`sure` in `useEvent.js`). Loads are counted, so an older one that comes late never lands on a newer one.
+- Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 0.7 seconds (1 second for a delete) with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
 - "Who changed what" shows a deleted team with its players and how many hole scores it had.
 
 ## The two signed-in areas (Cloudflare Access)
