@@ -2,7 +2,7 @@
 // uses it: everything from the scorecard link, no organizer sign-in. Phone
 // size. Checks what the screen shows and what the server saved.
 import { test, expect } from '@playwright/test';
-import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader, bookPlan, onHole, tapScores } from './helpers.mjs';
+import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader, onHole, tapScores } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -26,7 +26,15 @@ async function noWrongWords(page) {
 // Books a Trip pass on the real form and starts Day 1 from it.
 async function bookTrip(page, tag, names, { teams = true } = {}) {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
-  await bookPlan(page, 'trip', tag);
+  await page.goto('/?plan=trip#book');
+  const form = page.locator('form.lp-book-form');
+  await expect(form.locator('input[name="plan"][value="trip"]')).toBeChecked();
+  const required = form.locator('input[required]');
+  for (let i = 0; i < await required.count(); i++) {
+    const type = (await required.nth(i).getAttribute('type')) || 'text';
+    await required.nth(i).fill(type === 'email' ? `zz-smoke-${tag}-${RUN}@example.com` : `zz-smoke ${tag} ${RUN}`);
+  }
+  await form.getByRole('button', { name: 'Get started' }).click();
   await expect(page.getByRole('heading', { name: 'You’re in. Play today if you want.' })).toBeVisible({ timeout: 15000 });
   for (let i = 2; i < names.length; i++) await page.getByRole('button', { name: 'Add a player' }).click();
   for (let i = 0; i < names.length; i++) {

@@ -12,15 +12,37 @@ import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 import { clearHeldStart } from '../lib/heldStart';
 import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
-import { keepDraft, readDraft } from '../lib/startDraft.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
 import CourseBox from './CourseBox.jsx';
-import { Err, Pick } from './FormBits.jsx';
+
+// What's typed so far, while this page of the site stays open: a look at the
+// Terms and back keeps it. Never stored on the phone.
+let draft = null;
 
 const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
 const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
 const inMore = (key) => key === 'strokes'; // this box sits in the closed part
+
+function Err({ id, text }) {
+  return text ? <p id={`${id}-err`} className="s-err">{text}</p> : null;
+}
+
+// One answer out of a few, as buttons to tap. Real radio buttons underneath,
+// so arrow keys and screen readers work as usual.
+function Pick({ legend, name, value, onChange, options, error }) {
+  return (
+    <fieldset className="s-pick" aria-describedby={error ? `${name}-err` : undefined}>
+      <legend>{legend}</legend>
+      <div>
+        {options.map(([v, label, off]) => (
+          <label key={v} className={`s-chip${value === v ? ' is-on' : ''}${off ? ' is-off' : ''}`}><input type="radio" name={name} value={v} checked={value === v} disabled={!!off} onChange={() => onChange(v)} />{label}</label>
+        ))}
+      </div>
+      <Err id={name} text={error} />
+    </fieldset>
+  );
+}
 
 // typed: the pars typed by hand, or null for the standard card.
 function Pars({ typed, holes, onChange }) {
@@ -46,7 +68,6 @@ function Pars({ typed, holes, onChange }) {
 }
 
 function firstForm() {
-  const draft = readDraft();
   if (draft) return draft;
   try {
     // "Start a new free round" from a finished scorecard (FL-18): the names
@@ -72,7 +93,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
   const box = useRef(null);
   const focusName = useRef(-1);
 
-  useEffect(() => { keepDraft(form); }, [form]);
+  useEffect(() => { draft = form; }, [form]);
   useEffect(() => {
     if (focusName.current < 0) return;
     document.getElementById(`p${focusName.current}`)?.focus();
@@ -127,7 +148,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       clearHeldStart();
       saveFreeRound(r);
-      keepDraft(null);
+      draft = null;
       onReady(r);
     } catch (ex) {
       // FL-77: a used or expired link is gone for good; stop showing it.

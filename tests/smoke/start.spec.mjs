@@ -3,7 +3,7 @@
 // test does what a golfer does, then looks at the screen or at what the
 // server saved.
 import { test, expect } from '@playwright/test';
-import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, cleanup, trackEvent, watchErrors, siteHeader, bookPlan, onHole } from './helpers.mjs';
+import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, cleanup, trackEvent, watchErrors, siteHeader, onHole } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -219,14 +219,16 @@ for (const link of ['/?plan=free&again=1#book', '/start?again=1']) {
   });
 }
 
-test('N9 other plans go to the booking form, and Free is one tap away', async ({ page }) => {
+test('N9 other plans still open the booking form', async ({ page }) => {
   for (const id of ['foursome', 'outing', 'trip']) {
     await page.goto('about:blank');
     await page.goto(`/?plan=${id}#book`);
-    await expect(page).toHaveURL(new RegExp(`/book\\?plan=${id}$`));
+    await expect(page.locator(`input[name="plan"][value="${id}"]`)).toBeChecked();
+    expect(new URL(page.url()).pathname).toBe('/');
   }
-  await page.goto('/book');
-  await page.locator('main').getByRole('link', { name: 'Start free' }).click();
+  // Picking Free there leads to the page too.
+  await page.locator('.lp-plan-opt', { hasText: 'Up to 4 players' }).first().click();
+  await page.locator('#book').getByRole('link', { name: 'Start a free round' }).click();
   await expect(you(page)).toBeVisible();
 });
 
@@ -267,7 +269,14 @@ test('N11 keep our rounds asks to upgrade this very round', async ({ page }) => 
 
 async function book(page, plan, tag) {
   await visitor(page);
-  await bookPlan(page, plan, tag);
+  await page.goto(`/?plan=${plan}#book`);
+  const form = page.locator('form.lp-book-form');
+  const required = form.locator('input[required]');
+  for (let i = 0; i < await required.count(); i++) {
+    const type = (await required.nth(i).getAttribute('type')) || 'text';
+    await required.nth(i).fill(type === 'email' ? `zz-smoke-${tag}-${RUN}@example.com` : `zz-smoke ${tag} ${RUN}`);
+  }
+  await form.getByRole('button', { name: 'Get started' }).click();
   await expect(page).toHaveURL(/\/start$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('You’re in');
 }
@@ -386,9 +395,17 @@ test('N17 the page has its own name for search and for a texted link', async ({ 
 });
 
 test('N18 a section link from another page lands on that section', async ({ page }) => {
-  await page.goto('/#pricing');
-  await expect(page).toHaveURL(/pricing$/);
-  await expect(page.getByRole('heading', { name: 'What are you playing?' })).toBeInViewport();
+  // Five loads: the fonts arrive after the first jump and move the page, more
+  // often than not.
+  for (let i = 0; i < 5; i++) {
+    await page.goto('about:blank');
+    await page.goto('/#pricing');
+    await expect(page.locator('#pricing')).toBeInViewport();
+    await page.waitForFunction(() => document.fonts.status === 'loaded');
+    await page.waitForTimeout(400);
+    const top = await page.evaluate(() => document.getElementById('pricing').getBoundingClientRect().top);
+    expect(Math.abs(top), `load ${i}`).toBeLessThan(110);
+  }
 });
 
 // ── What Test Guy found (Dec 30), each as a golfer meets it ──

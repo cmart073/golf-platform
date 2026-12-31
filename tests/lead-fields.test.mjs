@@ -2,7 +2,6 @@
 // Runs the real lead route against an in-memory SQLite built from every
 // migration, and once without the FL-54 migration.
 // Run: node tests/lead-fields.test.mjs
-import { EMPTY, PLAN_IDS, bookingBody } from '../src/lib/booking.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -125,11 +124,11 @@ await t('before the FL-54 migration: booking saves, details go in the notes', as
   if (foundingOpen()) assert.ok(n.includes('[Founding rate 2027]'));
 });
 
-await t('the booking page never sends founding, keeps the one-business-day line', () => {
-  const src = readFileSync(join(root, 'src/pages/Book.jsx'), 'utf8');
-  for (const id of PLAN_IDS) assert.ok(!('founding' in bookingBody({ ...EMPTY, nonprofit: true }, id)), 'form must not send founding');
-  assert.ok(src.includes('I write back within one business day'));
-  assert.ok(src.includes('We\u2019re a nonprofit or park district. {nonprofitLine(id)}'));
+await t('Landing.jsx never sends founding, keeps the one-business-day line', () => {
+  const src = readFileSync(join(root, 'src/pages/Landing.jsx'), 'utf8');
+  assert.ok(!/body\.founding/.test(src), 'form must not send founding');
+  assert.ok(src.includes("I'll email you within one business day"), 'FL-55 decides that line; left alone');
+  assert.ok(src.includes("We're a nonprofit or park district ({nonprofitNote(plan)})"));
   assert.ok(src.includes('Your founding rate of $995 for the 2027 season is noted.'));
   assert.ok(src.includes("'Course name, town'"));
 });
