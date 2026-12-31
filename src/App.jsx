@@ -1,4 +1,6 @@
-import BuddyPage from './pages/BuddyPage.jsx';
+import Groups from './pages/Groups.jsx';
+import Trips from './pages/Trips.jsx';
+import Game from './pages/Game.jsx';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import AdminHome from './pages/AdminHome';
@@ -103,8 +105,10 @@ export default function App() {
 
         {/* Legal */}
         {/* FL-71: pages for buddy searches */}
-        {['/golf-groups', '/skins', '/match-play', '/nassau', '/golf-trips'].map((p) => (
-          <Route key={p} path={p} element={<><PublicBar home /><BuddyPage /></>} />
+        <Route path="/golf-groups" element={<Groups />} />
+        <Route path="/golf-trips" element={<Trips />} />
+        {['/skins', '/match-play', '/nassau'].map((p) => (
+          <Route key={p} path={p} element={<Game />} />
         ))}
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
