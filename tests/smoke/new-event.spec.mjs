@@ -82,7 +82,8 @@ test('N3 the teams can come later', async ({ page }) => {
 test('N4 "Change any of it": team size, start, handicaps and a side game', async ({ page }) => {
   const { course } = await start(page); await row(page, 'Best ball').click(); await expect(page.getByText(/^Teams of 2, the best score on each hole counts/)).toBeVisible();
   await page.getByRole('button', { name: 'Change any of it' }).click(); await pick(page, 'Players on a team', '4'); await pick(page, 'Scores that count on each hole', 'The best 2'); await pick(page, 'How it starts', 'Shotgun');
-  await page.getByRole('button', { name: /^.*Skins/ }).first().click(); await page.getByLabel(/^Use handicaps/).check();
+  await pick(page, 'Side games', 'Wolf'); await expect(page.getByRole('button', { name: 'One phone for all ✓' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Each team' })).toBeDisabled();
+  await pick(page, 'Side games', 'Wolf'); await pick(page, 'Who keeps score', 'Each team'); await pick(page, 'Side games', 'Skins'); await pick(page, 'Handicaps', 'Yes');
   await expect(page.getByText('Teams of 4, the best 2 scores on each hole count, shotgun start, each team scores on its own phone. Games: Stroke play and Skins. With handicaps.')).toBeVisible();
   await where(page, course); await next(page); await page.getByLabel('One team a line').fill('Oak: Ann, Ben, Cy, Di, 6\nElm: Ed, Flo, Gus, Hal, 9'); await make(page);
   const d = await landed(page); const e = d.event; expect([e.team_size, e.balls_counted, e.start_type, e.use_handicaps, JSON.parse(e.enabled_games_json).sort()]).toEqual([4, 2, 'shotgun', 1, ['skins', 'stroke_play']]);
@@ -141,8 +142,8 @@ test("N10 a course we don't have: added by hand, with its pars, nine holes", asy
   await start(page); await next(page); await page.getByLabel('Name of the event').fill('Nine and Dine'); const name = `Elm Hollow ${RUN}${n}`;
   await pick(page, 'Holes', '9 holes'); await page.getByLabel('Course', { exact: true }).fill(name); await row(page, `Look for "${name}" everywhere`).click(); await expect(page.getByText('No course by that name.')).toBeVisible();
   await row(page, `Add "${name}" myself`).click(); await expect(page.getByText("We don't have the pars for this course")).toBeVisible(); await next(page); await expect(page.getByRole('alert').first()).toContainText('Every hole is par 4');
-  await page.getByLabel('Hole 3 par').selectOption('3'); await page.getByLabel('Hole 5 par').selectOption('5'); await expect(page.getByText('Par 36, 9 holes')).toBeVisible(); await next(page); await pick(page, "Who's playing", 'Later'); await make(page);
-  const d = await landed(page); expect(d.holes.map((h) => h.par)).toEqual([4, 4, 3, 4, 5, 4, 4, 4, 4]);
+  await expect(page.getByRole('button', { name: 'It really is all par 4s' })).toBeVisible(); await page.getByLabel('Hole 3 par').selectOption('3'); await page.getByLabel('Hole 5 par').selectOption('5'); await page.getByRole('button', { name: 'Add the hole handicaps' }).click(); for (let h = 1; h <= 9; h++) await page.getByLabel(`Hole ${h} handicap`).fill(String(10 - h)); await expect(page.getByText('Par 36, 9 holes')).toBeVisible(); await next(page); await pick(page, "Who's playing", 'Later'); await make(page);
+  const d = await landed(page); expect(d.holes.map((h) => h.par)).toEqual([4, 4, 3, 4, 5, 4, 4, 4, 4]); expect(d.holes.map((h) => h.hcp_index)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
 });
 
 test("N11 last year's name again: made, with an address of its own", async ({ page }) => {

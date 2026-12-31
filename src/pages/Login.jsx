@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { MANAGE_PATH } from '../../functions/_areas.js';
 import '../scorecard/scorecard.css';
+import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../eventpage/eventpage.css';
 import '../group/group.css';
 
@@ -13,6 +14,7 @@ import '../group/group.css';
 // link opens that card. Whoever runs an event signs in with an email at
 // /manage (Cloudflare Access). A round this phone knows comes first.
 export default function Login() {
+  useEffect(() => guardDoubleTaps(), []); // the next page comes up under the thumb
   usePageTitle('Log in');
   const navigate = useNavigate();
   const [saved] = useState(savedFreeRound);

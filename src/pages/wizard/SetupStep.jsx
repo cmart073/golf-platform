@@ -278,7 +278,7 @@ export default function SetupStep({ data, setData, orgs }) {
 
 // Scorecard review: pars and hole handicaps for the holes this event uses.
 // Changes are saved to the course when the organizer moves to the next step.
-export function CourseCard({ data, setData, lookup, applyTee, runLookup }) {
+function CourseCard({ data, setData, lookup, applyTee, runLookup }) {
   if (!data.coursePars) return <div className="wiz-hint">Loading the scorecard…</div>;
   if (lookup.status === 'looking') return <div className="wiz-hint wiz-looking">Finding the scorecard for {data.courseName}…</div>;
   const holes = data.holes;
@@ -344,7 +344,7 @@ export function CourseCard({ data, setData, lookup, applyTee, runLookup }) {
 
 // Where the card came from, the tee picker, and what to do when the card
 // was not found.
-function ScorecardSource({ data, lookup, applyTee, runLookup }) {
+export function ScorecardSource({ data, lookup, applyTee, runLookup }) {
   if (lookup.status === 'found') {
     const tee = lookup.tees.find((t) => t.key === lookup.teeKey) || lookup.tees[0];
     const from = lookup.source === 'gca' ? 'the course database' : 'OpenStreetMap';

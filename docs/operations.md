@@ -63,6 +63,40 @@ Check: the Cloudflare build and the browser test on `main` are green, then sign 
 - When an answer gets lost on bad signal, the page looks at the event again before it says whether a change went in (`sure` in `useEvent.js`). Loads are counted, so an older one that comes late never lands on a newer one.
 - "Who changed what" shows a deleted team with its players and how many hole scores it had.
 
+### One front door and the group's page (FL-101): release and undo
+Browser and server files: no database change, no new setting, no cost. Release FL-93 and FL-100 first (it uses their buttons and lists), each on its own evening. Release this when no round is live, as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
+
+- `/login` asks for the group code, or takes a pasted scorecard link. A round this phone knows comes first. Organizers have their own button to `/manage`.
+- `/group/<main link key>` is the group's page: the round that's on, past rounds, the season table, the code, and "Start the next round". `/group/<key>/start` picks who's here. A season group whose code has no round yet starts its first one from the code. A Free group and a trip have no next round to start here.
+- The key is the group's main scorecard link, so whoever could score for the whole group can open this page, and nobody else: a playing group's own link or a team's link can't. It is kept out of search and out of the address other sites see, like the scorecard.
+- Starting a round follows the same rules as a rematch: plan, player limit, held groups, 30 changes in 10 minutes. Two presses, or a lost answer and a second press, make one round.
+- With no signal the page shows the phone's last copy and says so.
+
+Check: the Cloudflare build and the browser test on `main` are green, then with a made-up Crew group: type its code at `/login`, open the round, go back to the group's page, start the next round, see last round's names there.
+
+**To undo it, put back the phone part only.** The server part only adds answers the page from before doesn't ask for.
+```
+REL=<the release commit>
+git checkout $REL^ -- src tests/smoke playwright.config.mjs
+git diff --name-only --diff-filter=A $REL^ $REL -- src tests/smoke | xargs git rm -f
+git rm -f tests/group-pages.test.mjs && sed -i 's/ && node tests\/group-pages.test.mjs//' package.json
+npm test && npm run build
+```
+Commit that with its own message and push. Rounds started from the group's page are ordinary rounds and stay. A saved `/group/...` link then says the page isn't found; the scorecard link and the code still work.
+
+### A new event in three questions (FL-103): release and undo
+Browser files, and one line on the server (a new event may bring its start time): no database change, no new setting, no cost. Release FL-93, FL-100 and FL-101 first. Release this as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
+
+- Customers get it at `/manage/wizard` (`src/pages/NewEvent.jsx`): what kind of day, where and when, who's playing. The kind of day sets the rest, one sentence says what, and "Change any of it" opens it. The owner's area keeps the five steps (`EventWizard.jsx`). Both find courses through `src/pages/wizard/useCourse.js`.
+- A new event is never open for scoring. Opening it is its own button on the event page.
+- The question is in the address, so the phone's Back works. The answers stay in that browser tab until the event is made, then they are gone.
+- When an answer gets lost on bad signal, the page looks for what the first press made before it makes anything again (`makeEvent` in `src/newevent/helpers.js`). So one event, and its teams once.
+- The web address comes from the name. If this organization has it already, a number is added.
+
+Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: make a made-up scramble with a pasted list, see its teams and starting holes on the event page, delete it.
+
+**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. Customers get the five steps again. Events made with the new page are ordinary events and stay.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|

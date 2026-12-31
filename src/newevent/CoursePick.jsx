@@ -1,8 +1,8 @@
 // FL-103: the course, in one box. What's typed looks through the saved
 // courses at once; a press looks in the course database.
-import React from 'react';
+import React, { useEffect } from 'react';
 import { List, Row } from '../eventpage/ui.jsx';
-import { CourseCard } from '../pages/wizard/SetupStep.jsx';
+import Pars from './Pars.jsx';
 import { allParsDefault, totalPar } from '../../functions/_setup_checks.js';
 
 const where = (c) => [c.city, c.state].filter(Boolean).join(', ') || undefined;
@@ -12,9 +12,12 @@ export default function CoursePick({ data, setData, course: c, error, open, setO
   const typed = c.nameQuery.trim();
   const near = c.courseMode === 'near' && c.searchedAt;
 
+  const looking = !data.coursePars || c.lookup.status === 'looking';
+  const guess = !!data.coursePars && allParsDefault(data.coursePars, data.holes) && !data.parsConfirmed;
+  // Typing the pars in: they stay open after the first one is changed.
+  useEffect(() => { if (data.courseId && !looking && guess) setOpen(true); }, [data.courseId, looking, guess]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (data.courseId) {
-    const looking = !data.coursePars || c.lookup.status === 'looking';
-    const guess = data.coursePars && allParsDefault(data.coursePars, data.holes) && !data.parsConfirmed;
     const change = () => { c.dropCourse(); setOpen(false); };
     return (
       <>
@@ -27,7 +30,7 @@ export default function CoursePick({ data, setData, course: c, error, open, setO
           {!looking && !guess && <button type="button" className="gh-text" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the pars' : 'See the pars'}</button>}
         </div>
         {error && <p className="ev-err" role="alert">{error}</p>}
-        {!looking && (open || guess) && <CourseCard data={data} setData={setData} lookup={c.lookup} applyTee={c.applyTee} runLookup={c.runLookup} />}
+        {!looking && (open || guess) && <Pars data={data} setData={setData} course={c} />}
       </>
     );
   }

@@ -10,19 +10,19 @@ import { AREA } from '../area.js';
 import { api } from '../api';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { validateSetup, formatTeeTime } from '../../functions/_setup_checks.js';
-import { planInfo, countPlayers, playersNote, playersUpgrade, formatReasons, outingNote, teamCapFor, OUTING_PRESETS } from '../../functions/_plan_limits.js';
+import { planInfo, countPlayers, playersNote, playersUpgrade, formatReasons, outingNote, OUTING_PRESETS } from '../../functions/_plan_limits.js';
 import AgreeLine from '../components/AgreeLine.jsx';
 import PlanLimitNote from '../components/PlanLimitNote.jsx';
 import { GuideToggle } from '../components/GameGuide.jsx';
-import FormatStep from './wizard/FormatStep.jsx';
 import { placeStarts } from './wizard/RosterStep.jsx';
 import { useCourse } from './wizard/useCourse.js';
+import Change from '../newevent/Change.jsx';
+import { Pick } from '../newevent/Pick.jsx';
 import CoursePick from '../newevent/CoursePick.jsx';
 import { applyKind, kinds, makeEvent, nextSaturday, rosterRows, setupWords, slugOf, today } from '../newevent/helpers.js';
 import { List, Row } from '../eventpage/ui.jsx';
 import { count, listNames } from '../eventpage/helpers.js';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
-import '../styles/wizard-v3.css';
 import '../scorecard/scorecard.css';
 import '../eventpage/eventpage.css';
 import '../group/group.css';
@@ -39,12 +39,6 @@ const EMPTY = {
 const KEEP = 'fw-new-event';
 const kept = () => { try { return JSON.parse(sessionStorage.getItem(KEEP)) || null; } catch { return null; } };
 const keep = (d) => { try { if (d) sessionStorage.setItem(KEEP, JSON.stringify(d)); else sessionStorage.removeItem(KEEP); } catch { /* private window */ } };
-
-const Pick = ({ label, options, value, onPick }) => (
-  <div className="sc-pick" role="group" aria-label={label}>
-    {options.map(([v, words, off]) => <button key={String(v)} type="button" className={v === value ? 'on' : ''} aria-pressed={v === value} disabled={off} onClick={() => onPick(v)}>{words}{v === value ? ' ✓' : ''}</button>)}
-  </div>
-);
 
 export default function NewEvent() {
   const [params, setParams] = useSearchParams();
@@ -187,7 +181,6 @@ export default function NewEvent() {
     <Row key={p.id} title={p.title} note={locked(p) ? `${p.note}. Comes with the Outing plan` : p.note} mark={data.preset === p.id ? 'y' : ''} end={<span />}
       aria-pressed={data.preset === p.id} onClick={() => pickKind(p)} />
   );
-  const cap = teamCapFor(plan, { format_preset: data.preset, games: data.enabled_games });
   const nameless = !solo && data.scoring_mode !== 'single' && plan.id !== 'group_free' ? roster.filter((r) => !r.players.length).map((r) => r.team_name) : [];
 
   return (
@@ -216,18 +209,7 @@ export default function NewEvent() {
               <button type="button" className="gh-text" aria-expanded={change} onClick={() => setChange(!change)}>{change ? 'Done changing' : 'Change any of it'}</button>
             </div>
             {data.rules_key && !change && <GuideToggle key={data.rules_key} guideKey={data.rules_key} label="How it's played" skinsCarryover={data.skins_carryover !== false} />}
-            {change && (
-              <div className="ne-change">
-                <div className="gh-label">Players on a team</div>
-                <Pick label="Players on a team" value={Number(data.team_size)} onPick={(v) => set({ team_size: v })} options={[1, 2, 3, 4].map((n) => [n, n === 1 ? 'Just one' : `${n}`, cap != null && n > cap && n !== Number(data.team_size)])} />
-                {data.balls_counted && !solo && <><div className="gh-label">Scores that count on each hole</div>
-                  <Pick label="Scores that count on each hole" value={Number(data.balls_counted)} onPick={(v) => set({ balls_counted: v })} options={[1, 2, 3].filter((n) => n < Math.max(2, Number(data.team_size))).map((n) => [n, n === 1 ? 'The best one' : `The best ${n}`])} /></>}
-                <div className="gh-label">How it starts</div>
-                <Pick label="How it starts" value={data.start_type} onPick={(v) => set({ start_type: v })} options={[['shotgun', 'Shotgun', plan.group && data.start_type !== 'shotgun'], ['tee_times', 'Tee times'], ['standard', 'Everyone off hole 1']]} />
-                {plan.group && <p className="ev-soft">Shotgun starts and bigger teams come with the Outing plan.</p>}
-                <FormatStep data={data} setData={setData} />
-              </div>
-            )}
+            {change && <Change data={data} set={set} plan={plan} />}
           </>
         )}
 

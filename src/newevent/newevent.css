@@ -5,9 +5,15 @@
 .ne .ev-field.bad input { border-color: var(--bad); }
 .ne-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
 .ne-check { background: var(--amber); }
-.ne-change { margin-top: 4px; padding: 4px 0 8px; }
-.ne-change .wiz-section { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.ne-change .wiz-section-head { display: none; }
+.ne-change { margin-bottom: 8px; }
+.ne-pars { margin: 12px 0; }
+.ne-pars input { width: 100%; min-height: 44px; margin-top: 4px; border: 1.5px dashed var(--edge); border-radius: 10px; background: transparent; color: var(--ink); font: 400 16px/1 var(--font-body); text-align: center; }
+.ne .guide-toggle { margin-top: 0; }
+.ne .guide-toggle-btn { min-height: 48px; padding: 0; color: var(--deep); font: 600 16px/1.2 var(--font-body); text-align: left; }
+.ne .wiz-source { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.ne .wiz-source select { min-height: 48px; font-size: 16px; max-width: 100%; }
+.ne .wiz-cand { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ne .wiz-chip { min-height: 48px; padding: 8px 16px; border: 1.5px solid var(--edge); border-radius: 24px; background: #fff; color: var(--ink); font: 500 16px/1.2 var(--font-body); }
 .ne-more { margin: 10px 0; }
 .ne-more summary { min-height: 48px; display: flex; align-items: center; color: var(--deep); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ne-more label { cursor: pointer; }

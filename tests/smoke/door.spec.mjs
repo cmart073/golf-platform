@@ -104,13 +104,14 @@ test('H6 another course with its pars, nine holes, and strokes', async ({ page }
   const c = await newRound(page); expect(c.holes).toHaveLength(9); expect(c.holes[0].par).toBe(5); expect(c.teams.find((t) => t.team_name === 'Dave').handicap_strokes).toBe(3);
 });
 
-test('H7 no signal: the group page opens from the phone and says so; a start says so and works once it is back', async ({ page, context: phone }) => {
-  await page.unrouteAll(); // the browser can't keep the page for later while a test is in between
+test('H7 no signal: the group page opens from the phone and says so; a start says so and works once it is back', async ({ browser }) => {
+  // A phone of its own: a page a test has looked into can't keep a copy for later.
+  const phone = await browser.newContext(); const page = await phone.newPage();
   const g = await group('crew', [{ players: FOUR, scores: [4, 5, 5, 5], status: 'completed' }]); await page.goto(`/group/${g.last.scorer_token}`); await expect(page.getByRole('heading', { name: 'Mike won' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 }).toBe(true); await page.reload(); await expect(page.getByRole('heading', { name: 'Mike won' })).toBeVisible(); await sleep(800);
   await phone.setOffline(true); await page.reload(); await expect(page.getByRole('heading', { name: 'Mike won' })).toBeVisible({ timeout: 15000 }); await expect(page.getByText('This is the copy on your phone.')).toBeVisible();
   await page.getByRole('link', { name: 'Start the next round' }).click(); await page.getByRole('button', { name: 'Start our round' }).click(); await expect(page.getByRole('alert')).toContainText('No signal');
-  await phone.setOffline(false); await sleep(600); await page.getByRole('button', { name: 'Start our round' }).click(); await newRound(page);
+  await phone.setOffline(false); await sleep(600); await page.getByRole('button', { name: 'Start our round' }).click(); await newRound(page); await phone.close();
 });
 
 test('H8 a Free group and a trip have no next round here, and say what there is', async ({ page }) => {
@@ -133,4 +134,13 @@ test('H10 fits a phone: nothing sideways, a thumb can hit it all, also at 320 wi
     bad.push(...await page.evaluate((at) => { const out = []; if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push(`${at} sideways`); for (const b of document.querySelectorAll('.evp button, .evp a.sc-btn, .evp .ev-row')) { const r = b.getBoundingClientRect(); if (r.width && (r.height < 44 || r.width < 44) && !b.classList.contains('gh-text')) out.push(`${at} small: ${b.innerText.slice(0, 30)} ${Math.round(r.width)}x${Math.round(r.height)}`); } return out; }, `${width} ${path.replace(g.last.scorer_token, 'x')}`));
   }
   expect(bad).toEqual([]);
+});
+
+test('H11 a double tap on the way in only opens the card: no score, no other hole', async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR, scores: [4, 5, 5, 5], upTo: 3 }]);
+  const twice = async (thing) => { const b = await thing.boundingBox(); const at = [b.x + b.width / 2, b.y + b.height / 2]; await page.touchscreen.tap(...at); await sleep(200); await page.touchscreen.tap(...at); await sleep(700); };
+  const same = async (what) => { await expect(onHole(page, 4), what).toBeVisible({ timeout: 15000 }); expect((await context(g.last.scorer_token)).teams.map((t) => Object.keys(t.scores || {}).length), what).toEqual([3, 3, 3, 3]); };
+  await signIn(page, g.code); await twice(page.getByRole('link', { name: 'Keep scoring' })); await same('from the group page');
+  await page.goto('/login'); await twice(page.getByRole('link', { name: 'Keep scoring' })); await same('from the door');
+  await page.goto(`/group/${g.last.scorer_token}`); await expect(page.getByRole('region', { name: 'On now' })).toBeVisible();
 });

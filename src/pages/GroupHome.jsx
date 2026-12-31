@@ -1,6 +1,6 @@
 // FL-101: a golf group's own page, where its code leads. The round that's on
 // comes first, and the big button follows the week.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -13,6 +13,7 @@ import { List, Row, copy, useAsk } from '../eventpage/ui.jsx';
 import { count } from '../eventpage/helpers.js';
 import { useGroup, knownCode } from '../group/useGroup.js';
 import { holesIn, leaderLine, wonLine } from '../group/helpers.js';
+import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
 import '../eventpage/eventpage.css';
 import '../group/group.css';
@@ -32,6 +33,7 @@ const day = (d) => (d ? shortDate(d) : '');
 const place = (r) => [day(r.date), r.course].filter(Boolean).join(', ');
 
 export default function GroupHome() {
+  useEffect(() => guardDoubleTaps(), []); // the next page comes up under the thumb
   const { token } = useParams();
   const { data, error, old, load } = useGroup(token);
   const { ask, asking } = useAsk();

@@ -12,6 +12,7 @@ import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
 import { GAMES, FEW, canSplit, fours, splitTitle, toggleGame } from '../group/helpers.js';
 import { GroupTrouble } from './GroupHome.jsx';
+import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
 import '../eventpage/eventpage.css';
 import '../group/group.css';
@@ -55,6 +56,7 @@ function Form({ first, group, plan, start, back, send }) {
   const [holes, setHoles] = useState(start.holes);
   const [split, setSplit] = useState(true);
   const [busy, setBusy] = useState(false); const [wrong, setWrong] = useState('');
+  useEffect(() => guardDoubleTaps(), []); // the next page comes up under the thumb
   useEffect(() => { setWrong(''); }, [on, games, course, holes, fresh]);
 
   const flip = (n) => setOn(on.includes(n) ? on.filter((x) => x !== n) : [...on, n]);

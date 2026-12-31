@@ -20,7 +20,7 @@ test.afterAll(cleanup);
 
 // Someone who runs one organization, with one saved course (par 71).
 async function start(page, { plan, holes = 18 } = {}) {
-  n += 1; const tag = `new${test.info().workerIndex}x${n}`;
+  n += 1; const tag = `pic${test.info().workerIndex}x${n}`;
   const org = await seedOrg(tag, { plan }); await must('POST', '/owner/api/members', { body: { org_id: org.id, email: who } });
   const course = `Willow ${tag} ${RUN}`;
   await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: course, city: 'Springfield', state: 'IL', holes: HOLES.slice(0, holes), pars: Object.fromEntries(HOLES.slice(0, holes).map((h) => [h.hole_number, h.hole_number === 2 ? 3 : 4])), force_new: true } });
@@ -51,7 +51,7 @@ const names = (d) => d.teams.map((t) => t.team_name).sort();
 const shot = async (page, name) => { await sleep(400); const b = (await page.screenshot({ type: 'jpeg', quality: 40, scale: 'css', fullPage: true })).toString('base64'); for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name} ${i / 6000} ${b.slice(i, i + 6000)}`); };
 test('P2 new event pictures', async ({ page }) => {
   const { course } = await start(page); await shot(page, 'new1'); await row(page, 'More formats').click(); await shot(page, 'new1-more'); await page.getByRole('button', { name: 'Change any of it' }).click(); await shot(page, 'new1-change'); await next(page); await next(page); await shot(page, 'new2-bad');
-  await page.getByLabel('Name of the event').fill('Riverbend Scramble'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 12)); await shot(page, 'new2-search'); await row(page, course).click(); await expect(page.getByText('Par 71, 18 holes')).toBeVisible(); await page.getByLabel(/time$/).fill('09:00'); await shot(page, 'new2'); await page.getByRole('button', { name: 'See the pars' }).click(); await shot(page, 'new2-pars');
+  await page.getByLabel('Name of the event').fill('Riverbend Scramble'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 12)); await shot(page, 'new2-search'); await row(page, course).click(); await expect(page.getByText('Par 71, 18 holes')).toBeVisible(); await page.getByLabel(/time$/).fill('09:00'); await shot(page, 'new2'); await page.getByRole('button', { name: 'See the pars' }).click(); await shot(page, 'new2-pars'); await page.getByRole('button', { name: 'Add the hole handicaps' }).click(); await shot(page, 'new2-hcp');
   await next(page); await page.getByLabel('One team a line').fill('Magnolia: Mike, Dave, Tom, Joe\nCypress: Cal, Dee, Ray, Lou\nRedbud\nHickory: Ann, Ben'); await shot(page, 'new3'); await pick(page, "Who's playing", 'Type them in'); await shot(page, 'new3-type');
   await page.setViewportSize({ width: 1200, height: 800 }); await shot(page, 'new3-wide'); await page.goBack(); await shot(page, 'new2-wide'); await page.goForward(); await pick(page, "Who's playing", 'Paste a list'); await make(page); await landed(page); await sleep(800); await page.setViewportSize({ width: 412, height: 839 }); await shot(page, 'made');
 });
