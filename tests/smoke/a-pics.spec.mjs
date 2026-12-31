@@ -1,11 +1,15 @@
-// THROWAWAY: pictures of the start page. Fails on purpose so GitHub keeps them.
+// THROWAWAY: pictures of the start page. Printed in the run's log.
 import { test, expect } from '@playwright/test';
 import { RUN, testIp, checkServer, siteHeader } from './helpers.mjs';
 test.beforeAll(checkServer);
 for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
   test(`pics ${w}`, async ({ page }, info) => {
     test.setTimeout(120000);
-    const snap = async (n, fullPage = true) => { await page.waitForTimeout(400); await page.screenshot({ path: info.outputPath(`${w}-${n}.png`), fullPage }); };
+    const snap = async (n, fullPage = true) => {
+      await page.waitForTimeout(400);
+      const b = (await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', fullPage })).toString('base64');
+      for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${w}-${n} ${i / 6000} ${b.slice(i, i + 6000)}`);
+    };
     await siteHeader(page, 'CF-Connecting-IP', testIp());
     await page.setViewportSize({ width: w, height: h });
     await page.goto('/start'); await snap('1-first-screen', false); await snap('2-form');
@@ -27,6 +31,5 @@ for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
     const req = page.locator('form.lp-book-form input[required]');
     for (let i = 0; i < await req.count(); i++) await req.nth(i).fill((await req.nth(i).getAttribute('type')) === 'email' ? `zz-smoke-pics${w}-${RUN}@example.com` : 'zz pics');
     await page.getByRole('button', { name: 'Get started' }).click(); await page.getByRole('heading', { name: /You’re in/ }).waitFor(); await snap('11-trip', false);
-    expect('pictures').toBe('kept');
   });
 }
