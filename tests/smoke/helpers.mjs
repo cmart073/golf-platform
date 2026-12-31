@@ -90,10 +90,11 @@ export async function cleanup() {
 // Adds a header to this site's own requests only. page.setExtraHTTPHeaders
 // would also put it on cross-site requests (Google Fonts), which then fail
 // their CORS check and log console errors a real visitor never sees.
+// It falls back, not on, so an answer a test made up earlier still counts.
 export async function siteHeader(page, name, value) {
   const origin = new URL(BASE).origin;
   await page.route((url) => url.origin === origin, (route) =>
-    route.continue({ headers: { ...route.request().headers(), [name.toLowerCase()]: value } }));
+    route.fallback({ headers: { ...route.request().headers(), [name.toLowerCase()]: value } }));
 }
 
 export function watchErrors(page, allow = []) {
@@ -107,6 +108,62 @@ export function watchErrors(page, allow = []) {
     problems.push(`console: ${text}`);
   });
   return { check: () => expect(problems, problems.join('\n')).toEqual([]) };
+}
+
+// Every word on the page can be read against what's behind it (4.5 to 1, or
+// 3 to 1 when it's large). Answers the ones that can't.
+export function unreadable(page) {
+  return page.evaluate(() => {
+    const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m.length < 4 ? [...m, 1] : m; };
+    const lum = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const over = (top, under) => top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3]));
+    const behind = (el) => {
+      const layers = [];
+      for (let e = el; e; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.backgroundImage !== 'none') return null; // a picture or a fade: look at it by eye
+        const c = rgb(s.backgroundColor);
+        if (c[3]) layers.push(c);
+        if (c[3] === 1) break;
+      }
+      return layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255]);
+    };
+    const bad = new Set();
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const el = walk.currentNode.parentElement; const text = walk.currentNode.textContent.trim();
+      if (!text || !el.checkVisibility({ visibilityProperty: true }) || el.closest('script, style, noscript')) continue;
+      const bg = behind(el); if (!bg) continue;
+      const s = getComputedStyle(el); const fg = over(rgb(s.color), bg);
+      const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+      const large = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.6 && Number(s.fontWeight) >= 700);
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      if (ratio < (large ? 3 : 4.5)) bad.add(`${text.slice(0, 40)}: ${ratio.toFixed(1)}`);
+    }
+    return [...bad];
+  });
+}
+
+// FL-96: books a plan on the real page the way a buyer would: only the boxes
+// that aren't marked optional, through one step or two. before: what else to
+// do on step 1. run: the tag in the names and the email.
+export async function bookPlan(page, plan, tag, link = `/book?plan=${plan}`, { before, run = RUN } = {}) {
+  await page.goto(link);
+  const send = page.locator('form.s-form button[type="submit"]');
+  await send.waitFor();
+  await before?.();
+  for (let step = 1; step <= 2; step++) {
+    for (const box of await page.locator('form.s-form .s-f').all()) {
+      if (/\(optional\)/.test(await box.locator('label').innerText())) continue;
+      const input = box.locator('input, textarea');
+      const type = await input.getAttribute('type');
+      await input.fill(type === 'email' ? `zz-smoke-${tag}-${run}@example.com` : type === 'tel' ? '3095550100' : `zz-smoke ${tag} ${run}`);
+    }
+    const more = /^Next/.test(await send.innerText());
+    await send.click();
+    if (!more) return;
+    await page.getByRole('heading', { name: 'Where do I reach you?' }).waitFor();
+  }
 }
 
 // FL-93: the group's card is open on this hole, ready for a score.

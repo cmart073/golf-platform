@@ -37,6 +37,16 @@ t('expired and junk values are dropped', () => {
   saveHeldStart({ token: 'x'.repeat(31) }, s);
 });
 
+// FL-94: booking and starting are two pages, so a browser that stores nothing
+// still has to get from one to the other.
+t('with storage blocked the link still reaches the start page, and is cleared', () => {
+  saveHeldStart({ token: TOKEN, plan: 'crew', name: 'Crew' });
+  assert.equal(readHeldStart().token, TOKEN);
+  assert.equal(readHeldStart(null, Date.now() + HELD_MAX_MS + 1), null, 'still expires');
+  clearHeldStart();
+  assert.equal(readHeldStart(), null);
+});
+
 t('sessionStorage only, cleared on start and on a used link', () => {
   const lib = readFileSync(new URL('../src/lib/heldStart.js', import.meta.url), 'utf8');
   assert.match(lib, /sessionStorage/);
@@ -44,10 +54,11 @@ t('sessionStorage only, cleared on start and on a used link', () => {
   const fs = readFileSync(new URL('../src/components/FreeStart.jsx', import.meta.url), 'utf8');
   assert.match(fs, /clearHeldStart\(\);\n\s+saveFreeRound\(r\)/);
   assert.match(fs, /status === 410\) clearHeldStart\(\)/);
-  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
-  assert.match(landing, /saveHeldStart\(\{ token/);
-  assert.match(landing, /readHeldStart\(\)/);
-  assert.match(landing, /REPEAT_NOTE/);
+  const book = readFileSync(new URL('../src/pages/Book.jsx', import.meta.url), 'utf8');
+  assert.match(book, /saveHeldStart\(\{ token/);
+  assert.match(book, /useState\(readHeldStart\)/);
+  assert.match(book, /start_note === 'repeat'/);
+  assert.match(readFileSync(new URL('../src/pages/Start.jsx', import.meta.url), 'utf8'), /readHeldStart\(\)/);
 });
 
 t('repeat booking: start_note, same reply whether or not a group exists', () => {

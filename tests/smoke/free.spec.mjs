@@ -1,4 +1,4 @@
-// FL-39: a Free group starts from the home page with no email, keeps its
+// FL-39: a Free group starts from the start page with no email, keeps its
 // code, sees the 72-hour line, and the upgrade panel opens.
 import { test, expect } from '@playwright/test';
 import { RUN, testIp, checkServer, call, must, cleanup, trackEvent, watchErrors, siteHeader } from './helpers.mjs';
@@ -9,18 +9,16 @@ test.afterAll(cleanup);
 test('free start, score, 72-hour line, upgrade panel', async ({ page }) => {
   const errs = watchErrors(page);
   await siteHeader(page, 'CF-Connecting-IP', testIp());
-  await page.goto('/?plan=free#book');
-  await expect(page.getByText('Free rounds disappear 72 hours after the last score')).toBeVisible({ timeout: 15000 });
-  await page.getByLabel('You *', { exact: true }).fill('zz-smoke Mike');
-  await page.getByLabel('Your buddy *', { exact: true }).fill('zz-smoke Dave');
+  await page.goto('/start');
+  await expect(page.getByText('deleted 72 hours after the last score')).toBeVisible({ timeout: 15000 });
+  await page.getByLabel('You', { exact: true }).fill('zz-smoke Mike');
+  await page.getByLabel('Your buddy', { exact: true }).fill('zz-smoke Dave');
+  await page.getByText('Course, holes, strokes and group name').click();
   await page.getByLabel('Group name (optional)').fill(`zz-smoke free ${RUN}`);
   await page.getByRole('button', { name: 'Start our round' }).click();
-  // FL-72: the ready screen leads with the scorecard; the code is under More.
+  // The ready screen leads with the scorecard; the code is in the open (FL-94).
   await expect(page.getByRole('link', { name: 'Open the scorecard' })).toBeVisible({ timeout: 15000 });
-  await page.locator('details.fs-more > summary').click();
-  const code = page.getByLabel('Your group code');
-  await expect(code).toBeVisible({ timeout: 15000 });
-  await expect(code).toHaveValue(/^[a-z]+-[a-z]+-[a-z]+-[0-9]{2}$/);
+  await expect(page.locator('.s-code')).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-[0-9]{2}$/);
 
   const link = await page.locator('a[href*="/match/"]').first().getAttribute('href');
   const tok = String(link || '').split('/match/').pop().split(/[?#]/)[0];

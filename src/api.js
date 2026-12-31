@@ -18,17 +18,6 @@ function reauthArea() {
   }
 }
 
-// A failed call looks the same whether the session ran out (the sign-in page is
-// on another address, which a page may not read) or there is no signal. Asking
-// once without following a redirect tells them apart. With no signal the page
-// must stay: a reload would leave the organizer with a blank screen.
-async function reauthIfSignedOut() {
-  try {
-    const res = await fetch(`${AREA_API}/me`, { redirect: 'manual', cache: 'no-store' });
-    if (res.type === 'opaqueredirect' || res.status === 401) reauthArea();
-  } catch { /* no signal */ }
-}
-
 // Errors carry the HTTP status so the offline queue can tell a refusal
 // (like a locked card, 403) from a network problem worth retrying.
 function httpError(message, status, data = null) {
@@ -61,7 +50,7 @@ export async function request(path, { onReply, ...options } = {}) {
   } catch (err) {
     // Without an Access session the area's API redirects to the Access sign-in
     // page on another origin, which fetch reports as a network error.
-    if (signedIn) reauthIfSignedOut();
+    if (signedIn) reauthArea();
     throw err;
   }
   if (signedIn && (res.status === 401 || res.redirected)) reauthArea();
@@ -119,7 +108,9 @@ export const api = {
   // Public - a Free group starts its own round
   startFreeRound: (body) => request('/api/public/start-round', { method: 'POST', body: JSON.stringify(body) }),
   // FL-72: saved courses a Free start can pick (our own list only).
-  searchCourses: (q) => request(`/api/public/courses?q=${encodeURIComponent(q)}`),
+  // (its own name: a second searchCourses further down used to win, so the
+  // start form never found a course)
+  findSavedCourses: (q) => request(`/api/public/courses?q=${encodeURIComponent(q)}`),
   // Public - a Free group asks to upgrade from its season page (FL-15)
   requestUpgrade: (orgSlug, body) => request(`/api/public/org/${encodeURIComponent(orgSlug)}/upgrade-request`, { method: 'POST', body: JSON.stringify(body) }),
   // Public - a Free group gets back to its round with its group code (FL-14)
@@ -212,7 +203,7 @@ export const api = {
   updateStartingHole: (eventId, teamId, starting_hole) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/starting-hole`, { method: 'PATCH', body: JSON.stringify({ starting_hole }) }),
   patchEventHoles: (eventId, holes) => request(`${AREA_API}/events/${eventId}/holes`, { method: 'PATCH', body: JSON.stringify({ holes }) }),
   updateHoleTee: (eventId, holeNumber, tee) => request(`${AREA_API}/events/${eventId}/holes/${holeNumber}/tee`, { method: 'PATCH', body: JSON.stringify({ tee }) }),
-  deleteTeam: (eventId, teamId) => request(`${AREA_API}/events/${eventId}/teams/${teamId}/delete`, { method: 'DELETE' }),
+  deleteTeam: (eventId, teamId) => request(`${AREA_API}/events/${eventId}/teams/${teamId}`, { method: 'DELETE' }),
   updateTeam: (eventId, teamId, body) => request(`${AREA_API}/events/${eventId}/teams/${teamId}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   // Signed in - Sponsors
@@ -234,10 +225,6 @@ export const api = {
   setAdminMulligan: (eventId, body) => request(`${AREA_API}/events/${eventId}/jeff-martin/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Public - Match Scorer (single scorecard for whole group)
-  // FL-101: the group's own page, and its next round.
-  getGroup: (scorerToken) => scoreRequest(`/api/score/match/${scorerToken}/group`),
-  startGroupRound: (scorerToken, body) => request(`/api/score/match/${scorerToken}/group`, { method: 'POST', body: JSON.stringify(body) }),
-  startFirstRound: (body) => request('/api/public/group-start', { method: 'POST', body: JSON.stringify(body) }),
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
   matchRound: (scorerToken, action, extra = {}) => scoreRequest(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }).then((r) => r.data),
   // FL-21: points tally values (paid groups)

@@ -2,7 +2,7 @@
 // uses it: everything from the scorecard link, no organizer sign-in. Phone
 // size. Checks what the screen shows and what the server saved.
 import { test, expect } from '@playwright/test';
-import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader, onHole, tapScores } from './helpers.mjs';
+import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader, bookPlan, onHole, tapScores } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -26,27 +26,19 @@ async function noWrongWords(page) {
 // Books a Trip pass on the real form and starts Day 1 from it.
 async function bookTrip(page, tag, names, { teams = true } = {}) {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
-  await page.goto('/?plan=trip#book');
-  const form = page.locator('form.lp-book-form');
-  await expect(form.locator('input[name="plan"][value="trip"]')).toBeChecked();
-  const required = form.locator('input[required]');
-  for (let i = 0; i < await required.count(); i++) {
-    const type = (await required.nth(i).getAttribute('type')) || 'text';
-    await required.nth(i).fill(type === 'email' ? `zz-smoke-${tag}-${RUN}@example.com` : `zz-smoke ${tag} ${RUN}`);
-  }
-  await form.getByRole('button', { name: 'Get started' }).click();
-  await expect(page.getByText('Your group can play now')).toBeVisible({ timeout: 15000 });
-  for (let i = 4; i < names.length; i++) await page.getByRole('button', { name: 'Add a player' }).click();
+  await bookPlan(page, 'trip', tag);
+  await expect(page.getByRole('heading', { name: 'You’re in. Play today if you want.' })).toBeVisible({ timeout: 15000 });
+  for (let i = 2; i < names.length; i++) await page.getByRole('button', { name: 'Add a player' }).click();
   for (let i = 0; i < names.length; i++) {
-    await page.getByLabel(['You *', 'Your buddy *', 'Third player (optional)', 'Fourth player (optional)'][i] || `Player ${i + 1} (optional)`, { exact: true }).fill(names[i]);
+    await page.getByLabel(['You', 'Your buddy'][i] || `Player ${i + 1} (optional)`, { exact: true }).fill(names[i]);
   }
   if (teams) {
-    await page.getByLabel('Play as teams (scramble)').check();
-    await page.getByLabel('Team size').selectOption('4');
+    await page.getByLabel('Teams of 4').check();
   }
-  await page.locator('label', { hasText: /^Holes/ }).locator('select').selectOption('9');
+  await page.getByText('Course, holes, strokes and group name').click();
+  await page.getByLabel('9', { exact: true }).check();
   await page.getByRole('button', { name: 'Start our round' }).click();
-  await expect(page.getByText("You're on the tee.")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'You’re on the tee' })).toBeVisible({ timeout: 15000 });
 }
 
 async function openCard(page) {
@@ -77,7 +69,7 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
   test.setTimeout(180000);
   const errs = watchErrors(page);
   await bookTrip(page, 'trip4', NAMES);
-  expect.soft(await page.locator('.lp-book-done').first().innerText()).not.toMatch(WRONG);
+  expect.soft(await page.locator('main').innerText()).not.toMatch(WRONG);
   const day1 = await openCard(page);
   const teams = roster(day1);
   expect(teams['Team 1']).toEqual(NAMES.slice(0, 4));
@@ -162,8 +154,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await siteHeader(phone2, 'CF-Connecting-IP', testIp());
   await phone2.goto('/login');
   await phone2.getByPlaceholder('maple-birdie-river-47').fill(code);
-  await phone2.getByRole('button', { name: 'Find my rounds' }).click();
-  await phone2.getByRole('link', { name: 'Keep scoring' }).click();
+  await phone2.getByRole('button', { name: 'Go to my round' }).click();
   await expect(onHole(phone2, 1)).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
   await expect(phone2.locator('.ms-group-code strong')).toHaveText(code);

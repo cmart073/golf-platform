@@ -5,11 +5,11 @@
 // Every miss gets the same answer, and lookups are rate limited.
 import { json, err } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
-import { orgByCode } from '../../_group_code.js';
-import { planInfo } from '../../_plan_limits.js';
-import { groupRounds } from '../../_group_home.js';
+import { normalizeCode, looksLikeCode, hashCode, GROUP_PLAN_SQL } from '../../_group_code.js';
+import { GROUP_PLAN_IDS, planFor } from '../../_season.js';
+import { freeStatus } from '../../_free_retention.js';
 
-const MISS = 'No round uses that code. Free codes stop 72 hours after the last score. You can paste your scorecard link here instead.';
+const MISS = "We couldn't find that code. Check the spelling, or open your saved scorecard link.";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -24,21 +24,43 @@ export async function onRequestPost(context) {
   const site = await hit(db, 'glogin:all', 1000, 86400);
   if (!site.allowed) return err('Log in is busy right now. Please try again later, or open your saved scorecard link.', 429);
 
-  const org = await orgByCode(db, body.code);
+  const code = normalizeCode(body.code);
+  if (!looksLikeCode(code)) return err(MISS, 404);
+
+  let org;
+  try {
+    org = await db.prepare(
+      `SELECT id, slug, name, group_plan FROM organizations WHERE access_code_hash = ? AND ${GROUP_PLAN_SQL}`
+    ).bind(await hashCode(code), ...GROUP_PLAN_IDS).first();
+  } catch {
+    org = null; // code column not there yet
+  }
   if (!org) return err(MISS, 404);
 
-  // The round that's on, else the next one, else the newest (never a Free
-  // round past its 72 hours). The group's page (FL-101) opens the same one.
-  const plan = planInfo(org.group_plan);
-  const [round] = await groupRounds(db, org.id, plan);
+  // FL-19: skip rounds already past their 72 hours.
+  const { results: rounds } = await db.prepare(
+    `SELECT id, slug, scorer_token, status, round_number FROM events
+      WHERE org_id = ? AND scorer_token IS NOT NULL
+      ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC
+      LIMIT 10`
+  ).bind(org.id).all();
+  // FL-86: days an organizer added ahead of time open in playing order, not
+  // the last one made first.
+  const trip = !!planFor(org.group_plan).trip;
+  if (trip) rounds?.sort((a, b) => (a.status === 'draft' && b.status === 'draft' ? (a.round_number || 1) - (b.round_number || 1) : 0));
+  let round = null;
+  for (const r of rounds || []) {
+    let st = { free: false };
+    try { st = await freeStatus(db, r); } catch { st = { free: false }; }
+    if (!(st.free && st.expired)) { round = r; break; }
+  }
   const seasonUrl = `/o/${org.slug}/season`;
   if (!round) {
     // FL-52: a paid group whose rounds were made in admin (team links, no
     // group scorer link) still gets in: its season page, and a note to ask
     // the organizer for today's card. Free keeps its own answer (FL-19).
     if (org.group_plan !== 'group_free') {
-      // FL-101: a season group can start its first round from its code.
-      return json({ ok: true, group: org.name, status: null, scorer_url: null, season_url: plan.trip ? null : seasonUrl, can_start: !plan.trip });
+      return json({ ok: true, group: org.name, status: null, scorer_url: null, season_url: trip ? null : seasonUrl });
     }
     return err('Your group has no rounds right now. Start a new one free on the home page.', 404);
   }
