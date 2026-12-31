@@ -192,8 +192,9 @@ for (const kind of ALL) {
     test(`U3 ${kind}: the other phone scored after the tap: Undo can't take that away`, async ({ phones }) => {
       const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
       await a.open(); await b.open();
+      const blind = a.air.rule((r) => /\/context$/.test(r.path), 'cut'); // it can't see the 7 yet
       await a.save(1, 5); await b.save(1, 7);
-      await a.undo(); await a.settle();
+      await a.undo(); blind.off(); await a.settle();
       expect(await a.server(1)).toBe(7);
       await expect.poll(() => a.shown(1)).toBe('7');
     });
@@ -218,6 +219,26 @@ for (const kind of ALL) {
       expect(await p.server(2), 'hole 2').toBe(null);
       await p.tapHere(3); await p.settle();
       expect(await p.server(2), 'and then it works').toBe(3);
+    });
+
+    test(`P5 ${kind}: another card opened right after the page turned (the next day of a trip) takes the first tap`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind)); const next = await seedCard(kind);
+      await p.open(); await fill(p, 4);
+      const ms = await p.page.evaluate(async (path) => {
+        const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+        const hole = () => document.querySelector('.sc-hole')?.dataset.hole;
+        while (hole() !== '2') await frame();
+        const from = performance.now();
+        window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+        while (hole() !== '1') await frame();
+        document.querySelector('.sc-entry .sc-pad [data-score="5"]').click();
+        return performance.now() - from;
+      }, next.path);
+      note(`first tap ${Math.round(ms)} ms after the page turned`);
+      expect(ms, 'soon enough to prove something').toBeLessThan(380);
+      await sleep(800);
+      if (kind === 'bestball') expect((await context(next)).player_scores[1]).toEqual({ 0: 5 });
+      else expect((await context(next))[kind === 'group' ? 'teams' : 'scores'][kind === 'group' ? 0 : 1]).toMatchObject(kind === 'group' ? { scores: { 1: 5 } } : { strokes: 5 });
     });
 
     test(`P2 ${kind}: a second thought on the last tap still turns the page, with the new number`, async ({ phones }) => {
