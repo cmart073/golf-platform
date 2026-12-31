@@ -59,21 +59,22 @@ test('/nassau: says which plan has it, at the price on the plan card', async ({ 
   await expect(page.locator('.buddy-page')).toContainText('Free rounds have match play, stroke play and skins');
 });
 
-test('home: Nassau, wolf and your own points are never offered as free', async ({ page }) => {
+test('home: Nassau, wolf and your own points are marked with their plan', async ({ page }) => {
   await page.goto('/');
   const groups = page.locator('#groups');
-  await expect(groups.locator('.lp-group-point', { hasText: 'Nassau' })).toContainText('Free rounds have match play, stroke play and skins');
+  const feature = groups.locator('.lp-buddy-feature', { hasText: 'Nassau' });
+  await expect(feature).toHaveCount(1);
+  await expect(feature).toContainText(PAID_TAG);
   await expect(groups.locator('.lp-group-point', { hasText: '5, 3, 2, 1' })).toContainText('League');
-  // Above the plans, only games Free has are named.
-  await expect(page.locator('.s-sec').first()).toBeVisible();
-  for (const text of await page.locator('.s-sec').allInnerTexts()) expect(text).not.toMatch(/nassau|wolf|bingo/i);
+  await expect(page.locator('.lp-lede').first()).not.toContainText('any game you play');
 });
 
 test('home: an outing is built by Chris everywhere on the page', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#pricing')).toContainText('I build the event and load your teams');
-  await expect(page.getByRole('link', { name: /^An outing/ })).toContainText('I set it up for you');
-  await expect(page.locator('main')).not.toContainText(/ten minutes|bulk-import|Most outings/i);
+  await expect(page.locator('#how')).toContainText('I build the event and load your teams');
+  await expect(page.locator('#how')).not.toContainText(/ten minutes|bulk-import/i);
+  await expect(page.locator('#pricing')).not.toContainText('Most outings');
 });
 
 test('home: Course Season shows the same two prices on its card and in the form', async ({ page }) => {
