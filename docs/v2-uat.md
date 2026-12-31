@@ -144,7 +144,7 @@ For each format that supports distributed:
       (existing V1 flow).
 - [ ] Confirm formats that *don't* support distributed (wolf, BBB,
       nassau, match_play, nine_points) actually disable the radio in
-      the wizard and EventDetail.
+      the wizard and the event page (Settings, Games and scoring).
 
 ## 13. Regression smoke
 
