@@ -4,7 +4,7 @@
 // organization with season tracking on, a course with their pars, a live
 // single-scorer event and one entry per player, then hand back the match
 // scorer link. That link is their only key, exactly like the scorer links
-// an organizer shares; nothing here touches the Access-protected admin.
+// an organizer shares; nothing here touches the signed-in areas.
 //
 // From the scorer link a Free group can also start a draft round, finish a
 // round (so it counts in the season table) and start the next round with
@@ -105,7 +105,7 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
   const handicaps = players.map(() => 0);
   const count = body.strokes_count == null || body.strokes_count === '' ? 0 : Number(body.strokes_count);
   if (!Number.isInteger(count) || count < 0 || count > MAX_STROKES) return { error: `Strokes must be a whole number from 0 to ${MAX_STROKES}` };
-  if (count > 0 && entries) return { error: 'Strokes aren\u2019t available for teams here. Set them in the admin after you start.' };
+  if (count > 0 && entries) return { error: 'Strokes aren\u2019t available for teams here. Set them once you sign in as the organizer.' };
   if (count > 0) {
     const to = Number(body.strokes_to);
     if (!Number.isInteger(to) || to < 1 || to > players.length) return { error: 'Pick who gets the strokes' };

@@ -25,9 +25,9 @@ await test('home page down after two failed checks, then back up: one email each
   w.home = 200; await w.tick(); await w.tick();
   assert.deepEqual(w.subjects().slice(1), ['Fairways Live: home page back up']); assert.equal(w.ntfy, 0);
 });
-await test('admin open without a sign-in: emailed on the first check, marked URGENT', async () => {
-  const w = await start(); w.admin = 200; await w.tick();
-  assert.deepEqual(w.subjects(), ['URGENT: Fairways Live: admin lock (Access) down']);
+for (const [area, label] of [['admin', 'customer sign-in (Access)'], ['owner', 'owner sign-in (Access)']]) await test(`${label} gone: emailed on the first check, marked URGENT`, async () => {
+  const w = await start(); w[area] = 200; await w.tick();
+  assert.deepEqual(w.subjects(), [`URGENT: Fairways Live: ${label} down`]);
 });
 await test('weekly backup failed: emailed right away', async () => {
   const w = await start(); await ops.runJobs('29 9 * * 1', w.env()); assert.deepEqual(w.subjects(), ['Fairways Live: backup failed']);
@@ -137,10 +137,10 @@ await test('a bad day: 200 different errors make at most 10 emails, the last say
   await w.until(18); await w.tick(); await w.tick(); await w.tick(); await w.tick(); await w.tick(); await w.tick();
   assert.equal(w.rows('waiting:site:server:%').length, 0); assert.ok(w.inbox.length <= 17); assert.equal(w.count(/More server errors happened/), 1);
 });
-await test('with the error emails used up, an outage and an open admin page still arrive at once', async () => {
+await test('with the error emails used up, an outage and an open owner page still arrive at once', async () => {
   const w = await start(); for (let i = 0; i < 40; i++) { clock.now += 3 * 60000; await w.crash(uniq('noise')); } w.inbox.length = 0;
-  w.home = 503; await w.tick(); await w.tick(); w.admin = 200; await w.tick();
-  assert.deepEqual(w.subjects(), ['Fairways Live: home page down', 'URGENT: Fairways Live: admin lock (Access) down']);
+  w.home = 503; await w.tick(); await w.tick(); w.owner = 200; await w.tick();
+  assert.deepEqual(w.subjects(), ['Fairways Live: home page down', 'URGENT: Fairways Live: owner sign-in (Access) down']);
 });
 await test('strangers posting 300 browser errors: no email now, one summary, server errors unaffected', async () => {
   const w = await start(); for (let i = 0; i < 300; i++) { if (i % 6 === 0) clock.now += 11 * 60000; await w.browser(uniq('junk') + 'é'.repeat(400)); }

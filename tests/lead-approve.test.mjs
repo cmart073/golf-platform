@@ -7,8 +7,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { onRequestPost as approve } from '../functions/api/admin/leads/[leadId]/approve.js';
-import { onRequestPost as resend } from '../functions/api/admin/leads/[leadId]/welcome.js';
+import { onRequestPost as approve } from '../functions/owner/api/leads/[leadId]/approve.js';
+import { onRequestPost as resend } from '../functions/owner/api/leads/[leadId]/welcome.js';
 import {
   welcomeEmail, mailtoLink, packageInfo, invoiceAmount, foundingEligible, addToOrganizersGroup, sendWelcome, APPROVE_PLANS,
 } from '../functions/_welcome.js';
@@ -64,7 +64,7 @@ function ctx(db, leadId, body, { host = 'fairwayslive.com', owner = true, mail =
   const headers = { 'content-type': 'application/json' };
   if (origin) headers.Origin = origin;
   return {
-    request: new Request(`https://${host}/api/admin/leads/${leadId}/approve`, { method: 'POST', headers, body: JSON.stringify(body) }),
+    request: new Request(`https://${host}/owner/api/leads/${leadId}/approve`, { method: 'POST', headers, body: JSON.stringify(body) }),
     env: { DB: db, MAIL_WORKER: mail, ...env },
     params: { leadId },
     data: { access: { email: owner ? 'owner@example.test' : 'org@example.test', owner, orgIds: owner ? [] : ['org_x'] } },
@@ -75,10 +75,12 @@ function ctx(db, leadId, body, { host = 'fairwayslive.com', owner = true, mail =
 const good = { name: 'Lions Club Outing', slug: 'lions-club', plan: 'full', email: 'tara@example.test' };
 
 await t('approve route is owner only (organizers are refused)', async () => {
-  assert.deepEqual(routeScope('/api/admin/leads/lead_1/approve', 'POST'), { kind: 'owner' });
-  assert.deepEqual(routeScope('/api/admin/leads/lead_1/welcome', 'POST'), { kind: 'owner' });
-  const deny = await checkScope(null, { owner: false, orgIds: ['org_x'] }, { kind: 'owner' });
-  assert.equal(deny.status, 403);
+  // Not in the customers' API at all (FL-91); tests/areas.test.mjs covers the owner area's lock.
+  for (const p of ['/manage/api/leads/lead_1/approve', '/manage/api/leads/lead_1/welcome', '/owner/api/leads/lead_1/approve']) {
+    assert.deepEqual(routeScope(p, 'POST'), { kind: 'none' });
+  }
+  const deny = await checkScope(null, { owner: false, orgIds: ['org_x'] }, { kind: 'none' });
+  assert.equal(deny.status, 404);
   const db = d1(); seedLead(db, 'lead_1');
   const res = await approve(ctx(db, 'lead_1', good, { owner: false }));
   assert.equal(res.status, 403);
@@ -198,7 +200,7 @@ await t('welcome text: plain, sign-in steps, invoice line, no other customer dat
   const { subject, text } = welcomeEmail({ name: 'Tara Smith', email: 'tara@example.test', orgName: 'Lions\r\nBcc: x@y.z', plan: 'full' });
   assert.equal(subject, 'Your Fairways Live account is ready');
   assert.match(text, /^Hi Tara,/);
-  assert.match(text, /https:\/\/fairwayslive\.com\/admin/);
+  assert.match(text, /https:\/\/fairwayslive\.com\/manage/);
   assert.match(text, /one-time code/);
   assert.match(text, /invoice comes separately from chris@fairwayslive\.com/);
   assert.ok(!/\r/.test(text));

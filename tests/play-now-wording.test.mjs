@@ -1,6 +1,7 @@
 // FL-78: play-now wording on the booking form and the held-group welcome
 // email; match play among 3 or 4 doesn't read like a 1v1 match.
 // Run: node tests/play-now-wording.test.mjs
+import { PLAN_IDS, playsNow } from '../src/lib/booking.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { welcomeEmail } from '../functions/_welcome.js';
@@ -15,7 +16,7 @@ t('held group welcome: keep using the scorecard link or group code', () => {
   assert.match(m.text, /Your Crew group Tuesday Crew is approved/);
   assert.match(m.text, /scorecard link or group code/);
   assert.doesNotMatch(m.text, /start your first round/);
-  assert.match(m.text, /https:\/\/fairwayslive\.com\/admin/);
+  assert.match(m.text, /https:\/\/fairwayslive\.com\/manage/);
 });
 
 t('held trip welcome', () => {
@@ -31,14 +32,14 @@ t('other welcomes unchanged', () => {
   assert.match(g.text, /start your first round/);
   const o = welcomeEmail({ name: 'Al', email: 'a@x.com', orgName: 'X', plan: 'full', held: true });
   assert.equal(o.subject, 'Your Fairways Live account is ready');
-  assert.match(read('functions/api/admin/leads/[leadId]/approve.js'), /plan, held: true \}\)/);
+  assert.match(read('functions/owner/api/leads/[leadId]/approve.js'), /plan, held: true \}\)/);
 });
 
 t('booking fine print: play-now plans say play now, one invoice', () => {
-  const src = read('src/pages/Landing.jsx');
-  assert.match(src, /No payment now\. Start playing right after this; Chris sends one invoice for the season\./);
-  assert.match(src, /one invoice for the trip\./);
-  assert.match(src, /PLAY_NOW_IDS = \['foursome', 'crew', 'trip'\]/);
+  const src = read('src/pages/Book.jsx');
+  assert.match(src, /No payment now\. You can start playing right after this/);
+  assert.match(src, /I send one invoice for the \$\{id === 'trip' \? 'trip' : 'season'\}\./);
+  assert.deepEqual(PLAN_IDS.filter(playsNow), ['foursome', 'crew', 'trip']);
   assert.doesNotMatch(src, /Peoria/);
 });
 

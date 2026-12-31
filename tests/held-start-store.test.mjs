@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { saveHeldStart, readHeldStart, clearHeldStart, HELD_KEY, HELD_MAX_MS } from '../src/lib/heldStart.js';
-import { markDuplicates } from '../functions/api/admin/leads.js';
+import { markDuplicates } from '../functions/owner/api/leads.js';
 
 const t = (name, fn) => { fn(); console.log('PASS', name); };
 function mem() {
@@ -54,10 +54,10 @@ t('sessionStorage only, cleared on start and on a used link', () => {
   const fs = readFileSync(new URL('../src/components/FreeStart.jsx', import.meta.url), 'utf8');
   assert.match(fs, /clearHeldStart\(\);\n\s+saveFreeRound\(r\)/);
   assert.match(fs, /status === 410\) clearHeldStart\(\)/);
-  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
-  assert.match(landing, /saveHeldStart\(\{ token/);
-  assert.match(landing, /readHeldStart\(\)/);
-  assert.match(landing, /REPEAT_NOTE/);
+  const book = readFileSync(new URL('../src/pages/Book.jsx', import.meta.url), 'utf8');
+  assert.match(book, /saveHeldStart\(\{ token/);
+  assert.match(book, /useState\(readHeldStart\)/);
+  assert.match(book, /start_note === 'repeat'/);
   assert.match(readFileSync(new URL('../src/pages/Start.jsx', import.meta.url), 'utf8'), /readHeldStart\(\)/);
 });
 
@@ -81,10 +81,10 @@ t('admin marks same-email requests from the 30 days before', () => {
 });
 
 t('approve refuses a second group for the same email unless ticked', () => {
-  const src = readFileSync(new URL('../functions/api/admin/leads/[leadId]/approve.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../functions/owner/api/leads/[leadId]/approve.js', import.meta.url), 'utf8');
   assert.match(src, /body\.allow_second_group !== true/);
   assert.match(src, /second_group: true \}, 409/);
   assert.doesNotMatch(src.slice(src.indexOf('FL-77')), /DELETE FROM leads/);
-  const ui = readFileSync(new URL('../src/components/ApproveLead.jsx', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../src/owner/ApproveLead.jsx', import.meta.url), 'utf8');
   assert.match(ui, /Make a second group anyway/);
 });

@@ -16,7 +16,10 @@ function versionFile() {
   };
 }
 
+// The public site, with the customer area in it. The owner area is built
+// apart (vite.owner.config.js), and nothing of it goes in these files (FL-91).
 export default defineConfig({
+  define: { __OWNER_AREA__: 'false' },
   plugins: [react(), versionFile()],
   build: {
     outDir: 'dist',

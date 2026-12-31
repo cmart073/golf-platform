@@ -10,7 +10,7 @@ export default defineConfig({
   testDir: 'tests/smoke',
   testMatch: 'tg-*.spec.mjs',
   timeout: 90000,
-  retries: 0, grep: /^.*(A2|A19|B4) /,
+  retries: 0,
   workers: 3, // the offline tests run side by side; the rest one at a time
   reporter: [['list']],
   outputDir: 'test-results',
@@ -20,7 +20,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs'], workers: 1 },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs'], workers: 1 },
 
     // FL-84: scoring with no signal. Every test makes its own round.
 

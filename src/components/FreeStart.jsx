@@ -16,30 +16,11 @@ import { keepDraft, readDraft } from '../lib/startDraft.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
 import CourseBox from './CourseBox.jsx';
+import { Err, Pick } from './FormBits.jsx';
 
 const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
 const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
 const inMore = (key) => key === 'strokes'; // this box sits in the closed part
-
-function Err({ id, text }) {
-  return text ? <p id={`${id}-err`} className="s-err">{text}</p> : null;
-}
-
-// One answer out of a few, as buttons to tap. Real radio buttons underneath,
-// so arrow keys and screen readers work as usual.
-function Pick({ legend, name, value, onChange, options, error }) {
-  return (
-    <fieldset className="s-pick" aria-describedby={error ? `${name}-err` : undefined}>
-      <legend>{legend}</legend>
-      <div>
-        {options.map(([v, label, off]) => (
-          <label key={v} className="s-chip"><input type="radio" name={name} value={v} checked={value === v} disabled={!!off} onChange={() => onChange(v)} />{label}</label>
-        ))}
-      </div>
-      <Err id={name} text={error} />
-    </fieldset>
-  );
-}
 
 function Pars({ pars, setPars, editing, setEditing }) {
   return (

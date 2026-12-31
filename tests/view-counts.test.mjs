@@ -93,6 +93,6 @@ t('nothing personal is stored or sent', () => {
 });
 
 t('event delete also clears its counts, outside the batch', () => {
-  const del = read('functions/api/admin/events/[eventId]/index.js');
+  const del = read('functions/manage/api/events/[eventId]/index.js');
   assert.match(del, /await db\.batch\(stmts\);\s*\n[\s\S]*DELETE FROM event_view_counts/);
 });

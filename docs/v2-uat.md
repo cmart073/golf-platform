@@ -9,7 +9,7 @@ Run these against a deployment with migrations 0001–0010 applied.
 - [ ] `npm run migrate:remote` (or `:local` for the local D1) — confirms the
       runner picks up `0009_v2_event_config.sql` and `0010_audit_log.sql`.
 - [ ] `npm run build` exits clean.
-- [ ] Open `/admin` and confirm the **+ New Event (Wizard)** button is visible.
+- [ ] Open `/manage` and confirm the **+ New Event (Wizard)** button is visible.
 
 ## 1. Wizard — single-scorer weekly game (golden path)
 
@@ -71,7 +71,7 @@ Run these against a deployment with migrations 0001–0010 applied.
 
 ## 6. Audit log
 
-- [ ] As a team, submit a hole score. Confirm `/admin/event/:id/audit`
+- [ ] As a team, submit a hole score. Confirm `/manage/event/:id/audit`
       shows a `score · created` entry with the team actor.
 - [ ] Edit the same hole. Confirm a second entry with `before → after`.
 - [ ] As admin, override the score (+ optional reason). Confirm an

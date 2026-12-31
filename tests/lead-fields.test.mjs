@@ -2,6 +2,7 @@
 // Runs the real lead route against an in-memory SQLite built from every
 // migration, and once without the FL-54 migration.
 // Run: node tests/lead-fields.test.mjs
+import { EMPTY, PLAN_IDS, bookingBody } from '../src/lib/booking.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { cleanEin, foundingOpen } from '../functions/_pricing.js';
 import { onRequestPost, leadExtras } from '../functions/api/public/lead.js';
-import { onRequestGet as adminLeads } from '../functions/api/admin/leads.js';
+import { onRequestGet as adminLeads } from '../functions/owner/api/leads.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let passed = 0;
@@ -71,7 +72,7 @@ await t('Course Season booking saved with founding; Chris sees the chip data', a
   const r = await post(db, base('Course Season', { course: 'Pine Hills' }));
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(row(db, r.data.id).founding, foundingOpen() ? 1 : 0);
-  const list = await adminLeads({ request: new Request('https://fairwayslive.com/api/admin/leads'), env: { DB: db } });
+  const list = await adminLeads({ request: new Request('https://fairwayslive.com/owner/api/leads'), env: { DB: db } });
   const rows = await list.json();
   assert.equal(rows[0].founding, foundingOpen() ? 1 : 0);
   assert.ok('nonprofit' in rows[0] && 'ein' in rows[0]);
@@ -124,11 +125,11 @@ await t('before the FL-54 migration: booking saves, details go in the notes', as
   if (foundingOpen()) assert.ok(n.includes('[Founding rate 2027]'));
 });
 
-await t('Landing.jsx never sends founding, keeps the one-business-day line', () => {
-  const src = readFileSync(join(root, 'src/pages/Landing.jsx'), 'utf8');
-  assert.ok(!/body\.founding/.test(src), 'form must not send founding');
-  assert.ok(src.includes("I'll email you within one business day"), 'FL-55 decides that line; left alone');
-  assert.ok(src.includes("We're a nonprofit or park district ({nonprofitNote(plan)})"));
+await t('the booking page never sends founding, keeps the one-business-day line', () => {
+  const src = readFileSync(join(root, 'src/pages/Book.jsx'), 'utf8');
+  for (const id of PLAN_IDS) assert.ok(!('founding' in bookingBody({ ...EMPTY, nonprofit: true }, id)), 'form must not send founding');
+  assert.ok(src.includes('I write back within one business day'));
+  assert.ok(src.includes('We\u2019re a nonprofit or park district. {nonprofitLine(id)}'));
   assert.ok(src.includes('Your founding rate of $995 for the 2027 season is noted.'));
   assert.ok(src.includes("'Course name, town'"));
 });

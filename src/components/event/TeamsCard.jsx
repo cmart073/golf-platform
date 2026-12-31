@@ -1,3 +1,4 @@
+import { AREA, OWNER_AREA } from '../../area.js';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
@@ -9,12 +10,12 @@ import PlanLimitNote from '../PlanLimitNote.jsx';
 import { showStartingHoles } from '../../lib/startingHoles.js';
 
 /* ── Teams card: add, bulk import, roster links, scorecards (FL-11 move) ── */
-export default function TeamsCard({ eventId, event, orgName = '', teams, holes, plan, owner = false, enabledGames, gameResults, onUpdate, showToast }) {
+export default function TeamsCard({ eventId, event, orgName = '', teams, holes, plan, enabledGames, gameResults, onUpdate, showToast }) {
   const [limitError, setLimitError] = useState(null); // FL-60/61
   // FL-61: a plan limit shows the note with "Ask to move up"; anything else stays a toast.
   const onFail = (e) => { if (e && e.planLimit) setLimitError(e); else showToast('Error: ' + (e?.message || 'Something went wrong')); };
   const onDone = () => { setLimitError(null); onUpdate(); };
-  const holesOn = showStartingHoles({ plan, owner, event, teams });
+  const holesOn = showStartingHoles({ plan, owner: OWNER_AREA, event, teams });
   const [teamName, setTeamName] = useState('');
   const [players, setPlayers] = useState('');
   const [addingTeam, setAddingTeam] = useState(false);
@@ -70,21 +71,21 @@ export default function TeamsCard({ eventId, event, orgName = '', teams, holes, 
           <button className="btn btn-secondary btn-sm" onClick={() => setShowBulk(!showBulk)}>
             {showBulk ? 'Hide Bulk' : '📋 Bulk Import'}
           </button>
-          <Link to={`/admin/event/${eventId}/qr-pack`} className="btn btn-secondary btn-sm">
+          <Link to={`${AREA}/event/${eventId}/qr-pack`} className="btn btn-secondary btn-sm">
             🖨 QR signs and cards
           </Link>
-          <Link to={`/admin/event/${eventId}/audit`} className="btn btn-secondary btn-sm">
+          <Link to={`${AREA}/event/${eventId}/audit`} className="btn btn-secondary btn-sm">
             📜 Audit Log
           </Link>
           <a
-            href={`/api/admin/events/${eventId}/export?format=csv`}
+            href={`${AREA}/api/events/${eventId}/export?format=csv`}
             className="btn btn-secondary btn-sm"
             title="Download final results as CSV"
           >
             ⬇ Export CSV
           </a>
           <Link
-            to={`/admin/event/${eventId}/print`}
+            to={`${AREA}/event/${eventId}/print`}
             className="btn btn-secondary btn-sm"
             title="Open the print-friendly results page (use Save as PDF)"
           >

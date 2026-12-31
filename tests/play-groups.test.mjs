@@ -167,7 +167,7 @@ await t('every scorer route looks tokens up through loadScorer; only context, ho
 
 await t('delete paths include play_groups (Free sweep and admin event delete)', () => {
   assert.match(readFileSync(join(root, 'functions/_free_retention.js'), 'utf8'), /DELETE FROM play_groups WHERE event_id IN/);
-  assert.match(readFileSync(join(root, 'functions/api/admin/events/[eventId]/index.js'), 'utf8'), /DELETE FROM play_groups WHERE event_id = \?/);
+  assert.match(readFileSync(join(root, 'functions/manage/api/events/[eventId]/index.js'), 'utf8'), /DELETE FROM play_groups WHERE event_id = \?/);
 });
 
 console.log(`\nplay-groups: ${passed} passed`);
