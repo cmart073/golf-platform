@@ -1,10 +1,12 @@
 // FL-34: referral from our own "Live scoring by Fairways Live" links.
-// The link carries ?ref=<org slug>&via=<lb|tv|recap|embed>. The home page
-// keeps it for this tab only (sessionStorage, no cookie, no localStorage),
+// The link carries ?ref=<org slug>&via=<lb|tv|recap|embed|grp>. The page it
+// opens keeps it for this tab only (sessionStorage, no cookie, no localStorage),
 // removes it from the address bar and sends it with a booking request.
 // Pure helpers so tests can run them without a browser.
 
-// FL-66: 'grp' is a group board's link; it opens the Free start form.
+import { START_PATH } from './startLinks.js';
+
+// FL-66: 'grp' is a group board's link; it opens the start page (FL-94).
 export const VIA = ['lb', 'tv', 'recap', 'embed', 'grp'];
 export const REF_KEY = 'fl-ref';
 export const REF_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -19,13 +21,13 @@ export function cleanVia(via) {
   return typeof via === 'string' && VIA.includes(via) ? via : null;
 }
 
-// Link to the home page carrying the referral. Base is '' for same-site links
+// Link to the home page (or, from a group's board, the start page) carrying the referral. Base is '' for same-site links
 // and 'https://fairwayslive.com' for the embed (it runs on other sites).
 export function referralHref(orgSlug, via, base = '') {
   const ref = cleanRef(orgSlug);
   const v = cleanVia(via);
   if (!ref || !v) return `${base}/`;
-  if (v === 'grp') return `${base}/?ref=${encodeURIComponent(ref)}&via=grp&plan=free#book`;
+  if (v === 'grp') return `${base}${START_PATH}?ref=${encodeURIComponent(ref)}&via=grp`;
   return `${base}/?ref=${encodeURIComponent(ref)}&via=${v}`;
 }
 
@@ -43,7 +45,7 @@ export function parseReferral(search) {
   return { found, saved: ref && via ? { ref, via } : null, rest: qs ? `?${qs}` : '' };
 }
 
-// Run once on the home page's first load, before the plan picker rewrites the
+// Run once on a page's first load (src/App.jsx), before anything rewrites the
 // address. storage and win are passed in for tests.
 export function captureReferral(win = typeof window !== 'undefined' ? window : null, storage = safeSession(win), now = Date.now()) {
   if (!win) return null;

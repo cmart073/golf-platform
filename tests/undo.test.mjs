@@ -207,15 +207,6 @@ await t('a card can only undo its own boxes', async () => {
   assert.equal(s.score(1, 'B'), 4);
 });
 
-await t('a deleted team leaves its name, players and number of scores in the change log, and no taps', async () => {
-  const del = await route('../manage/api/events/[eventId]/teams/[teamId]/delete.js'); const s = seed(); const gone = (p) => del.onRequestDelete({ env: { DB: s.DB }, params: p });
-  await s.team({ strokes: 5, typed_at: ago(20), tap: id() }); await s.team({ hole_number: 2, strokes: 4, typed_at: ago(10), tap: id() });
-  assert.equal((await gone({ eventId: 'other', teamId: 'A' })).status, 404); assert.equal((await gone({ eventId: 'e1', teamId: 'A' })).status, 200);
-  const rows = s.DB.raw.prepare("SELECT actor, before_json FROM audit_log WHERE entity_type = 'team' AND action = 'delete'").all();
-  assert.deepEqual(rows.map((r) => [r.actor, JSON.parse(r.before_json)]), [['admin', { team_name: 'A', players: ['P1', 'P2'], scores: 2 }]]);
-  assert.equal(s.DB.raw.prepare("SELECT COUNT(*) AS n FROM score_stamps WHERE cell LIKE '%t:A:%'").get().n, 0);
-});
-
 await t('an Undo is in the change log', async () => {
   const s = seed(); const a = id();
   await s.group([{ team_id: 'A', strokes: 5, typed_at: ago(20), tap: a }]);

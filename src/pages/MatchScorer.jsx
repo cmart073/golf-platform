@@ -14,6 +14,7 @@ import { HoleBar, CardTable, Dock } from '../scorecard/parts';
 import '../scorecard/scorecard.css';
 import { EventRules } from '../components/GameGuide';
 import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
+import { START_AGAIN } from '../lib/startLinks.js';
 import '../styles/season.css';
 import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
 import TripDays, { NextDayLink } from '../components/TripDays';
@@ -868,7 +869,7 @@ export default function MatchScorer() {
               <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
               <p className="ms-upgrade-moment">On Foursome, this round would be on your season table.</p>
               <div className="ms-round-actions">
-                <a className="btn btn-primary" href="/?plan=free&again=1#book">Start a new free round</a>
+                <a className="btn btn-primary" href={START_AGAIN}>Start a new free round</a>
                 {orgSlug && (
                   <button type="button" className="btn btn-secondary ms-locked" onClick={() => setUpgrading(true)}>🔒 Rematch: upgrade to keep your group</button>
                 )}

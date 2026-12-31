@@ -10,7 +10,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 - **Organizer:** runs events for one organization (a charity outing, a course, a league). Signs in at `/manage` and sees only their own organizations (`org_members`).
 - **Scorer / player:** gets a scorecard link (or scans a QR code). No account. The link itself is the key.
 - **Spectator:** opens the public leaderboard, TV screen or results page. Read only.
-- **Free group:** 2 to 4 friends who start a round themselves from the home page. No account; they get a scorecard link and can get a group code to come back later. A Free round is deleted 72 hours after its last score.
+- **Free group:** 2 to 4 friends who start a round themselves at `/start`. No account; they get a scorecard link and can get a group code to come back later. A Free round is deleted 72 hours after its last score.
 - **Team captain:** on outings, gets a roster link from the organizer to type in player names before the day. Names only, no scoring.
 
 ## The screens
