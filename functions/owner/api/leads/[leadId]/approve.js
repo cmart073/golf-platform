@@ -15,7 +15,7 @@ import { isOwner } from '../../../../_plan_limits.js';
 import { GROUP_PLANS } from '../../../../_season.js';
 import { normEmail, seatCap } from '../../members/index.js';
 import {
-  APPROVE_PLANS, welcomeEmail, mailtoLink, sendWelcome, addToOrganizersGroup, invoiceAmount, packageInfo,
+  APPROVE_PLANS, welcomeEmail, mailtoLink, sendWelcome, addToOrganizersGroup, invoiceAmount, packageInfo, nonprofitBooked,
 } from '../../../../_welcome.js';
 import { tickApproved } from '../../../../_onboarding.js';
 import { defaultSeasonEnd } from '../../../../_pricing.js';
@@ -113,6 +113,8 @@ export async function onRequestPost(context) {
   // FL-82: a Course Season ends Oct 31 (worked out here, never taken from the
   // body) and keeps the founding flag; other plans have neither.
   const planEndsOn = plan === 'course_season' ? defaultSeasonEnd() : null;
+  // FL-97: what the owner chose wins; with no choice sent, the booking's own answer.
+  const nonprofit = typeof body.nonprofit === 'boolean' ? body.nonprofit : nonprofitBooked(lead);
   const planFounding = plan === 'course_season' && body.founding === true ? 1 : 0;
   // FL-69: a Trip pass has no season table.
   const isGroup = !!GROUP_PLANS[plan]?.group && !GROUP_PLANS[plan]?.trip;
@@ -152,7 +154,7 @@ export async function onRequestPost(context) {
     access,
     welcome,
     mailto: sendTo ? mailtoLink(sendTo, mail) : null,
-    invoice: invoiceAmount(lead.package, { nonprofit: !!body.nonprofit, founding: !!body.founding }),
+    invoice: invoiceAmount(lead.package, { nonprofit, founding: !!body.founding }),
     onboarding,
   }, 201);
 }
