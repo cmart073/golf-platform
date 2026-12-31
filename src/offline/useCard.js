@@ -203,14 +203,17 @@ export function useCard({ kind, token, onNews }) {
   // FL-93: one score, saved on the tap. Answers like saveBoxes.
   const tap = (route, hole, cell, v, size) => {
     const id = newId();
-    const was = getCell(view(), cell);
+    // The same number twice (a double tap) is one score, so one Undo.
+    const l0 = lastNow.current;
+    const again = l0 && !l0.undone && l0.cell === cell && l0.v === v && getCell(view(), cell) === v ? l0 : null;
+    const was = again ? again.was : getCell(view(), cell);
     const q = showNow(route, hole, cell, v);
-    const l = { id, route, hole, cell, v, was, size, t: 0, at: Date.now(), state: 'going', stored: q.stored };
+    const l = { ids: [...(again?.ids || []), id], id, route, hole, cell, v, was, size, at: Date.now(), state: 'going', stored: q.stored };
     setLast(l);
     const seen = now.current.base?.typed?.[cell];
     const answer = save({
-      card, api: route, hole, size, cells: { [cell]: { v, seen, id, say: boxInWords(now.current.base, cell, v) } },
-      onStored: (times) => { l.t = times[cell]; q.done(); },
+      card, api: route, hole, size, cells: { [cell]: { v, seen, id, again: again?.ids, say: boxInWords(now.current.base, cell, v) } },
+      onStored: q.done,
     }).catch((e) => { q.done(); throw e; });
     answer.then((a) => { if (lastNow.current?.id === id) setLast({ ...lastNow.current, state: stateOf(a), answer: a }); });
     return answer;
@@ -230,7 +233,7 @@ export function useCard({ kind, token, onNews }) {
     setLast(mark);
     // Not before the tap itself is on the phone.
     const go = l.stored.then(() => takeBack({
-      card, api: l.route, hole: l.hole, cell: l.cell, id: l.id, t: l.t, was: l.was, size: l.size,
+      card, api: l.route, hole: l.hole, cell: l.cell, ids: l.ids, was: l.was, size: l.size,
       say: boxInWords(now.current.base, l.cell, l.was), onStored: q.done,
     })).catch((e) => { q.done(); throw e; });
     go.then((a) => { if (lastNow.current?.id === mark.id) setLast({ ...lastNow.current, state: stateOf(a), answer: a }); });

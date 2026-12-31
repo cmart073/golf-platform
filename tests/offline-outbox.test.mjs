@@ -282,16 +282,16 @@ await t('waiting scores are on the phone, not just in the page', async () => {
 // A tap with an id of its own, and taking it back. The pretend server says
 // what each tap replaced, like the real one.
 const tapIt = (h, v, id) => box.save({ card, api: 'hole', hole: h, cells: { [cell(h)]: { v, id } } });
-const back = (h, id, was, more = {}) => box.takeBack({ card, api: 'hole', hole: h, cell: cell(h), id, t: Date.now(), was, ...more });
+const back = (h, id, was, more = {}) => box.takeBack({ card, api: 'hole', hole: h, cell: cell(h), ids: [id].flat(), was, ...more });
 const okWas = (was) => (path, body) => (body ? { body: { success: true, cells: { [cell(body.hole_number)]: { v: body.strokes, t: body.typed_at, was } } } } : { body: {} });
 
-await t('Undo of a tap that got in: names the tap, comes after it, gives back what the server had', async () => {
+await t('Undo of a tap that got in: only names the tap, is no score itself, and shows what the server had', async () => {
   await clean(); answer = okWas(6);
   await tapIt(1, 5, 'undo-tap-0001');
   await back(1, 'undo-tap-0001', null); // this phone never saw the 6
   const [tap, undo] = calls.map((c) => c.body);
   assert.deepEqual(undo.undo, ['undo-tap-0001']); assert.equal(undo.strokes, 6);
-  assert.ok(undo.typed_at > tap.typed_at); assert.notEqual(undo.tap, 'undo-tap-0001');
+  assert.equal(tap.tap, 'undo-tap-0001'); assert.equal(undo.tap, undefined); assert.equal(undo.typed_at, -tap.typed_at);
 });
 
 await t('Undo of a tap still on the phone: only the Undo goes, back to blank', async () => {
@@ -302,11 +302,47 @@ await t('Undo of a tap still on the phone: only the Undo goes, back to blank', a
   assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.undo]), [[null, ['undo-tap-0002']]]);
 });
 
-await t('Undo of a change to a score still on the phone: the earlier number is simply typed again', async () => {
-  await clean(); answer = noSignal; await tapIt(1, 5, 'undo-tap-0003'); await tapIt(1, 7, 'undo-tap-0004');
-  await back(1, 'undo-tap-0004', 5);
+await t('a score typed over a waiting one takes that along, with its own time and id', async () => {
+  await clean(); answer = noSignal; await tapIt(1, 5, 'undo-tap-0003'); await sleep(3); await tapIt(1, 7, 'undo-tap-0004');
   calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
-  assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.undo]), [[5, undefined]]);
+  const [{ body: b }] = calls;
+  assert.deepEqual([calls.length, b.strokes, b.tap, b.before.strokes, b.before.tap], [1, 7, 'undo-tap-0004', 5, 'undo-tap-0003']);
+  assert.ok(b.before.typed_at < b.typed_at);
+});
+
+await t('Undo of a change to a score still on the phone: the earlier one goes, with the time it was typed', async () => {
+  await clean(); answer = noSignal; await tapIt(1, 5, 'undo-tap-0011'); const t5 = (await store.listRows())[0].cells[cell(1)].t; await sleep(3);
+  await tapIt(1, 7, 'undo-tap-0012'); await back(1, 'undo-tap-0012', 5);
+  calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
+  assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.tap, c.body.typed_at, c.body.undo, c.body.before]), [[5, 'undo-tap-0011', t5, ['undo-tap-0012'], undefined]]);
+});
+
+await t('a number the server said can never be right is not taken along', async () => {
+  await clean(); answer = () => no(400, 'more than 20'); await tapIt(1, 19, 'undo-tap-0013');
+  calls.length = 0; answer = ok; await tapIt(1, 5, 'undo-tap-0014');
+  assert.equal(calls.at(-1).body.before, undefined);
+});
+
+await t('the same number twice, Undo: both taps are named', async () => {
+  await clean(); answer = noSignal; await tapIt(1, 8, 'undo-tap-0015'); await tapIt(1, 5, 'undo-tap-0016');
+  await box.save({ card, api: 'hole', hole: 1, cells: { [cell(1)]: { v: 5, id: 'undo-tap-0017', again: ['undo-tap-0016'] } } });
+  await back(1, ['undo-tap-0016', 'undo-tap-0017'], 8);
+  calls.length = 0; answer = ok; await box.flush({ token: 'tok' });
+  assert.deepEqual(calls.map((c) => [c.body.strokes, c.body.tap, c.body.undo]), [[8, 'undo-tap-0015', ['undo-tap-0016', 'undo-tap-0017']]]);
+});
+
+await t('an Undo waiting on the old link and a score on the new one: both go', async () => {
+  await clean(); answer = (p) => (/\/old\//.test(p) ? no(404, 'gone') : noSignal());
+  const old = { ...card, token: 'old' };
+  await box.save({ card: old, api: 'hole', hole: 1, cells: { [cell(1)]: { v: 8, id: 'undo-tap-0018' } } });
+  await box.save({ card: old, api: 'hole', hole: 1, cells: { [cell(1)]: { v: 5, id: 'undo-tap-0019' } } });
+  await box.takeBack({ card: old, api: 'hole', hole: 1, cell: cell(1), ids: ['undo-tap-0019'], was: 8 });
+  await until(async () => (await store.listRows())[0].status === 'failed', 'the old link said no');
+  await sleep(3); await tapIt(1, 6, 'undo-tap-0020');
+  calls.length = 0; answer = ok; await box.adopt({ event: { id: 'ev', status: 'live' }, team: { id: 'A', players: [] } }, { token: 'tok', group: false }); await box.flush({ token: 'tok' });
+  const b = calls.at(-1).body;
+  assert.deepEqual([b.strokes, b.tap, b.undo, b.before.tap], [6, 'undo-tap-0020', ['undo-tap-0019'], 'undo-tap-0018']);
+  assert.equal((await store.listRows()).length, 0);
 });
 
 await t('tap, Undo, tap, Undo with no signal: both taps are named, still blank', async () => {

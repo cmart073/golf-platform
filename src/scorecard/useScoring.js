@@ -2,6 +2,7 @@
 // pages use it, so they behave the same.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nextOpenHole, openingHole } from './holes.js';
+import { guardDoubleTaps } from './doubleTap.js';
 
 const TURN_MS = 650; // the last tap stays in view before the next hole comes up
 // Right after the page turned by itself, a tap was meant for the hole before.
@@ -22,6 +23,8 @@ export function useScoring({ card, token, rules }) {
   const view = card.view;
 
   const stay = useCallback(() => { clearTimeout(timer.current); timer.current = null; setTurning(false); }, []);
+
+  useEffect(() => guardDoubleTaps(), []);
 
   // Open on the next hole to play. A phone's own copy can be behind, so look
   // once more when the server's card is in, unless the scorer has begun.

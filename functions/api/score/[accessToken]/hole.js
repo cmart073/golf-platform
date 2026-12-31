@@ -1,8 +1,8 @@
 import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
-import { json, err, now } from '../../../_shared.js';
+import { json, err } from '../../../_shared.js';
 import { holeCell } from '../../../_cells.js';
-import { writeTyped, upsertHoleScore, clearHoleScore, savedHole, cleanTap, cleanUndo, boxAnswer } from '../../../_typed.js';
+import { writeScores, holeBox, boxSave, isScore } from '../../../_typed.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
@@ -71,30 +71,24 @@ export async function onRequestPost(context) {
   ).bind(event.id, holeNum).first();
   if (!eventHole) return err('Hole not configured for this event');
 
-  const timestamp = now();
-
   const existing = await db.prepare(
-    'SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?'
+    'SELECT id FROM hole_scores WHERE team_id = ? AND hole_number = ?'
   ).bind(team.id, holeNum).first();
 
-  // FL-84: typed last wins (functions/_typed.js).
+  // FL-84: typed last wins. FL-93: Undo (functions/_typed.js).
   const cell = holeCell(team.id, holeNum);
   // FL-86: a trip's day takes the date it's played.
-  await datePlayedDay(db, event, [body.typed_at], !existing && !clears);
-  const wrote = await writeTyped(db, event.id, [{
-    cell, typed_at: body.typed_at, since: savedHole(team.id, holeNum), tap: cleanTap(body.tap), undo: cleanUndo(body.undo),
-    was: db.prepare('SELECT strokes AS v FROM hole_scores WHERE team_id = ? AND hole_number = ?').bind(team.id, holeNum),
-    write: (g) => [clears ? clearHoleScore(db, g, team.id, holeNum) : upsertHoleScore(db, g, team.id, holeNum, strokesNum, timestamp, 'team')],
-  }]);
-  if (wrote.won.has(cell) && (existing?.strokes ?? null) !== strokesNum) {
+  await datePlayedDay(db, event, [body.typed_at], !existing && !clears && isScore(body));
+  const { cells, changes } = await writeScores(db, event.id, [boxSave(holeBox(team.id, holeNum, 'team'), strokesNum, body)]);
+  for (const c of changes) {
     await logScoreChange(db, {
       event_id: event.id,
       team_id: team.id,
       hole_number: holeNum,
-      ...(existing ? { before_strokes: existing.strokes } : {}),
-      ...(clears ? {} : { after_strokes: strokesNum }),
+      ...(c.before === null ? {} : { before_strokes: c.before }),
+      ...(c.after === null ? {} : { after_strokes: c.after }),
       actor: 'team',
-      action: clears ? 'delete' : existing ? 'update' : 'create',
+      action: c.after === null ? 'delete' : c.before === null ? 'create' : 'update',
     });
   }
 
@@ -111,6 +105,6 @@ export async function onRequestPost(context) {
   return json({
     success: true,
     scores: scoresMap,
-    cells: { [cell]: boxAnswer(cell, scoresMap[holeNum]?.strokes, wrote) },
+    cells: { [cell]: cells[cell] },
   });
 }

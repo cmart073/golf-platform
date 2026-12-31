@@ -1,0 +1,29 @@
+// FL-93: a thumb that taps twice means one tap. If the first tap closed a
+// panel or moved the page, something else is now under the thumb, and the
+// second tap would press that: a score for another player. So a second tap on
+// the same spot of the glass, right after the first, only counts if it lands
+// on the same thing.
+const SOON_MS = 500;
+const NEAR_PX = 30;
+
+// Tapping a label also clicks the box it belongs to: that is one thing.
+const thing = (el) => el?.closest?.('label')?.control || el?.closest?.('button, a, input, select, textarea, [role="dialog"], td, th') || el;
+
+export function slip(before, now) {
+  return !!before && now.at - before.at < SOON_MS && Math.hypot(now.x - before.x, now.y - before.y) < NEAR_PX && now.on !== before.on;
+}
+
+// Watches a whole page. Answers a function that stops it.
+export function guardDoubleTaps(doc = document) {
+  let before = null;
+  const onClick = (e) => {
+    if (!e.isTrusted || !e.detail) return; // a keyboard or a script, not a thumb
+    const now = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: thing(e.target) };
+    const ignore = slip(before, now);
+    // A third tap still belongs to the first.
+    before = ignore ? { ...before, at: now.at } : now;
+    if (ignore) { e.preventDefault(); e.stopPropagation(); }
+  };
+  doc.addEventListener('click', onClick, true);
+  return () => doc.removeEventListener('click', onClick, true);
+}

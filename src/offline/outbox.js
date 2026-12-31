@@ -17,7 +17,7 @@
 import { api } from '../api.js';
 import { listRows, editRows, anyLoose } from './store.js';
 import { serverNow, serverTime, clockKnown } from './clock.js';
-import { toRequest, sameCard, holeCell } from './card.js';
+import { toRequest, sameCard, holeCell, orderOf } from './card.js';
 
 const AT_ONCE = 4;
 const SEND_MS = 15_000; // time limit for a first try; later tries get longer
@@ -30,6 +30,7 @@ const REFUSED_MAX_MS = 600_000;
 const TICK_MS = 10_000;
 const FORGET_MS = 60 * 86_400_000;
 const LINK_GONE = [404, 410];
+const UNDO_MOST = 20; // as many as the server reads (functions/_typed.js)
 
 // ── News, for the pages and for other tabs ──
 // { type: 'change' } the rows changed; 'sent' { row, cells, res };
@@ -44,15 +45,15 @@ function hear(msg) { if (msg.type === 'sent') remember(msg.cells, msg.res); for 
 function tell(msg) { hear(msg); try { channel?.postMessage(msg); } catch { /* not important */ } }
 export function listen(f) { ears.add(f); return () => ears.delete(f); }
 
-// What each tap replaced on the server, as far as it has said: what Undo
-// gives back. Lately sent taps only.
-const replaced = new Map();
+// Lately sent taps: when each was typed, and what it was put over on the
+// server (what the card shows while an Undo is on its way).
+const sent = new Map();
 function remember(cells, res) {
   for (const [cell, c] of Object.entries(cells || {})) {
     const box = res?.cells?.[cell];
-    if (!c.id || !box) continue;
-    replaced.set(c.id, { t: box.t || c.t, ...('was' in box ? { was: box.was } : {}) });
-    if (replaced.size > 60) replaced.delete(replaced.keys().next().value);
+    if (!c.id || c.only || !box) continue;
+    sent.set(c.id, { t: c.t, ...('was' in box ? { was: box.was } : {}) });
+    if (sent.size > 60) sent.delete(sent.keys().next().value);
   }
 }
 
@@ -63,6 +64,23 @@ export function newId() {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+// Which of two waiting values for one box came later: its number (n), or for
+// one from before FL-93 the time it was typed.
+const nextOf = (old) => Math.max(Date.now(), old ? orderOf(old) + 1 : 0);
+// A waiting score as the one typed over it keeps it (before). null: the box
+// only waits to take something back.
+const scoreIn = (c) => (!c || c.only ? null : { id: c.id || newId(), v: c.v, t: c.t, ...(c.phone ? { phone: true } : {}) });
+// Two waiting values for the same box (it waited on an old link and on the
+// new one): the later stands, and nothing either of them says gets lost.
+function join(a, b) {
+  if (!a || !b) return a || b;
+  const [first, then] = orderOf(a) > orderOf(b) ? [b, a] : [a, b];
+  const undo = [...new Set([...(first.undo || []), ...(then.undo || [])])].slice(-UNDO_MOST);
+  const under = [scoreIn(first), first.before].find((x) => x && !undo.includes(x.id));
+  if (then.only && under) return { ...then, ...under, only: undefined, undo };
+  return { ...then, ...(undo.length ? { undo } : {}), ...(then.before || !under ? {} : { before: under }) };
+}
+
 const fresh = (row) => ({ ...row, status: 'pending', attempts: 0, next_at: 0, tried_at: 0, last_error: null, code: null, updated_at: Date.now() });
 
 // Store changed boxes of one hole and start sending.
@@ -71,8 +89,9 @@ const fresh = (row) => ({ ...row, status: 'pending', attempts: 0, next_at: 0, tr
 //   cells: { [cell]: { v, seen, say } }  seen: typed time of what was on
 //   screen. This change came after it, so it always gets a later time, also
 //   when this phone's clock is slow. say: the box in words. id: this tap's
-//   own id, so Undo can name it (made here if not given).
-//   onStored(times): called once it's on the phone, with { [cell]: typed time }.
+//   own id, so Undo can name it (made here if not given). again: ids of taps
+//   on this same number just before (a double tap): Undo takes those back too.
+//   onStored(): called once it's on the phone.
 // Answers within a few seconds, never throws:
 //   { sent: true, res } | { waiting: true } | { refused: 'reason' }
 // with loose: true when the phone could not store it (see store.js).
@@ -85,20 +104,23 @@ export async function save({ card, api: route, hole, cells, size, onStored }) {
       v: 2, dedup_key: key, lane: key, api: route, token: card.token, group: !!card.group, hole,
       cells: {}, created_at: Date.now(),
     };
+    const wrong = r.status === 'failed' && r.code === 400 ? Object.keys(r.cells) : []; // never was a score
     r = fresh({ ...r, size, card: { event_id: card.event_id, team_id: card.team_id || null }, cells: nameTeam(r.cells, card.team_id) });
     for (const [cell, c] of Object.entries(cells)) {
       const old = r.cells[cell];
+      // What it is typed over, if the server may not have that yet: it goes
+      // along with its own time, so an Undo of this one gives it back.
+      const before = c.again?.includes(old?.id) ? old.before : wrong.includes(cell) ? null : scoreIn(old);
       r.cells[cell] = {
-        v: c.v, t: Math.max(serverNow(), (old ? old.t : c.seen || 0) + 1), say: c.say, id: c.id || newId(),
-        // What it replaces, if that hasn't been sent either: for Undo.
-        ...(old ? { over: { v: old.v, ...(old.undo ? { undo: old.undo } : {}) } } : {}),
+        v: c.v, t: Math.max(serverNow(), (old && !old.only ? old.t : 0) + 1, (c.seen || 0) + 1), n: nextOf(old), say: c.say, id: c.id || newId(),
+        ...(before ? { before } : {}), ...(old?.undo ? { undo: old.undo } : {}),
       };
     }
     return { put: [r], out: r };
   });
   tell({ type: 'change' });
-  const mine = Object.fromEntries(Object.keys(cells).map((c) => [c, row.cells[c].t]));
-  onStored?.(mine);
+  const mine = Object.fromEntries(Object.keys(cells).map((c) => [c, row.cells[c].n]));
+  onStored?.();
   const answer = answerFor(row, mine);
   drain();
   return answer;
@@ -106,35 +128,37 @@ export async function save({ card, api: route, hole, cells, size, onStored }) {
 
 // Undo (FL-93): take back one tap.
 //
-// It goes out as a change of its own that names the tap (undo). The server
-// gives the box its value from before only while that tap is what stands
-// there. So it can't take away what someone else typed since, nor what they
-// typed before a tap that never got through.
-//
-// If the tap replaced one that was still waiting here, that earlier number
-// is simply typed again.
-//   id, t: the tap and when it was typed; was: what the box held before it.
+// It only names the tap. The server remembers every tap, and the box goes
+// back to the newest score nobody took back, whoever typed it and whatever
+// got there first (functions/_typed.js). An earlier number that is still
+// waiting here goes along with the time it was typed.
+//   ids: the tap (and the same number tapped just before it), was: what the
+//   box held before, to show until the server has said what it holds.
 // Nothing happens if the box was changed again on this phone since.
-export async function takeBack({ card, api: route, hole, cell, id, t, was, size, say, onStored }) {
+export async function takeBack({ card, api: route, hole, cell, ids, was, size, say, onStored }) {
   const key = `${route}:${card.token}:${hole}`;
   const row = await editRows((rows) => {
     let r = rows.find((x) => x.v === 2 && x.dedup_key === key);
     const now = r?.cells[cell];
-    if (now && now.id !== id) return { out: null };
+    if (now && now.id !== ids.at(-1)) return { out: null };
     r = fresh({
       v: 2, dedup_key: key, lane: key, api: route, token: card.token, group: !!card.group, hole, cells: {}, created_at: Date.now(),
       ...r, size, card: { event_id: card.event_id, team_id: card.team_id || null },
     });
-    const over = now?.over;
-    const done = (!now && replaced.get(id)) || {}; // it got in: the server knows best
-    const undo = over ? over.undo && [...over.undo, id].slice(-40) : [id];
-    r.cells[cell] = { v: over ? over.v : 'was' in done ? done.was : was, t: (now ? now.t : done.t || t) + 1, say, id: newId(), ...(undo ? { undo } : {}) };
+    const undo = [...(now?.undo || []), ...ids].slice(-UNDO_MOST);
+    const over = sent.get(ids[0]) || {};
+    r.cells[cell] = {
+      // No score of its own: its time is the tap's with a minus, all that the
+      // page from before FL-93 would send of it (functions/_typed.js).
+      ...(now?.before || { v: 'was' in over ? over.was : was, t: -(now?.t || sent.get(ids.at(-1))?.t || 1), only: true }),
+      n: nextOf(now), undo, back: ids[0], say,
+    };
     return { put: [r], out: r };
   });
   onStored?.();
   if (!row) return { sent: true, res: null };
   tell({ type: 'change' });
-  const answer = answerFor(row, { [cell]: row.cells[cell].t });
+  const answer = answerFor(row, { [cell]: row.cells[cell].n });
   drain();
   return answer;
 }
@@ -162,7 +186,7 @@ function answerFor({ id, loose }, mine) {
     const stop = listen((m) => {
       if (m.row?.id !== id) return;
       if (m.type === 'sent') {
-        if (!mine || Object.entries(mine).every(([c, at]) => m.cells?.[c]?.t >= at)) done({ sent: true, res: m.res, cells: m.cells });
+        if (!mine || Object.entries(mine).every(([c, n]) => m.cells?.[c] && orderOf(m.cells[c]) >= n)) done({ sent: true, res: m.res, cells: m.cells });
       } else if (m.type === 'retry') done({ waiting: true });
       else if (m.type === 'failed') done({ refused: m.message });
       else if (m.type === 'dropped') done({ dropped: m.message });
@@ -222,7 +246,7 @@ async function fly(id) {
 // Scores from the page before FL-84 were timed by the phone's own clock. Put
 // that right before they're compared with anyone else's.
 async function inServerTime(row) {
-  if (!Object.values(row.cells || {}).some((c) => c.phone)) return row;
+  if (!Object.values(row.cells || {}).some((c) => c.phone || c.before?.phone)) return row;
   if (!clockKnown()) {
     try { await api.loadCard(row.group ? 'group' : 'team', row.token); } catch (e) { if (!e.fromServer) throw e; }
     if (!clockKnown()) return row;
@@ -230,7 +254,7 @@ async function inServerTime(row) {
   return editRows((rows) => {
     const r = rows.find((x) => x.id === row.id);
     if (!r) return { out: null };
-    for (const c of Object.values(r.cells)) if (c.phone) { c.t = serverTime(c.t); delete c.phone; }
+    for (const c of Object.values(r.cells).flatMap((x) => [x, x.before])) if (c?.phone) { c.t = serverTime(c.t); delete c.phone; }
     return { put: [r], out: r };
   });
 }
@@ -247,14 +271,11 @@ async function landed(row, cells, res) {
     for (const [cell, c] of Object.entries(cells)) {
       const left = r.cells[cell];
       if (!left) continue;
-      if (left.t === c.t) { delete r.cells[cell]; continue; }
-      // This tap got in and is being taken back: give back what it really
-      // replaced there, which this phone may not have seen.
-      const box = res?.cells?.[cell];
-      if (c.id && box && 'was' in box) {
-        if (left.undo?.includes(c.id)) left.v = box.was;
-        if (left.over?.undo?.includes(c.id)) left.over.v = box.was;
-      }
+      if (orderOf(left) === orderOf(c)) { delete r.cells[cell]; continue; }
+      // This tap got in and is being taken back: until that is through, show
+      // what it was put over there, which this phone may not have seen.
+      const over = sent.get(c.id);
+      if (left.only && left.back === c.id && over && 'was' in over) left.v = over.was;
     }
     return Object.keys(r.cells).length ? { put: [fresh(r)] } : { del: [r.id] };
   });
@@ -283,7 +304,7 @@ async function missed(row, e) {
     const at = Date.now();
     r.tried_at = at;
     // Changed while it was on its way: this is a new score, so try it now.
-    const changed = row.cells && Object.entries(r.cells).some(([cell, c]) => row.cells[cell]?.t !== c.t);
+    const changed = row.cells && Object.entries(r.cells).some(([cell, c]) => !row.cells[cell] || orderOf(row.cells[cell]) !== orderOf(c));
     if (changed) { r.tried_at = 0; return { put: [r], out: { ...r, status: 'pending' } }; }
     r.attempts = (r.attempts || 0) + 1;
     r.last_error = message;
@@ -342,7 +363,7 @@ export async function adopt(ctx, { token, group }) {
       const next = fresh({ ...r, token, dedup_key: swap(r.dedup_key), lane: swap(r.lane) });
       const there = r.cells && [...rows, ...put].find((x) => x.v === 2 && x.id !== r.id && x.dedup_key === next.dedup_key);
       if (!there) { put.push(next); continue; }
-      for (const [cell, c] of Object.entries(r.cells)) if (!(there.cells[cell]?.t > c.t)) there.cells[cell] = c;
+      for (const [cell, c] of Object.entries(r.cells)) there.cells[cell] = join(there.cells[cell], c);
       Object.assign(there, fresh(there));
       if (!put.includes(there)) put.push(there);
       del.push(r.id);
@@ -393,7 +414,7 @@ function nameTeam(cells, teamId) {
   const out = {};
   for (const [cell, c] of Object.entries(cells)) {
     const name = cell.replace(/^t:\?:/, `t:${teamId}:`);
-    if (!(out[name]?.t > c.t)) out[name] = c;
+    out[name] = join(out[name], c);
   }
   return out;
 }
@@ -409,7 +430,7 @@ export async function tidy() {
       if (!next) { del.push(r.id); continue; }
       const there = [...rows.filter((x) => x.v === 2), ...put].find((x) => x.dedup_key === next.dedup_key);
       if (!there) { put.push(next); continue; }
-      for (const [cell, c] of Object.entries(next.cells)) if (!(there.cells[cell]?.t > c.t)) there.cells[cell] = c;
+      for (const [cell, c] of Object.entries(next.cells)) there.cells[cell] = join(there.cells[cell], c);
       if (!put.includes(there)) put.push(there);
       del.push(r.id);
     }
