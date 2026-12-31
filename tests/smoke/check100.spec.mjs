@@ -4,12 +4,32 @@
 import { test as base, expect } from '@playwright/test';
 import { RUN, HOLES, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup } from './helpers.mjs';
 
-const LOOKING = true; // write failures to the log, stay green
+// true: write failures to the log, stay green. For a first look only.
+const LOOKING = false;
+// ── Found on bd49f89 (Dec 31, 2026) ── [case, complaint, what]
+// Take a line out when its fix lands: the run goes red if one starts passing
+// or fails in another way. Never add one to get green.
+const FOUND = [
+  [/^D1\./, /toBe/, 'a double tap on Finish the event finishes it, teams still out'],
+  [/^D2$/, /toBe/, 'a double tap on Open scoring opens it'],
+  [/^D3$/, /nothing deleted without an answer/, 'a double tap on Delete this team can delete it'],
+  [/^D4$/, /toEqual/, 'a double tap on a hole to fix changes the score: the buttons slide in under the thumb'],
+  [/^D5$/, /toBe/, 'a double tap on Make a new link can stop the printed sign'],
+  [/^S1$/, /toBe/, 'a second fix while the first is on its way loses to the first'],
+  [/^S2$/, /toBe/, 'putting the old score back while the fix is on its way is ignored'],
+  [/^S4$/, /the screen/, 'an older refresh lands on top of a newer one'],
+  [/^R9$/, /toBe/, "an older refresh of another event takes over the page"],
+  [/^T1$/, /the line that did not go in/, 'the bad line is gone after the good ones go in'],
+  [/^T[34]$/, /toHaveLength/, "the answer got lost: it says it didn't go through, and a second try doubles the teams"],
+  [/^G1$/, /toBe/, 'the overview warns about a game that was ticked but not saved'],
+];
+const foundFor = (title) => FOUND.find((f) => f[0].test(title.split(':')[0]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let org; let crew; let who; let n = 0; const courses = {};
 
 const test = base.extend({
   page: async ({ page }, use, info) => {
+    const found = foundFor(info.title); if (found && !LOOKING) info.fail(true, found[2]);
     page.setDefaultTimeout(15000);
     await siteHeader(page, 'x-dev-email', who);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
@@ -21,7 +41,8 @@ const test = base.extend({
       for (const e of info.errors) console.log(`    WHY ${id} ${String(e.message).replace(/\u001b\[\d+m/g, '').replace(/\s+/g, ' ').slice(0, 700)}`);
       info.expectedStatus = info.status === 'timedOut' ? 'timedOut' : 'failed';
     }
-    console.log(`    CASE ${id} ${failed ? 'FAIL' : 'PASS'}`);
+    if (found && failed && !LOOKING && !info.errors.some((e) => found[1].test(String(e.message)))) info.expectedStatus = 'passed';
+    console.log(`    CASE ${id} ${failed ? 'FAIL' : 'PASS'}${found ? ` (found: ${found[2]})` : ''}`);
   },
 });
 const note = (s) => console.log(`    RESULT ${test.info().title.split(':')[0]}: ${s}`);
@@ -271,7 +292,7 @@ test('P3: hidden leaderboard: Share says the link shows nothing, and that is so'
   const ev = await seed({ teams: TWO, status: 'live' }); await score(ev.teams[0], 1, 4); await go(page, ev, '?tab=share'); await row(page, 'The leaderboard is showing').click(); await expect(row(page, 'Leaderboard link')).toContainText('Hidden right now'); const b = await call('GET', `/api/public/org/${org.slug}/event/${ev.slug}/leaderboard`); note(`public answer ${b.status} ${JSON.stringify(b.data).slice(0, 120)}`); expect(JSON.stringify(b.data)).not.toContain('"Oak"');
 });
 test('G1: games changed but not saved, then other tabs: the overview goes by what is saved', async ({ page }) => {
-  const ev = await seed({ teams: TWO }); await go(page, ev, '?tab=settings'); const before = await (async () => { await tab(page, 'Overview').click(); return page.locator('.ev-body').innerText(); })(); await tab(page, 'Settings').click(); await row(page, 'Games and scoring').click();
+  const ev = await seed({ teams: TWO }); await go(page, ev, '?tab=settings'); await tab(page, 'Overview').click(); await expect(page.getByRole('heading', { name: '1 of 2 ready' })).toBeVisible(); const before = await page.locator('.ev-body').innerText(); await tab(page, 'Settings').click(); await row(page, 'Games and scoring').click();
   for (const g of ['🐺 Wolf', '🏆 Skins']) await page.getByRole('checkbox', { name: g, exact: true }).check().catch((e) => note(`${g}: ${e.message.split('\n')[0]}`)); await tab(page, 'Overview').click(); await sleep(500); const after = await page.locator('.ev-body').innerText(); if (after !== before) note(`changed: ${after.replace(/\s+/g, ' ').slice(0, 400)}`); expect(after).toBe(before);
 });
 test('W1: 320 wide: nothing runs off, the bottom button and tabs cover nothing that can not be scrolled to', async ({ page }) => {
