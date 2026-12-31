@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
-import '../styles/season.css';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { MANAGE_PATH } from '../../functions/_areas.js';
+import '../scorecard/scorecard.css';
+import '../eventpage/eventpage.css';
+import '../group/group.css';
 
-// FL-14: one Log in page for everyone. Golf groups have no account: they
-// get back to their round from this phone's saved round, their group code
-// or their scorecard link. FL-52: every group plan (Free, Foursome, Crew,
-// League, Trip pass) uses a group code. Outing and league organizers sign in through
-// /manage (Cloudflare Access).
+// FL-14, FL-101: one way in for everyone, asked in plain words. Players have
+// no account: their group code opens the group's page, and a pasted scorecard
+// link opens that card. Whoever runs an event signs in with an email at
+// /manage (Cloudflare Access). A round this phone knows comes first.
 export default function Login() {
   usePageTitle('Log in');
   const navigate = useNavigate();
@@ -30,70 +31,59 @@ export default function Login() {
     setBusy(true);
     try {
       const r = await api.groupLogin(code);
-      if (!r.scorer_url) { setNoRound({ group: r.group, season_url: r.season_url }); return; }
+      if (!r.scorer_url) {
+        if (r.can_start) { navigate('/group/new', { state: { code: code.trim(), group: r.group, slug: r.season_url?.split('/')[2] } }); return; }
+        setNoRound({ group: r.group, season_url: r.season_url });
+        return;
+      }
       // FL-86: this phone may have played with another group before; its
       // code, names and board must not show on this one's card.
       saveFreeRound({ scorer_url: r.scorer_url, season_url: r.season_url, group: r.group, group_code: code.trim(), leaderboard_url: undefined, players: undefined });
-      navigate(r.scorer_url);
+      navigate(r.scorer_url.replace('/match/', '/group/'));
     } catch (ex) {
-      setError(ex.message || "We couldn't find that code.");
+      setError(ex.status ? ex.message : 'No signal. Try again in a moment.');
     } finally {
       setBusy(false);
     }
   };
 
+  const who = saved?.group || saved?.players?.join(' & ');
   return (
-    <div className="container login-page" style={{ maxWidth: 520, margin: '0 auto', padding: '1.5rem 1rem 3rem' }}>
-      <h1 style={{ fontSize: '1.5rem', margin: '0 0 1rem' }}>Log in</h1>
-
-      <section className="card" style={{ padding: '1.25rem', marginBottom: '1.25rem' }}>
-        <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Golf groups</h2>
-        <p style={{ margin: '0 0 0.75rem' }}>Free, Foursome, Crew, League and Trip pass groups: enter your group code.</p>
-        {saved && (
-          <div className="fs-saved" style={{ marginBottom: '1rem' }}>
-            <p style={{ margin: '0 0 0.5rem' }}>
-              Welcome back{saved.players?.length ? `, ${saved.players.join(' & ')}` : ''}.
-            </p>
-            <a className="btn btn-primary" href={saved.scorer_url}>Keep scoring</a>{' '}
-            {saved.leaderboard_url && <a className="btn btn-secondary" href={saved.leaderboard_url}>Leaderboard</a>}
-            {saved.group_code && <p className="lp-book-fine" style={{ marginTop: '0.75rem' }}>Your group code: <strong>{saved.group_code}</strong></p>}
+    <div className="evp gh gh-door">
+      <main className="ev-body">
+        <h1>{saved ? 'Welcome back' : 'Welcome'}</h1>
+        {saved ? (
+          <>
+            <section className="gh-now live" aria-label="Your round">
+              <b>{who || 'Your round'}</b>
+              <p><Link className="sc-btn" to={saved.scorer_url}>Keep scoring</Link></p>
+              <p className="gh-links"><Link to={saved.scorer_url.replace('/match/', '/group/')}>Group page</Link>{saved.leaderboard_url && <Link to={saved.leaderboard_url}>Leaderboard</Link>}</p>
+              {saved.group_code && <p className="ev-soft">Group code: <strong>{saved.group_code}</strong></p>}
+            </section>
+            <h3>Or another round</h3>
+          </>
+        ) : <h3>I'm playing</h3>}
+        <form onSubmit={submit} noValidate>
+          <label className={`ev-field${error ? ' bad' : ''}`} htmlFor="group-code">Your group code</label>
+          <input id="group-code" className="gh-code" value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} placeholder="maple-birdie-river-47"
+            autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck="false" maxLength={300} aria-invalid={!!error} aria-describedby="group-code-help" />
+          <div id="group-code-help">
+            {error ? <p className="ev-err" role="alert">{error}</p> : <p className="ev-soft">You can paste your scorecard link here too.</p>}
           </div>
-        )}
-        <form onSubmit={submit}>
-          <label htmlFor="group-code" style={{ display: 'block', fontWeight: 600, marginBottom: '0.35rem' }}>
-            {saved ? 'Another round? ' : ''}Enter your group code
-          </label>
-          <input
-            id="group-code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="maple-birdie-river-47"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck="false"
-            maxLength={300}
-            style={{ width: '100%', marginBottom: '0.5rem' }}
-          />
-          <p className="lp-book-fine" style={{ margin: '0 0 0.75rem' }}>You can also paste your scorecard link here. Free group codes stop working once the group is cleared, 72 hours after the last score.</p>
-          {error && <div className="lp-book-error" role="alert">{error}</div>}
           {noRound && (
-            <div className="fs-saved" role="status" style={{ marginBottom: '0.75rem' }}>
-              <p style={{ margin: '0 0 0.5rem' }}>Found {noRound.group || 'your group'}. There's no group scorecard open right now. Ask your organizer for today's scorecard link.</p>
-              {noRound.season_url && <a className="btn btn-secondary" href={noRound.season_url}>Open your season page</a>}
+            <div className="gh-now" role="status">
+              <p>Found {noRound.group || 'your group'}. There's no group scorecard open right now. Ask your organizer for today's scorecard link.</p>
+              {noRound.season_url && <Link className="sc-btn out ev-small" to={noRound.season_url}>Open your season page</Link>}
             </div>
           )}
-          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Finding your round...' : 'Go to my round'}</button>
+          <button className={`sc-btn${saved ? ' out' : ''}`} type="submit" disabled={busy}>{busy ? 'Finding your rounds…' : 'Find my rounds'}</button>
         </form>
-        <p className="lp-book-fine" style={{ marginTop: '1rem' }}>
-          No code yet? Open your scorecard and tap Get our group code. New here? <a href="/#book">Start a round free</a>.
-        </p>
-      </section>
+        <p className="ev-soft gh-new">No code yet? Open your scorecard and tap Get our group code. New here? <a href="/#book">Start a round free</a>. Free group codes stop working 72 hours after your last score.</p>
 
-      <section className="card" style={{ padding: '1.25rem' }}>
-        <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Outing and league organizers</h2>
-        <p style={{ margin: '0 0 0.75rem' }}>Sign in with the email we set up for your outing or league.</p>
-        <a className="btn btn-primary" href={MANAGE_PATH}>Organizer sign-in</a>
-      </section>
+        <h3 className="gh-second">I'm running it</h3>
+        <p className="ev-soft">Outings, courses and leagues. We email you a code, so there's no password.</p>
+        <a className="sc-btn out" href={MANAGE_PATH}>Organizer sign-in</a>
+      </main>
     </div>
   );
 }
