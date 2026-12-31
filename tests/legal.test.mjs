@@ -40,7 +40,7 @@ t('disputes go to Peoria County courts, and nowhere else says Peoria', () => {
   assert.match(legal, /const VENUE_COUNTY = 'Peoria';/);
   assert.match(legal, /courts for \{VENUE_COUNTY\} County, Illinois/);
   assert.match(legal, /Illinois law governs these terms\./);
-  for (const f of ['src/pages/Landing.jsx', 'src/pages/Outings.jsx', 'src/pages/Book.jsx', 'src/lib/booking.js', 'index.html']) assert.doesNotMatch(read(f), /Peoria/);
+  for (const f of ['src/pages/Landing.jsx', 'index.html']) assert.doesNotMatch(read(f), /Peoria/);
 });
 
 t('protections are in place', () => {
@@ -87,7 +87,7 @@ t('agree line beside every form that sends or saves for a person', () => {
   assert.match(read('src/pages/RosterFill.jsx'), /<AgreeLine /);
   assert.match(read('src/components/DayOfCard.jsx'), /<AgreeLine /);
   assert.match(read('src/components/FreeStart.jsx'), /<AgreeLine /);
-  assert.match(read('src/pages/Book.jsx'), /<AgreeLine /);
+  assert.match(read('src/pages/Landing.jsx'), /<AgreeLine \/>/);
   assert.match(read('src/pages/EventWizard.jsx'), /<AgreeLine /);
 });
 

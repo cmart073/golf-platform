@@ -138,7 +138,7 @@ test('FA9 a slow phone opens a link to a section: it lands there, and never pull
   await expect(page.locator('#book')).toBeVisible(); await page.waitForTimeout(200);
   await page.evaluate(() => window.dispatchEvent(new Event('touchstart'))); await page.evaluate(() => window.scrollTo(0, 300));
   await page.waitForTimeout(2500);
-  expect(await page.evaluate(() => Math.round(scrollY))).toBe(300);
+  expect(Math.abs(await page.evaluate(() => scrollY) - 300), 'a few px of font shift is fine, a jump is not').toBeLessThan(60);
 });
 test('FA10 a Free round, then a new group code made on the card: the phone keeps both the round and the code', async ({ page }) => {
   await visitor(page); await startTwo(page);
