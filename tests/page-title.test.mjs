@@ -37,7 +37,7 @@ test('leaving an admin sub-page puts "Admin" back, not the site default', () => 
 });
 
 const PAGES = [
-  'src/pages/Legal.jsx', 'src/pages/Login.jsx', 'src/pages/Leaderboard.jsx', 'src/pages/TVMode.jsx',
+  'src/pages/Legal.jsx', 'src/pages/NotFound.jsx', 'src/pages/Courses.jsx', 'src/pages/Pricing.jsx', 'src/pages/Sample.jsx', 'src/pages/Login.jsx', 'src/pages/Leaderboard.jsx', 'src/pages/TVMode.jsx',
   'src/pages/ResultsRecap.jsx', 'src/pages/SeasonStandings.jsx', 'src/pages/EmbedLeaderboard.jsx',
   'src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/RosterFill.jsx',
   'src/pages/QRPack.jsx', 'src/pages/PrintResults.jsx', 'src/pages/SponsorReport.jsx', 'src/AreaRoutes.jsx',
@@ -51,7 +51,8 @@ test('every listed page sets its title with usePageTitle', () => {
     assert.doesNotMatch(s, /document\.title\s*=/, `${p} sets document.title directly`);
   }
   const legal = read('src/pages/Legal.jsx');
-  for (const t of ['Privacy Policy', 'Terms of Service', 'Page not found']) assert.ok(legal.includes(`usePageTitle('${t}')`), t);
+  for (const t of ['Privacy Policy', 'Terms of Service']) assert.ok(legal.includes(`usePageTitle('${t}')`), t);
+  assert.ok(read('src/pages/NotFound.jsx').includes("usePageTitle('Page not found')"));
 });
 
 test('scorer and roster titles carry no team or player names', () => {
