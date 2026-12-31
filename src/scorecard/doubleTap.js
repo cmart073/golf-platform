@@ -15,9 +15,12 @@ export function slip(before, now) {
   return (now.by === 'mouse' ? now.count > 1 : now.at - before.at < SOON_MS) && Math.hypot(now.x - before.x, now.y - before.y) < NEAR_PX && now.on !== before.on;
 }
 
+// Kept from page to page: the first tap may have opened the next page, and the
+// second lands on whatever is there.
+let before = null;
+
 // Watches a whole page. Answers a function that stops it.
 export function guardDoubleTaps(doc = document) {
-  let before = null;
   const onClick = (e) => {
     if (!e.isTrusted || !e.detail) return; // a keyboard or a script, not a thumb
     const now = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: thing(e.target), by: e.pointerType, count: e.detail }; // by: touch, pen or mouse
