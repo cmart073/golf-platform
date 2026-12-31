@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { findRound } from '../lib/findRound.js';
-import { savedFreeRound } from '../lib/freeRound';
+import { api } from '../api';
+import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
 import { START_PATH } from '../lib/startLinks.js';
 import '../styles/season.css';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { MANAGE_PATH } from '../../functions/_areas.js';
 
 // FL-14: one Log in page for everyone. Golf groups have no account: they
 // get back to their round from this phone's saved round, their group code
 // or their scorecard link. FL-52: every group plan (Free, Foursome, Crew,
 // League, Trip pass) uses a group code. Outing and league organizers sign in through
-// /admin (Cloudflare Access), exactly as before.
+// /manage (Cloudflare Access).
 export default function Login() {
   usePageTitle('Log in');
   const navigate = useNavigate();
@@ -24,12 +25,22 @@ export default function Login() {
     e.preventDefault();
     setError('');
     setNoRound(null);
+    const link = parseScorecardLink(code);
+    if (link) { navigate(link); return; }
+    if (!code.trim()) { setError('Type your group code, or paste your scorecard link.'); return; }
     setBusy(true);
-    const r = await findRound(code);
-    setBusy(false);
-    if (r.to) navigate(r.to);
-    else if (r.noRound) setNoRound(r.noRound);
-    else setError(r.error);
+    try {
+      const r = await api.groupLogin(code);
+      if (!r.scorer_url) { setNoRound({ group: r.group, season_url: r.season_url }); return; }
+      // FL-86: this phone may have played with another group before; its
+      // code, names and board must not show on this one's card.
+      saveFreeRound({ scorer_url: r.scorer_url, season_url: r.season_url, group: r.group, group_code: code.trim(), leaderboard_url: undefined, players: undefined });
+      navigate(r.scorer_url);
+    } catch (ex) {
+      setError(ex.message || "We couldn't find that code.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -82,7 +93,7 @@ export default function Login() {
       <section className="card" style={{ padding: '1.25rem' }}>
         <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.5rem' }}>Outing and league organizers</h2>
         <p style={{ margin: '0 0 0.75rem' }}>Sign in with the email we set up for your outing or league.</p>
-        <a className="btn btn-primary" href="/admin">Organizer sign-in</a>
+        <a className="btn btn-primary" href={MANAGE_PATH}>Organizer sign-in</a>
       </section>
     </div>
   );

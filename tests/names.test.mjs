@@ -71,7 +71,7 @@ t('public APIs shorten on the server', () => {
   assert.match(lb, /group_plan FROM organizations/);
   const se = read('functions/api/public/org/[orgSlug]/season.js');
   assert.match(se, /shortenSeasonView/);
-  assert.ok(existsSync(new URL('../functions/api/admin/events/[eventId]/name-display.js', import.meta.url)));
+  assert.ok(existsSync(new URL('../functions/manage/api/events/[eventId]/name-display.js', import.meta.url)));
   assert.ok(existsSync(new URL('../migrations/0027_name_display.sql', import.meta.url)));
   assert.match(read('migrations/0027_name_display.sql'), /ADD COLUMN name_display TEXT NOT NULL DEFAULT 'full'/);
   assert.doesNotMatch(read('migrations/0027_name_display.sql'), /DROP|DELETE|RENAME|UPDATE/i);
@@ -96,9 +96,9 @@ t('Terms and Privacy carry the organizer promise and removal line', () => {
 });
 
 t('agree line under Free start, booking form and wizard', () => {
-  assert.match(read('src/components/AgreeLine.jsx'), /By continuing you agree to the <Link to="\/terms">Terms<\/Link> and <Link to="\/privacy">Privacy policy<\/Link>\./);
+  assert.match(read('src/components/AgreeLine.jsx'), /By continuing you agree to the <Doc to="\/terms">Terms<\/Doc> and <Doc to="\/privacy">Privacy policy<\/Doc>\./);
   assert.match(read('src/components/FreeStart.jsx'), /<AgreeLine /);
-  assert.match(read('src/pages/Book.jsx'), /<AgreeLine /);
+  assert.match(read('src/pages/Landing.jsx'), /<AgreeLine \/>/);
   assert.match(read('src/pages/EventWizard.jsx'), /<AgreeLine /);
   assert.doesNotMatch(read('src/components/AgreeLine.jsx'), /type="checkbox"/);
 });

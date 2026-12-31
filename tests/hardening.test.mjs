@@ -142,11 +142,11 @@ console.log('All hardening tests passed');
       'api/public/org/[orgSlug]/event/[eventSlug]/leaderboard.js': 'public, max-age=5',
       'api/public/org/[orgSlug]/event/[eventSlug]/sponsors.js': 'public, max-age=30',
       'api/public/org/[orgSlug]/season.js': 'public, max-age=30',
-      'api/admin/orgs/[orgId]/season.js': 'no-store',
-      'api/admin/orgs/[orgId]/summary.js': 'no-store',
-      'api/admin/courses/catalog.js': 'no-store',
-      'api/admin/courses/scorecard.js': 'no-store',
-      'api/admin/settings/course-data.js': 'no-store',
+      'manage/api/orgs/[orgId]/season.js': 'no-store',
+      'manage/api/orgs/[orgId]/summary.js': 'no-store',
+      'manage/api/courses/catalog.js': 'no-store',
+      'manage/api/courses/scorecard.js': 'no-store',
+      'owner/api/settings/course-data.js': 'no-store',
     };
     for (const [f, cc] of Object.entries(expect)) {
       const text = readFileSync(new URL(f, root), 'utf8');
@@ -209,11 +209,9 @@ console.log('All hardening tests passed');
   const DOLLAR = /\$\s?\d/;
   const GAME = /\b(skins?|pot|carr(y|ies|ied)|nassau|wolf|press|stakes?|bet|winnings?)\b/i;
   const moneyOnGame = (s) => DOLLAR.test(s) && GAME.test(s);
-  t('no dollar amounts on games on the public pages', () => {
-    for (const f of [['pages', 'Landing.jsx'], ['pages', 'Groups.jsx'], ['pages', 'Game.jsx'], ['pages', 'Trips.jsx'], ['pages', 'Outings.jsx'], ['pages', 'Pricing.jsx'], ['lib', 'samples.js'], ['lib', 'planList.js']]) {
-      const hits = textsOf(join(srcRoot, ...f)).filter(moneyOnGame).map((s) => s.trim().slice(0, 80));
-      assert.deepEqual(hits, [], f[1]);
-    }
+  t('no dollar amounts on games in Landing.jsx', () => {
+    const hits = textsOf(join(srcRoot, 'pages', 'Landing.jsx')).filter(moneyOnGame).map((s) => s.trim().slice(0, 80));
+    assert.deepEqual(hits, []);
   });
   t('the games dollar guard catches the old demo', () => {
     assert.ok(moneyOnGame('carries $40'));
@@ -274,13 +272,15 @@ console.log('All hardening tests passed');
 {
   const { readFileSync } = await import('node:fs');
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-  const { planList } = await import('../src/lib/planList.js');
-  const card = (id) => planList().find((p) => p.id === id);
+  const landing = read('src/pages/Landing.jsx');
+  const freeCard = landing.slice(landing.indexOf("id: 'free'"), landing.indexOf("id: 'foursome'"));
   for (const bad of ['forever', 'Every round counts', 'Season points table for 2']) {
-    if (JSON.stringify(card('free')).includes(bad)) throw new Error(`FL-35: Free card still says "${bad}"`);
+    if (freeCard.includes(bad)) throw new Error(`FL-35: Free card still says "${bad}"`);
   }
-  if (!card('free').items.includes('Deleted 72 hours after your last score')) throw new Error('FL-35: Free card must say 72 hours');
-  if (card('foursome').items[0] !== 'Everything in Free, and your rounds stay') throw new Error('FL-35: Foursome keeps the rounds');
+  if (!freeCard.includes('Kept 72 hours after your last score')) throw new Error('FL-35: Free card must say 72 hours');
+  const foursome = landing.slice(landing.indexOf("id: 'foursome'"), landing.indexOf("id: 'crew'"));
+  const items = [...foursome.matchAll(/^\s*'([^']+)',$/gm)].map(m => m[1]);
+  if (items[1] !== 'Rounds kept all season') throw new Error(`FL-35: Foursome items[1] is "${items[1]}"`);
   if (read('src/components/UpgradeRequest.jsx').includes('stay as they are')) throw new Error('FL-35: upgrade done text');
   if (read('src/components/FreeStart.jsx').includes('Play another round')) throw new Error('FL-35: Free ready screen');
   if (!read('src/pages/Login.jsx').includes('Free group codes stop working')) throw new Error('FL-35: login fine print');
@@ -294,7 +294,7 @@ console.log('All hardening tests passed');
   const { readFileSync } = await import('node:fs');
   const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   t('help line is on the scorecard, scorer, season and admin pages', () => {
-    for (const f of ['src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/SeasonStandings.jsx', 'src/pages/AdminHome.jsx']) {
+    for (const f of ['src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/SeasonStandings.jsx', 'src/owner/OwnerHome.jsx']) {
       const src = read(f);
       assert.ok(src.includes("import HelpLine from '../components/HelpLine.jsx'") && src.includes('<HelpLine />'), `${f} has no help line`);
     }

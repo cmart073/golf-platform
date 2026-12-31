@@ -122,8 +122,9 @@ export function countPlayers(teams) {
 }
 
 export function isOwner(context) {
-  // No access object means the admin check is off (local dev); treat as owner.
-  return !context.data?.access || !!context.data.access.owner;
+  // The lock in front of both areas always says who is asking. Without that,
+  // nobody is owner (FL-91).
+  return context.data?.access?.owner === true;
 }
 
 export async function orgPlan(db, orgId) {

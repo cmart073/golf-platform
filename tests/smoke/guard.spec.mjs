@@ -1,6 +1,6 @@
 // FL-39: strangers and made-up links get a refusal, never data.
 import { test, expect } from '@playwright/test';
-import { checkServer, call, seedOrg, watchErrors } from './helpers.mjs';
+import { checkServer, call, seedOrg, siteHeader, watchErrors } from './helpers.mjs';
 
 const STRANGER = 'zz-smoke-stranger@example.com';
 // Refusals are logged by the page on purpose; only uncaught errors count here.
@@ -8,15 +8,18 @@ const ANY_CONSOLE = [/./];
 
 test.beforeAll(checkServer);
 
-test('a stranger at /admin sees no organization data', async ({ page }) => {
+test('a stranger sees no organization data in either signed-in area', async ({ page }) => {
   const org = await seedOrg('guard');
-  const api = await call('GET', '/api/admin/orgs', { as: STRANGER });
-  expect([401, 403]).toContain(api.status);
+  for (const api of ['/manage/api/orgs', '/owner/api/orgs']) {
+    expect((await call('GET', api, { as: STRANGER })).status, api).toBe(403);
+  }
   const errs = watchErrors(page, ANY_CONSOLE);
-  await page.setExtraHTTPHeaders({ 'x-dev-email': STRANGER });
-  await page.goto('/admin');
-  await page.waitForLoadState('networkidle');
-  await expect(page.getByText(org.name)).toHaveCount(0);
+  await siteHeader(page, 'x-dev-email', STRANGER);
+  for (const path of ['/manage', `/manage/org/${org.id}`, '/owner', `/owner/org/${org.id}`]) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText(org.name)).toHaveCount(0);
+  }
   errs.check();
 });
 
@@ -32,6 +35,6 @@ test('a made-up scoring link shows Invalid Link', async ({ page }) => {
 test('an unknown page shows the not-found screen', async ({ page }) => {
   const errs = watchErrors(page);
   await page.goto('/zz-smoke-no-such-page');
-  await expect(page.getByRole('heading', { name: 'That one’s out of bounds' })).toBeVisible();
+  await expect(page.getByText("We can't find that page")).toBeVisible();
   errs.check();
 });

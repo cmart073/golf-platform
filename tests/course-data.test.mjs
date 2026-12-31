@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   normName, nameScore, rankCandidates, gcaScorecard, defaultTee, osmHoles, findScorecard, displayName, gcaSearch, gcaDailyCap,
 } from '../functions/_course_data.js';
-import { courseMeta } from '../functions/api/admin/orgs/[orgId]/courses.js';
+import { courseMeta } from '../functions/manage/api/orgs/[orgId]/courses.js';
 
 let failed = 0;
 const queue = [];

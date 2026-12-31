@@ -1,3 +1,4 @@
+import { OWNER_AREA } from '../../area.js';
 import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { isPrivateGame } from '../../../functions/_game_guide.js';
@@ -11,13 +12,13 @@ export default function GameSettingsCard({
   eventId, event, teams, gameResults, tally = null, onUpdate, showToast,
   scoringMode, setScoringMode, scoringModeMeta, enabledGames, toggleGame, hasBBB,
   jmShowMulligans, setJmShowMulligans, showSideGamesOnLb, setShowSideGamesOnLb, saveGameSettings,
-  skinsCarryover = true, setSkinsCarryover = () => {}, owner = false,
+  skinsCarryover = true, setSkinsCarryover = () => {},
 }) {
   // Private games (Jeff Martin): the owner sees them; anyone else only on an
   // event that was already saved with one, so it can be turned off.
   let savedGames = [];
   try { savedGames = JSON.parse(event?.enabled_games_json || '[]'); } catch { savedGames = []; }
-  const showPrivate = owner || (Array.isArray(savedGames) && savedGames.some(isPrivateGame));
+  const showPrivate = OWNER_AREA || (Array.isArray(savedGames) && savedGames.some(isPrivateGame));
   const hasSkins = enabledGames.includes('skins') || enabledGames.includes('net_skins');
   const [gamePointTeam, setGamePointTeam] = useState('');
   const [gamePointHole, setGamePointHole] = useState(1);

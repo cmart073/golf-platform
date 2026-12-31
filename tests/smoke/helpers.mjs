@@ -33,9 +33,9 @@ export async function must(method, path, opts = {}, want = [200, 201]) {
 // Fails early, with a plain reason, when the local server isn't the
 // owner-bypass dev server the smoke test needs.
 export async function checkServer() {
-  const r = await call('GET', '/api/admin/orgs');
+  const r = await call('GET', '/owner/api/orgs');
   if (r.status !== 200) {
-    throw new Error(`smoke: GET /api/admin/orgs -> ${r.status}. Run against \`wrangler pages dev\` with ADMIN_AUTH_DISABLED=1 in .dev.vars (see docs/local-dev.md).`);
+    throw new Error(`smoke: GET /owner/api/orgs -> ${r.status}. Run against \`wrangler pages dev\` with ADMIN_AUTH_DISABLED=1 in .dev.vars (see docs/local-dev.md).`);
   }
 }
 
@@ -47,40 +47,40 @@ export function trackEvent(id) { if (id) createdEvents.add(id); }
 let orgCount = 0;
 export async function seedOrg(tag, { plan } = {}) {
   const slug = `zz-smoke-${tag}-${RUN}-${++orgCount}`;
-  const org = await must('POST', '/api/admin/orgs', { body: { name: `zz-smoke ${tag} ${RUN}`, slug } });
+  const org = await must('POST', '/owner/api/orgs', { body: { name: `zz-smoke ${tag} ${RUN}`, slug } });
   org.slug = org.slug || slug;
   if (plan) {
-    await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { group_plan: plan } });
+    await must('PATCH', `/owner/api/orgs/${org.id}/season`, { body: { group_plan: plan } });
     // Group plans keep a season table; turn it on like a real group has it.
     // A Trip pass has none.
-    if (plan !== 'trip') await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { season_tracking: true } });
+    if (plan !== 'trip') await must('PATCH', `/owner/api/orgs/${org.id}/season`, { body: { season_tracking: true } });
   }
   return org;
 }
 
 export async function seedEvent(org, tag, { holes = 18, games = ['stroke_play'], teams = [] } = {}) {
-  const course = await must('POST', `/api/admin/orgs/${org.id}/courses`, {
+  const course = await must('POST', `/owner/api/orgs/${org.id}/courses`, {
     body: { name: `zz-smoke course ${tag} ${RUN}`, holes: HOLES.slice(0, holes), pars: HOLES.slice(0, holes).map((h) => h.par), force_new: true },
   });
   const slug = `zz-smoke-${tag}-ev-${RUN}`;
-  const ev = await must('POST', `/api/admin/orgs/${org.id}/events`, {
+  const ev = await must('POST', `/owner/api/orgs/${org.id}/events`, {
     body: { name: `zz-smoke ${tag} event`, slug, holes, course_id: course.id || course.course?.id, enabled_games: games },
   });
   ev.slug = ev.slug || slug;
   trackEvent(ev.id);
   const made = [];
-  for (const t of teams) made.push(await must('POST', `/api/admin/events/${ev.id}/teams`, { body: t }));
+  for (const t of teams) made.push(await must('POST', `/owner/api/events/${ev.id}/teams`, { body: t }));
   return { ev, teams: made };
 }
 
 export async function setStatus(evId, status) {
-  return must('POST', `/api/admin/events/${evId}/status`, { body: { status } });
+  return must('POST', `/owner/api/events/${evId}/status`, { body: { status } });
 }
 
 export async function cleanup() {
   for (const id of createdEvents) {
-    await call('POST', `/api/admin/events/${id}/status`, { body: { status: 'draft' } });
-    await call('DELETE', `/api/admin/events/${id}`);
+    await call('POST', `/owner/api/events/${id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `/owner/api/events/${id}`);
   }
   createdEvents.clear();
 }
@@ -108,58 +108,4 @@ export function watchErrors(page, allow = []) {
     problems.push(`console: ${text}`);
   });
   return { check: () => expect(problems, problems.join('\n')).toEqual([]) };
-}
-
-// Every word on the page can be read against what's behind it (4.5 to 1, or
-// 3 to 1 when it's large). Answers the ones that can't.
-export function unreadable(page) {
-  return page.evaluate(() => {
-    const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m.length < 4 ? [...m, 1] : m; };
-    const lum = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    const over = (top, under) => top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3]));
-    const behind = (el) => {
-      const layers = [];
-      for (let e = el; e; e = e.parentElement) {
-        const s = getComputedStyle(e);
-        if (s.backgroundImage !== 'none') return null; // a picture or a fade: look at it by eye
-        const c = rgb(s.backgroundColor);
-        if (c[3]) layers.push(c);
-        if (c[3] === 1) break;
-      }
-      return layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255]);
-    };
-    const bad = new Set();
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (walk.nextNode()) {
-      const el = walk.currentNode.parentElement; const text = walk.currentNode.textContent.trim();
-      if (!text || !el.checkVisibility({ visibilityProperty: true }) || el.closest('script, style, noscript')) continue;
-      const bg = behind(el); if (!bg) continue;
-      const s = getComputedStyle(el); const fg = over(rgb(s.color), bg);
-      const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
-      const large = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.6 && Number(s.fontWeight) >= 700);
-      const ratio = (hi + 0.05) / (lo + 0.05);
-      if (ratio < (large ? 3 : 4.5)) bad.add(`${text.slice(0, 40)}: ${ratio.toFixed(1)}`);
-    }
-    return [...bad];
-  });
-}
-
-// FL-96: books a plan on the real page the way a buyer would: only the boxes
-// that aren't marked optional, through one step or two.
-export async function bookPlan(page, plan, tag, link = `/book?plan=${plan}`) {
-  await page.goto(link);
-  const send = page.locator('form.s-form button[type="submit"]');
-  await send.waitFor();
-  for (let step = 1; step <= 2; step++) {
-    for (const box of await page.locator('form.s-form .s-f').all()) {
-      if (/\(optional\)/.test(await box.locator('label').innerText())) continue;
-      const input = box.locator('input, textarea');
-      const type = await input.getAttribute('type');
-      await input.fill(type === 'email' ? `zz-smoke-${tag}-${RUN}@example.com` : type === 'tel' ? '3095550100' : `zz-smoke ${tag} ${RUN}`);
-    }
-    const more = /^Next/.test(await send.innerText());
-    await send.click();
-    if (!more) return;
-    await page.getByRole('heading', { name: 'Where do I reach you?' }).waitFor();
-  }
 }

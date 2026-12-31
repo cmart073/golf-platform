@@ -1,10 +1,10 @@
 # Paid customer runbook (FL-42)
 
 From a booking request to a live, paid customer, and what to do on event day.
-Every booking request on the admin home has an **Onboarding** checklist with
+Every booking request on the owner's home has an **Onboarding** checklist with
 the same 8 steps; tick each one as you go.
 
-Prices below match the home and booking pages. If they change, `npm test` fails
+Prices below match the home page. If the home page changes, `npm test` fails
 until this page matches (tests/onboarding.test.mjs).
 
 ## 1. Booking to live, by plan
@@ -32,7 +32,7 @@ Steps for every paid plan (the checklist on the booking request). Press
 organization with the plan, adds the organizer, and sends the welcome email to
 the booking's own address, and it ticks those steps for you.
 
-1. **Organization made:** done by Approve and set up. By hand: admin home, Create Organization with the club or event name.
+1. **Organization made:** done by Approve and set up. By hand: owner's home, New Org with the club or event name.
 2. **Organizer added:** done by Approve and set up. By hand: organization page, Organizers, add the email from the request.
 3. **Plan set:** done by Approve and set up. The plan select starts on the booked package (Outing, Outing + On-site, Course Season; FL-82); a Course Season also gets its Oct 31 end date and the founding flag when that box is ticked. Pick Full access only for a special client. By hand: organization page, Plan card.
 4. **Access allowed:** automatic; see section 2.
@@ -49,13 +49,13 @@ Signing in is automatic (FL-55b). The Access policy "Organizers" asks the
 site whether an email may in, and the site says yes for anyone on an
 organization's Organizers list. So adding the organizer (Approve, or step 2 by
 hand) is all it takes, and removing them takes their access away at their next
-sign-in. Details: [operations.md](operations.md), "The admin lock".
+sign-in. Details: [operations.md](operations.md), "The two signed-in areas".
 
-Access is free up to 50 people for the whole account; the admin refuses new
+Access is free up to 50 people for the whole account; the owner area refuses new
 organizers at the seat limit.
 
 To test before an important event, add a spare email of your own as an
-organizer of that organization, sign in at `/admin` in a private window, check
+organizer of that organization, sign in at `/manage` in a private window, check
 you only see that organization, then remove it. Group plan captains (Foursome,
 Crew, League) sign in the same way. Helpers and co-organizers: only the owner
 can add them today; add them as organizers the same day.

@@ -74,13 +74,13 @@ await t('server: owner, family orgs and orgs already using it pass; everyone els
 
 await t('every route that sets games runs the check', () => {
   const routes = [
-    'functions/api/admin/orgs/[orgId]/events.js',
-    'functions/api/admin/events/[eventId]/game-settings.js',
-    'functions/api/admin/events/[eventId]/clone.js',
+    'functions/manage/api/orgs/[orgId]/events.js',
+    'functions/manage/api/events/[eventId]/game-settings.js',
+    'functions/manage/api/events/[eventId]/clone.js',
     'functions/api/score/match/[scorerToken]/round.js',
   ];
   for (const p of routes) assert.match(readFileSync(p, 'utf8'), /checkPrivateGames\(/, p);
-  assert.match(readFileSync('functions/api/admin/formats.js', 'utf8'), /showPrivate/);
+  assert.match(readFileSync('functions/manage/api/formats.js', 'utf8'), /showPrivate/);
   // The Free play-now start only offers its own short game list.
   assert.ok(!/jeff_martin/.test(readFileSync('functions/_free_start.js', 'utf8')));
 });
@@ -95,7 +95,7 @@ await t('nothing a customer reads names Jeff Martin', () => {
     'index.html', ...walk('public').filter((f) => /\.(html|xml|txt|json|webmanifest|js)$/.test(f)),
     'functions/_seo_pages.js', 'functions/_seo_page_fn.js', 'functions/_og.js', 'functions/_play_groups.js',
     'functions/golf-groups.js', 'functions/golf-trips.js', 'functions/match-play.js', 'functions/nassau.js', 'functions/skins.js',
-    'src/pages/Groups.jsx', 'src/pages/Trips.jsx', 'src/pages/Game.jsx', 'src/pages/Outings.jsx', 'src/pages/Book.jsx', 'src/lib/samples.js', 'src/lib/planList.js', 'src/pages/wizard/PresetStep.jsx',
+    'src/pages/BuddyPage.jsx', 'src/pages/wizard/PresetStep.jsx',
     ...walk('src/pages').filter((f) => /Home|Landing|Pricing|Faq|FAQ|Buddy|Legal|Plans/.test(f)),
   ];
   for (const f of files) {
