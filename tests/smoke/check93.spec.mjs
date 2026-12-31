@@ -9,7 +9,7 @@ import { Phone } from './weak-signal.mjs';
 
 const LIVE = fileURLToPath(new URL('./live-8172f94', import.meta.url));
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = false;
+const LOOKING = true;
 // Second round, 9d74ef7: everything found on 74133a6 has to pass now, so
 // nothing is marked. [case, cards, complaint, what]
 const FOUND = [];
@@ -390,10 +390,15 @@ test.describe('one card only', () => {
   });
   test('C7 group: a slow phone, the last tap twice around the turn', async ({ phones }) => {
     const g = await seedCard('group', { players: FOUR }); const p = await phones(g); await p.open(); const cdp = await p.ctx.newCDPSession(p.page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
+    await p.page.evaluate(() => { window.__t = []; window.__h = []; document.addEventListener('click', (e) => window.__t.push([Math.round(e.timeStamp), Math.round(performance.now())]), true);
+      new MutationObserver(() => { const h = document.querySelector('.sc-hole')?.dataset.hole; if (h !== window.__h.at(-1)?.[0]) window.__h.push([h, Math.round(performance.now())]); }).observe(document.body, { subtree: true, childList: true, attributes: true }); });
     for (let h = 1; h <= 4; h++) {
       await expect(p.page.locator('.sc-hole')).toHaveAttribute('data-hole', String(h)); await sleep(700);
       for (let i = 0; i < 3; i++) await p.tapHere(4, i);
       const t = await twice(p, p.pad(3).locator('[data-score="5"]'), [650, 720, 800, 900][h - 1]); note(`${t.gap} ms, second on ${t.under}`); await sleep(1800);
+      const m = await p.page.evaluate((x) => { const [f, z] = window.__t.slice(-2); const turn = window.__h.find((q) => q[0] === String(x + 1))?.[1]; return `first handled ${f[1] - f[0]} ms late, second ${z[1] - z[0]} ms late, handled ${z[1] - f[1]} ms after the first and ${z[1] - turn} ms after the turn`; }, h);
+      note(`${m}; pressed now: ${await p.page.locator('.sc-pad [aria-pressed="true"]').count()}`);
+      if (await p.page.locator('.sc-pad [aria-pressed="true"]').count()) break;
     }
     await p.settle(); expect(await everything(g)).toEqual({ 1: [4, 4, 4, 5], 2: [4, 4, 4, 5], 3: [4, 4, 4, 5], 4: [4, 4, 4, 5] });
   });
