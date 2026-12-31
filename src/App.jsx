@@ -1,7 +1,6 @@
-import Groups from './pages/Groups.jsx';
-import Trips from './pages/Trips.jsx';
-import Game from './pages/Game.jsx';
-import React, { useState } from 'react';
+import { AREA } from './area.js';
+import BuddyPage from './pages/BuddyPage.jsx';
+import React from 'react';
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import ManageHome from './pages/ManageHome';
 import { areaRoutes } from './AreaRoutes.jsx';
@@ -18,14 +17,10 @@ import Login from './pages/Login';
 import ResultsRecap from './pages/ResultsRecap';
 import RosterFill from './pages/RosterFill';
 import EmbedLeaderboard from './pages/EmbedLeaderboard';
-import { Privacy, Terms } from './pages/Legal';
-import NotFound from './pages/NotFound.jsx';
-import Courses from './pages/Courses.jsx';
-import Pricing from './pages/Pricing.jsx';
-import Sample from './pages/Sample.jsx';
+import { Privacy, Terms, NotFound } from './pages/Legal';
 import { captureReferral } from './lib/referral.js';
 import { PLAN_IDS } from './lib/booking.js';
-import { BOOK_PATH, START_PATH, bookFromOldLink, movedSection, startFromOldLink } from './lib/startLinks.js';
+import { BOOK_PATH, START_PATH, bookFromOldLink, startFromOldLink } from './lib/startLinks.js';
 
 // FL-34: catch ?ref=&via= from our own "Live scoring by" links before any
 // page rewrites the address. Runs once, on whichever page the link opens.
@@ -43,34 +38,24 @@ function PublicBar({ home = false }) {
 }
 
 // The home page. Old links to a form that used to be on it go on to the start
-// page (/?plan=free#book, FL-94) or the booking page (/?plan=crew#book,
-// FL-96), and its old sections are pages of their own (/#pricing, FL-99). The
-// part after # never reaches the server, so it is done here. replace: Back leaves the site, it doesn't bounce.
+// page (/?plan=free#book, FL-94) or the booking page (/?plan=crew#book, FL-96); the part after # never reaches the server, so it is
+// done here. replace: Back leaves the site, it doesn't bounce.
 function Home() {
   const { search, hash } = useLocation();
-  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS) || movedSection(hash);
+  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS);
   return to ? <Navigate to={to} replace /> : <Landing />;
 }
 
 // missing: the server said there is nothing here (functions/_not_found.js).
-// That holds for this one address: the page's own buttons lead on from it.
 export default function App({ missing = false }) {
-  return <BrowserRouter><Site missing={missing} /></BrowserRouter>;
-}
-
-function Site({ missing }) {
-  const { pathname } = useLocation();
-  const [lost] = useState(missing ? pathname : null);
-  if (pathname === lost) return <NotFound />;
+  if (missing) return <BrowserRouter><NotFound /></BrowserRouter>;
   return (
+    <BrowserRouter>
       <Routes>
         {/* Marketing landing page — no shared chrome */}
         <Route path="/" element={<Home />} />
         <Route path={START_PATH} element={<Start />} />
         <Route path="/outings" element={<Outings />} />
-        <Route path="/courses" element={<Courses />} />
-        <Route path="/pricing" element={<Pricing />} />
-        <Route path="/sample" element={<Sample />} />
         <Route path={BOOK_PATH} element={<Book />} />
 
         {/* TV mode — no chrome at all */}
@@ -96,10 +81,8 @@ function Site({ missing }) {
 
         {/* Legal */}
         {/* FL-71: pages for buddy searches */}
-        <Route path="/golf-groups" element={<Groups />} />
-        <Route path="/golf-trips" element={<Trips />} />
-        {['/skins', '/match-play', '/nassau'].map((p) => (
-          <Route key={p} path={p} element={<Game />} />
+        {['/golf-groups', '/skins', '/match-play', '/nassau', '/golf-trips'].map((p) => (
+          <Route key={p} path={p} element={<><PublicBar home /><BuddyPage /></>} />
         ))}
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
@@ -107,5 +90,6 @@ function Site({ missing }) {
         {/* Unknown URLs get a real 404 page instead of the landing page */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+    </BrowserRouter>
   );
 }

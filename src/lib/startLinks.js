@@ -20,14 +20,9 @@ export function startFromOldLink(search) {
 export const BOOK_PATH = '/book';
 export const bookLink = (plan) => `${BOOK_PATH}?plan=${plan}`;
 
-// The sections that used to be on the home page, now pages. Season pages, old
-// posts and bookmarks still point at them.
-const MOVED = { '#groups': '/golf-groups', '#faq': '/golf-groups', '#trips': '/golf-trips', '#pricing': '/pricing', '#how': '/sample' };
-export const movedSection = (hash) => (Object.hasOwn(MOVED, hash || '') ? MOVED[hash] : null);
-
 // The booking form used to sit on the home page as /?plan=outing#book. Those
 // links, and a bare /#book, go to the booking page with the rest kept.
-// /?plan=crew#groups is a link to the plans, not to the form.
+// /?plan=crew#groups is a link to the plans, not to the form: it stays.
 export function bookFromOldLink(search, hash, known) {
   const params = new URLSearchParams(search || '');
   const named = known.includes(params.get('plan'));
