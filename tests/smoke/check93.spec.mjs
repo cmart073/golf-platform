@@ -14,7 +14,7 @@ const ALL = ['team', 'bestball', 'group'];
 const FOUR = ['Ann', 'Bob', 'Cat', 'Dan'];
 let org; let foursome; const courses = {}; let n = 0;
 
-async function seedCard(kind, { games = ['stroke_play'], plan = false, holes = 9, start = null, players = ['Ann', 'Bob'] } = {}) {
+async function seedCard(kind, { games = ['stroke_play'], plan = false, holes = 9, start = null, players = ['Ann', 'Bob'], balls = 1 } = {}) {
   const o = plan ? foursome : org; n += 1;
   const key = `${o.id}:${holes}`;
   courses[key] ||= must('POST', `/owner/api/orgs/${o.id}/courses`, {
@@ -24,7 +24,7 @@ async function seedCard(kind, { games = ['stroke_play'], plan = false, holes = 9
     name: `zz-smoke c93 ${kind} ${n}`, slug: `zz-smoke-c93-${test.info().workerIndex}-${n}-${RUN}`, holes,
     course_id: await courses[key], enabled_games: games, scoring_mode: kind === 'group' ? 'single' : 'distributed',
   };
-  if (kind === 'bestball') { body.team_size = players.length; body.balls_counted = 1; }
+  if (kind === 'bestball') { body.team_size = players.length; body.balls_counted = balls; }
   if (start) body.shotgun_start = true;
   const ev = await must('POST', `/owner/api/orgs/${o.id}/events`, { body });
   trackEvent(ev.id);
@@ -143,6 +143,12 @@ for (const kind of ALL) {
       expect((await everything(g))[1]).toEqual([null, 6]);
     });
 
+    test(`A9 ${kind}: the answer to my Undo is lost and the other phone scores it before it is sent again: theirs stays`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); const b = await phones(g); await a.open(); await b.open(); await a.save(1, 5);
+      const lost = a.air.rule(a.sends(1), 'lose-reply'); await a.undo(); await expect.poll(() => a.server(1)).toBe(null);
+      await b.save(1, 7); lost.off(); await a.settle(); expect(await a.server(1)).toBe(7); await expect.poll(() => a.shown(1)).toBe('7');
+    });
+
     // ── B. Signal lost and back mid-hole ──
     test(`B1 ${kind}: signal drops mid-hole and comes and goes for four holes, with a fix and an Undo`, async ({ phones }) => {
       const g = await seedCard(kind, kind === 'group' ? { players: FOUR } : {}); const p = await phones(g);
@@ -154,7 +160,7 @@ for (const kind of ALL) {
           const v = 3 + ((h + i) % 4); await p.tapHere(v, i); want[h][i] = v;
         }
       }
-      await p.noSignal(); await p.save(2, 6); want[2][0] = 6; await p.save(3, 6, { who: k - 1 }); await p.undo();
+      await p.noSignal(); await p.save(2, 6); want[2][0] = 6; await p.save(3, 12, { who: k - 1 }); await p.undo();
       await p.page.close(); await p.open(); await sleep(500);
       expect(await p.hole(), 'opens on the next hole').toBe(5);
       await p.signalBack(); await p.settle();
@@ -182,22 +188,24 @@ for (const kind of ALL) {
       await expect(p.page.getByRole('button', { name: 'Undo' }), 'Undo is offered').toBeVisible({ timeout: 1000 });
       await p.undo(); await p.settle(); expect(await p.server(1)).toBe(null);
     });
-    test(`C3 ${kind}: a double tap on a hole in the full card scores nothing`, async ({ phones }) => {
+    for (const ms of [120, 200, 300, 400]) test(`C3.${ms} ${kind}: a double tap on a hole in the full card scores nothing, ${ms} ms apart`, async ({ phones }) => {
       const g = await seedCard(kind, kind === 'group' ? { players: FOUR } : {}); const p = await phones(g); await p.open(); const hit = [];
-      for (const what of ['th', 'td']) for (let h = 1; h <= 9; h++) {
-        const t = await twice(p, p.page.locator(`.sc-card ${what}[data-hole="${h}"]`).first(), 200); await sleep(150);
-        if (/^BUTTON .*,/.test(t.under)) hit.push(`${what}${h}: ${t.under}`);
+      await p.page.evaluate(() => { window.hits = []; document.addEventListener('click', (e) => { const b = e.target.closest('button, td, th, a') || e.target; window.hits.push(`${Math.round(e.timeStamp)}ms ${b.tagName} ${b.getAttribute('aria-label') || b.innerText}`.replace(/\s+/g, ' ').slice(0, 40)); }, true); });
+      for (const what of ['th', 'td']) for (let h = 1; h <= 9; h += 2) {
+        await p.page.evaluate(() => { window.hits.length = 0; });
+        await twice(p, p.page.locator(`.sc-card ${what}[data-hole="${h}"]`).first(), ms); await sleep(500);
+        hit.push(`${what}${h}: ${(await p.page.evaluate(() => window.hits)).join(' then ')}`);
         await p.page.keyboard.press('Escape');
       }
-      await p.settle(); note(`second tap fell on: ${hit.join('; ') || 'nothing that scores'}`);
+      await p.settle(); note(hit.join('; '));
       expect(await everything(g)).toEqual({});
     });
-    test(`C4 ${kind}: a double tap on a number under Other changes nobody else`, async ({ phones }) => {
+    for (const ms of [120, 200, 300, 400]) test(`C4.${ms} ${kind}: a double tap on a number under Other changes nobody else, ${ms} ms apart`, async ({ phones }) => {
       const g = await seedCard(kind, kind === 'group' ? { players: FOUR } : {}); const p = await phones(g); await p.open(); const hit = []; const want = {};
       const nums = [1, 7, 8, 9, 10, 11, 12, 13, 14];
       for (let h = 1; h <= 9; h++) {
         await p.pick(h); await p.pad(0).locator('[data-score="other"]').click();
-        const t = await twice(p, p.page.locator(`.sc-sheet button[data-score="${nums[h - 1]}"]`), 200); await sleep(250);
+        const t = await twice(p, p.page.locator(`.sc-sheet button[data-score="${nums[h - 1]}"]`), ms); await sleep(250);
         if (/^BUTTON/.test(t.under)) hit.push(`${nums[h - 1]}: ${t.under}`);
         await p.page.keyboard.press('Escape'); want[h] = [nums[h - 1], ...Array(size(g) - 1).fill(null)];
       }
@@ -369,7 +377,7 @@ test.describe('one card only', () => {
     await p.settle(); expect(await everything(g)).toEqual({ 1: [4, 4, 4, 5], 2: [4, 4, 4, 5], 3: [4, 4, 4, 5], 4: [4, 4, 4, 5] });
   });
   test('B3 bestball: best two of four: Undo of the second score takes the team score away, Undo of a third puts it right', async ({ phones }) => {
-    const g = await seedCard('bestball', { players: FOUR }); await must('PATCH', `/owner/api/events/${g.eventId}`, { body: { balls_counted: 2 } }).catch((e) => note(`could not count two: ${e.message}`));
+    const g = await seedCard('bestball', { players: FOUR, balls: 2 });
     const p = await phones(g); await p.open(); note(`balls ${(await context(g)).event.balls_counted}`); const team = async () => (await context(g)).scores[1]?.strokes ?? null;
     await p.save(1, 5, { who: 0 }); await p.save(1, 4, { who: 1 }); const a = await team(); await p.undo(); await p.settle(); const b = await team();
     await p.save(1, 4, { who: 1 }); await p.save(1, 3, { who: 2 }); const c = await team(); await p.undo(); await p.settle(); const d = await team();
