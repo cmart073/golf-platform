@@ -2,6 +2,7 @@
 // today's pages and sections; each new page takes its own place here as it
 // goes live. Plain links, so every page opens at its top.
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { START_PATH } from '../lib/startLinks.js';
 import '../styles/site.css';
@@ -19,7 +20,7 @@ const FOOT = [
   ['Fairways Live', [['/login', 'Get back to your round'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
 ];
 
-function TopBar() {
+function TopBar({ start }) {
   const [open, setOpen] = useState(false);
   const button = useRef(null);
   useEffect(() => {
@@ -32,18 +33,21 @@ function TopBar() {
     <header className="s-top">
       <a href="/" className="s-logo"><img src="/brand/fairways-live-logo.svg" alt="Fairways Live" width="177" height="40" /></a>
       <nav id="s-menu" className={open ? 's-menu is-open' : 's-menu'} aria-label="Site">
-        {MENU.map((m) => <a key={m.href} href={m.href}>{m.label}<small>{m.note}</small></a>)}
+        {MENU.map((m) => <a key={m.href} href={m.href} onClick={() => setOpen(false)}>{m.label}<small>{m.note}</small></a>)}
       </nav>
       <a href="/login" className="s-toplink">My round</a>
+      {start && <Link className="s-b s-sm s-pc" to={START_PATH}>Start a free round</Link>}
       <button type="button" ref={button} className="s-toplink s-menubtn" aria-expanded={open} aria-controls="s-menu" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Menu'}</button>
     </header>
   );
 }
 
-export default function SiteFrame({ children }) {
+// wide: a page to look around on, with the start button in the top bar and,
+// on a phone, in a bar under the thumb. The start page itself has neither.
+export default function SiteFrame({ children, wide = false }) {
   return (
     <div className="s-site">
-      <TopBar />
+      <TopBar start={wide} />
       <main>{children}</main>
       <footer className="s-foot">
         <div className="s-footcols">
@@ -56,6 +60,12 @@ export default function SiteFrame({ children }) {
         </div>
         <p>Questions? <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>. No ads. Points only, never money. © {new Date().getFullYear()} Fairways Live</p>
       </footer>
+      {wide && (
+        <div className="s-bar">
+          <Link className="s-b" to={START_PATH}>Start a free round</Link>
+          <a className="s-b s-o" href="/#pricing">Outing</a>
+        </div>
+      )}
     </div>
   );
 }
