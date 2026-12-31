@@ -147,7 +147,7 @@ export default function Book() {
       at?.scrollIntoView({ block: 'center' });
       return;
     }
-    if (two && step === 1) { setParams((p) => { const q = new URLSearchParams(p); q.set('step', '2'); return q; }); return; }
+    if (two && step === 1) { setChanging(false); setParams((p) => { const q = new URLSearchParams(p); q.set('step', '2'); return q; }); return; }
     busy.current = true;
     setSending(true);
     try {
@@ -186,7 +186,7 @@ export default function Book() {
           ) : (
             <form className="s-form" onSubmit={submit} noValidate>
               <div className="s-sum">
-                <div><b>{plan.name}{plan.price && `, ${plan.price}`}</b><small>{plan.per && `${plan.per}. `}No payment now.</small></div>
+                <div><b>{plan.name}{plan.price && `, ${plan.price}`}</b><small>{plan.per && `${plan.per[0].toUpperCase()}${plan.per.slice(1)}. `}No payment now.</small></div>
                 <button type="button" className="s-t" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>{changing ? 'Close' : 'Change'}</button>
               </div>
               {changing && <PlanPicker now={id} onPick={pick} />}
