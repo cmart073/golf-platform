@@ -30,7 +30,7 @@ const ASKED = [
 export default function Outings() {
   usePageTitle(PAGE_META['/outings'].title);
   const [event, setEvent] = useState(() => { const b = readBooking(); return { name: b.organization, color: b.color }; });
-  const put = (patch) => { const next = { ...event, ...patch }; setEvent(next); carryEvent(next); };
+  const put = (patch) => { const next = { ...event, ...patch }; next.color ||= TV_COLORS[0][0]; /* the one the board shows */ setEvent(next); carryEvent(next); };
   const outing = planOf('outing');
   const ask = <Link className="s-b" to={bookLink('outing')}>Ask for our date</Link>;
   return (

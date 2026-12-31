@@ -112,6 +112,22 @@ test('O13 what they sent fits a small phone, however long', async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
+test('O14 the color the board shows is the one that is sent, tapped or not', async ({ page }) => {
+  let body;
+  await page.route('**/api/public/lead', (r) => { body = r.request().postDataJSON(); return r.fulfill({ status: 201, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.goto('/outings');
+  await page.getByLabel('What\u2019s your outing called?').fill('zz Cup');
+  await expect(page.getByLabel('Gold')).toBeChecked();
+  await page.locator('main').getByRole('link', { name: 'Ask for our date' }).first().click();
+  await next(page).click();
+  await page.getByLabel('Your name').fill('zz Pat');
+  await page.getByLabel('Email').fill(`zz-smoke-gold-${RUN}@example.com`);
+  await page.getByLabel('Phone').fill('3095550100');
+  await send(page).click();
+  await expect(sent(page)).toBeVisible();
+  expect(body.notes).toContain('TV color: Gold');
+});
+
 test('O12 a request the site didn\u2019t save never says "Got it"', async ({ page }) => {
   await page.route('**/api/public/lead', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"duplicate":true}' }));
   await page.goto('/book?plan=unsure');
