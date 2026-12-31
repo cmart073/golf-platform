@@ -32,6 +32,6 @@ test('a made-up scoring link shows Invalid Link', async ({ page }) => {
 test('an unknown page shows the not-found screen', async ({ page }) => {
   const errs = watchErrors(page);
   await page.goto('/zz-smoke-no-such-page');
-  await expect(page.getByRole('heading', { name: 'That one’s out of bounds' })).toBeVisible();
+  await expect(page.getByText("We can't find that page")).toBeVisible();
   errs.check();
 });

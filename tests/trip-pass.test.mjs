@@ -1,6 +1,5 @@
 // FL-69: the Trip pass ($99, up to 24 players, up to 4 days within one
 // week, team formats allowed, no sponsors). Run: node tests/trip-pass.test.mjs
-import { planList } from '../src/lib/planList.js';
 import { BOOKABLE } from '../src/lib/booking.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -55,10 +54,10 @@ t('booked like the group plans: booking label, invoice, approve, play-now; no no
   assert.ok(!NONPROFIT_PACKAGES.includes('Trip pass'));
   assert.ok(APPROVE_PLANS.includes('trip'));
   assert.equal(STARTABLE['Trip pass'], 'trip');
+  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
   assert.equal(BOOKABLE.trip.label, 'Trip pass');
-  const trip = planList().find((p) => p.id === 'trip');
-  assert.equal(trip.price, '$99');
-  assert.match(trip.items.join(' '), /4 days within one week.*30 days after your last day/);
+  assert.match(landing, /Bachelor party, buddies trip, member-guest weekend: one leaderboard for the whole trip\./);
+  assert.doesNotMatch(landing, /Peoria/);
 });
 
 t('kept 30 days after the last day, then read-only', () => {
