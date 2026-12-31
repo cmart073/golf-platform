@@ -2,8 +2,8 @@
 // app's own scoring. A sample may not show what a real round wouldn't.
 import assert from 'node:assert/strict';
 import { computeGameResults } from '../functions/_game_scoring.js';
-import { GAMES, SEASON, STEPS, TRIP, tripBoard } from '../src/lib/samples.js';
-import { planList } from '../src/lib/planList.js';
+import { GAMES, OUTING, POSTS, SEASON, STEPS, TRIP, outingAfter, tripBoard } from '../src/lib/samples.js';
+import { pickPlan, planList } from '../src/lib/planList.js';
 import { BOOKABLE, planOf } from '../src/lib/booking.js';
 import { FREE_ROUND_GAMES } from '../functions/_seo_pages.js';
 import { GROUP_PLANS } from '../functions/_season.js';
@@ -115,6 +115,35 @@ t('plan lines: the booking page\u2019s prices, a button each', () => {
   assert.doesNotMatch(JSON.stringify(planList(new Date('2027-03-05T18:00:00Z'))), /995|March/);
   for (const g of GAMES.slice(0, 2)) assert.ok(FREE_ROUND_GAMES.includes(g.id));
   for (const g of GAMES.slice(2)) assert.ok(!FREE_ROUND_GAMES.includes(g.id));
+});
+
+t('sample outing: every post moves one team by one hole, in order, and says so', () => {
+  assert.equal(outingAfter(0).rows.length, OUTING.teams.length);
+  for (let n = 1; n <= POSTS.length; n++) {
+    const was = outingAfter(n - 1); const is = outingAfter(n); const [who, by] = POSTS[n - 1];
+    for (const r of is.rows) {
+      const old = was.rows.find((x) => x.name === r.name);
+      assert.deepEqual([r.toPar - old.toPar, r.thru - old.thru], r.name === who ? [by, 1] : [0, 0]);
+      assert.ok(r.thru <= 18);
+    }
+    is.rows.forEach((r, i) => { if (i) assert.ok(r.toPar >= is.rows[i - 1].toPar); });
+    const me = is.rows.find((r) => r.name === who);
+    assert.ok(is.said.startsWith(`${who} makes `) && is.said.includes(`through ${me.thru}`), is.said);
+    assert.equal(/lead/.test(is.said), me.toPar === is.rows[0].toPar, is.said);
+    console.log('   ', is.said);
+  }
+  // The lead changes at least once, or there's nothing to watch.
+  assert.ok(new Set(POSTS.map((_, i) => outingAfter(i + 1).rows[0].name)).size > 1);
+});
+
+t('two taps to a plan: every answer has one', () => {
+  const got = new Set();
+  for (const what of ['group', 'trip', 'event', 'course']) for (const many of ['few', 'crew', 'more']) for (const keep of ['round', 'year']) for (const there of ['no', 'yes']) {
+    const id = pickPlan({ what, many, keep, there });
+    assert.ok(planList().some((p) => p.id === id)); got.add(id);
+    if (what === 'group' && many === 'few') assert.equal(id, keep === 'year' ? 'foursome' : 'free');
+  }
+  assert.deepEqual([...got].sort(), planList().map((p) => p.id).sort());
 });
 
 console.log('samples tests passed');

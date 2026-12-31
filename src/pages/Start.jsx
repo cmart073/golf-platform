@@ -2,6 +2,7 @@
 // page but the round. A group that just booked Foursome, Crew or Trip pass
 // starts here too, on the one-time link its booking left in this tab.
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import SiteFrame from '../components/SiteFrame.jsx';
 import FreeStart from '../components/FreeStart.jsx';
 import RoundReady, { whoLine } from '../components/RoundReady.jsx';
@@ -47,7 +48,7 @@ export default function Start() {
           {!held && (
             <>
               <p className="s-fine">First names are fine. Only people with the link can find the leaderboard. The round is deleted 72 hours after the last score, or 72 hours after you start it if nobody scores.</p>
-              <p>More than four? <a href="/#groups">Find your plan</a></p>
+              <p>More than four? <Link to="/pricing">Find your plan</Link></p>
             </>
           )}
         </div>
