@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GROUP_PLANS } from '../functions/_season.js';
+import { START_PATH } from '../src/lib/startLinks.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
@@ -17,7 +18,7 @@ t('no "Most groups" / "Most booked" claims', () => {
 });
 
 t('Start a free round sits in the hero and the closing call, plus the nav', () => {
-  assert.match(landing, /FREE_LINK = '\/\?plan=free#book'/);
+  assert.equal(START_PATH, '/start');
   assert.ok((landing.match(/Start a free round<\/a>/g) || []).length >= 2, 'two Start a free round buttons');
   assert.match(landing, /className="lp-nav-keep lp-nav-free">Start free<\/a>/);
   assert.match(landing, /className="lp-nav-keep">Log in<\/a>/);
@@ -26,7 +27,7 @@ t('Start a free round sits in the hero and the closing call, plus the nav', () =
 
 t('hero groups card sells Free, not the paid season table', () => {
   const card = landing.slice(landing.indexOf('<strong>Golf groups and buddies</strong>') - 120, landing.indexOf('<strong>Golf groups and buddies</strong>') + 200);
-  assert.match(card, /href=\{FREE_LINK\}/);
+  assert.match(card, /href=\{START_PATH\}/);
   assert.doesNotMatch(card, /season points table/i);
   assert.match(card, /Free, no app, no sign-up/);
 });

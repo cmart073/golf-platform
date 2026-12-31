@@ -6,6 +6,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { SEO_PAGES, FREE_ROUND_GAMES, FOURSOME_CTA } from '../../functions/_seo_pages.js';
 import { GAME_GUIDE } from '../../functions/_game_guide.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { START_PATH } from '../lib/startLinks.js';
 import LegalLinks from '../components/LegalLinks.jsx';
 
 export default function BuddyPage() {
@@ -16,7 +17,7 @@ export default function BuddyPage() {
   const primary = {
     trip: { href: '/?plan=trip#book', label: 'Get a Trip pass' },
     foursome: { href: '/?plan=foursome#book', label: FOURSOME_CTA },
-  }[page.cta] || { href: '/?plan=free#book', label: 'Start a free round' };
+  }[page.cta] || { href: START_PATH, label: 'Start a free round' };
   const second = {
     trip: 'Start a free round',
     foursome: 'Start a free match play round',
@@ -28,7 +29,7 @@ export default function BuddyPage() {
       {page.plan_note && <p className="buddy-plan">{page.plan_note}</p>}
       <p className="buddy-cta">
         <a className="btn btn-primary" href={primary.href}>{primary.label}</a>
-        {second && <a className="btn btn-secondary" href="/?plan=free#book">{second}</a>}
+        {second && <a className="btn btn-secondary" href={START_PATH}>{second}</a>}
       </p>
       {page.games.map((key) => {
         const g = GAME_GUIDE[key];

@@ -31,7 +31,7 @@ test('N1 two names and one button start a round, with the code in the open', asy
   await visitor(page);
   await page.goto('/start');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Who’s playing?');
-  await expect(page.locator('main input:visible, main select:visible').filter({ hasNot: page.locator('[type=radio],[type=checkbox]') }).locator('xpath=self::*[not(@type="radio") and not(@type="checkbox")]')).toHaveCount(2);
+  await expect(page.locator('main input:visible:not([type=radio]):not([type=checkbox]):not(.s-hp), main select:visible')).toHaveCount(2);
   await you(page).fill('zz Mike');
   await buddy(page).fill('zz Dave');
   await go(page).click();

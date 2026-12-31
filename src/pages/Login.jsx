@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
+import { START_PATH } from '../lib/startLinks.js';
 import '../styles/season.css';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
@@ -84,7 +85,7 @@ export default function Login() {
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Finding your round...' : 'Go to my round'}</button>
         </form>
         <p className="lp-book-fine" style={{ marginTop: '1rem' }}>
-          No code yet? Open your scorecard and tap Get our group code. New here? <a href="/#book">Start a round free</a>.
+          No code yet? Open your scorecard and tap Get our group code. New here? <a href={START_PATH}>Start a free round</a>.
         </p>
       </section>
 

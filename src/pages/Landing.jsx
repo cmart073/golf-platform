@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { captureReferral, readReferral } from '../lib/referral';
+import { readReferral } from '../lib/referral';
 import { compareColumns, compareRows } from '../lib/groupCompare';
 import { perPlayerLine } from '../lib/plans';
 import { GROUP_PLANS as PLAN_LIST } from '../../functions/_season.js';
 
 const TRIP = PLAN_LIST.trip;
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import FreeStart from '../components/FreeStart';
+import { START_PATH } from '../lib/startLinks.js';
 import { saveHeldStart, readHeldStart } from '../lib/heldStart';
 import AgreeLine from '../components/AgreeLine.jsx';
 import {
@@ -218,10 +218,6 @@ function initialPlan() {
 
 // Pick a plan from the pricing cards: fill the form's plan and scroll to
 // it without reloading the page.
-// FL-34: catch ?ref=&via= from our own "Live scoring by" links before the
-// plan picker rewrites the address. Runs once when this module loads.
-if (typeof window !== 'undefined') captureReferral();
-
 function pickPlan(e, id) {
   e.preventDefault();
   window.history.replaceState(null, '', `?plan=${id}#book`);
@@ -249,10 +245,6 @@ const BUDDY_FEATURES = [
 ];
 const GROUP_PLAN_KEY = { free: 'group_free', foursome: 'foursome', crew: 'crew', league: 'league' };
 
-// FL-64: every buddy entry point opens the booking form with Free picked.
-export const FREE_LINK = '/?plan=free#book';
-function startFree(e) { pickPlan(e, 'free'); }
-
 const EMPTY = { name: '', email: '', phone: '', organization: '', event_date: '', teams: '', course: '', notes: '', website: '', nonprofit: false, ein: '' };
 
 // FL-54: the Course Season choice shows the founding rate while it's open.
@@ -272,6 +264,7 @@ export const PLAY_NOW_FINE_TRIP = 'No payment now. Start playing right after thi
 export const REPEAT_NOTE = 'Already started your group? Use your group code on Log in, or open your saved scorecard. Otherwise Chris will reach out.';
 
 function BookingForm() {
+  const navigate = useNavigate();
   const [held0] = useState(initialHeld);
   const [plan, setPlan] = useState(() => held0?.plan || initialPlan());
   const [form, setForm] = useState(EMPTY);
@@ -322,18 +315,20 @@ function BookingForm() {
       if (token) saveHeldStart({ token, plan: bookedPlan, name: choice?.name });
       setSentFounding(plan === 'season' && founding);
       setState('sent');
+      if (token) navigate(START_PATH);
     } catch (ex) {
       setError(ex.message || 'Something went wrong. Please try again.');
       setState('idle');
     }
   };
 
+  // FL-94: the round itself starts on /start, which reads the same link.
   if (state === 'sent' && startToken) {
     return (
       <div className="lp-book-done">
         <h3>You're set. Your group can play now.</h3>
-        <p>{heldPlan === 'trip' ? "Chris will send one invoice for the trip. Set up your first day below. Your week starts with your first score, so you can do this before the trip." : 'Chris will send one invoice for the season. Start your first round below.'}</p>
-        <FreeStart heldToken={startToken} planName={choice?.name || held0?.name} heldPlan={heldPlan} />
+        <p>{heldPlan === 'trip' ? 'Chris will send one invoice for the trip. You can set up your first day before the trip.' : 'Chris will send one invoice for the season.'}</p>
+        <Link className="lp-btn lp-btn-primary" to={START_PATH}>Start your first round</Link>
       </div>
     );
   }
@@ -367,12 +362,13 @@ function BookingForm() {
       </fieldset>
   );
 
-  // Free starts the round right here: no email and no waiting on a reply.
+  // Free needs no booking: it has its own page.
   if (plan === 'free') {
     return (
       <div className="lp-book-form">
         {picker}
-        <FreeStart />
+        <p>No booking needed. Type two names and your round is live, for up to four players.</p>
+        <a className="lp-btn lp-btn-primary" href={START_PATH}>Start a free round</a>
       </div>
     );
   }
@@ -444,12 +440,13 @@ function BookingForm() {
 }
 
 export default function Landing() {
-  // A shared link like /?plan=free#book (Instagram bio, story link sticker)
-  // lands on the start form. The browser's own jump to #book runs before
-  // React has drawn the form, so it lands on the hero; scroll once here.
+  // A link to one part of this page (/?plan=outing#book, /#pricing from the
+  // start page's menu). The browser's own jump runs before React has drawn
+  // the page, so it lands on the hero; scroll once here.
   useEffect(() => {
-    if (window.location.hash !== '#book') return;
-    const id = requestAnimationFrame(() => document.getElementById('book')?.scrollIntoView());
+    const part = window.location.hash.slice(1);
+    if (!part) return;
+    const id = requestAnimationFrame(() => document.getElementById(part)?.scrollIntoView());
     return () => cancelAnimationFrame(id);
   }, []);
 
@@ -467,7 +464,7 @@ export default function Landing() {
             <a href="#pricing">Pricing</a>
             <a href="#groups">Golf groups</a>
             <a href="/login" className="lp-nav-keep">Log in</a>
-            <a href={FREE_LINK} onClick={startFree} className="lp-nav-keep lp-nav-free">Start free</a>
+            <a href={START_PATH} className="lp-nav-keep lp-nav-free">Start free</a>
             <a href="#book" className="lp-nav-cta">Get started</a>
           </div>
         </div>
@@ -497,7 +494,7 @@ export default function Landing() {
                 <strong>Golf courses</strong>
                 <span>Leagues and member events all season.</span>
               </a>
-              <a href={FREE_LINK} onClick={startFree} className="lp-aud">
+              <a href={START_PATH} className="lp-aud">
                 <strong>Golf groups and buddies</strong>
                 <span>Live match play and skins for your group. Free, no app, no sign-up.</span>
               </a>
@@ -507,7 +504,7 @@ export default function Landing() {
                 Get started
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
               </a>
-              <a href={FREE_LINK} onClick={startFree} className="lp-btn lp-btn-ghost lp-btn-free">Start a free round</a>
+              <a href={START_PATH} className="lp-btn lp-btn-ghost lp-btn-free">Start a free round</a>
             </div>
           </div>
 
@@ -765,10 +762,10 @@ export default function Landing() {
                 <ul className="lp-feat-list">
                   {p.items.map((i) => <li key={i}>{i}</li>)}
                 </ul>
-                <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
-                  className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>
-                  {p.price === '$0' ? 'Start free' : `Get ${p.name}`}
-                </a>
+                {p.id === 'free' ? <a href={START_PATH} className="lp-btn lp-btn-ghost">Start free</a> : (
+                  <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
+                    className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Get {p.name}</a>
+                )}
               </div>
             ))}
           </div>
@@ -783,7 +780,7 @@ export default function Landing() {
             </table>
           </div>
           <p className="lp-lede lp-lede-sm" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '2rem' }}>
-            Free starts right here in a minute, with no email or card. A season runs Jan 1 to Dec 31. Start in December and the rest of December is free. No card on the site: Chris sends one invoice for the season.
+            Free takes two names and a minute, with no email or card. A season runs Jan 1 to Dec 31. Start in December and the rest of December is free. No card on the site: Chris sends one invoice for the season.
           </p>
           <p className="lp-lede lp-lede-sm lp-group-trust" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
             No ads. Free rounds are deleted 72 hours after the last score. I'm Chris, a golfer and software engineer, and I built this for my own group.
@@ -855,7 +852,7 @@ export default function Landing() {
           <div className="lp-section-head">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Get started</div>
             <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. Free starts right here: pick Free and enter your names, up to four players. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. For a free round, up to four players, all you need is <a href={START_PATH}>two names</a>. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
           </div>
           <BookingForm />
         </div>
@@ -868,7 +865,7 @@ export default function Landing() {
           <p>Charity outings, course leagues, the Tuesday skins game. If there's a scorecard, there's a case for doing it live.</p>
           <div className="lp-cta-row lp-cta-row-center">
             <a href="#book" className="lp-btn lp-btn-primary">Get started</a>
-            <a href={FREE_LINK} onClick={startFree} className="lp-btn lp-btn-ghost lp-btn-free">Start a free round</a>
+            <a href={START_PATH} className="lp-btn lp-btn-ghost lp-btn-free">Start a free round</a>
           </div>
         </div>
       </section>
