@@ -38,7 +38,7 @@ export default function ApproveLead({ lead, onDone }) {
   const [slug, setSlug] = useState(slugify(lead.organization || lead.name || ''));
   const [plan, setPlan] = useState(info.plan);
   const [email, setEmail] = useState(lead.email || '');
-  const [nonprofit, setNonprofit] = useState(nonprofitBooked(lead));
+  const [nonprofit, setNonprofit] = useState(false);
   const [founding, setFounding] = useState(info.kind === 'season' && foundingEligible(lead));
   const [sendEmail, setSendEmail] = useState(true);
   // FL-77: a repeat booking whose email already has a group.

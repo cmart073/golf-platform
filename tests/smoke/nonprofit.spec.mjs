@@ -49,12 +49,12 @@ async function openApprove(page, id) {
   await card.getByRole('button', { name: 'Approve and set up' }).click();
   return page.locator('body');
 }
-const npBox = (p) => p.getByLabel(/^Nonprofit price/);
-const foundingBox = (p) => p.getByLabel(/^Founding course rate/);
+const npBox = (p) => p.getByRole('checkbox', { name: /Nonprofit price/ });
+const foundingBox = (p) => p.getByRole('checkbox', { name: /Founding course rate/ });
 const invoice = (p) => p.getByText(/^Invoice to send:/);
 
 async function approve(panel) {
-  await panel.getByLabel(/^Email the welcome/).uncheck();
+  await panel.getByRole('checkbox', { name: /Email the welcome/ }).uncheck();
   await panel.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(panel.getByText(/^Account ready:/)).toBeVisible({ timeout: 15000 });
 }
