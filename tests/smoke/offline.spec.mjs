@@ -13,7 +13,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
 let org; let foursome; let course; let foursomeCourse; let n = 0;
 
-const mkCourse = (o) => must('POST', `/api/admin/orgs/${o.id}/courses`, {
+const mkCourse = (o) => must('POST', `/owner/api/orgs/${o.id}/courses`, {
   body: { name: `zz-smoke offline ${RUN} ${o.id}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true },
 }).then((c) => c.id || c.course?.id);
 
@@ -27,13 +27,13 @@ async function seedCard(kind, { games = ['stroke_play'], plan = false } = {}) {
     scoring_mode: kind === 'group' ? 'single' : 'distributed',
   };
   if (kind === 'bestball') { body.team_size = 2; body.balls_counted = 1; }
-  const ev = await must('POST', `/api/admin/orgs/${o.id}/events`, { body });
+  const ev = await must('POST', `/owner/api/orgs/${o.id}/events`, { body });
   trackEvent(ev.id);
   const teams = [];
   const list = kind === 'group'
     ? [{ team_name: 'Ann', players: ['Ann'] }, { team_name: 'Bob', players: ['Bob'] }]
     : [{ team_name: 'Eagles', players: ['Ann', 'Bob'] }];
-  for (const t of list) teams.push(await must('POST', `/api/admin/events/${ev.id}/teams`, { body: t }));
+  for (const t of list) teams.push(await must('POST', `/owner/api/events/${ev.id}/teams`, { body: t }));
   await setStatus(ev.id, 'live');
   const token = kind === 'group' ? ev.scorer_token : teams[0].access_token;
   expect(token).toBeTruthy();
@@ -286,7 +286,7 @@ for (const kind of ALL) {
     test(`5g ${kind}: the organizer fixed the hole while the phone was offline`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g);
       await p.open(); await p.noSignal(); await p.save(1, 5);
-      await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: 1, strokes: 7 } });
+      await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: 1, strokes: 7 } });
       await p.signalBack(); await p.settle();
       const c = await must('GET', `/api/score/${kind === 'group' ? 'match/' : ''}${g.token}/context`);
       expect(kind === 'group' ? c.teams[0].scores[1] : c.scores[1].strokes, 'the later fix stays').toBe(7);
@@ -526,8 +526,8 @@ for (const kind of ALL) {
       const g = await seedCard(kind); const p = await phones(g);
       await p.open(); await p.noSignal(); await p.save(1, 5);
       const made = kind === 'group'
-        ? await must('POST', `/api/admin/events/${g.eventId}/regen-scorer-token`, { body: {} })
-        : await must('POST', `/api/admin/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
+        ? await must('POST', `/owner/api/events/${g.eventId}/regen-scorer-token`, { body: {} })
+        : await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/regen-token`, { body: {} });
       await p.signalBack(); await p.settle();
       await expect(p.page.getByText('still on this phone')).toBeVisible({ timeout: 10000 });
       await p.page.close();

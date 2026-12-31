@@ -8,9 +8,13 @@ database_name = "golf-db"
 database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 
 # Plain values, not secrets. Top-level [vars] apply to production and
-# preview deployments. ACCESS_AUD lists two Access application tags: the
-# app that protects fairwayslive.com and golf-platform.pages.dev /admin and
-# /api/admin, then the Pages preview-deployment app.
+# preview deployments. Each signed-in area accepts only its own Access
+# application's audience tag (FL-91, functions/_area_gate.js):
+#   ACCESS_AUD_MANAGE  customers, fairwayslive.com/manage
+#   ACCESS_AUD_OWNER   the owner, owner.fairwayslive.com/owner
+# A tag is an id, not a secret. Empty or the same in both = that area stays
+# shut. ACCESS_AUD_OWNER is filled in for the release, once Chris has made
+# that application; a live build without it stops (vite.owner.config.js).
 # THIS REPO IS PUBLIC. Nothing private goes in this file (FL-85). This is a
 # Cloudflare secret on the golf-platform Pages project instead
 # (Settings > Variables and Secrets, type Secret), read in
@@ -31,11 +35,12 @@ database_id = "81aeb8b9-1757-4f95-b74a-50bf55486220"
 # FREE_RETENTION_ENABLED = "1" turns on the real delete of Free rounds 72
 # hours after their last score, and of empty Free groups (FL-19, Chris's
 # go Dec 18, 2026). Unset or anything else = test mode: expired Free rounds
-# are hidden and listed in the admin, nothing is deleted.
+# are hidden and listed in the owner area, nothing is deleted.
 # See docs/operations.md "Free rounds: 72 hours".
 [vars]
 ACCESS_TEAM_DOMAIN = "cmart.cloudflareaccess.com"
-ACCESS_AUD = "0c5041a68b681f06f759c256263a6eb786e55f96165675de10ab7d4f96060cdd,70aa8e22c41acc0a9612a4edf2d5ad3812e104db07a7eca2196489ee8b92a81f"
+ACCESS_AUD_MANAGE = "0c5041a68b681f06f759c256263a6eb786e55f96165675de10ab7d4f96060cdd"
+ACCESS_AUD_OWNER = "ed9bbf4ee44aaaca8e8a70e9980abe79ff928b941c99eabd287f8ce1a3176891"
 MAIL_ENABLED = "true"
 FREE_RETENTION_ENABLED = "1"
 

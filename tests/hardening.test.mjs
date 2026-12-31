@@ -142,11 +142,11 @@ console.log('All hardening tests passed');
       'api/public/org/[orgSlug]/event/[eventSlug]/leaderboard.js': 'public, max-age=5',
       'api/public/org/[orgSlug]/event/[eventSlug]/sponsors.js': 'public, max-age=30',
       'api/public/org/[orgSlug]/season.js': 'public, max-age=30',
-      'api/admin/orgs/[orgId]/season.js': 'no-store',
-      'api/admin/orgs/[orgId]/summary.js': 'no-store',
-      'api/admin/courses/catalog.js': 'no-store',
-      'api/admin/courses/scorecard.js': 'no-store',
-      'api/admin/settings/course-data.js': 'no-store',
+      'manage/api/orgs/[orgId]/season.js': 'no-store',
+      'manage/api/orgs/[orgId]/summary.js': 'no-store',
+      'manage/api/courses/catalog.js': 'no-store',
+      'manage/api/courses/scorecard.js': 'no-store',
+      'owner/api/settings/course-data.js': 'no-store',
     };
     for (const [f, cc] of Object.entries(expect)) {
       const text = readFileSync(new URL(f, root), 'utf8');
@@ -294,7 +294,7 @@ console.log('All hardening tests passed');
   const { readFileSync } = await import('node:fs');
   const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   t('help line is on the scorecard, scorer, season and admin pages', () => {
-    for (const f of ['src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/SeasonStandings.jsx', 'src/pages/AdminHome.jsx']) {
+    for (const f of ['src/pages/ScoreEntry.jsx', 'src/pages/MatchScorer.jsx', 'src/pages/SeasonStandings.jsx', 'src/owner/OwnerHome.jsx']) {
       const src = read(f);
       assert.ok(src.includes("import HelpLine from '../components/HelpLine.jsx'") && src.includes('<HelpLine />'), `${f} has no help line`);
     }

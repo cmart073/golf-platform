@@ -111,11 +111,11 @@ assert.equal(await checkRoster(ctx(fakeDb({ plan: 'league', teams: four })), 'e'
 // Guards: the routes that make events check the format; event edit and
 // game settings still can't change preset, team size or start type.
 const read = (p) => readFileSync(new URL(`../functions/${p}`, import.meta.url), 'utf8');
-assert.match(read('api/admin/orgs/[orgId]/events.js'), /checkFormat\(/);
-assert.match(read('api/admin/events/[eventId]/clone.js'), /checkFormat\(/);
+assert.match(read('manage/api/orgs/[orgId]/events.js'), /checkFormat\(/);
+assert.match(read('manage/api/events/[eventId]/clone.js'), /checkFormat\(/);
 assert.match(read('api/score/match/[scorerToken]/round.js'), /checkFormat\(/);
-assert.match(read('api/admin/events/[eventId]/rounds.js'), /multi_day: true/);
-for (const p of ['api/admin/events/[eventId]/index.js', 'api/admin/events/[eventId]/game-settings.js']) {
+assert.match(read('manage/api/events/[eventId]/rounds.js'), /multi_day: true/);
+for (const p of ['manage/api/events/[eventId]/index.js', 'manage/api/events/[eventId]/game-settings.js']) {
   const src = read(p);
   for (const f of ['format_preset', 'team_size', 'start_type']) {
     assert.ok(!new RegExp(`SET[^;]*\\b${f}\\b`).test(src), `${p} must not update ${f}`);

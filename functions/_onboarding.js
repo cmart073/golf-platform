@@ -3,12 +3,14 @@
 // values are booleans and times only, never customer data.
 // The how-to lines are the short form of docs/runbook.md.
 
+import { MANAGE_URL } from './_areas.js';
+
 export const ONBOARDING_STEPS = [
-  { key: 'org', label: 'Organization made', how: 'Done by Approve and set up on this request (by hand: Admin home, Create Organization).' },
+  { key: 'org', label: 'Organization made', how: 'Done by Approve and set up on this request (by hand: owner home, Create Organization).' },
   { key: 'organizer', label: 'Organizer added', how: 'Done by Approve and set up (by hand: Organization page, Organizers, add the email).' },
   { key: 'plan', label: 'Plan set', how: 'Done by Approve and set up (by hand: Organization page, Plan card).' },
   { key: 'access', label: 'Access allowed', how: 'Automatic: Access lets in anyone on an organization\'s Organizers list (FL-55b).' },
-  { key: 'login_tested', label: 'Login tested', how: 'Open /admin in a private window as a spare organizer of this org, or confirm they signed in.' },
+  { key: 'login_tested', label: 'Login tested', how: 'Open ' + MANAGE_URL.replace('https://', '') + ' in a private window as a spare organizer of this org, or confirm they signed in.' },
   { key: 'welcome_sent', label: 'Welcome sent', how: 'Sent by Approve when ticked there; otherwise Send welcome again, or the email link it offers.' },
   { key: 'invoice_sent', label: 'Invoice sent', how: 'Invoice template from the runbook, due in 14 days, Terms line included.' },
   { key: 'invoice_paid', label: 'Invoice paid', how: 'Zelle, Venmo business or check received.' },

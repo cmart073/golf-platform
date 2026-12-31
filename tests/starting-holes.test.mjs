@@ -100,7 +100,7 @@ assert.equal(showStartingHoles({ plan: lg, owner: false, event: standard, teams:
 assert.equal(showStartingHoles({ plan: lg, owner: false, event: standard, teams: [{ starting_hole: 1 }] }), false);
 
 // Guard: every route that saves a starting hole checks it first.
-const E = 'functions/api/admin/events/[eventId]';
+const E = 'functions/manage/api/events/[eventId]';
 for (const f of ['teams/index.js', 'teams/bulk.js', 'teams/import.js', 'teams/[teamId]/starting-hole.js']) {
   const src = readFileSync(`${E}/${f}`, 'utf8');
   assert.match(src, /checkStartingHoles\(/, `${f} checks starting holes`);

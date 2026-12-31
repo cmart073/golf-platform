@@ -6,8 +6,8 @@ No app to install: it is a website that works on a phone, and it keeps working o
 
 ## The people
 
-- **Owner (Chris / Fairways Live):** sets up customers, sees every organization, can go past any plan limit.
-- **Organizer:** runs events for one organization (a charity outing, a course, a league). Signs in through the admin lock and sees only their own organizations (`org_members`).
+- **Owner (Chris / Fairways Live):** sets up customers, sees every organization, can go past any plan limit. Works in an area of their own, apart from the customers'.
+- **Organizer:** runs events for one organization (a charity outing, a course, a league). Signs in at `/manage` and sees only their own organizations (`org_members`).
 - **Scorer / player:** gets a scorecard link (or scans a QR code). No account. The link itself is the key.
 - **Spectator:** opens the public leaderboard, TV screen or results page. Read only.
 - **Free group:** 2 to 4 friends who start a round themselves at `/start`. No account; they get a scorecard link and can get a group code to come back later. A Free round is deleted 72 hours after its last score.
@@ -25,7 +25,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | `/pricing` | Two taps to the right plan, and every plan in a list | Everyone |
 | `/sample` | A made-up board to play with, on the phone or as the TV shows it | Everyone |
 | `/book` | Booking form for every paid plan. Old `/?plan=...#book` links land here | Everyone |
-| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/admin` | Golf groups (any group plan), organizers |
+| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/manage` | Golf groups (any group plan), organizers |
 | `/score/<link key>` | Team scorecard: one card per team | Players |
 | `/match/<link key>` | Group scorecard: one card for the whole group (match play, wolf, nassau and similar) | Players, Free groups |
 | `/o/<org>/e/<event>` (also `/leaderboard`) | Live leaderboard | Everyone |
@@ -37,17 +37,23 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | `/golf-groups`, `/skins`, `/match-play`, `/nassau`, `/golf-trips` | Plain pages for people searching for those games, with the same rules text the scorecard shows (FL-71) | Search visitors |
 | `/privacy`, `/terms` | Legal pages (final text FL-27/28, Dec 18, 2026, not yet reviewed by a lawyer). Forms that send a request carry an agree line, and scorer, leaderboard, TV and results pages link both | Everyone |
 
-### Admin (behind Cloudflare Access)
+### Customer area (behind Cloudflare Access)
 | Path | Screen |
 | --- | --- |
-| `/admin` | All organizations you can see |
-| `/admin/org/<id>` | One organization: events, courses, organizers, season settings, plan usage |
-| `/admin/wizard` | New event, step by step: course, format, teams |
-| `/admin/event/<id>` | One event: teams and links, games, sponsors (including hole sponsors), status (draft, live, completed), share results |
-| `/admin/event/<id>/qr-pack` | Printable QR sheets: cart signs per team and a clubhouse leaderboard sign |
-| `/admin/event/<id>/audit` | Who changed what in this event |
-| `/admin/event/<id>/print` | Printable results for the organizer |
-| `/admin/event/<id>/sponsor-report` | Printable page-opens report, one page per sponsor (FL-32) |
+| `/manage` | The organizations you organize |
+| `/manage/org/<id>` | One organization: events, courses, season settings, plan and how much of it is used |
+| `/manage/wizard` | New event, step by step: course, format, teams |
+| `/manage/event/<id>` | One event: teams and links, games, sponsors (including hole sponsors), status (draft, live, completed), share results |
+| `/manage/event/<id>/qr-pack` | Printable QR sheets: cart signs per team and a clubhouse leaderboard sign |
+| `/manage/event/<id>/audit` | Who changed what in this event |
+| `/manage/event/<id>/print` | Printable results for the organizer |
+| `/manage/event/<id>/sponsor-report` | Printable page-opens report, one page per sponsor (FL-32) |
+
+### Owner area (owner.fairwayslive.com, behind its own Cloudflare Access application)
+| Path | Screen |
+| --- | --- |
+| `/owner` | Booking requests with Approve and set up, Free groups and rounds, every organization, organizer logins, course data key |
+| `/owner/org/<id>`, `/owner/event/<id>` and the rest | The customer's own screens, for any customer, plus the plan, season end date and founding rate |
 
 ## How an event goes, start to finish
 

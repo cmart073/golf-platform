@@ -1,3 +1,4 @@
+import { AREA, AREA_NAME, OWNER_AREA, publicOrigin } from '../area.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
@@ -39,7 +40,6 @@ export default function EventWizard() {
   const topRef = useRef(null);
 
   const [orgs, setOrgs] = useState([]);
-  const [owner, setOwner] = useState(false);
   const [step, setStep] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
   const [data, setData] = useState({
@@ -89,8 +89,6 @@ export default function EventWizard() {
     }).catch((e) => setError(e.message));
   }, []);
 
-  useEffect(() => { api.getMe().then((m) => setOwner(!!m?.owner)).catch(() => {}); }, []);
-
   useEffect(() => { topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setShowErrors(false); }, [step]);
 
   const roster = useMemo(() => buildRoster(data), [data]);
@@ -121,7 +119,7 @@ export default function EventWizard() {
   }), [data, roster]);
   // FL-57: outing formats need an outing plan. The server is the gate;
   // this shows the reason on the right step before Create.
-  const formatGate = !owner && formatReasons(plan, {
+  const formatGate = !OWNER_AREA && formatReasons(plan, {
     format_preset: data.preset, team_size: data.team_size, start_type: data.start_type, games: data.enabled_games,
   }).length > 0;
   const checks = useMemo(() => {
@@ -132,10 +130,10 @@ export default function EventWizard() {
     }
     if (!overPlan) return baseChecks;
     const note = { step: 'roster', message: `${rosterPlayers} players. ${playersNote(plan)}` };
-    return owner
+    return OWNER_AREA
       ? { ...baseChecks, warnings: [...baseChecks.warnings, { ...note, message: `${rosterPlayers} players is over the ${plan.name} limit of ${plan.players}. You can go past it as the owner.` }] }
       : { ...baseChecks, errors: [...baseChecks.errors, note] };
-  }, [baseChecks, overPlan, owner, rosterPlayers, plan.name, plan.players, formatGate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [baseChecks, overPlan, rosterPlayers, plan.name, plan.players, formatGate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preset = getPreset(data.preset);
   const stepErrors = (s) => checks.errors.filter((e) => (STEP_KEYS[s] || []).includes(e.step));
@@ -144,7 +142,7 @@ export default function EventWizard() {
   // FL-57: on group plans the outing presets are shown with an "Outing plan"
   // chip; tapping one explains instead of moving on. Owner is never blocked.
   const [presetLimit, setPresetLimit] = useState(null);
-  const presetLocked = (p) => !owner && plan.group && OUTING_PRESETS.includes(p.id);
+  const presetLocked = (p) => !OWNER_AREA && plan.group && OUTING_PRESETS.includes(p.id);
   const pickPreset = (p) => {
     if (presetLocked(p)) {
       setPresetLimit({ message: outingNote(plan), bookPlan: 'outing', groupPlan: true, planLimit: true });
@@ -270,12 +268,12 @@ export default function EventWizard() {
           {partialError && !limit && <div className="wiz-issues err">The event was created, but this step failed: {partialError}. Finish it from the event page.</div>}
           {limit && <PlanLimitNote error={limit} orgId={data.orgId || null} orgName={data.orgName || ''} />}
           <div className="wiz-success-actions">
-            <Link to={`/admin/event/${event.id}`} className="btn btn-primary">Open event page →</Link>
-            <Link to={`/admin/event/${event.id}/qr-pack`} className="btn btn-secondary">🖨 QR codes</Link>
+            <Link to={`${AREA}/event/${event.id}`} className="btn btn-primary">Open event page →</Link>
+            <Link to={`${AREA}/event/${event.id}/qr-pack`} className="btn btn-secondary">🖨 QR codes</Link>
             {event.scorer_token && (
-              <a className="btn btn-secondary" href={`/match/${event.scorer_token}`} target="_blank" rel="noopener">📱 Scorer link</a>
+              <a className="btn btn-secondary" href={`${publicOrigin()}/match/${event.scorer_token}`} target="_blank" rel="noopener">📱 Scorer link</a>
             )}
-            <button className="btn btn-secondary" onClick={() => navigate(`/admin/org/${data.orgId}`)}>← Back to organization</button>
+            <button className="btn btn-secondary" onClick={() => navigate(`${AREA}/org/${data.orgId}`)}>← Back to organization</button>
           </div>
         </div>
       </div>
@@ -289,8 +287,8 @@ export default function EventWizard() {
   return (
     <div className="page-shell wiz-shell" ref={topRef}>
       <div className="breadcrumb">
-        <Link to="/admin">Admin</Link>
-        {data.orgId && <> / <Link to={`/admin/org/${data.orgId}`}>{data.orgName || 'Organization'}</Link></>}
+        <Link to={AREA}>{AREA_NAME}</Link>
+        {data.orgId && <> / <Link to={`${AREA}/org/${data.orgId}`}>{data.orgName || 'Organization'}</Link></>}
         {' / New event'}
       </div>
       <h1 className="wiz-title">Set up an event</h1>
@@ -306,10 +304,10 @@ export default function EventWizard() {
         ))}
       </ol>
 
-      {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} isLocked={presetLocked} limit={presetLimit} showPrivate={owner} />}
+      {step === 0 && <PresetStep selected={data.preset} onPick={pickPreset} isLocked={presetLocked} limit={presetLimit} showPrivate={OWNER_AREA} />}
       {step === 1 && <SetupStep data={data} setData={setData} orgs={orgs} />}
-      {step === 2 && <FormatStep data={data} setData={setData} showPrivate={owner} />}
-      {step === 3 && <RosterStep data={data} setData={setData} plan={plan} players={rosterPlayers} owner={owner} />}
+      {step === 2 && <FormatStep data={data} setData={setData} showPrivate={OWNER_AREA} />}
+      {step === 3 && <RosterStep data={data} setData={setData} plan={plan} players={rosterPlayers} />}
       {step === 4 && <ReviewStep data={data} setData={setData} roster={roster} checks={checks} preset={preset} onJump={jump} />}
 
       {showErrors && errs.length > 0 && (

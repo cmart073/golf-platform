@@ -10,7 +10,7 @@ Last brought up to date: Dec 24, 2026 (main at 7a6488f).
 | [Plans and what they unlock](plans.md) | Outing, course and group plans, and the limits in code |
 | [Scoring, games and standings](scoring.md) | How scores go in, the 12 games, leaderboard order, season points, scoring with no signal |
 | [The data, in words](data-model.md) | Every table and what it holds |
-| [Running it](operations.md) | Deploys, the admin lock (Access), alerts, caching, migrations |
+| [Running it](operations.md) | Deploys, the two signed-in areas (Access), alerts, caching, migrations |
 | [Working on it locally](local-dev.md) | Setup, tests, known rough edges |
 | [Paid customer runbook](runbook.md) | Booking to live, organizer access, invoices, event day, support |
 

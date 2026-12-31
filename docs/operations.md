@@ -2,7 +2,7 @@
 
 ## Hosting
 - Cloudflare Pages serves the site (React, built by Vite into `dist/`).
-- Pages Functions (`functions/`) are the API: `/api/admin/*` for organizers, `/api/public/*` for the home page, login and season pages, `/api/score/*` for scorecards.
+- Pages Functions (`functions/`) are the API: `/manage/api/*` for organizers, `/owner/api/*` for the owner, `/api/public/*` for the home page, login and season pages, `/api/score/*` for scorecards.
 - Data is in D1 (see [data-model.md](data-model.md)).
 
 ## Deploys
@@ -36,19 +36,73 @@ npm test && npm run build
 ```
 Commit that with its own message and push. (If other work has gone live since, undo only the FL-84 files by hand.) Keep `functions/` and the table: this server takes saves from the old and the new page. Scores still waiting on a phone stay there but can't be sent by the old page, and its "tap to retry" deletes refused ones. So while a round is live, fix forward instead.
 
-## The admin lock (Cloudflare Access)
-- `/admin` and `/api/admin` are behind a Cloudflare Access application. Access signs people in and adds a signed token to every request.
-- The code checks that token too (`functions/api/admin/_middleware.js`), so the admin API stays locked even if the Access policy is edited or someone uses the `*.pages.dev` address. If its settings are missing it refuses everything (fails closed).
-- Settings are plain values in `wrangler.toml`: the Access team domain and the application tag(s). Owners are listed in the `OWNER_EMAILS` secret (below). Everyone else sees only the organizations listed for their email.
-- When an admin session runs out, the admin pages reload once so Access can sign the person back in.
-- Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" on the fairwayslive.com app has an External Evaluation rule: after someone signs in with the one-time PIN, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization (or is an owner in `admin_users`), and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. Chris's own "ME" policy and the emails listed in "Organizers" still work on their own. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
+## The two signed-in areas (Cloudflare Access)
+| | Customers | Owner (Chris) |
+|---|---|---|
+| Address | `https://fairwayslive.com/manage` | `https://owner.fairwayslive.com/owner` (the bare address goes there) |
+| API | `/manage/api/*` | `/owner/api/*` |
+| Access application | `fairwayslive.com` | `Fairways owner` |
+| Setting with its AUD tag | `ACCESS_AUD_MANAGE` | `ACCESS_AUD_OWNER` |
+| Who gets in | emails in `org_members`, through the "Organizers" policy | the owner, through the "ME" policy |
+| App in the browser | the site's own (`src/`) | one of its own (`src/owner`, built into `dist/owner`) |
+
+- Access signs people in and adds a signed token to every request. The code checks it again (`functions/_area_gate.js`): the host, a token made for that area's own Access application, and the person. So an area stays shut if its Access application is edited or removed. With a setting missing, or the same tag in both, it refuses everything (fails closed).
+- An area answers only on its own address, spelled exactly so: other capitals, encoded letters or doubled slashes are "not found" (`areaKind` in `functions/_areas.js`). The code behind the lock runs only once the gate has checked the person, and `functions/<area>/api/_middleware.js` refuses a call that comes without that check.
+- An area answers on its own host only. On `*.pages.dev`, `live.cmart073.com` and the other area's address its pages are the ordinary "page not found" and its API answers 404.
+- Nobody has owner rights in the customer area, the owner included. To help a customer, Chris opens their group from his own area: it has the same screens and every customer call (`functions/owner/api` points to the same code).
+- A new customer call needs three things: its file under `functions/manage/api`, a rule in `routeScope` (`functions/_org_access.js`), and its one-line twin under `functions/owner/api`. Tests fail until all three are there. A new owner-only call goes in `functions/owner/api` alone, and its name in `OWNER_ONLY` in `tests/areas.test.mjs`.
+- Browser code only the owner needs goes in `src/owner`, or behind `OWNER_AREA` (`src/area.js`) in a shared screen. `tests/areas.test.mjs` builds both apps and checks the site's files.
+- Settings are plain values in `wrangler.toml`: the Access team domain and the two tags. A tag is an id, not a secret. A build of `main` stops if the owner's tag is missing.
+- When a session runs out, the page reloads once so Access can sign the person back in.
+- Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" has an External Evaluation rule: after someone signs in, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization, and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
+
+**To change an address:** `functions/_areas.js` holds them all. A new path also needs its folder under `functions/` renamed, `public/_routes.json`, `public/robots.txt`, and the Access application; `tests/areas.test.mjs` says what is left. To put the owner area on the main address (`fairwayslive.com/owner`), set `OWNER_HOST = SITE_HOST` and give the owner's Access application those two paths instead. Two Access applications on one address keep their sign-in in a cookie of the same name, so whoever uses both areas in one browser may have to sign in again when changing over.
+
+### Release and undo of FL-91
+No database change, no new secret, no cost: one custom domain, one DNS record and one Access application, all in the plans we have. FL-90 and FL-92 are live since Dec 30, 2026, so this goes on an evening after that. If anything else has gone live since, bring it into this branch and run every check again first. Every step in Cloudflare needs Chris's yes. Do steps 1 to 6 back to back on one evening. Steps 1 to 3 change nothing for customers; the switch is step 4. Until then the new address shows the version before, so give it to nobody: a booking made there is saved but not emailed.
+
+1. **The address.** Workers & Pages, golf-platform, Custom domains, Set up a domain: `owner.fairwayslive.com`, then Activate. Cloudflare adds the DNS record. Do this before step 2: Pages can't take a domain that already has Access on it.
+   - Check: it says Active, and `https://owner.fairwayslive.com` shows the public home page (the version before this one answers there until step 4).
+2. **The owner's sign-in.** Zero Trust, Access, Applications, Add, Self-hosted.
+   - Name `Fairways owner`. Session 24 hours.
+   - Two destinations: `owner.fairwayslive.com` path `owner`, and `owner.fairwayslive.com` path `owner/*`. Not the whole host: Cloudflare has to reach it to renew the certificate.
+   - Policy: only the existing "ME". Not "Organizers".
+   - Sign-in methods: the same two as the `fairwayslive.com` application.
+   - Cookie settings: HTTP Only on, SameSite Lax.
+   - Copy its Application Audience (AUD) tag.
+   - Check in a private window: `https://owner.fairwayslive.com/owner` shows the Cloudflare sign-in, and `kid=` in the address is the new tag, not the one in `ACCESS_AUD_MANAGE`. Chris's email gets through (to a page the old version doesn't know yet). Another email gets no code or is refused.
+3. **The customers' sign-in.** Same place, application `fairwayslive.com`: add the destinations `fairwayslive.com` path `manage`, and `fairwayslive.com` path `manage/*`. Leave its policies, and leave every `/admin` and `/api/admin` destination: the version before this one, its monitor and an undo need them.
+   - Check: `https://fairwayslive.com/manage` shows the sign-in with `kid=` the tag in `ACCESS_AUD_MANAGE`. `https://fairwayslive.com/admin` still signs Chris in, and the home page and a leaderboard open with no sign-in.
+4. **The code.** Put the owner's tag in `ACCESS_AUD_OWNER` in `wrangler.toml`, run `npm test`, and make one commit on `main` with its own message (the test branch's messages start with `[CF-Pages-Skip]`, which stops the build). Write down the live deployment's id and the version id of `fairways-ops` first; the undo needs both. (After FL-92: site `72fe0423-5473-404d-b47a-cc73d69b153b`, monitor `5efeae23-3394-4556-b2d8-899bafc0808a`. Read both again.)
+   - **Browser cache, before the commit.** Caching, Configuration, Browser Cache TTL should say "Respect Existing Headers". At 4 hours it overrules our own rule for `/assets/`. In the first minutes after a release an edge can still answer a new script's address with the page, and a browser then shows a blank page until those 4 hours are over. Changing the setting is free, for the whole domain, and needs Chris's yes. If it still says 4 hours: release late, with no round live, and see step 5.
+5. **Check the site** when the build is green. Wait 3 full minutes first, and have Chris wait too: whoever opens it earlier may keep a blank page.
+   - The main script, twice, from outside: its address is in the page source of `https://fairwayslive.com/` (`/assets/index-....js`). It must answer as JavaScript, not as a page, with `Cache-Control: no-cache`. `max-age=14400` means the setting above still overrules us. Signed in, the owner's script (`/owner/assets/index-....js`) must answer as JavaScript with `no-store`.
+   - If someone does see a blank page: hold Shift and reload, or on a phone clear the site's data for fairwayslive.com. Not on a phone with scores waiting: they are kept there. That phone waits it out or opens its card link in another browser.
+   - Chris opens `https://owner.fairwayslive.com`, signs in, sees Booking requests and opens one group.
+   - A test organizer, for the next two checks. This adds rows to the live database, so it needs Chris's yes: in his own area he makes a made-up organization (+ New Org) and adds a spare email of his own under Organizer logins. Right after the checks he removes that login. Deleting the made-up organization is a delete of live data, with its own yes.
+   - That email signs in at `https://fairwayslive.com/manage` and sees the one made-up organization. In the same browser, `https://owner.fairwayslive.com` must not let it in: one sign-in counts for every Access application of the team, so it may be refused at once, with no new question.
+   - Still signed in with it, `https://fairwayslive.com/manage/API/orgs/<id of another organization>` (capitals as written) and the same with `/manage/api/` show "Not found" and "You do not have access to this."
+   - `https://www.fairwayslive.com/manage` ends up at `fairwayslive.com/manage`, or shows "page not found".
+   - `https://fairwayslive.com/admin/x` signed in shows "page not found". `https://fairwayslive.com/owner` and `https://golf-platform.pages.dev/manage` show it with no sign-in.
+   - The home page, `/login`, a leaderboard and a scorecard open as before.
+   - **Tell the organizers who know the old address.** An old bookmark, an earlier welcome email or a page left open on `/admin` still asks for the sign-in, and then says "We can't find that page". That is on purpose and gives no hint. The same sign-in works at the new address. List who that is before the release (`SELECT DISTINCT m.email, o.name FROM org_members m JOIN organizations o ON o.id = m.org_id`, read only; nobody else can sign in as an organizer), and Chris writes to them that evening: "Your Fairways Live sign-in is now fairwayslive.com/manage."
+6. **The monitor**, the same evening. Deploy `fairways-ops` (see Monitoring). Until then the old one keeps checking `/admin`, which still goes to the sign-in, so nothing alerts. Check after two runs: `monitor_state` has `manage` and `owner`, both `ok`. The old `admin` row stays as it was and means nothing; ops watch skips it.
+7. **After a quiet week**, on Chris's yes: in the `fairwayslive.com` application remove the `fairwayslive.com` destinations for `/admin` and `/api/admin`, and the "ME" policy. Leave the `golf-platform.pages.dev` destinations and the application for its copies: older versions of the site stay reachable there. From then on `fairwayslive.com/admin` is "page not found" with no sign-in first.
+
+**Undo.** Something small: fix forward. If anyone sees what isn't theirs, or can't get in:
+1. If step 7 is done, put those destinations and the policy back first.
+2. The site: Workers & Pages, golf-platform, Deployments, the id noted in step 4, Rollback. Wait 3 minutes before opening it, as in step 5. `/admin` works again at once, because its sign-in was never taken away.
+3. The monitor: `fairways-ops` back to the version id noted in step 4. The new one doesn't watch `/admin`.
+4. `/manage` and the owner address then say "page not found" the same way, so Chris writes to everyone he told the new address, and to anyone who got a welcome email in between: `/admin` again for now. The new address and its Access application can stay. To take them away: the custom domain first, its Access application last.
+
+Never put the site alone back further than FL-90's deployment (`43ed2291-6f19-4550-90da-2b1b358e81c5`): further back needs FL-90's own undo, site and monitor together.
 
 ## Who is owner (FL-43)
 
-- The owner sees every organization and every owner-only screen. Owners are the emails in the `OWNER_EMAILS` secret on the Pages project, plus anyone with an `admin_users` row whose role is `owner`. The same list lets an owner through the Access "Organizers" check. (`ADMIN_EMAILS` is the older name, read only when `OWNER_EMAILS` is unset; don't put it back in `wrangler.toml`.)
+- The owner sees every organization and every owner-only screen. Owners are the emails in the `OWNER_EMAILS` secret on the Pages project, plus anyone with an `admin_users` row whose role is `owner`. (`ADMIN_EMAILS` is the older name, read only when `OWNER_EMAILS` is unset; don't put it back in `wrangler.toml`.)
 - Chris is owner through his `admin_users` owner row. `OWNER_EMAILS` is optional: set it (Production and Preview, because previews use the live database) only if that row is ever missing, with the email he signs in to Access with.
-- Nobody becomes owner by being first in on the live site or a preview, list or no list (FL-85). With no owner list and no owner row, the admin answers 403 "Owner not set up" to everyone except organizers, who still see their own organizations.
-- Add a second owner: edit the secret to a comma list (`a@x.com, b@y.com`) in Workers & Pages, golf-platform, Settings, Variables and Secrets, for both environments, then redeploy. That email also has to be allowed by the Access policy.
+- Nobody becomes owner by being first in on the live site or a preview, list or no list (FL-85). With no owner list and no owner row, the owner area's API answers 403 "Owner not set up". Organizers aren't touched by it.
+- Add a second owner: edit the secret to a comma list (`a@x.com, b@y.com`) in Workers & Pages, golf-platform, Settings, Variables and Secrets, for both environments, then redeploy. That email also has to be allowed by the policy on the owner's Access application.
 - Only on this computer (`localhost`), on a brand new database with no organizers, is the first person in made owner, so local dev can get in.
 
 ## Secrets (FL-85)
@@ -69,7 +123,7 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 2. Drill: set `MONITOR_BOARD` to a made-up path, wait for "live leaderboard API down", set it back to empty, wait for "back up". Then read the setting back: it must be empty. Each change makes a new version of the Worker.
 3. The site. Within 10 minutes "Fairways Live: site alerts on" is in the inbox and `site_alerts` says `ok` with the new build id.
 - Look in the inbox itself, and in Spam: `ok` proves Cloudflare took the email, not that it was delivered.
-- Undo: roll fairways-ops back to version `b762f2eb-fbb4-479d-b7f0-f9f879bb8f44` by its id, never "one back" (the drill made two more versions), or the site back to deployment `4ad54c81`, together or one alone. Those are what was live on Dec 30, 2026; read both again just before the release and use what is live then. An older monitor sends what still waits to the phone and says `unproved` about a newer site. A newer monitor leaves an older site alone and emails what it could not send.
+- Undo: fix forward where you can; if only the alerts are wrong, leave the site as it is (errors are still logged). Monitor wrong: roll fairways-ops alone back to version `b762f2eb-fbb4-479d-b7f0-f9f879bb8f44` by its id, never "one back" (the drill made two more versions). Site wrong: roll back both, the site to deployment `4ad54c81` and fairways-ops to that version, never the site alone. Those are what was live on Dec 30, 2026; read both again just before the release and use what is live then. An older monitor sends what still waits to the phone and says `unproved` about a newer site. A newer monitor leaves an older site alone and emails what it could not send.
 
 **What old commits still show.** Commits before FL-85 hold the first alert topic and Chris's personal address. Git history is not rewritten (Chris's call). Once Chris unsubscribes from the old topic and nothing sends to it, reading or posting to it reaches no one. The personal address stays readable in old commits for good; it is a contact address, not a password, and changing that would mean rewriting history or a new address.
 
@@ -103,24 +157,24 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 - What alerts can't tell: that all of Cloudflare is down, or that an email Cloudflare took never reached the inbox.
 
 ## Request emails (FL-31)
-- Booking and upgrade requests are always saved in the admin page (Booking requests card).
+- Booking and upgrade requests are always saved in the owner area (Booking requests card).
 - When switched on, Chris also gets an email for each one (`functions/_mail.js`). Subjects carry no names ("New booking request", "Upgrade request: Crew"); details are in the body. Only Chris is emailed; the person asking never is.
 - It is on (Dec 18, 2026). Pages builds refuse `send_email` bindings, so mail goes through a small separate Worker, `fairways-mail`, reached only by the `MAIL_WORKER` service binding in `wrangler.toml` (it has no workers.dev address and no routes). That Worker holds a `send_email` binding locked by `destination_address` to the public brand address chris@fairwayslive.com, which Email Routing forwards to Chris's inbox; Cloudflare refuses any other recipient on it, and the recipient never comes from the request. (Without the lock, on Workers Paid with fairwayslive.com set up for Email Sending, a binding can send to any address.) These mails count in the 3,000 a month included with Workers Paid: no charge at our volume. Its `/health` answers 503 if the binding is missing, so the daily mail check notices. A mail failure passes on only Cloudflare's error code, never an address. Its code is in `workers/fairways-mail/worker.js`; it was deployed through the Cloudflare API, not by the Pages build.
 - To switch emails off, set `MAIL_ENABLED = "false"` in `wrangler.toml` and push.
-- The admin Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
+- The Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 
 ## Approving a booking and the welcome email (FL-55)
-- On a paid booking request in the admin, **Approve and set up** opens a short panel (account name, web address, plan, organizer email, nonprofit price ($50 off an outing, 20% off a standard Course Season), founding $995 for Course Season booked by March 1, 2027). The invoice amount is shown; Chris still sends the invoice himself.
-- **Approve** (owner only, `POST /api/admin/leads/:id/approve`) makes the organization with the plan, adds the organizer login, marks the request booked and ties it to the new organization (`leads.org_id`), then emails the customer. A request already tied to an organization is refused, so a second press can't make a second account. Upgrade requests from Free groups are not approved here (change the plan on the group page).
-- The welcome is plain text from `welcome@fairwayslive.com` ("Fairways Live"), Reply-To `chris@fairwayslive.com`, to the booking's own address only: sign-in at fairwayslive.com/admin with a one-time code, what happens next, invoice comes from chris@fairwayslive.com. Text is in `functions/_welcome.js`.
+- On a paid booking request in the owner area, **Approve and set up** opens a short panel (account name, web address, plan, organizer email, nonprofit price ($50 off an outing, 20% off a standard Course Season), founding $995 for Course Season booked by March 1, 2027). The invoice amount is shown; Chris still sends the invoice himself.
+- **Approve** (owner only, `POST /owner/api/leads/:id/approve`) makes the organization with the plan, adds the organizer login, marks the request booked and ties it to the new organization (`leads.org_id`), then emails the customer. A request already tied to an organization is refused, so a second press can't make a second account. Upgrade requests from Free groups are not approved here (change the plan on the group page).
+- The welcome is plain text from `welcome@fairwayslive.com` ("Fairways Live"), Reply-To `chris@fairwayslive.com`, to the booking's own address only: sign-in at fairwayslive.com/manage with a one-time code, what happens next, invoice comes from chris@fairwayslive.com. Text is in `functions/_welcome.js`.
 - It goes through the `fairways-mail` Worker, path `/welcome`, binding `CUSTOMER_MAIL` (Cloudflare Email Sending, locked to that one sender address). fairwayslive.com was onboarded for Email Sending on Dec 18, 2026; its DNS records (cf-bounce MX/SPF/DKIM, `_dmarc`) are managed by Cloudflare. The account is on Workers Paid ($5/month, already paid), which can send to any address with 3,000 emails a month included, then $0.35 per 1,000.
 - If the send fails (or off the live site), the panel says why and offers **Send it from your own mail** (a mailto link with the same text). Booked requests show **Send welcome again**.
-- Cloudflare Access: nothing to do by hand. The org member Approve adds is what lets the organizer sign in, through the External Evaluation rule on the "Organizers" policy (see "The admin lock" above). The older token path (`CF_ACCESS_TOKEN`, `CF_ACCOUNT_ID`, `ACCESS_ORGANIZERS_GROUP_ID`) still works if ever set, but isn't needed.
+- Cloudflare Access: nothing to do by hand. The org member Approve adds is what lets the organizer sign in, through the External Evaluation rule on the "Organizers" policy (see "The two signed-in areas" above). The older token path (`CF_ACCESS_TOKEN`, `CF_ACCOUNT_ID`, `ACCESS_ORGANIZERS_GROUP_ID`) still works if ever set, but isn't needed.
 - Worker deploys go through the Cloudflare API (Workers versions + deployments), not the Pages build. The Worker also answers `GET /health` with "ok".
 
 ## Security headers and caching
 - Every API answer gets strict headers from `functions/_middleware.js` (no framing, no sniffing, no referrer).
-- Pages get theirs from `public/_headers`. Scorecard and admin pages are marked not to be indexed.
+- Pages get theirs from `public/_headers`. Scorecard pages are marked not to be indexed; the signed-in areas are by `functions/_area_gate.js`.
 - The home page, `sw.js` and `/assets/*` are served `no-cache` so a deploy reaches phones straight away (this fixed the Dec 17 unstyled-site incident).
 - The fonts (DM Sans, DM Serif Display) come from our own site: `src/fonts/`, with their free licenses (FL-92). Don't load them from Google again: `public/sw.js` would fetch them under our own security rule, which blocks it, and they'd be gone from the second page on. A phone saves the two a scorecard uses after the card itself; a card never waits for them.
 - API replies are built with the helpers in `functions/_shared.js` (`json`, `err`, `replyWith` for a route-specific `Cache-Control`). Every function must import them; a test fails if a file makes its own copy.
@@ -144,10 +198,10 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 - As soon as a Free round passes 72 hours, every public page and score link for it answers 410 and shows "This Free round was cleared". Its season table skips it.
 - `FREE_RETENTION_ENABLED = "1"` in `wrangler.toml` turns on the real delete (on since Dec 18, 2026). Remove it to go back to test mode (hide and list only).
 - The delete runs every hour from the `fairways-ops` Worker (up to 50 rounds, see Monitoring below), so a quiet week still clears on time. It also still rides on traffic as a backup: the public leaderboard and Free start run one pass at most every 10 minutes (up to 10 rounds), after the reply. Expired rounds are hidden either way.
-- Each pass deletes the round and everything under it (teams, scores, games, bets, sponsors, view counts, audit rows), then any Free group with no rounds that is older than 72 hours (its courses, seasons and organizer logins too). Every statement checks `group_plan = 'group_free'` in SQL, so paid and upgraded groups are never touched. Upgrade a group (change its plan in the admin) before its 72 hours run out to keep it.
-- Upgrade requests hold the delete (FL-36). While a Free group has an open upgrade request (lead source `season_upgrade`, status new or contacted), its rounds don't expire and the sweep skips the group, scores included. The hold lasts up to 14 days from the group's first open request in the last 30 days, so repeat requests can't keep data forever. Set the group's plan in the admin to keep it for good; marking the request booked or closed starts the normal 72-hour clock again (from the last score, so an old round clears on the next pass). Leads carry `org_id` from migration 0031; before it nothing is held. Admin home lists held groups, and open upgrade requests sort first in Booking requests with the days left.
+- Each pass deletes the round and everything under it (teams, scores, games, bets, sponsors, view counts, audit rows), then any Free group with no rounds that is older than 72 hours (its courses, seasons and organizer logins too). Every statement checks `group_plan = 'group_free'` in SQL, so paid and upgraded groups are never touched. Upgrade a group (change its plan in the owner area) before its 72 hours run out to keep it.
+- Upgrade requests hold the delete (FL-36). While a Free group has an open upgrade request (lead source `season_upgrade`, status new or contacted), its rounds don't expire and the sweep skips the group, scores included. The hold lasts up to 14 days from the group's first open request in the last 30 days, so repeat requests can't keep data forever. Set the group's plan in the owner area to keep it for good; marking the request booked or closed starts the normal 72-hour clock again (from the last score, so an old round clears on the next pass). Leads carry `org_id` from migration 0031; before it nothing is held. The owner's home lists held groups, and open upgrade requests sort first in Booking requests with the days left.
 - `removed_rounds` keeps the group and round slugs and a hash of the scorer link for 90 days, so an old link can say what happened. No names or scores.
-- Admin home (owner) lists Free rounds waiting to be cleared, with a Clear them now button. `GET/POST /api/admin/free-retention`.
+- The owner's home lists Free rounds waiting to be cleared, with a Clear them now button. `GET/POST /owner/api/free-retention`.
 - Counts of what was cleared go to the Worker log (Cloudflare dashboard, golf-platform, Logs), never into an alert (FL-31).
 - Backstop: D1 Time Travel can restore the database to any minute in the last 30 days (free).
 
@@ -203,16 +257,16 @@ The tool only adds missing rows (`INSERT OR IGNORE`). It never deletes or overwr
 ## Monitoring (FL-38)
 
 - A separate Worker, `fairways-ops` (`workers/fairways-ops/`), runs on cron triggers only. It has no workers.dev address and no routes; its fetch handler answers 404.
-- Every 5 minutes it checks three things on `SITE` (fairwayslive.com):
+- Every 5 minutes it checks four things on `SITE` (fairwayslive.com) and the owner's address:
   - **home:** `/` answers 200 with the app shell (`<div id="root">`) and the main `/assets/` script.
   - **board:** `MONITOR_BOARD` (one public paid leaderboard, a var in `workers/fairways-ops/wrangler.toml`) answers 200 JSON with an `event`.
-  - **admin:** `/admin` redirects to Cloudflare Access (`*.cloudflareaccess.com`). The redirect is never followed, and no cookie or token is sent.
+  - **manage** and **owner:** each signed-in area's page and its API (`/api/me` under it) redirect to Cloudflare Access (`*.cloudflareaccess.com`), and the two areas not to the same Access application. The redirect is never followed, and no cookie or token is sent.
 - Every hour at :07 it runs the Free 72-hour sweep (same code as the site, `functions/_free_retention.js`, up to 50 rounds). `FREE_RETENTION_ENABLED` in its wrangler.toml must match the site's.
 - Every day at 5:17 AM CT it asks `fairways-mail` for `GET /health` (sends nothing).
-- Alerts: a check that fails twice in a row sends ONE alert email ("Fairways Live: home page down"), and one "back up" email when it recovers. A single blip sends nothing. Two cases alert on the first failure: `/admin` answering without the Access sign-in (URGENT), and the daily mail check (which can only be emailed once mail works, so read its row). The hourly sweep goes in the daily summary. Alerts carry the check name and a short reason (for example "HTTP 502" or "timeout"): no addresses, names, tokens or page text.
-- State: D1 table `monitor_state` (migration 0037), one row per check (`home`, `board`, `admin`, `sweep`, `mail`; also `alerts`, `site_alerts`, `alert_queue` and any `waiting:...` alerts, see Alerts) with status, failures in a row, last good and bad times and a short reason. The ops watch routine reads `SELECT * FROM monitor_state` with the D1 tool instead of fetching the site. Before the migration runs, the Worker keeps state in memory and still alerts.
+- Alerts: a check that fails twice in a row sends ONE alert email ("Fairways Live: home page down"), and one "back up" email when it recovers. A single blip sends nothing. Two cases alert on the first failure: a signed-in area answering without the Access sign-in, even if only to refuse, or the owner's sharing the customers' application (URGENT), and the daily mail check (which can only be emailed once mail works, so read its row). The hourly sweep goes in the daily summary. Alerts carry the check name and a short reason (for example "HTTP 502" or "timeout"): no addresses, names, tokens or page text.
+- State: D1 table `monitor_state` (migration 0037), one row per check (`home`, `board`, `manage`, `owner`, `sweep`, `mail`; also `alerts`, `site_alerts`, `alert_queue` and any `waiting:...` alerts, see Alerts) with status, failures in a row, last good and bad times and a short reason. The ops watch routine reads `SELECT * FROM monitor_state` with the D1 tool instead of fetching the site. Before the migration runs, the Worker keeps state in memory and still alerts.
 - Deploy: run the migration (`node scripts/migrate.mjs --remote --dry-run`, then without `--dry-run`), deploy `fairways-mail` (for `/health`), then `fairways-ops`. From `workers/fairways-ops`, `npx wrangler deploy`; or `npx wrangler deploy --dry-run --outdir ../../dist-ops` and upload `dist-ops/worker.js` with its bindings and crons through the Cloudflare API (the Worker imports site code, so upload the bundle, not the source file).
 - To silence it: comment out the cron in `workers/fairways-ops/wrangler.toml` and redeploy, or remove the Worker's triggers in the dashboard. To point the board check elsewhere, change `MONITOR_BOARD` and redeploy. Left empty, the board check is off and reports "off: no event set" (empty since Dec 21, 2026: no live paid event yet).
 - To test an alert without breaking the site: deploy once with `MONITOR_BOARD` set to a made-up path; ten minutes later one "live leaderboard API down" email arrives. Set it back and the next run sends "back up". Chris gets both emails, so say so first.
 - Optional, not set up: checking the Email Routing rule for chris@fairwayslive.com needs an API token with Email Routing Read as a `CF_API_TOKEN` secret. Without it the daily check covers only the mail Worker.
-- Cost: free. Cron triggers and these requests (about 8,640 runs a month, 4 small requests each) are inside the Workers plan's included amounts.
+- Cost: free. Cron triggers and these requests (about 8,640 runs a month, 7 small requests each) are inside the Workers plan's included amounts.
