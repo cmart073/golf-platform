@@ -4,6 +4,7 @@ import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.
 import { orgPlan, isOwner, checkEventLimit, checkFormat, checkPrivateGames } from '../../../../_plan_limits.js';
 import { setSkinsCarryover } from '../../../../_game_scoring.js';
 import { checkLeague, setEventLeague } from '../../../../_leagues.js';
+import { cleanTime } from '../../../../_dayof.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -30,6 +31,10 @@ export async function onRequestPost(context) {
     if (skins_carryover !== undefined && typeof skins_carryover !== 'boolean') {
       return err('skins_carryover must be true or false');
     }
+
+    // FL-103: optional start time, "09:00".
+    const startTime = cleanTime(body.start_time ?? null);
+    if (startTime === undefined) return err('Use a time like 08:10');
 
     const name = String(rawName || '').trim().slice(0, 120);
     const slug = cleanSlug(rawSlug);
@@ -153,6 +158,10 @@ export async function onRequestPost(context) {
     const safeBalls = Number(balls_counted);
     if (Number.isInteger(safeBalls) && safeBalls >= 1 && safeBalls <= 4 && (safeTeamSize || 0) > 1) {
       await db.prepare('UPDATE events SET balls_counted = ? WHERE id = ?').bind(safeBalls, eventId).run();
+    }
+
+    if (startTime) {
+      await db.prepare('UPDATE events SET start_time = ? WHERE id = ?').bind(startTime, eventId).run();
     }
 
     if (league) {

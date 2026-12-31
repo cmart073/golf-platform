@@ -44,7 +44,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | --- | --- |
 | `/manage` | The organizations you organize |
 | `/manage/org/<id>` | One organization: events, courses, season settings, plan and how much of it is used |
-| `/manage/wizard` | New event, step by step: course, format, teams |
+| `/manage/wizard` | New event in three questions: what kind of day, where and when, who's playing (FL-103). The owner's area has the longer step-by-step setup |
 | `/manage/event/<id>` | One event: teams and links, games, sponsors (including hole sponsors), status (draft, live, completed), share results |
 | `/manage/event/<id>/qr-pack` | Printable QR sheets: cart signs per team and a clubhouse leaderboard sign |
 | `/manage/event/<id>/audit` | Who changed what in this event |
@@ -60,7 +60,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 ## How an event goes, start to finish
 
 1. Owner or organizer creates the organization and course (hole pars, handicap order, optional course data lookup).
-2. The wizard makes the event: games, teams, players, start type (standard or shotgun), handicaps.
+2. Three questions make the event. The kind of day sets the games, team size, start and handicaps, and any of it can be changed. Teams can come later.
 3. Each team gets a scorecard link; the QR pack prints them as cart signs.
 4. Organizer sets the event live. Players score hole by hole; the leaderboard updates every few seconds.
 5. Organizer marks it completed. The results page and printable results are ready to share.
