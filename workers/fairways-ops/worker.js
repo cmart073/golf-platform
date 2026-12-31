@@ -2,8 +2,9 @@
 // A separate Worker with cron triggers only: no workers.dev address, no
 // routes, and its fetch handler answers 404 to everything.
 //
-// Every 5 min  : home page, one public leaderboard API, and /admin (must
-//                redirect to Cloudflare Access; never followed).
+// Every 5 min  : home page, one public leaderboard API, and the two
+//                signed-in areas, page and API (each must redirect to
+//                Cloudflare Access; never followed).
 // Every hour   : the FL-19 Free 72-hour sweep (same code as the site).
 // Every day    : fairways-mail answers GET /health.
 // Every Monday : FL-40 weekly backup of paid data into KV (backup.js).
@@ -21,7 +22,8 @@ import { runBackup } from './backup.js';
 import { mailReady, overLimit, takeSlot, giveBack, whyNot, _resetSlots } from '../../functions/_alert_mail.js';
 import { pushAlert, deliver, sendWaiting, recordQueue, mayRetry, _resetPush } from './push.js';
 import { testSiteAlerts, _resetSiteTest } from './site-test.js';
-import { checkHome, checkBoard, checkAdmin, nextState, jobsFor, short, LABELS } from './checks.js';
+import { MANAGE_PATH, OWNER_URL } from '../../functions/_areas.js';
+import { checkHome, checkBoard, checkArea, nextState, jobsFor, short, LABELS } from './checks.js';
 
 const TIMEOUT_MS = 10000;
 const UA = 'fairways-ops-monitor';
@@ -89,17 +91,23 @@ export async function runChecks(env, { fetcher = fetch, nowIso = new Date().toIS
   const queue = await sendWaiting(env, nowIso);
   const site = String(env.SITE || 'https://fairwayslive.com').replace(/\/$/, '');
   const board = String(env.MONITOR_BOARD || '');
-  const [home, lb, admin] = await Promise.all([
+  const guard = (url) => get(fetcher, url, { redirect: 'manual' });
+  const [home, lb, managePage, manageApi, ownerPage, ownerApi] = await Promise.all([
     get(fetcher, site + '/'),
     board ? get(fetcher, site + board) : Promise.resolve(null),
-    get(fetcher, site + '/admin', { redirect: 'manual' }),
+    guard(site + MANAGE_PATH),
+    guard(`${site}${MANAGE_PATH}/api/me`),
+    guard(OWNER_URL),
+    guard(`${OWNER_URL}/api/me`),
   ]);
+  const manage = checkArea(managePage, manageApi);
   const results = {
     home: orFail(home, () => checkHome(home.res, home.text)),
     // No MONITOR_BOARD = no live event to watch yet (Dec 21, 2026: test and
     // WeaverRidge events removed). The board check reports "off", never down.
     board: lb ? orFail(lb, () => checkBoard(lb.res, lb.text)) : { ok: true, detail: 'off: no event set' },
-    admin: orFail(admin, () => checkAdmin(admin.res)),
+    manage,
+    owner: checkArea(ownerPage, ownerApi, manage.tag),
   };
   const out = {};
   for (const [id, r] of Object.entries(results)) out[id] = await record(env, id, r, nowIso);

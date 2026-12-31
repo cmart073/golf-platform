@@ -1,10 +1,11 @@
+import { AREA } from '../area.js';
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { fmtToPar } from '../lib/format';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
-// Print-friendly final-results view at /admin/event/:eventId/print.
+// Print-friendly final-results view, /event/:eventId/print in a signed-in area.
 // Renders cleanly on letter / A4 with @media print rules; the user
 // hits Cmd/Ctrl-P or the on-screen "Print / Save as PDF" button to
 // produce a PDF via the browser's built-in PDF printer. This avoids
@@ -79,7 +80,7 @@ export default function PrintResults() {
       `}</style>
       <div className="print-actions no-print">
         <button className="btn btn-primary" onClick={() => window.print()}>🖨 Print / Save as PDF</button>
-        <a className="btn btn-secondary" href={`/api/admin/events/${eventId}/export?format=csv`}>⬇ Download CSV</a>
+        <a className="btn btn-secondary" href={`${AREA}/api/events/${eventId}/export?format=csv`}>⬇ Download CSV</a>
       </div>
       <h1>{event.name}</h1>
       <div style={{ color: '#475569' }}>

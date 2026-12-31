@@ -1,3 +1,4 @@
+import { AREA, AREA_NAME, OWNER_AREA, publicOrigin } from '../area.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
@@ -69,7 +70,7 @@ export default function EventDetail() {
 
   const hasBBB = ['bingo', 'bango', 'bongo'].every((g) => enabledGames.includes(g));
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const origin = publicOrigin();
 
   const load = useCallback(async () => {
     try {
@@ -144,7 +145,7 @@ export default function EventDetail() {
   if (error) return <div className="page-shell"><div className="card" style={{ color: 'var(--red-500)' }}>{error}</div></div>;
   if (!data) return null;
 
-  const { event, holes, teams, sponsors, org, plan, owner } = data;
+  const { event, holes, teams, sponsors, org, plan } = data;
   const playerLimit = plan?.players ?? null;
   const playerCount = data.player_count ?? 0;
   const totalPar = holes.reduce((sum, h) => sum + h.par, 0);
@@ -176,7 +177,7 @@ export default function EventDetail() {
   return (
     <div className="page-shell">
       <div className="breadcrumb">
-        <Link to="/admin">Admin</Link> / <Link to={`/admin/org/${event.org_id}`}>{org?.name || 'Organization'}</Link> / Event
+        <Link to={AREA}>{AREA_NAME}</Link> / <Link to={`${AREA}/org/${event.org_id}`}>{org?.name || 'Organization'}</Link> / Event
       </div>
 
       {/* Event header */}
@@ -196,7 +197,7 @@ export default function EventDetail() {
           {playerLimit != null ? (
             <span>
               {playerCount} of {playerLimit} players
-              {playerCount > playerLimit && (owner ? ' · over the plan limit (you can go past it as the owner)' : ' · over the plan limit')}
+              {playerCount > playerLimit && (OWNER_AREA ? ' · over the plan limit (you can go past it as the owner)' : ' · over the plan limit')}
             </span>
           ) : <span>{playerCount} players · no player limit</span>}
         </div>
@@ -230,7 +231,7 @@ export default function EventDetail() {
       {event.status === 'completed' && org && (
         <ShareResults orgSlug={org.slug} eventSlug={event.slug} eventName={event.name} />
       )}
-      {event.status === 'completed' && (owner || plan?.features?.rematch) && <RematchCard event={event} />}
+      {event.status === 'completed' && (OWNER_AREA || plan?.features?.rematch) && <RematchCard event={event} />}
 
       {org && <EmbedCard orgSlug={org.slug} eventSlug={event.slug} />}
 
@@ -243,7 +244,7 @@ export default function EventDetail() {
         onUpdate={load} showToast={showToast}
         scoringMode={scoringMode} setScoringMode={setScoringMode} scoringModeMeta={scoringModeMeta}
         enabledGames={enabledGames} toggleGame={toggleGame} hasBBB={hasBBB}
-        jmShowMulligans={jmShowMulligans} setJmShowMulligans={setJmShowMulligans} owner={owner}
+        jmShowMulligans={jmShowMulligans} setJmShowMulligans={setJmShowMulligans}
         showSideGamesOnLb={showSideGamesOnLb} setShowSideGamesOnLb={setShowSideGamesOnLb}
         skinsCarryover={skinsCarryover} setSkinsCarryover={setSkinsCarryover}
         saveGameSettings={saveGameSettings} />
@@ -262,11 +263,11 @@ export default function EventDetail() {
 
       {/* Sponsors */}
       <SponsorSection eventId={eventId} sponsors={sponsors} onUpdate={load}
-        locked={!owner && plan && !plan.features?.sponsors} planName={plan?.name}
+        locked={!OWNER_AREA && plan && !plan.features?.sponsors} planName={plan?.name}
         holeCount={Number(event?.holes) || 18} orgId={event.org_id || null} orgName={org?.name || ''} />
-      <SponsorExposureCard eventId={eventId} sponsorCount={(sponsors || []).length} plan={plan} owner={owner} />
+      <SponsorExposureCard eventId={eventId} sponsorCount={(sponsors || []).length} plan={plan} />
 
-      <TeamsCard eventId={eventId} event={event} orgName={org?.name || ''} teams={teams} holes={holes} plan={plan} owner={owner}
+      <TeamsCard eventId={eventId} event={event} orgName={org?.name || ''} teams={teams} holes={holes} plan={plan}
         enabledGames={enabledGames} gameResults={gameResults} onUpdate={load} showToast={showToast} />
       {/* FL-50: groups with their own scorer links, single-scorer rounds only */}
       {(event.scoring_mode === 'single' || (!event.scoring_mode && event.event_type === 'weekly_match')) && (

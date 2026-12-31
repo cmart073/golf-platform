@@ -1,3 +1,4 @@
+import { OWNER_AREA, publicOrigin } from '../area.js';
 import React, { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { CONTACT_EMAIL } from '../lib/contact.js';
@@ -157,8 +158,8 @@ export default function SeasonSettings({ orgId }) {
   const overLimit = plan.players != null && players > plan.players;
   const editingSeason = editing && editing !== 'new' ? seasons.find(s => s.id === editing) : null;
   const leagues = seasons.filter(s => Number(s.picked_only) === 1);
-  const canLeague = data.can_change_plan || !!plan.features?.leagues;
-  const leagueLink = (id) => `${window.location.origin}${publicUrl}?season=${encodeURIComponent(id)}`;
+  const canLeague = OWNER_AREA || !!plan.features?.leagues;
+  const leagueLink = (id) => `${publicOrigin()}${publicUrl}?season=${encodeURIComponent(id)}`;
   const copyLink = async (id) => {
     try { await navigator.clipboard.writeText(leagueLink(id)); setNotice('Link copied.'); }
     catch { window.prompt('Copy this link', leagueLink(id)); }
@@ -185,8 +186,8 @@ export default function SeasonSettings({ orgId }) {
       {notice && <p className="season-notice">{notice}</p>}
 
       <div className="form-group season-plan">
-        <label>What they paid for</label>
-        {data.can_change_plan ? (
+        <label>{OWNER_AREA ? 'What they paid for' : 'Your plan'}</label>
+        {OWNER_AREA ? (
           <select value={plan.id} disabled={busy}
             onChange={(e) => run(() => api.patchSeason(orgId, { group_plan: e.target.value }), 'Plan saved.')}>
             {plans.map(p => <option key={p.id} value={p.id}>{planLine(p)}</option>)}
@@ -198,7 +199,7 @@ export default function SeasonSettings({ orgId }) {
           {players} player{players === 1 ? '' : 's'} this season.
           {overLimit && ` That is over the ${plan.name} limit of ${plan.players}; the public page shows an upgrade note.`}
           {plan.group && !plan.extras && ' On Group Free, rivalries, partner records, double points and past seasons show as locked previews.'}
-          {!data.can_change_plan && plan.group && ` To change plans, email ${CONTACT_EMAIL}.`}
+          {!OWNER_AREA && plan.group && ` To change plans, email ${CONTACT_EMAIL}.`}
         </div>
       </div>
 
@@ -216,7 +217,7 @@ export default function SeasonSettings({ orgId }) {
             </div>
             {season && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(season.id)}>Edit season</button>}
             <button className="btn btn-secondary btn-sm" onClick={() => setEditing('new')}>+ New season</button>
-            <a className="btn btn-primary btn-sm" href={publicUrl} target="_blank" rel="noreferrer">Open public page</a>
+            <a className="btn btn-primary btn-sm" href={publicOrigin() + publicUrl} target="_blank" rel="noreferrer">Open public page</a>
           </div>
 
           {season?.rule && !editing && <p className="season-rule">{season.rule}</p>}
@@ -243,7 +244,7 @@ export default function SeasonSettings({ orgId }) {
               key={editing}
               initial={editingSeason}
               saving={busy}
-              allow={data.can_change_plan ? { custom_points: true, best_rounds: true, leagues: true } : (plan.features || {})}
+              allow={OWNER_AREA ? { custom_points: true, best_rounds: true, leagues: true } : (plan.features || {})}
               onCancel={() => setEditing(null)}
               onSave={(body) => run(async () => {
                 if (editing === 'new') {
@@ -297,8 +298,8 @@ export default function SeasonSettings({ orgId }) {
                           onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, counts: e.target.checked }))} />
                       </td>
                       <td>
-                        <select value={r.weight >= 2 ? '2' : '1'} disabled={busy || !(data.can_change_plan || plan.features?.double_points)}
-                          title={data.can_change_plan || plan.features?.double_points ? '' : 'Double points comes with the Foursome plan and up'}
+                        <select value={r.weight >= 2 ? '2' : '1'} disabled={busy || !(OWNER_AREA || plan.features?.double_points)}
+                          title={OWNER_AREA || plan.features?.double_points ? '' : 'Double points comes with the Foursome plan and up'}
                           onChange={(e) => run(() => api.patchSeasonRound(orgId, { event_id: r.event_id, weight: Number(e.target.value) }))}>
                           <option value="1">Normal</option>
                           <option value="2">Double</option>

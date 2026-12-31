@@ -52,7 +52,7 @@ await t('pasted scorecard links stay on this site', () => {
   assert.equal(parseScorecardLink(`https://evil.example/match/${tok}`, o), null);
   assert.equal(parseScorecardLink(`//evil.example/match/${tok}`, o), null);
   assert.equal(parseScorecardLink(`javascript:alert(1)`, o), null);
-  assert.equal(parseScorecardLink(`https://fairwayslive.com/admin`, o), null);
+  assert.equal(parseScorecardLink(`https://fairwayslive.com/manage`, o), null);
   assert.equal(parseScorecardLink('maple-birdie-river-47', o), null);
   assert.equal(parseScorecardLink('', o), null);
 });
@@ -70,7 +70,7 @@ await t('FL-52: no code route hard-codes Free only', () => {
     'functions/_group_code.js',
     'functions/api/public/group-login.js',
     'functions/api/score/match/[scorerToken]/group-code.js',
-    'functions/api/admin/orgs/[orgId]/group-code.js',
+    'functions/manage/api/orgs/[orgId]/group-code.js',
   ];
   for (const f of files) {
     const src = readFileSync(new URL('../' + f, import.meta.url), 'utf8');

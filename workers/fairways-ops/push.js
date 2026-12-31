@@ -10,8 +10,8 @@
 //   apart from the errors' daily number.
 // - Refused (Cloudflare said no) goes again on the next 5-minute run, and
 //   doesn't count as one of the day's emails. When our sending limit is
-//   reached, only once an hour, so booking emails come first. An open
-//   admin page doesn't wait for that.
+//   reached, only once an hour, so booking emails come first. A
+//   sign-in that is gone doesn't wait for that.
 // - No clear answer: the email may have gone out. It goes again after
 //   growing pauses and does count, so it can't fill the inbox.
 // - Over the daily number: outages still go, at most one email an hour with

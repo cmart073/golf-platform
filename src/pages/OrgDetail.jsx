@@ -1,3 +1,4 @@
+import { AREA, AREA_NAME, OWNER_AREA, publicOrigin } from '../area.js';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
@@ -187,7 +188,7 @@ function planPrice(p) {
   return p.price ? `$${p.price} a season` : 'Free';
 }
 
-function BrandingCard({ org, plan, owner, onSaved }) {
+function BrandingCard({ org, plan, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -195,7 +196,7 @@ function BrandingCard({ org, plan, owner, onSaved }) {
   const [slug, setSlug] = useState(org.slug || '');
   const [logoUrl, setLogoUrl] = useState(org.logo_url || '');
   const [brandColor, setBrandColor] = useState(org.brand_color || '');
-  const locked = !owner && !plan.features?.branding;
+  const locked = !OWNER_AREA && !plan.features?.branding;
 
   const handleSave = async () => {
     setSaving(true);
@@ -272,7 +273,7 @@ function BrandingCard({ org, plan, owner, onSaved }) {
 }
 
 function PlanCard({ data, onChanged }) {
-  const { plan, owner, plans, usage } = data;
+  const { plan, plans, usage } = data;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -321,7 +322,7 @@ function PlanCard({ data, onChanged }) {
           <h2>{plan.name} plan</h2>
           <p className="od-muted">{planPrice(plan)}</p>
         </div>
-        {owner && plans && (
+        {OWNER_AREA && plans && (
           <label className="od-plan-select">
             <span>Change plan</span>
             <select value={plan.id} disabled={busy} onChange={(e) => changePlan(e.target.value)}>
@@ -350,7 +351,7 @@ function PlanCard({ data, onChanged }) {
           {Math.min(data.top_events || 0, plan.event_limit)} of {plan.event_limit} event{plan.event_limit === 1 ? '' : 's'}. One more draft is allowed for a test run.
         </p>
       )}
-      {plan.season_end && owner && (
+      {plan.season_end && OWNER_AREA && (
         <div className="od-plan-terms">
           <label>
             <span>Season ends</span>
@@ -364,19 +365,19 @@ function PlanCard({ data, onChanged }) {
           </label>
         </div>
       )}
-      {plan.season_end && !owner && data.plan_ends_on && (
+      {plan.season_end && !OWNER_AREA && data.plan_ends_on && (
         <p className="od-muted">
           {data.season_state === 'ended'
             ? `Your season ended on ${longDate(data.plan_ends_on)}. Your events and results stay viewable; renew to set up new events.`
             : `Your season runs through ${longDate(data.plan_ends_on)}.`}
         </p>
       )}
-      {!owner && (
+      {!OWNER_AREA && (
         <p className="od-muted">
           To change plans, email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.
         </p>
       )}
-      {owner && <p className="od-muted">Only you can change the plan. Organizers see it here but can't change it.</p>}
+      {OWNER_AREA && <p className="od-muted">Only you can change the plan. Organizers see it here but can't change it.</p>}
       {plan.group && (
         <div className="od-group-code">
           <p className="od-muted">
@@ -456,14 +457,14 @@ function EventsCard({ data, orgId, onClone, onRematch, onDelete, deleting }) {
           <h2>Events</h2>
           <p className="od-muted">Open an event to run scoring, teams and the leaderboard.</p>
         </div>
-        <Link to={`/admin/wizard?org=${orgId}`} className="btn btn-primary btn-sm">+ New event</Link>
+        <Link to={`${AREA}/wizard?org=${orgId}`} className="btn btn-primary btn-sm">+ New event</Link>
       </div>
 
       {events.length === 0 ? (
         <div className="od-empty">
           <strong>No events yet</strong>
           <p>Set up your first event. It takes about two minutes.</p>
-          <Link to={`/admin/wizard?org=${orgId}`} className="btn btn-primary">Set up an event</Link>
+          <Link to={`${AREA}/wizard?org=${orgId}`} className="btn btn-primary">Set up an event</Link>
         </div>
       ) : (
         <>
@@ -489,7 +490,7 @@ function EventsCard({ data, orgId, onClone, onRematch, onDelete, deleting }) {
                 const over = plan.players != null && e.players > plan.players;
                 return (
                   <li key={e.id} className="od-event">
-                    <Link to={`/admin/event/${e.id}`} className="od-event-main">
+                    <Link to={`${AREA}/event/${e.id}`} className="od-event-main">
                       <div className="od-row-title">
                         {e.status === 'live' && <span className="od-live-dot" aria-hidden="true" />}
                         {e.name}
@@ -504,7 +505,7 @@ function EventsCard({ data, orgId, onClone, onRematch, onDelete, deleting }) {
                     </Link>
                     <span className={`badge badge-${e.status}`}>{e.status === 'completed' ? 'Finished' : e.status}</span>
                     <div className="od-event-actions">
-                      <Link to={`/admin/event/${e.id}`} className="btn btn-secondary btn-sm">Manage</Link>
+                      <Link to={`${AREA}/event/${e.id}`} className="btn btn-secondary btn-sm">Manage</Link>
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => onClone(e)}
                         title="Copy this event's setup into a new draft">Copy</button>
                       {e.status === 'completed' && onRematch && (
@@ -573,7 +574,7 @@ export default function OrgDetail() {
   if (error && !data) {
     return (
       <div className="page-shell">
-        <div className="breadcrumb"><Link to="/admin">Admin</Link> / Organization</div>
+        <div className="breadcrumb"><Link to={AREA}>{AREA_NAME}</Link> / Organization</div>
         <div className="card od-card">
           <p className="od-error" role="alert">{error}</p>
           <button className="btn btn-secondary" onClick={load}>Try again</button>
@@ -583,14 +584,14 @@ export default function OrgDetail() {
   }
   if (!data) return <div className="page-shell"><div className="loading">Loading...</div></div>;
 
-  const { org, plan, usage, owner } = data;
+  const { org, plan, usage } = data;
   const limit = plan.players;
   const pct = limit ? Math.min(100, Math.round((usage.largest_event_players / limit) * 100)) : 0;
   const initial = (org.name || '?').trim().charAt(0).toUpperCase();
 
   return (
     <div className="page-shell od-shell">
-      <div className="breadcrumb"><Link to="/admin">Admin</Link> / {org.name}</div>
+      <div className="breadcrumb"><Link to={AREA}>{AREA_NAME}</Link> / {org.name}</div>
 
       <header className="od-header">
         <div className="od-identity">
@@ -602,26 +603,26 @@ export default function OrgDetail() {
             <div className="od-header-meta">
               <button type="button" className="od-plan-chip" onClick={() => setTab('plan')}>{plan.name}</button>
               <span>/o/{org.slug}</span>
-              {org.season_tracking && <a href={`/o/${org.slug}/season`} target="_blank" rel="noreferrer">Season page ↗</a>}
+              {org.season_tracking && <a href={`${publicOrigin()}/o/${org.slug}/season`} target="_blank" rel="noreferrer">Season page ↗</a>}
             </div>
           </div>
         </div>
-        <Link to={`/admin/wizard?org=${orgId}`} className="btn btn-primary od-new">+ New event</Link>
+        <Link to={`${AREA}/wizard?org=${orgId}`} className="btn btn-primary od-new">+ New event</Link>
       </header>
 
       {plan.season_end && data.season_state === 'ending' && data.plan_ends_on && (
         <div className="od-banner" role="status">Season ends {shortDate(data.plan_ends_on)}.</div>
       )}
       {plan.season_end && data.season_state === 'ended' && data.plan_ends_on && (
-        <div className={`od-banner${owner ? '' : ' warn'}`} role="status">
+        <div className={`od-banner${OWNER_AREA ? '' : ' warn'}`} role="status">
           Season ended {shortDate(data.plan_ends_on)}: results stay viewable; renew to add events.
         </div>
       )}
 
       {data.over_limit && (
-        <div className={`od-banner${owner ? '' : ' warn'}`} role="status">
+        <div className={`od-banner${OWNER_AREA ? '' : ' warn'}`} role="status">
           An event has more players than the {plan.name} plan covers ({limit}).
-          {owner ? ' You can go past it as the owner, or move them to a bigger plan.' : ' Organizers cannot add more players until the plan changes.'}
+          {OWNER_AREA ? ' You can go past it as the owner, or move them to a bigger plan.' : ' Organizers cannot add more players until the plan changes.'}
         </div>
       )}
 
@@ -661,10 +662,10 @@ export default function OrgDetail() {
 
       <div className="od-panel">
         {tab === 'events' && (
-          <EventsCard data={data} orgId={orgId} onClone={setCloneSource} onRematch={owner || plan.features?.rematch ? setRematchSource : null} onDelete={handleDelete} deleting={deleting} />
+          <EventsCard data={data} orgId={orgId} onClone={setCloneSource} onRematch={OWNER_AREA || plan.features?.rematch ? setRematchSource : null} onDelete={handleDelete} deleting={deleting} />
         )}
         {tab === 'season' && <SeasonSettings orgId={orgId} />}
-        {tab === 'settings' && <BrandingCard key={`${org.name}|${org.logo_url}|${org.brand_color}`} org={org} plan={plan} owner={owner} onSaved={load} />}
+        {tab === 'settings' && <BrandingCard key={`${org.name}|${org.logo_url}|${org.brand_color}`} org={org} plan={plan} onSaved={load} />}
         {tab === 'courses' && <CoursesCard orgId={orgId} courses={courses} onAdd={() => setShowCourseModal(true)} />}
         {tab === 'plan' && <PlanCard key={`${data.plan.id}|${data.plan_ends_on || ''}`} data={data} onChanged={load} />}
       </div>
@@ -680,7 +681,7 @@ export default function OrgDetail() {
       {cloneSource && (
         <CloneEventModal
           source={cloneSource}
-          allowSponsors={owner || !!plan.features?.sponsors}
+          allowSponsors={OWNER_AREA || !!plan.features?.sponsors}
           onClose={() => setCloneSource(null)}
           onCloned={() => load()}
         />
@@ -690,7 +691,7 @@ export default function OrgDetail() {
         <CloneEventModal
           source={rematchSource}
           rematch
-          allowSponsors={owner || !!plan.features?.sponsors}
+          allowSponsors={OWNER_AREA || !!plan.features?.sponsors}
           onClose={() => setRematchSource(null)}
           onCloned={() => load()}
         />

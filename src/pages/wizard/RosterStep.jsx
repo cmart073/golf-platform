@@ -1,3 +1,4 @@
+import { OWNER_AREA } from '../../area.js';
 import React, { useMemo, useState } from 'react';
 import { teamCapFor } from '../../../functions/_plan_limits.js';
 import { parseRoster, assignShotgun, assignTeeTimes, formatTeeTime, scrambleHandicap, SCRAMBLE_ALLOWANCE } from '../../../functions/_setup_checks.js';
@@ -60,7 +61,7 @@ const START_TYPES = [
   { id: 'shotgun', title: 'Shotgun start', desc: 'All groups start at the same time on different holes.' },
 ];
 
-export default function RosterStep({ data, setData, plan, players = 0, owner = false }) {
+export default function RosterStep({ data, setData, plan, players = 0 }) {
   const [dragOver, setDragOver] = useState(false);
   const individual = data.team_size === 1;
   const roster = useMemo(() => buildRoster(data), [data.teamsRaw, data.team_size, data.use_handicaps, data.start_type, data.first_tee_time, data.tee_interval, data.holes, data.coursePars]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -105,7 +106,7 @@ export default function RosterStep({ data, setData, plan, players = 0, owner = f
             <option value={2}>2</option>
             {[3, 4].map((n) => {
               // FL-57: group plans keep teams to 2 (Jeff Martin 4 on paid groups).
-              const cap = owner ? null : teamCapFor(plan, { format_preset: data.preset, games: data.enabled_games });
+              const cap = OWNER_AREA ? null : teamCapFor(plan, { format_preset: data.preset, games: data.enabled_games });
               const off = cap != null && n > cap && n !== Number(data.team_size);
               return <option key={n} value={n} disabled={off}>{n}{off ? ' (Outing plan)' : ''}</option>;
             })}
@@ -145,7 +146,7 @@ export default function RosterStep({ data, setData, plan, players = 0, owner = f
       <div className="wiz-start-row">
         {START_TYPES.map((s) => {
           // FL-57: shotgun starts come with the outing plans.
-          const locked = s.id === 'shotgun' && !owner && !!plan?.group && data.start_type !== 'shotgun';
+          const locked = s.id === 'shotgun' && !OWNER_AREA && !!plan?.group && data.start_type !== 'shotgun';
           return (
           <button
             key={s.id}

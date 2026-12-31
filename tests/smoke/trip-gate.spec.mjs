@@ -39,7 +39,7 @@ test('a trip set up ten days before it is played still gets its Day 2', async ({
   // works once and for a day, so buyers make the card the day they book.
   // Day 1's date is then the booking day, and the scorecard can't change it.
   const g = await trip(NAMES);
-  await must('PATCH', `/api/admin/events/${g.eventId}`, { body: { date: addDays(g.date, -10) } });
+  await must('PATCH', `/owner/api/events/${g.eventId}`, { body: { date: addDays(g.date, -10) } });
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   page.on('dialog', (d) => d.accept());
   await page.goto(g.path);
@@ -55,7 +55,7 @@ test('a trip set up ten days before it is played still gets its Day 2', async ({
 test('one hole tried at home, the trip five weeks later: the first tee still works', async ({ page }) => {
   const g = await trip(NAMES);
   await score(g.token, 1, 4); // "let's see how it works", on the booking day
-  await must('PATCH', `/api/admin/events/${g.eventId}`, { body: { date: addDays(g.date, -35) } });
+  await must('PATCH', `/owner/api/events/${g.eventId}`, { body: { date: addDays(g.date, -35) } });
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto(g.path);
   await page.locator('.hole-selector .hole-btn').nth(1).click();
@@ -88,7 +88,7 @@ test('a cart phone with an unsent Day 1 score, while the captain starts Day 2', 
     expect(text, 'and the phone says so').toMatch(/1 didn't sync/);
     await expect(cart.page.getByRole('link', { name: 'Open Day 2' })).toBeVisible();
     // The organizer opens Day 1 again: the score goes in, on Day 1.
-    await must('POST', `/api/admin/events/${g.eventId}/status`, { body: { status: 'live' } });
+    await must('POST', `/owner/api/events/${g.eventId}/status`, { body: { status: 'live' } });
     await cart.lookAgain(); await cart.settle(30000);
     await expect.poll(() => cart.server(2, 1), { timeout: 30000 }).toBe(7);
     expect((await context(day2)).teams.every((t) => !Object.keys(t.scores).length)).toBe(true);
@@ -133,13 +133,13 @@ test('Start Day 2 got there but the answer was lost', async ({ browser }) => {
     await p.page.getByRole('link', { name: 'Open Day 2' }).click();
     await expect(p.page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
     trackEvent((await context(tokenOf(p.page))).event.id);
-    expect((await must('GET', `/api/admin/events/${g.eventId}/rounds`)).rounds.length).toBe(2);
+    expect((await must('GET', `/owner/api/events/${g.eventId}/rounds`)).rounds.length).toBe(2);
   } finally { await p.end(); }
 });
 
 test('a trip in play groups: every group scores Day 2 on its own new link', async ({ page, browser }) => {
   const g = await trip([...NAMES, 'zz Ed', 'zz Flo', 'zz Gus', 'zz Hal']);
-  await must('POST', `/api/admin/events/${g.eventId}/play-groups`, { body: { mode: 'auto', size: 4 } });
+  await must('POST', `/owner/api/events/${g.eventId}/play-groups`, { body: { mode: 'auto', size: 4 } });
   await score(g.token, 1, 4);
   const c1 = await context(g.token);
   const old = await browser.newContext({ ...devices['Pixel 7'] });
@@ -194,24 +194,24 @@ test('Back from Day 2, and the way in from Log in', async ({ page }) => {
 for (const plan of ['outing', 'crew', 'league']) {
   test(`${plan}: Add round 2 in the admin, with roster links and play groups on`, async ({ page }) => {
     const org = await seedOrg(`gate${plan}`, plan === 'outing' ? {} : { plan });
-    if (plan === 'outing') await must('PATCH', `/api/admin/orgs/${org.id}/season`, { body: { group_plan: 'outing' } });
-    const course = await must('POST', `/api/admin/orgs/${org.id}/courses`, { body: { name: `zz-smoke gate ${plan} ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
-    const ev = await must('POST', `/api/admin/orgs/${org.id}/events`, { body: { name: `zz-smoke gate ${plan}`, slug: `zz-smoke-gate-${plan}-${RUN}`, holes: 9, course_id: course.id || course.course?.id, enabled_games: ['stroke_play'], scoring_mode: 'single', team_size: 2 } });
+    if (plan === 'outing') await must('PATCH', `/owner/api/orgs/${org.id}/season`, { body: { group_plan: 'outing' } });
+    const course = await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: `zz-smoke gate ${plan} ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
+    const ev = await must('POST', `/owner/api/orgs/${org.id}/events`, { body: { name: `zz-smoke gate ${plan}`, slug: `zz-smoke-gate-${plan}-${RUN}`, holes: 9, course_id: course.id || course.course?.id, enabled_games: ['stroke_play'], scoring_mode: 'single', team_size: 2 } });
     trackEvent(ev.id);
     // One name missing on every team, so each gets a roster link.
-    for (const x of ['A', 'B', 'C', 'D']) await must('POST', `/api/admin/events/${ev.id}/teams`, { body: { team_name: `zz ${x}`, players: [`zz ${x}1`] } });
-    const links = await must('POST', `/api/admin/events/${ev.id}/roster-links`, { body: {} });
+    for (const x of ['A', 'B', 'C', 'D']) await must('POST', `/owner/api/events/${ev.id}/teams`, { body: { team_name: `zz ${x}`, players: [`zz ${x}1`] } });
+    const links = await must('POST', `/owner/api/events/${ev.id}/roster-links`, { body: {} });
     expect(links.made).toBe(4);
-    const pg = await call('POST', `/api/admin/events/${ev.id}/play-groups`, { body: { mode: 'auto', size: 2 } });
+    const pg = await call('POST', `/owner/api/events/${ev.id}/play-groups`, { body: { mode: 'auto', size: 2 } });
     console.log(`    SETUP ${plan}: roster links ${links.made}, play groups ${pg.status}`);
     page.on('dialog', (d) => d.accept());
-    await page.goto(`/admin/event/${ev.id}`);
+    await page.goto(`/owner/event/${ev.id}`);
     await page.getByRole('button', { name: '+ Add round 2' }).click();
     await expect(page.getByText('Round 2 added as a draft')).toBeVisible();
     await expect(page.getByRole('button', { name: '+ Add round 3' })).toBeVisible();
-    const { rounds } = await must('GET', `/api/admin/events/${ev.id}/rounds`);
+    const { rounds } = await must('GET', `/owner/api/events/${ev.id}/rounds`);
     trackEvent(rounds[1].id);
-    const d = await must('GET', `/api/admin/events/${rounds[1].id}`);
+    const d = await must('GET', `/owner/api/events/${rounds[1].id}`);
     expect(d.teams.map((t) => t.team_name)).toEqual(['zz A', 'zz B', 'zz C', 'zz D']);
     if (ev.scorer_token && pg.status === 201) {
       const c1 = await context(ev.scorer_token);

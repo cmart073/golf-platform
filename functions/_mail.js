@@ -28,10 +28,10 @@
 import { reportMailTrouble } from './_alert.js';
 import { SEND_TIMEOUT_MS } from './_alert_mail.js';
 import { MAIL_FROM, MAIL_TO, rawMessage } from './_mail_raw.js';
+import { isLiveHost } from './_areas.js';
 
 export { MAIL_FROM, MAIL_TO, rawMessage };
 
-const LIVE_HOSTS = new Set(['fairwayslive.com', 'www.fairwayslive.com']);
 const MAX_SUBJECT = 80;
 const MAX_BODY = 4000;
 
@@ -100,7 +100,7 @@ export function emailChris(context, { subject, lines }, deps = {}) {
   if (!sender) return Promise.resolve({ skipped: 'no binding' });
   const { binding, make } = sender;
   if (String(env.MAIL_ENABLED || '') !== 'true') return Promise.resolve({ skipped: 'mail off' });
-  if (!LIVE_HOSTS.has(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
+  if (!isLiveHost(hostOf(context))) return Promise.resolve({ skipped: 'not the live site' });
   if (!subjectOk(subject)) return Promise.resolve({ skipped: 'bad subject' });
   const text = mailBody(lines || []);
   const to = MAIL_TO;

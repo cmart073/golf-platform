@@ -1,3 +1,4 @@
+import { AREA } from '../../area.js';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api';
@@ -11,7 +12,7 @@ export default function DangerZone({ eventId, event, showToast }) {
     if (!window.confirm(`Delete "${name}"? This will permanently remove all teams, scores, and game data. This cannot be undone.`)) return;
     try {
       await api.deleteEvent(eventId);
-      navigate(`/admin/org/${event.org_id}`);
+      navigate(`${AREA}/org/${event.org_id}`);
     } catch (e) { showToast('Delete failed: ' + e.message); }
   };
 
