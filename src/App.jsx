@@ -15,6 +15,8 @@ import Leaderboard from './pages/Leaderboard';
 import TVMode from './pages/TVMode';
 import Landing from './pages/Landing';
 import Start from './pages/Start.jsx';
+import Outings from './pages/Outings.jsx';
+import Book from './pages/Book.jsx';
 import SeasonStandings from './pages/SeasonStandings';
 import Login from './pages/Login';
 import ResultsRecap from './pages/ResultsRecap';
@@ -23,7 +25,8 @@ import EmbedLeaderboard from './pages/EmbedLeaderboard';
 import { Privacy, Terms, NotFound } from './pages/Legal';
 import { usePageTitle } from './lib/usePageTitle.js';
 import { captureReferral } from './lib/referral.js';
-import { START_PATH, startFromOldLink } from './lib/startLinks.js';
+import { PLAN_IDS } from './lib/booking.js';
+import { BOOK_PATH, START_PATH, bookFromOldLink, startFromOldLink } from './lib/startLinks.js';
 
 // FL-34: catch ?ref=&via= from our own "Live scoring by" links before any
 // page rewrites the address. Runs once, on whichever page the link opens.
@@ -51,12 +54,13 @@ function AdminBar() {
   );
 }
 
-// The home page. An old free round link (/?plan=free#book) goes on to the
-// start page (FL-94); the part after # never reaches the server, so it is
+// The home page. Old links to a form that used to be on it go on to the start
+// page (/?plan=free#book, FL-94) or the booking page (/?plan=crew#book, FL-96); the part after # never reaches the server, so it is
 // done here. replace: Back leaves the site, it doesn't bounce.
 function Home() {
-  const start = startFromOldLink(useLocation().search);
-  return start ? <Navigate to={start} replace /> : <Landing />;
+  const { search, hash } = useLocation();
+  const to = startFromOldLink(search) || bookFromOldLink(search, hash, PLAN_IDS);
+  return to ? <Navigate to={to} replace /> : <Landing />;
 }
 
 export default function App() {
@@ -66,6 +70,8 @@ export default function App() {
         {/* Marketing landing page — no shared chrome */}
         <Route path="/" element={<Home />} />
         <Route path={START_PATH} element={<Start />} />
+        <Route path="/outings" element={<Outings />} />
+        <Route path={BOOK_PATH} element={<Book />} />
 
         {/* TV mode — no chrome at all */}
         <Route path="/o/:orgSlug/e/:eventSlug/tv" element={<TVMode />} />

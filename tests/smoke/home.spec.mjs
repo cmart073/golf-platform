@@ -68,7 +68,7 @@ test('P3 the made-up names never turn up in a real round', async ({ page }) => {
 
 test('P4 three doors, and every link on the page goes somewhere', async ({ page, request }) => {
   await page.goto('/');
-  for (const [door, there] of [['A round with my group', '/golf-groups'], ['An outing I’m running', '#pricing'], ['A season at our course', '#pricing']]) {
+  for (const [door, there] of [['A round with my group', '/golf-groups'], ['An outing I’m running', '/outings'], ['A season at our course', '#pricing']]) {
     await page.goto('/');
     await page.getByRole('link', { name: new RegExp(`^${door}`) }).click();
     if (there[0] === '#') await expect(page.locator(there)).toBeInViewport();

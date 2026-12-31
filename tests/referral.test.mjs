@@ -102,8 +102,11 @@ await t('pages use the referral links and the lead route keeps a fallback insert
   const tv = read('src/pages/TVMode.jsx');
   assert.match(tv, /tv-credit/);
   assert.doesNotMatch(tv, /referralHref|PoweredBy/);
-  const landing = read('src/pages/Landing.jsx');
-  assert.ok(landing.indexOf('captureReferral()') < landing.indexOf('function pickPlan'), 'capture must run before the plan picker');
+  // Kept before the page is drawn, so it still counts after an old link has
+  // moved on to the start or booking page (FL-96).
+  const app = read('src/App.jsx');
+  assert.ok(app.includes('captureReferral()') && app.indexOf('captureReferral()') < app.indexOf('return to ?'), 'capture must run before the page moves on');
+  assert.match(read('src/pages/Book.jsx'), /bookingBody\(form, id, readReferral\(\)\)/);
   const lead = read('functions/api/public/lead.js');
   assert.match(lead, /resolveReferral\(env\.DB, body\.ref, body\.via\)/);
   assert.match(lead, /no such column/);

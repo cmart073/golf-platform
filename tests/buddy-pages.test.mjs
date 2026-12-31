@@ -63,7 +63,7 @@ t('every page with its own title is routed, in the sitemap and in the app', () =
     assert.ok(sm.includes(`<loc>https://fairwayslive.com${p}</loc>`), `${p} in the sitemap`);
     assert.ok(routes.include.includes(p), `${p} reaches its function`);
     assert.match(read(`functions${p}.js`), new RegExp(`withSeoPage\\(context, '${p}'\\)`));
-    assert.ok(app.includes(`'${p}'`) || (p === '/start' && app.includes('path={START_PATH}')), `${p} in the app`);
+    assert.ok(app.includes(`'${p}'`) || (p === '/start' && app.includes('path={START_PATH}')) || (p === '/book' && app.includes('path={BOOK_PATH}')) || app.includes(`path="${p}"`), `${p} in the app`);
   }
   assert.equal(new Set(Object.values(PAGE_META).map((m) => m.title)).size, Object.keys(PAGE_META).length);
 });
@@ -76,5 +76,5 @@ t('the open answers and the questions under the plans: plain, points never money
   assert.match(list('FAQ'), /need an app\?/);
   assert.match(list('FAQ'), /72 hours after the last score/);
   assert.match(list('GROUP_FAQ'), /group code/);
-  assert.ok(landing.indexOf('FAQ.map') < landing.indexOf('id="book"'));
+  assert.ok(landing.indexOf('FAQ.map') < landing.indexOf('id="groups"'));
 });
