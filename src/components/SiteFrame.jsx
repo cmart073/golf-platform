@@ -54,7 +54,8 @@ export default function SiteFrame({ children, wide = false }) {
           {FOOT.map(([title, links]) => (
             <div key={title}>
               <strong>{title}</strong>
-              {links.map(([href, label]) => <a key={label} href={href}>{label}</a>)}
+              {/* Without a reload, so names typed on this page come along. */}
+              {links.map(([href, label]) => (wide && href === START_PATH ? <Link key={label} to={href}>{label}</Link> : <a key={label} href={href}>{label}</a>))}
             </div>
           ))}
         </div>

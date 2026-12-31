@@ -2,6 +2,7 @@
 // functions, so tests can run them beside the server's own rules
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
+import { CONTACT_EMAIL } from './contact.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 export const MAX_STROKES = 36;
@@ -9,7 +10,32 @@ export const MAX_STROKES = 36;
 export const BLANK = {
   players: ['', ''], teams: '1', game: 'match_play', skins: false, skins_carryover: true,
   holes: '18', strokes_count: 0, strokes_to: '', course: '', group: '', website: '',
+  // picked: the saved course they chose. pars: typed by hand. Both live in the
+  // form, so whatever keeps the form keeps them too.
+  picked: null, pars: null,
 };
+
+// What picking a saved course (or null: not that one) changes. Nine holes
+// that came with a course leave with it.
+export function withCourse(form, c) {
+  const own = form.picked?.holes === 9 ? form.ownHoles || '18' : form.holes;
+  return { picked: c, ...(c ? { course: c.name } : {}), ownHoles: own, holes: c?.holes === 9 ? '9' : own };
+}
+
+// Is anything in the closed part of the form filled in?
+export const usesMore = (form) => !!(form.course || form.pars || form.group || form.holes !== BLANK.holes || Number(form.strokes_count));
+
+// Why a start didn't go through, in words. offline: the phone knew it had no
+// signal when the button was tapped. Without an answer nobody here can tell
+// whether the round was made, so it doesn't say either way.
+export function startTrouble(ex, { offline = false, held = false } = {}) {
+  if (ex?.fromServer) return ex.message;
+  if (ex?.status) return 'Something went wrong on our side. Give it a minute and try again.';
+  if (ex?.name !== 'TypeError') return ex?.message || 'Something went wrong. Please try again.';
+  if (offline) return 'No signal, so nothing was sent. Try again when you have a bar.';
+  return held ? `The signal dropped before we heard back, so your round may be started already. Try again when you have a bar. If it says the link was used, write to ${CONTACT_EMAIL} and I\u2019ll send your scorecard.`
+    : 'The signal dropped before we heard back. Try again when you have a bar. If the first try did start a round, that spare one is deleted by itself.';
+}
 
 // A name the way the server reads it: no control characters, no < or >.
 // eslint-disable-next-line no-control-regex
@@ -52,7 +78,7 @@ export function checkStart(form, { cap = 4, planName = 'Free', isTrip = false } 
 }
 
 // What goes to the server.
-export function startBody(form, { isTrip = false, heldToken = null, course = null, pars = null } = {}) {
+export function startBody(form, { isTrip = false, heldToken = null } = {}) {
   const { teams, teamSize, game } = shapeOf(form, { isTrip });
   const holes = Number(form.holes) === 9 ? 9 : 18;
   const strokes = teams ? 0 : Number(form.strokes_count) || 0;
@@ -63,7 +89,7 @@ export function startBody(form, { isTrip = false, heldToken = null, course = nul
     ...(form.skins && !form.skins_carryover ? { skins_carryover: false } : {}),
     ...(teams ? { team_size: teamSize } : {}),
     course: form.course, group: form.group, website: form.website,
-    ...(course ? { course_id: course.id } : pars ? { pars: pars.slice(0, holes) } : {}),
+    ...(form.picked ? { course_id: form.picked.id } : form.pars ? { pars: form.pars.slice(0, holes) } : {}),
     // Blank boxes are skipped on the server, so send the place among the names.
     ...(strokes ? { strokes_count: strokes, strokes_to: named(form.players).findIndex((p) => String(p.box) === form.strokes_to) + 1 } : {}),
   };

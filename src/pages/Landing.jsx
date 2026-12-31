@@ -9,7 +9,7 @@ import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { START_PATH } from '../lib/startLinks.js';
-import { savedFreeRound } from '../lib/freeRound';
+import { roundToReturnTo, savedFreeRound } from '../lib/freeRound';
 import SiteFrame from '../components/SiteFrame.jsx';
 import PracticeHole from '../components/PracticeHole.jsx';
 import { saveHeldStart, readHeldStart } from '../lib/heldStart';
@@ -261,7 +261,7 @@ function initialHeld() {
 export const PLAY_NOW_IDS = ['foursome', 'crew', 'trip'];
 export const PLAY_NOW_FINE = 'No payment now. Start playing right after this; Chris sends one invoice for the season. ';
 export const PLAY_NOW_FINE_TRIP = 'No payment now. Start playing right after this, or set it up now for a later day: your week starts with your first score. Chris sends one invoice for the trip. ';
-export const REPEAT_NOTE = 'Already started your group? Use your group code on Log in, or open your saved scorecard. Otherwise Chris will reach out.';
+export const REPEAT_NOTE = 'Already started your group? Use your group code on My round, at the top, or open your saved scorecard. Otherwise Chris will reach out.';
 
 function BookingForm() {
   const navigate = useNavigate();
@@ -368,7 +368,7 @@ function BookingForm() {
       <div className="lp-book-form">
         {picker}
         <p>No booking needed. Type two names and your round is live, for up to four players.</p>
-        <a className="lp-btn lp-btn-primary" href={START_PATH}>Start a free round</a>
+        <Link className="lp-btn lp-btn-primary" to={START_PATH}>Start a free round</Link>
       </div>
     );
   }
@@ -445,17 +445,9 @@ function seasonDoor(now = new Date()) {
   return foundingOpen(now) ? `${usd(FOUNDING.price)} for ${FOUNDING.season} if you book by March 1.` : `${usd(FOUNDING.standard)} a season.`;
 }
 
-// FL-95: this phone's own round comes first. A Free round is deleted 72 hours
-// after its last score, so an old one is left alone: no button to a dead end.
-const FREE_GONE_MS = 72 * 3600 * 1000;
-export function roundToReturnTo(saved, nowMs = Date.now()) {
-  if (!saved) return null;
-  if (saved.held_until || saved.plan) return saved;
-  return Number(saved.saved_at) > nowMs - FREE_GONE_MS ? saved : null;
-}
-
+// FL-95: this phone's own round comes first.
 function WelcomeBack({ round }) {
-  const names = (round.players || []).slice(0, 4);
+  const names = (Array.isArray(round.players) ? round.players : []).slice(0, 4);
   const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   return (
     <section className="s-back" aria-label="Your round">
@@ -567,7 +559,7 @@ export default function Landing() {
                 <ul className="lp-feat-list">
                   {p.items.map((i) => <li key={i}>{i}</li>)}
                 </ul>
-                {p.id === 'free' ? <a href={START_PATH} className="lp-btn lp-btn-ghost">Start a free round</a> : (
+                {p.id === 'free' ? <Link to={START_PATH} className="lp-btn lp-btn-ghost">Start a free round</Link> : (
                   <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
                     className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Get {p.name}</a>
                 )}
@@ -645,7 +637,7 @@ export default function Landing() {
           <div className="lp-section-head">
             <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Plans and booking</div>
             <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. For a free round, up to four players, all you need is <a href={START_PATH}>two names</a>. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
+            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. For a free round, up to four players, all you need is <Link to={START_PATH}>two names</Link>. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
           </div>
           <BookingForm />
         </div>
