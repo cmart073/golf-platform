@@ -5,15 +5,15 @@ import { BLANK } from './startCheck.js';
 let draft = null;
 export function keepDraft(form) { draft = form; }
 
-// FL-95: names typed on the home page's practice hole come along, into boxes
-// that are still empty.
+// FL-95: names typed on the home page's practice hole come along. They were
+// typed last, so they count over names from an earlier look at the form.
 let carried = [];
 export function carryNames(names) { carried = names.map((n) => String(n || '').trim()); }
 
 export function readDraft() {
   if (carried.some(Boolean)) {
     const form = draft || BLANK;
-    draft = { ...form, players: form.players.map((p, i) => p || carried[i] || '') };
+    draft = { ...form, players: form.players.map((p, i) => carried[i] || p) };
     carried = [];
   }
   return draft;

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import SiteFrame from '../components/SiteFrame.jsx';
 import PracticeHole from '../components/PracticeHole.jsx';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
-import { savedFreeRound } from '../lib/freeRound';
+import { roundToReturnTo, savedFreeRound } from '../lib/freeRound';
 import { START_PATH } from '../lib/startLinks.js';
 import { GROUP_PLANS as PLAN_LIST } from '../../functions/_season.js';
 import { FOUNDING, foundingOpen } from '../../functions/_pricing.js';
@@ -23,17 +23,9 @@ function seasonDoor(now = new Date()) {
   return foundingOpen(now) ? `${usd(FOUNDING.price)} for ${FOUNDING.season} if you book by March 1.` : `${usd(FOUNDING.standard)} a season.`;
 }
 
-// FL-95: this phone's own round comes first. A Free round is deleted 72 hours
-// after its last score, so an old one is left alone: no button to a dead end.
-const FREE_GONE_MS = 72 * 3600 * 1000;
-export function roundToReturnTo(saved, nowMs = Date.now()) {
-  if (!saved) return null;
-  if (saved.held_until || saved.plan) return saved;
-  return Number(saved.saved_at) > nowMs - FREE_GONE_MS ? saved : null;
-}
-
+// FL-95: this phone's own round comes first.
 function WelcomeBack({ round }) {
-  const names = (round.players || []).slice(0, 4);
+  const names = (Array.isArray(round.players) ? round.players : []).slice(0, 4);
   const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   return (
     <section className="s-back" aria-label="Your round">
