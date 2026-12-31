@@ -27,9 +27,6 @@
 /match/*
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
-/group/*
-  Referrer-Policy: no-referrer
-  X-Robots-Tag: noindex, nofollow
 /roster/*
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow

@@ -64,31 +64,6 @@ Check: the Cloudflare build and the browser test on `main` are green, then sign 
 - Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 0.7 seconds (1 second for a delete) with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
 - "Who changed what" shows a deleted team with its players and how many hole scores it had.
 
-### One front door and the group's page (FL-101): release and undo
-Browser and server files: no database change, no new setting, no cost. Release FL-93 and FL-100 first (it uses their buttons and lists), each on its own evening. Release this when no round is live, as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
-
-- `/login` asks for the group code, or takes a pasted scorecard link. A round this phone knows comes first. Organizers have their own button to `/manage`.
-- `/group/<main link key>` is the group's page: every round that's on (the one this link belongs to first), past rounds, the season table, the code, and "Start the next round". `/group/<key>/start` picks who's here. A season group whose code has no round yet starts its first one from the code. A Free group and a trip have no next round to start here.
-- The key is the group's main scorecard link, so whoever could score for the whole group can open this page, and nobody else: a playing group's own link or a team's link can't. It is kept out of search and out of the address other sites see, like the scorecard.
-- Starting a round follows the same rules as a rematch: plan, player limit, held groups, 30 changes in 10 minutes. Two presses, or a lost answer and a second press, make one round.
-- The same press again within 3 minutes opens the round just made, but only if nothing changed. Another game, course, number of holes, strokes or name makes a new round, and both are listed.
-- A round nobody scored on has two ways off the page. "Started by mistake? Take it off" closes it (its status becomes `completed`, with a line in the audit log); nothing is deleted, it counts nowhere, and an organizer can open it again. Left alone, it is no longer listed once its day has passed and somebody on it has scored on a round made later, or after 14 days (`markGone` in `functions/_group_home.js`). That writes nothing: its card still opens, and one score puts it back. A trip's days are left alone.
-- A round can be finished as soon as it has one score, also when somebody on the card never showed up.
-- A group whose organizer uses team links has no group card, so its code says to ask the organizer. When the organizer ended the links of every round, the code offers the next round instead of a dead link; an ended link itself opens nothing.
-- With no signal the page shows the phone's last copy and says so.
-
-Check: the Cloudflare build and the browser test on `main` are green, then with a made-up Crew group: type its code at `/login`, open the round, go back to the group's page, start the next round, see last round's names there.
-
-**To undo it, put back the phone part only.** The server part only adds answers the page from before doesn't ask for.
-```
-REL=<the release commit>
-git checkout $REL^ -- src tests/smoke tests/group-code.test.mjs playwright.config.mjs
-git diff --name-only --diff-filter=A $REL^ $REL -- src tests/smoke | xargs git rm -f
-git rm -f tests/group-pages.test.mjs && sed -i 's/ && node tests\/group-pages.test.mjs//' package.json
-npm test && npm run build
-```
-Commit that with its own message and push. Rounds started from the group's page are ordinary rounds and stay. A saved `/group/...` link then says the page isn't found; the scorecard link and the code still work.
-
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
