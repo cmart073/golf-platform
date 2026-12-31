@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ownerApi } from './ownerApi.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
-import { APPROVE_PLANS, packageInfo, invoiceAmount, foundingEligible } from '../../functions/_welcome.js';
+import { APPROVE_PLANS, packageInfo, invoiceAmount, foundingEligible, nonprofitBooked } from '../../functions/_welcome.js';
 
 const slugify = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80);
 const money = (n) => (n == null ? null : `$${n.toLocaleString('en-US')}`);
@@ -38,7 +38,7 @@ export default function ApproveLead({ lead, onDone }) {
   const [slug, setSlug] = useState(slugify(lead.organization || lead.name || ''));
   const [plan, setPlan] = useState(info.plan);
   const [email, setEmail] = useState(lead.email || '');
-  const [nonprofit, setNonprofit] = useState(false);
+  const [nonprofit, setNonprofit] = useState(nonprofitBooked(lead));
   const [founding, setFounding] = useState(info.kind === 'season' && foundingEligible(lead));
   const [sendEmail, setSendEmail] = useState(true);
   // FL-77: a repeat booking whose email already has a group.
