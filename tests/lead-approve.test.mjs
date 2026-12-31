@@ -10,10 +10,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { onRequestPost as approve } from '../functions/owner/api/leads/[leadId]/approve.js';
 import { onRequestPost as resend } from '../functions/owner/api/leads/[leadId]/welcome.js';
 import {
-  welcomeEmail, mailtoLink, packageInfo, invoiceAmount, foundingEligible, addToOrganizersGroup, sendWelcome, APPROVE_PLANS,
+  welcomeEmail, mailtoLink, packageInfo, invoiceAmount, foundingEligible, addToOrganizersGroup, sendWelcome, APPROVE_PLANS, nonprofitBooked,
 } from '../functions/_welcome.js';
 import { routeScope, checkScope } from '../functions/_org_access.js';
-import { defaultSeasonEnd } from '../functions/_pricing.js';
+import { defaultSeasonEnd, nonprofitPrice, NONPROFIT_PACKAGES, FOUNDING } from '../functions/_pricing.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let passed = 0;
@@ -44,9 +44,9 @@ function d1() {
 }
 
 function seedLead(db, id, over = {}) {
-  const l = { name: 'Tara Smith', email: 'tara@example.test', organization: 'Lions Club Outing', package: 'Outing', source: null, created_at: '2026-12-18T20:00:00.000Z', ...over };
-  db.raw.prepare('INSERT INTO leads (id, name, email, organization, package, status, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, l.name, l.email, l.organization, l.package, 'new', l.source, l.created_at);
+  const l = { name: 'Tara Smith', email: 'tara@example.test', organization: 'Lions Club Outing', package: 'Outing', source: null, nonprofit: 0, created_at: '2026-12-18T20:00:00.000Z', ...over };
+  db.raw.prepare('INSERT INTO leads (id, name, email, organization, package, status, source, nonprofit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, l.name, l.email, l.organization, l.package, 'new', l.source, l.nonprofit, l.created_at);
 }
 
 function mailWorker() {
@@ -227,6 +227,48 @@ await t('plan and invoice table follows the pricing section', () => {
   assert.ok(foundingEligible({ created_at: '2027-02-28T12:00:00Z' }));
   assert.ok(!foundingEligible({ created_at: '2027-03-03T12:00:00Z' }));
   assert.ok(!APPROVE_PLANS.includes('group_free'));
+});
+
+// FL-97: the booking says whether it is a nonprofit; the panel and the server
+// start from that, and what the owner chose always wins.
+await t('FL-97: a nonprofit booking is known by its own answer, on the plans that have that price', () => {
+  for (const pkg of NONPROFIT_PACKAGES) {
+    assert.equal(nonprofitBooked({ package: pkg, nonprofit: 1 }), true, pkg);
+    assert.equal(nonprofitBooked({ package: pkg, nonprofit: 0 }), false, pkg);
+    assert.equal(nonprofitBooked({ package: pkg, nonprofit: null }), false, pkg);
+    assert.equal(nonprofitBooked({ package: pkg }), false, pkg);
+  }
+  for (const pkg of ['Group: Foursome', 'Group: Crew', 'Group: League', 'Trip pass', 'Not sure yet', '', null]) {
+    assert.equal(nonprofitBooked({ package: pkg, nonprofit: 1 }), false, String(pkg));
+  }
+  assert.equal(nonprofitBooked(null), false);
+});
+
+await t('FL-97: every nonprofit and founding price on an invoice is the one in the pricing rules', () => {
+  for (const pkg of NONPROFIT_PACKAGES) {
+    assert.equal(invoiceAmount(pkg, { nonprofit: true }), nonprofitPrice(packageInfo(pkg).plan), pkg);
+    assert.ok(invoiceAmount(pkg, { nonprofit: true }) < invoiceAmount(pkg), pkg);
+  }
+  for (const pkg of ['Group: Foursome', 'Group: Crew', 'Group: League', 'Trip pass']) {
+    assert.equal(invoiceAmount(pkg, { nonprofit: true }), invoiceAmount(pkg), pkg);
+  }
+  assert.equal(invoiceAmount('Course Season'), FOUNDING.standard);
+  assert.equal(invoiceAmount('Course Season', { founding: true }), FOUNDING.price);
+});
+
+await t('FL-97: Approve keeps what the owner chose, and falls back to the booking when no choice is sent', async () => {
+  const cases = [
+    ['Outing', 1, undefined, 249], ['Outing', 1, true, 249], ['Outing', 1, false, 299],
+    ['Outing', 0, undefined, 299], ['Outing', 0, true, 249], ['Outing', 0, false, 299],
+    ['Outing + On-site', 1, undefined, 449], ['Outing + On-site', 1, false, 499], ['Outing + On-site', 0, undefined, 499],
+    ['Course Season', 1, undefined, 1200], ['Group: Crew', 1, undefined, 79],
+  ];
+  for (const [i, [pkg, booked, chosen, want]] of cases.entries()) {
+    const db = d1(); seedLead(db, 'lead_1', { package: pkg, nonprofit: booked });
+    const { plan, ...body } = good;
+    const r = await (await approve(ctx(db, 'lead_1', { ...body, send_email: false, ...(chosen === undefined ? {} : { nonprofit: chosen }) }))).json();
+    assert.equal(r.invoice, want, `case ${i}: ${pkg}, booked ${booked}, chosen ${chosen}`);
+  }
 });
 
 await t('Access step: automatic without a token; adds one email and keeps the rest', async () => {
