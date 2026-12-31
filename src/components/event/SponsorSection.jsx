@@ -5,7 +5,7 @@ import { api } from '../../api';
 import PlanLimitNote from '../PlanLimitNote.jsx';
 
 /* ── Sponsor management ── */
-export default function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '', holeCount = 18, orgId = null, orgName = '', ask }) {
+export default function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '', holeCount = 18, orgId = null, orgName = '' }) {
   const [sponsors, setSponsors] = useState(initialSponsors || []);
   const [logoUrl, setLogoUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
@@ -39,16 +39,9 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
     finally { setAdding(false); }
   };
 
-  // It asks first. And while one goes, the others can't: on slow signal the
-  // next logo slides under a thumb that taps again (FL-100).
-  const [removing, setRemoving] = useState(false);
-  const handleDelete = async (sp) => {
-    const title = `Remove ${sp.name || 'this sponsor'}?`;
-    if (!(ask ? await ask({ title, yes: 'Remove it', body: <p>The logo comes off the leaderboard and the TV. Signs you printed keep it.</p> }) : window.confirm(title))) return;
-    setRemoving(true);
-    try { await api.deleteSponsor(eventId, sp.id); clear(); await onUpdate(); }
+  const handleDelete = async (sponsorId) => {
+    try { await api.deleteSponsor(eventId, sponsorId); clear(); onUpdate(); }
     catch (e) { fail(e); }
-    finally { setRemoving(false); }
   };
 
   return (
@@ -73,7 +66,7 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
                   {[sp.hole_number ? `Hole ${sp.hole_number}` : null, sp.name].filter(Boolean).join(' · ')}
                 </div>
               )}
-              <button className="sponsor-delete" disabled={removing} onClick={() => handleDelete(sp)} title="Remove" aria-label={`Remove ${sp.name || 'this sponsor'}`}>✕</button>
+              <button className="sponsor-delete" onClick={() => handleDelete(sp.id)} title="Remove">✕</button>
             </div>
           ))}
         </div>

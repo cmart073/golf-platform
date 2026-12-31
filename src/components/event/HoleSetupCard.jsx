@@ -2,7 +2,7 @@ import React from 'react';
 import { api } from '../../api';
 
 /* ── Hole pars + tee assignments (FL-11 move) ── */
-export default function HoleSetupCard({ eventId, event, holes, totalPar, onUpdate, showToast, askFirst }) {
+export default function HoleSetupCard({ eventId, event, holes, totalPar, onUpdate, showToast }) {
   const handleSaveTee = async (holeNumber, tee) => {
     try {
       await api.updateHoleTee(eventId, holeNumber, tee);
@@ -11,9 +11,7 @@ export default function HoleSetupCard({ eventId, event, holes, totalPar, onUpdat
     } catch (e) { showToast('Error: ' + e.message); }
   };
 
-  // askFirst: during play, say what a new par does before it's changed (FL-100).
   const handleSaveHole = async (holeNumber, patch) => {
-    if (askFirst && !(await askFirst(holeNumber, patch))) return;
     try {
       await api.patchEventHoles(eventId, [{ hole_number: holeNumber, ...patch }]);
       showToast(patch.par !== undefined ? `Hole ${holeNumber} is now par ${patch.par}` : `Hole ${holeNumber} saved`);
