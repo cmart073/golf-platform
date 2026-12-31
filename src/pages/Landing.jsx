@@ -531,7 +531,7 @@ export default function Landing() {
 
       <section className="s-sec s-white">
         <div className="s-in s-split">
-          <h2 className="s-h2">Run live at a full-field scramble</h2>
+          <h2 className="s-h2">Run live at a <span className="s-nowrap">full-field</span> scramble</h2>
           <div className="s-head">
             <p className="s-sub">July 2026: four-person teams, a shotgun start, QR scorecards on every cart, skins worked out on their own and the leaderboard on the clubhouse TV.</p>
             <p>I’m Chris, a golfer and software engineer. I built this for my own group. Write to me at <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>

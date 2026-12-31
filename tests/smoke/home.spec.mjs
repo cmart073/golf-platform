@@ -2,7 +2,7 @@
 // anything, takes the names along to the start page, and finds the page made
 // for them. Nothing done in the practice hole is saved or sent.
 import { test, expect } from '@playwright/test';
-import { checkServer, watchErrors } from './helpers.mjs';
+import { checkServer, watchErrors, unreadable } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -139,4 +139,15 @@ test('P8 keyboard only: score a hole and start', async ({ page }) => {
   await page.getByRole('button', { name: 'Save hole 7' }).focus();
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Save hole 8' })).toBeFocused();
+});
+
+test('P9 every word can be read against what is behind it', async ({ page }) => {
+  for (const path of ['/', '/start']) {
+    await page.goto(path);
+    await expect(page.locator('h1')).toBeVisible();
+    expect(await unreadable(page), path).toEqual([]);
+  }
+  // The buttons under the older plan cards sit on a card, not on a fade.
+  await page.goto('/#groups');
+  await expect(page.locator('#groups .lp-btn-primary').first()).toHaveCSS('color', 'rgb(246, 241, 231)');
 });
