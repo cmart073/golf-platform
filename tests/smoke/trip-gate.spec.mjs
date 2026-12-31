@@ -1,7 +1,7 @@
 // FAIR-86, Test Guy's cases: what a trip can run into that trip.spec.mjs
 // doesn't walk. Phone size, by tapping, results from the server and the screen.
 import { test, expect, devices } from '@playwright/test';
-import { RUN, testIp, checkServer, seedOrg, setStatus, HOLES, must, call, cleanup, trackEvent, siteHeader } from './helpers.mjs';
+import { RUN, testIp, checkServer, seedOrg, setStatus, HOLES, must, call, cleanup, trackEvent, siteHeader, onHole, tapScores } from './helpers.mjs';
 import { Phone } from './weak-signal.mjs';
 
 test.use({ actionTimeout: 15000 });
@@ -43,9 +43,7 @@ test('a trip set up ten days before it is played still gets its Day 2', async ({
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   page.on('dialog', (d) => d.accept());
   await page.goto(g.path);
-  for (const name of NAMES) await page.getByLabel(`${name} strokes`, { exact: true }).fill('4');
-  await page.getByRole('button', { name: 'Save Hole 1' }).click(); // the trip's first score: today
-  await expect(page.getByText('Hole 1 saved')).toBeVisible();
+  await tapScores(page, 1, Object.fromEntries(NAMES.map((n) => [n, 4]))); // the trip's first score: today
   await finish(page);
   await expect(page.getByText('Round complete')).toBeVisible();
   console.log(`    SCREEN early booker: ${(await page.locator('.ms-self-serve').innerText()).replace(/\s+/g, ' ')}`);
@@ -58,11 +56,8 @@ test('one hole tried at home, the trip five weeks later: the first tee still wor
   await must('PATCH', `/owner/api/events/${g.eventId}`, { body: { date: addDays(g.date, -35) } });
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto(g.path);
-  await page.locator('.hole-selector .hole-btn').nth(1).click();
-  for (const name of NAMES) await page.getByLabel(`${name} strokes`, { exact: true }).fill('5');
-  await page.getByRole('button', { name: 'Save Hole 2' }).click();
-  await expect(page.locator('.toast')).toBeVisible();
-  console.log(`    SCREEN five weeks later: ${await page.locator('.toast').innerText()}`);
+  await tapScores(page, 2, Object.fromEntries(NAMES.map((n) => [n, 5])));
+  console.log(`    SCREEN five weeks later: ${await page.locator('.sc-note').innerText()}`);
   expect((await context(g.token)).teams.map((t) => t.scores[2]), 'hole 2 is on the server').toEqual([5, 5, 5, 5]);
 });
 
@@ -85,7 +80,7 @@ test('a cart phone with an unsent Day 1 score, while the captain starts Day 2', 
     const text = (await cart.page.locator('.ms-page').innerText()).replace(/\s+/g, ' ');
     console.log(`    SCREEN cart phone: ${text.slice(0, 700)}`);
     expect((await cart.waiting()).length, 'the score is still on the phone').toBe(1);
-    expect(text, 'and the phone says so').toMatch(/1 didn't sync/);
+    expect(text, 'and the phone says so').toMatch(/1 didn't go in/);
     await expect(cart.page.getByRole('link', { name: 'Open Day 2' })).toBeVisible();
     // The organizer opens Day 1 again: the score goes in, on Day 1.
     await must('POST', `/owner/api/events/${g.eventId}/status`, { body: { status: 'live' } });
@@ -104,14 +99,14 @@ test('Day 2 works with no signal right after it starts', async ({ browser }) => 
     await finish(p.page);
     await p.page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
     await expect.poll(() => tokenOf(p.page)).not.toBe(g.token);
-    await expect(p.page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+    await expect(onHole(p.page, 1)).toBeVisible();
     p.g = { ...g, token: tokenOf(p.page) };
     trackEvent((await context(p.g.token)).event.id);
     await p.page.waitForTimeout(800);
     await p.noSignal();
     await p.save(1, 6);
     await p.page.reload();
-    await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 20000 });
+    await expect(p.page.locator('.sc-hole')).toBeVisible({ timeout: 20000 });
     expect(await p.shown(1), 'Day 2 opens with no signal, score on it').toBe('6');
     await p.save(2, 5);
     await p.signalBack(); await p.settle();
@@ -131,7 +126,7 @@ test('Start Day 2 got there but the answer was lost', async ({ browser }) => {
     await expect(p.page.getByRole('link', { name: 'Open Day 2' })).toBeVisible({ timeout: 30000 });
     lost.off();
     await p.page.getByRole('link', { name: 'Open Day 2' }).click();
-    await expect(p.page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+    await expect(onHole(p.page, 1)).toBeVisible();
     trackEvent((await context(tokenOf(p.page))).event.id);
     expect((await must('GET', `/owner/api/events/${g.eventId}/rounds`)).rounds.length).toBe(2);
   } finally { await p.end(); }
@@ -145,7 +140,7 @@ test('a trip in play groups: every group scores Day 2 on its own new link', asyn
   const old = await browser.newContext({ ...devices['Pixel 7'] });
   const cart = await old.newPage();
   await cart.goto(c1.groups[0].scorer_url);
-  await expect(cart.locator('.hole-selector')).toBeVisible();
+  await expect(cart.locator('.sc-hole')).toBeVisible();
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   page.on('dialog', (d) => d.accept());
   await page.goto(g.path);
@@ -161,12 +156,10 @@ test('a trip in play groups: every group scores Day 2 on its own new link', asyn
   console.log(`    SCREEN Day 1 group link after Day 2 started: ${text.slice(0, 500)}`);
   expect.soft(text).not.toMatch(WRONG);
   await cart.goto(c2.groups[1].scorer_url);
-  await expect(cart.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+  await expect(onHole(cart, 1)).toBeVisible();
   const mine = (await context(tail(c2.groups[1].scorer_url))).teams;
   expect(mine.length).toBe(4);
-  for (const t of mine) await cart.getByLabel(`${t.team_name} strokes`, { exact: true }).fill('5');
-  await cart.getByRole('button', { name: 'Save Hole 1' }).click();
-  await expect(cart.getByText('Hole 1 saved')).toBeVisible();
+  await tapScores(cart, 1, Object.fromEntries(mine.map((t) => [t.team_name, 5])));
   expect((await context(tokenOf(page))).teams.filter((t) => t.scores[1] === 5).length).toBe(4);
   await old.close();
 });
@@ -184,7 +177,7 @@ test('Back from Day 2, and the way in from Log in', async ({ page }) => {
   await expect.poll(() => tokenOf(page)).not.toBe(g.token);
   const day2 = tokenOf(page);
   trackEvent((await context(day2)).event.id);
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+  await expect(onHole(page, 1)).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('link', { name: 'Open Day 2' })).toBeVisible();
   await page.goto('/login');
@@ -220,7 +213,7 @@ for (const plan of ['outing', 'crew', 'league']) {
       expect(c2.groups.map((x) => x.count)).toEqual([2, 2]);
       await setStatus(rounds[1].id, 'live');
       await page.goto(c2.groups[0].scorer_url);
-      await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+      await expect(onHole(page, 1)).toBeVisible();
       expect((await page.locator('.ms-page').innerText())).not.toMatch(/Day 2|Trip pass/);
     }
   });

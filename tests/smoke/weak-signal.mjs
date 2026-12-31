@@ -155,34 +155,34 @@ export async function startRelay() {
 
 const isPost = (r) => r.method === 'POST';
 
+// A scorecard is on screen: today's (FL-93), or the one from before it, which
+// release.spec.mjs still opens (live-31ceb92).
+export const CARD = '.sc-hole, .hole-selector';
+
 export const CARDS = {
   // One score per team, on the team's own link.
   team: {
     boxOf: (page, h) => page.getByLabel(`Strokes on hole ${h}`),
     saveBtn: (page) => page.locator('.save-row button'),
     sends: (h, v) => (r) => isPost(r) && /\/api\/score\/[^/]+\/hole$/.test(r.path) && r.body?.hole_number === h && (v === undefined || r.body.strokes === v),
-    shown: async (page, h) => teamCell(page, h),
+    old: teamCell,
     server: async (g, h) => (await must('GET', `/api/score/${g.token}/context`)).scores[h]?.strokes ?? null,
   },
-  // Best ball: the team's own link, one box per player, lowest counts.
+  // Best ball: the team's own link, a score per player, lowest counts.
   bestball: {
     boxOf: (page, h, who = 0) => page.locator('.bb-entry input').nth(who),
     saveBtn: (page) => page.locator('.save-row button'),
     sends: (h, v, who = 0) => (r) => isPost(r) && /\/players-hole$/.test(r.path) && r.body?.hole_number === h && (v === undefined || r.body.strokes?.[who] === v),
-    shown: async (page, h) => teamCell(page, h),
+    old: teamCell,
     server: async (g, h, who = 0) => (await must('GET', `/api/score/${g.token}/context`)).player_scores[h]?.[who] ?? null,
   },
-  // The shared card: one link, a box for every player in the group.
+  // The shared card: one link, a score for every player in the group.
   group: {
     boxOf: (page, h, who = 0) => page.locator('.ms-score-grid input').nth(who),
     saveBtn: (page) => page.locator('.ms-score-card > button.btn-primary'),
-    sends: (h, v, who = 0) => (r) => isPost(r) && /\/api\/score\/match\/[^/]+\/hole$/.test(r.path) && r.body?.hole_number === h
+    sends: (h, v) => (r) => isPost(r) && /\/api\/score\/match\/[^/]+\/hole$/.test(r.path) && r.body?.hole_number === h
       && (v === undefined || (r.body.scores || []).some((s) => s.strokes === v)),
-    shown: async (page, h, who = 0) => {
-      const row = page.locator('.ms-scorecard-table tbody tr').nth(who);
-      if (!(await row.count())) return 'no card on screen';
-      return (await row.locator('td').nth(h).innerText()).trim();
-    },
+    old: async (page, h, who = 0) => (await page.locator('.ms-scorecard-table tbody tr').nth(who).locator('td').nth(h).innerText()).trim(),
     server: async (g, h, who = 0) => {
       const c = await must('GET', `/api/score/match/${g.token}/context`);
       return c.teams[who].scores[h] ?? null;
@@ -191,7 +191,6 @@ export const CARDS = {
 };
 
 async function teamCell(page, h) {
-  if (!(await page.locator('.hole-selector, .score-header').first().isVisible().catch(() => false))) return 'no card on screen';
   const row = page.locator('.scores-summary tbody tr').nth(h - 1);
   if (!(await row.count())) return '—';
   return (await row.locator('td').nth(2).innerText()).trim();
@@ -214,7 +213,7 @@ export class Phone {
     this.page = await this.ctx.newPage();
     this.page.on('dialog', (d) => d.accept());
     await this.page.goto(this.g.path).catch((e) => { this.openError = e.message; });
-    if (wait) await expect(this.page.locator('.hole-selector')).toBeVisible({ timeout: 20000 });
+    if (wait) await expect(this.page.locator(CARD)).toBeVisible({ timeout: 20000 });
     return this.page;
   }
 
@@ -224,7 +223,7 @@ export class Phone {
     await this.open();
     await this.savedCopyReady();
     await this.page.reload();
-    await expect(this.page.locator('.hole-selector')).toBeVisible({ timeout: 20000 });
+    await expect(this.page.locator(CARD)).toBeVisible({ timeout: 20000 });
     await sleep(500);
   }
 
@@ -251,27 +250,74 @@ export class Phone {
   weak() { this.air.bad(); }
   weakOver() { this.air.good(); }
 
+  // Is the page the one from before FL-93, with boxes and a Save button?
+  async isOld() { return (await this.page.locator('.hole-selector').count()) > 0; }
+
   async pick(h) {
-    await this.page.locator('.hole-selector .hole-btn').nth(h - 1).click();
-    await sleep(150); // the box fills in just after the hole changes
+    if (await this.isOld()) {
+      await this.page.locator('.hole-selector .hole-btn').nth(h - 1).click();
+      await sleep(150); // the box fills in just after the hole changes
+      return;
+    }
+    await this.page.locator(`.sc-card th[data-hole="${h}"] button`).click();
+    await expect(this.page.locator('.sc-hole')).toHaveAttribute('data-hole', String(h));
   }
+  // Which hole is on screen.
+  async hole() { return Number(await this.page.locator('.sc-hole').getAttribute('data-hole')); }
+  pad(who = 0) { return this.page.locator('.sc-entry .sc-pad').nth(who); }
 
-  async type(h, v, who = 0) {
+  // Tap a score on the hole that is on screen, as a scorer does.
+  async tapHere(v, who = 0) {
+    const n = this.pad(who).locator(`button[data-score="${v}"]`);
+    if (await n.count()) { await n.click(); return; }
+    await this.pad(who).locator('button[data-score="other"]').click();
+    const sheet = this.page.locator('.sc-sheet');
+    if (v == null) await sheet.getByRole('button', { name: 'Clear this score' }).click();
+    else await sheet.locator(`button[data-score="${v}"]`).click();
+  }
+  // Go to a hole and give it a score, without waiting for anything.
+  async tap(h, v, who = 0) {
+    if (await this.isOld()) {
+      await this.pick(h);
+      await this.card.boxOf(this.page, h, who).fill(v == null ? '' : String(v));
+      await this.card.saveBtn(this.page).click();
+      return;
+    }
     await this.pick(h);
-    await this.card.boxOf(this.page, h, who).fill(String(v));
+    await this.tapHere(v, who);
+  }
+  async undo() { await this.page.locator('.sc-note').getByRole('button', { name: 'Undo' }).click(); }
+  // Press asks who, then confirms.
+  async press(game, who) {
+    await this.page.getByRole('button', { name: `Press ${game}` }).click();
+    const sheet = this.page.getByRole('dialog', { name: "Who's pressing?" });
+    await sheet.getByRole('button', { name: who }).click();
+    await sheet.getByRole('button', { name: /^Press from hole/ }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+  // The line about the last tap, and the signal line at the top.
+  async says() {
+    const [note, bar] = await Promise.all(['.sc-note', '.sync-pill'].map((x) => this.page.locator(x).first().innerText({ timeout: 1500 }).catch(() => '')));
+    return `${note} | ${bar}`.replace(/\s+/g, ' ');
   }
 
-  // Type a score and tap Save. Waits for the page's answer unless told not to.
+  // Give a hole a score. Waits for the page's answer unless told not to.
   async save(h, v, { who = 0, wait = true } = {}) {
-    const toast = this.page.locator('.toast');
-    await expect(toast).toHaveCount(0, { timeout: 8000 });
-    await this.type(h, v, who);
-    await this.card.saveBtn(this.page).click();
+    if (await this.isOld()) {
+      const toast = this.page.locator('.toast');
+      await expect(toast).toHaveCount(0, { timeout: 8000 });
+      await this.tap(h, v, who);
+      if (!wait) return null;
+      await expect(toast).toBeVisible({ timeout: 15000 });
+      const text = await toast.innerText();
+      await expect(this.card.saveBtn(this.page)).not.toHaveText('Saving...', { timeout: 15000 });
+      return text;
+    }
+    await this.tap(h, v, who);
     if (!wait) return null;
-    await expect(toast).toBeVisible({ timeout: 15000 });
-    const text = await toast.innerText();
-    await expect(this.card.saveBtn(this.page)).not.toHaveText('Saving...', { timeout: 15000 });
-    return text;
+    await expect(this.page.locator('.sc-note')).toContainText(`ole ${h}: ${v ?? 'cleared'}`);
+    await expect(this.page.locator('.sc-note')).not.toHaveAttribute('data-state', 'going', { timeout: 15000 });
+    return this.says();
   }
 
   // What waits on this phone. Used to time a test, never as the result.
@@ -326,8 +372,14 @@ export class Phone {
   }
 
   server(h, who = 0) { return this.card.server(this.g, h, who); }
-  shown(h, who = 0) { return this.card.shown(this.page, h, who); }
-  async box(h, who = 0) { await this.pick(h); return this.card.boxOf(this.page, h, who).inputValue(); }
+  // What the scorer sees for a hole on the whole card.
+  async shown(h, who = 0) {
+    if (!(await this.page.locator(CARD).isVisible().catch(() => false)) && !(await this.page.locator('.sc-card, .score-header').first().isVisible().catch(() => false))) return 'no card on screen';
+    if (!(await this.page.locator('.sc-card').count())) return this.card.old(this.page, h, who);
+    // A team's card has one line, also in best ball.
+    const line = this.g.kind === 'group' ? who : 0;
+    return (await this.page.locator(`.sc-card tr[data-row="${line}"] td[data-hole="${h}"]`).innerText()).trim() || '—';
+  }
   sends(h, v, who) { return this.card.sends(h, v, who); }
 
   async end() { this.air.close(); await this.ctx.close().catch(() => {}); }

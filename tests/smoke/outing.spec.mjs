@@ -42,11 +42,9 @@ test('a team saves hole 1 on its phone link', async ({ page }) => {
   const token = teams[0].access_token;
   expect(token, 'team create returns its scoring link key').toBeTruthy();
   await page.goto(`/score/${token}`);
-  const box = page.getByLabel('Strokes on hole 1');
-  await expect(box).toBeVisible({ timeout: 15000 });
-  await box.fill('3');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.toast')).toContainText('Saved', { timeout: 15000 });
+  await expect(page.locator('.sc-hole[data-hole="1"]')).toBeVisible({ timeout: 15000 });
+  await page.locator('.sc-entry .sc-pad button[data-score="3"]').click();
+  await expect(page.locator('.sc-note')).toContainText('Hole 1: 3, saved', { timeout: 15000 });
   errs.check();
 });
 
