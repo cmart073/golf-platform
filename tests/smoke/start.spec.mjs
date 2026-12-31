@@ -320,6 +320,9 @@ test('N13 a booked trip: teams that don’t add up are caught before anything is
 });
 
 test('N14 a used booking link says so and still lets them play', async ({ page }) => {
+  // The booking is answered here, not by the server: 20 groups a day may
+  // book and start at once, and the other tests need those.
+  await page.route('**/api/public/lead', (r) => r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ok: true, start_token: 'zz'.repeat(16), plan: 'foursome' }) }));
   await book(page, 'foursome', 'startused');
   await you(page).fill('zz Mike');
   await buddy(page).fill('zz Dave');

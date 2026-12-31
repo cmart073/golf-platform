@@ -22,6 +22,7 @@ for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
     await page.getByRole('button', { name: 'Keep our rounds' }).click(); await snap('8-upgrade');
     await page.goto('/start'); await snap('9-been-here', false);
     await page.goto('/#book'); await page.locator('.lp-plan-opt').first().click(); await snap('10-home-free', false);
+    await page.route('**/api/public/lead', (r) => r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ok: true, start_token: 'zz'.repeat(16), plan: 'trip' }) }));
     await page.goto('/?plan=trip#book');
     const req = page.locator('form.lp-book-form input[required]');
     for (let i = 0; i < await req.count(); i++) await req.nth(i).fill((await req.nth(i).getAttribute('type')) === 'email' ? `zz-smoke-pics${w}-${RUN}@example.com` : 'zz pics');
