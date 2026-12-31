@@ -82,7 +82,6 @@ t('start form: Add a player up to the plan cap; Trip pass teams', () => {
   assert.match(src, /Add a player/);
   assert.match(src, /GROUP_PLANS\[heldPlan\]\?\.players/);
   assert.match(src, /Play as teams/);
-  assert.match(src, /players: form\.players/);
-  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
-  assert.match(landing, /heldPlan=\{heldPlan\}/);
+  const start = readFileSync(new URL('../src/pages/Start.jsx', import.meta.url), 'utf8');
+  assert.match(start, /heldPlan=\{held\?\.plan \|\| null\}/);
 });

@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { SEO_PAGES, SEO_PATHS, FREE_ROUND_GAMES, FOURSOME_CTA } from '../functions/_seo_pages.js';
 import { FREE_GAMES, FREE_MAX_PLAYERS } from '../functions/_free_start.js';
 import { GROUP_PLANS } from '../functions/_season.js';
+import { PAGE_META } from '../functions/_seo_pages.js';
 import { GAME_GUIDE } from '../functions/_game_guide.js';
 
 const t = (name, fn) => { fn(); console.log('PASS', name); };
@@ -53,12 +54,27 @@ t('sitemap, routes and the app router list them; no noindex', () => {
   for (const p of SEO_PATHS) assert.ok(!headers.includes(`${p}\n  X-Robots-Tag`), p);
 });
 
-t('FAQ: plain answers, points never money, sits above the booking form', () => {
+// FL-94: pages with their own React page still need the same plumbing.
+t('every page with its own title is routed, in the sitemap and in the app', () => {
+  const sm = read('public/sitemap.xml'); const routes = JSON.parse(read('public/_routes.json')); const app = read('src/App.jsx');
+  for (const [p, m] of Object.entries(PAGE_META)) {
+    assert.ok(m.title && m.description && m.description.length <= 160, `${p} title and description`);
+    assert.doesNotMatch(JSON.stringify(m), /Peoria/);
+    assert.ok(sm.includes(`<loc>https://fairwayslive.com${p}</loc>`), `${p} in the sitemap`);
+    assert.ok(routes.include.includes(p), `${p} reaches its function`);
+    assert.match(read(`functions${p}.js`), new RegExp(`withSeoPage\\(context, '${p}'\\)`));
+    assert.ok(app.includes(`'${p}'`) || (p === '/start' && app.includes('path={START_PATH}')), `${p} in the app`);
+  }
+  assert.equal(new Set(Object.values(PAGE_META).map((m) => m.title)).size, Object.keys(PAGE_META).length);
+});
+
+t('the open answers and the questions under the plans: plain, points never money', () => {
   const landing = read('src/pages/Landing.jsx');
-  const faq = landing.slice(landing.indexOf('const FAQ = ['), landing.indexOf('];', landing.indexOf('const FAQ = [')));
-  assert.doesNotMatch(faq, /\$/);
-  assert.match(faq, /Do my buddies need an app or an account\?/);
-  assert.match(faq, /72 hours after the last score/);
-  assert.match(faq, /group code/);
-  assert.ok(landing.indexOf('id="faq"') < landing.indexOf('id="book"'));
+  const list = (name) => landing.slice(landing.indexOf(`const ${name} = [`), landing.indexOf('];', landing.indexOf(`const ${name} = [`)));
+  assert.equal((list('FAQ').match(/q:/g) || []).length, 4);
+  assert.doesNotMatch(list('FAQ') + list('GROUP_FAQ'), /\$/);
+  assert.match(list('FAQ'), /need an app\?/);
+  assert.match(list('FAQ'), /72 hours after the last score/);
+  assert.match(list('GROUP_FAQ'), /group code/);
+  assert.ok(landing.indexOf('FAQ.map') < landing.indexOf('id="book"'));
 });

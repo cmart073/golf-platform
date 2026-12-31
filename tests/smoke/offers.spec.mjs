@@ -11,11 +11,11 @@ const PAID_TAG = 'Foursome and up';
 
 // The games the Free form lets you start.
 async function freeGames(page) {
-  await page.goto('/?plan=free#book');
-  const form = page.locator('form.lp-book-form', { has: page.getByRole('button', { name: 'Start our round' }) });
+  await page.goto('/start');
+  const form = page.locator('form', { has: page.getByRole('button', { name: 'Start our round' }) });
   await expect(form).toBeVisible();
-  const games = await form.locator('label', { hasText: /^Game/ }).locator('option').allInnerTexts();
-  if (await form.getByLabel('Play skins too').count()) games.push('Skins');
+  const games = await form.getByRole('group', { name: 'Game' }).locator('label').allInnerTexts();
+  if (await form.getByLabel(/^Play skins too/).count()) games.push('Skins');
   return games.map((g) => g.trim().toLowerCase());
 }
 
@@ -44,7 +44,8 @@ for (const path of GAME_PAGES) {
     for (const [label, href] of all) {
       await page.goto('about:blank'); await page.goto(href);
       const plan = /trip/i.test(label) ? 'trip' : /foursome/i.test(label) ? 'foursome' : 'free';
-      await expect(page.locator(`input[name="plan"][value="${plan}"]`), label).toBeChecked();
+      if (plan === 'free') await expect(page.getByRole('heading', { name: 'Who’s playing?' }), label).toBeVisible();
+      else await expect(page.locator(`input[name="plan"][value="${plan}"]`), label).toBeChecked();
     }
   });
 }
@@ -58,22 +59,21 @@ test('/nassau: says which plan has it, at the price on the plan card', async ({ 
   await expect(page.locator('.buddy-page')).toContainText('Free rounds have match play, stroke play and skins');
 });
 
-test('home: Nassau, wolf and your own points are marked with their plan', async ({ page }) => {
+test('home: Nassau, wolf and your own points are never offered as free', async ({ page }) => {
   await page.goto('/');
   const groups = page.locator('#groups');
-  const feature = groups.locator('.lp-buddy-feature', { hasText: 'Nassau' });
-  await expect(feature).toHaveCount(1);
-  await expect(feature).toContainText(PAID_TAG);
+  await expect(groups.locator('.lp-group-point', { hasText: 'Nassau' })).toContainText('Free rounds have match play, stroke play and skins');
   await expect(groups.locator('.lp-group-point', { hasText: '5, 3, 2, 1' })).toContainText('League');
-  await expect(page.locator('.lp-lede').first()).not.toContainText('any game you play');
+  // Above the plans, only games Free has are named.
+  await expect(page.locator('.s-sec').first()).toBeVisible();
+  for (const text of await page.locator('.s-sec').allInnerTexts()) expect(text).not.toMatch(/nassau|wolf|bingo/i);
 });
 
 test('home: an outing is built by Chris everywhere on the page', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#pricing')).toContainText('I build the event and load your teams');
-  await expect(page.locator('#how')).toContainText('I build the event and load your teams');
-  await expect(page.locator('#how')).not.toContainText(/ten minutes|bulk-import/i);
-  await expect(page.locator('#pricing')).not.toContainText('Most outings');
+  await expect(page.getByRole('link', { name: /^An outing/ })).toContainText('I set it up for you');
+  await expect(page.locator('main')).not.toContainText(/ten minutes|bulk-import|Most outings/i);
 });
 
 test('home: Course Season shows the same two prices on its card and in the form', async ({ page }) => {
@@ -90,11 +90,11 @@ test('home: Course Season shows the same two prices on its card and in the form'
 });
 
 async function start(page, names) {
-  await page.getByLabel('You *', { exact: true }).fill(names[0]);
-  await page.getByLabel('Your buddy *', { exact: true }).fill(names[1]);
+  await page.getByLabel('You', { exact: true }).fill(names[0]);
+  await page.getByLabel('Your buddy', { exact: true }).fill(names[1]);
   await page.getByRole('button', { name: 'Start our round' }).click();
-  await expect(page.getByText("You're on the tee.")).toBeVisible({ timeout: 15000 });
-  return page.locator('.lp-book-done').last().innerText(); // the ready screen itself
+  await expect(page.getByRole('heading', { name: 'You’re on the tee' })).toBeVisible({ timeout: 15000 });
+  return page.locator('main').innerText(); // the ready screen itself
 }
 
 test('a group that just booked Foursome is never told to upgrade', async ({ page }) => {
@@ -107,7 +107,7 @@ test('a group that just booked Foursome is never told to upgrade', async ({ page
     await required.nth(i).fill(type === 'email' ? `zz-smoke-offer-${RUN}@example.com` : `zz-smoke offer ${RUN}`);
   }
   await form.getByRole('button', { name: 'Get started' }).click();
-  await expect(page.getByText('Your group can play now')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'You’re in. Play today if you want.' })).toBeVisible({ timeout: 15000 });
   const text = await start(page, ['zzMike', 'zzDave']);
   expect(text).not.toMatch(/upgrade|new free round/i);
   expect(text).toMatch(/Rematch/);
@@ -115,6 +115,6 @@ test('a group that just booked Foursome is never told to upgrade', async ({ page
 
 test('a Free group still hears how to keep its round', async ({ page }) => {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
-  await page.goto('/?plan=free#book');
-  expect(await start(page, ['zzTom', 'zzJoe'])).toMatch(/72 hours after the last score\. Upgrade to keep it/);
+  await page.goto('/start');
+  expect(await start(page, ['zzTom', 'zzJoe'])).toMatch(/72 hours after the last score\. Foursome keeps every round/);
 });
