@@ -9,7 +9,7 @@ import { Phone } from './weak-signal.mjs';
 
 const LIVE = fileURLToPath(new URL('./live-8172f94', import.meta.url));
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = true;
+const LOOKING = false;
 // Second round, 9d74ef7: everything found on 74133a6 has to pass now, so
 // nothing is marked. [case, cards, complaint, what]
 const FOUND = [];
@@ -495,7 +495,8 @@ for (const kind of ALL) {
     });
     test(`X6 ${kind}: Undo with the signal off, the page shut, the round ended meanwhile: says so, nothing changed, and it goes in when opened again`, async ({ phones }) => {
       const g = await seedCard(kind); await already(g, 1, 4); const p = await phones(g); await p.openSeenBefore(); await p.save(1, 6); await p.noSignal(); await p.undo(); await sleep(200); expect(await p.shown(1)).toBe('4');
-      await p.page.close(); await setStatus(g.eventId, 'completed'); await p.signalBack(); await p.open(); await sleep(2500);
+      await p.page.close(); await setStatus(g.eventId, 'completed'); await p.signalBack(); await p.open({ wait: false }); await expect(p.page.locator('.sc-card, .locked-banner').first()).toBeVisible(); await sleep(2500);
+      expect(await p.page.locator('body').innerText(), 'says one is still here').toMatch(/1 didn't go in|not accepted|wasn't accepted/i);
       note(`ended: screen shows ${await p.shown(1).catch(() => '?')}, ${await p.says()}, waiting ${JSON.stringify(await p.waiting())}`); expect(await p.server(1)).toBe(6);
       const r = await must('POST', `/owner/api/events/${g.eventId}/status`, { body: { status: 'live' } }).catch((e) => e.message); note(`opened again: ${JSON.stringify(r).slice(0, 120)}`);
       if ((await context(g)).event.status === 'live') { await p.page.reload(); await sleep(1000); await p.settle(); expect(await p.server(1)).toBe(4); }
@@ -553,12 +554,12 @@ for (const kind of ALL) {
   });
 }
 test.describe('one card only, second round', () => {
-  test('Z1 bestball: a total over 20 is refused; Undo, or a lower number, puts it right', async ({ phones }) => {
-    const g = await seedCard('bestball', { balls: 2 }); const p = await phones(g); await p.open(); await p.save(1, 12, { who: 0 });
-    note(await p.save(1, 11, { who: 1 })); expect(await p.server(1, 1)).toBe(null); await p.undo(); await p.settle(); note(`after Undo: ${await p.says()}, waiting ${(await p.waiting()).length}`);
-    expect([await p.server(1, 0), await p.server(1, 1)]).toEqual([12, null]); expect(await p.waiting()).toHaveLength(0);
-    await p.save(1, 11, { who: 1 }); await p.save(1, 5, { who: 1 }); await p.settle(); expect((await context(g)).scores[1].strokes).toBe(17); await p.undo(); await p.settle();
-    note(`Undo of the 5 over a refused 11: ${await p.server(1, 1)}, team ${(await context(g)).scores[1]?.strokes}, ${await p.says()}`); expect(await p.server(1, 1)).toBe(null); expect(await p.waiting()).toHaveLength(0);
+  test('Z1 bestball: a total over 20 made by two phones is refused; Undo, or a lower number, puts it right', async ({ phones }) => {
+    const g = await seedCard('bestball', { balls: 2 }); const a = await phones(g); const b = await phones(g); await a.open(); await b.open(); const team = async () => (await context(g)).scores[1]?.strokes ?? null;
+    await b.noSignal(); await b.save(1, 11, { who: 1 }); await a.save(1, 12, { who: 0 }); await b.signalBack(); await sleep(2500); note(`refused: ${await b.says()}`); expect(await b.server(1, 1)).toBe(null);
+    await b.undo(); await b.settle(); expect([await b.server(1, 0), await b.server(1, 1)]).toEqual([12, null]); expect(await b.waiting()).toHaveLength(0);
+    await a.pick(2); await b.pick(2); await b.noSignal(); await b.save(2, 11, { who: 1 }); await a.save(2, 12, { who: 0 }); await b.signalBack(); await sleep(2500); await b.save(2, 5, { who: 1 }); await b.settle();
+    expect((await context(g)).scores[2].strokes).toBe(17); await b.undo(); await b.settle(); note(`Undo of the 5 typed over the refused 11: ${await b.server(2, 1)}, ${await b.says()}`); expect(await b.server(2, 1)).toBe(null); expect(await b.waiting()).toHaveLength(0); expect(await team()).toBe(null);
   });
   test('Z2 bestball: the organizer puts a team score, then taps and Undos on two phones: it comes back', async ({ phones }) => {
     const g = await seedCard('bestball', { balls: 2 }); const a = await phones(g); const b = await phones(g); await a.open(); await b.open(); const team = async () => (await context(g)).scores[1]?.strokes ?? null;
