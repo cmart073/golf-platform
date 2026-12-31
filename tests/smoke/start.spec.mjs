@@ -78,7 +78,8 @@ test('N2 four players, skins, nine holes, strokes, course and group name all arr
   expect(c.holes.length).toBe(9);
   const ev = await must('GET', `/api/admin/events/${c.event.id}`);
   const text = JSON.stringify(ev);
-  expect(text).toContain('zz Muni');
+  const courses = await must('GET', `/api/admin/orgs/${ev.event.org_id}/courses`);
+  expect(courses.find((x) => x.id === ev.event.course_id)?.name).toBe('zz Muni');
   expect(text).toContain('stroke_play');
   expect(text).toContain('skins');
   const teams = await must('GET', `/api/admin/events/${c.event.id}/teams`);
@@ -90,7 +91,7 @@ test('N3 one course box: a match brings its pars, no match keeps the name', asyn
   const org = await seedOrg('startcourse');
   const name = `zz Startbox ${RUN}`;
   const pars = HOLES.slice(0, 9).map((_, i) => [5, 3, 4, 4, 5, 3, 4, 4, 5][i]);
-  await must('POST', `/api/admin/orgs/${org.id}/courses`, { body: { name, holes: HOLES.slice(0, 9).map((h, i) => ({ ...h, par: pars[i] })), pars, force_new: true } });
+  await must('POST', `/api/admin/orgs/${org.id}/courses`, { body: { name, holes: 9, pars: Object.fromEntries(pars.map((p, i) => [i + 1, p])), force_new: true } });
   await visitor(page);
   await page.goto('/start');
   await you(page).fill('zz Mike');
