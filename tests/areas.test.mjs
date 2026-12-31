@@ -141,6 +141,7 @@ await test('the files a customer gets hold nothing of the owner area; the owner 
       assert.ok(!site.includes(words), `the site's files hold "${words}": ${site.slice(site.indexOf(words) - 80, site.indexOf(words) + 80)}`);
     }
     for (const words of [areas.OWNER_HOST, '/owner/', '/admin', '/api/admin']) assert.ok(!site.includes(words), `the site's files hold "${words}"`);
+    for (const [app, files] of [['site', site], ['owner app', owner]]) assert.doesNotMatch(files, /fonts\.(googleapis|gstatic)\.com\/css/, `the ${app} asks Google for fonts`);
     assert.ok(site.includes('"/manage"'), 'the site is built with the customer area');
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });

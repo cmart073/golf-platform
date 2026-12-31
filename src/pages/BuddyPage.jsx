@@ -3,7 +3,7 @@
 // same text the scorecard shows (functions/_game_guide.js).
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { SEO_PAGES } from '../../functions/_seo_pages.js';
+import { SEO_PAGES, FREE_ROUND_GAMES, FOURSOME_CTA } from '../../functions/_seo_pages.js';
 import { GAME_GUIDE } from '../../functions/_game_guide.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import LegalLinks from '../components/LegalLinks.jsx';
@@ -12,16 +12,23 @@ export default function BuddyPage() {
   const { pathname } = useLocation();
   const page = SEO_PAGES[pathname.replace(/\/+$/, '')] || SEO_PAGES['/golf-groups'];
   usePageTitle(page.title);
-  const primary = page.cta === 'trip'
-    ? { href: '/?plan=trip#book', label: 'Get a Trip pass' }
-    : { href: '/?plan=free#book', label: 'Start a free round' };
+  // FL-92: the main button opens a plan that has this page's game.
+  const primary = {
+    trip: { href: '/?plan=trip#book', label: 'Get a Trip pass' },
+    foursome: { href: '/?plan=foursome#book', label: FOURSOME_CTA },
+  }[page.cta] || { href: '/?plan=free#book', label: 'Start a free round' };
+  const second = {
+    trip: 'Start a free round',
+    foursome: 'Start a free match play round',
+  }[page.cta];
   return (
     <div className="page-shell buddy-page">
       <h1>{page.heading}</h1>
       <p className="buddy-intro">{page.intro}</p>
+      {page.plan_note && <p className="buddy-plan">{page.plan_note}</p>}
       <p className="buddy-cta">
         <a className="btn btn-primary" href={primary.href}>{primary.label}</a>
-        {page.cta === 'trip' && <a className="btn btn-secondary" href="/?plan=free#book">Start a free round</a>}
+        {second && <a className="btn btn-secondary" href="/?plan=free#book">{second}</a>}
       </p>
       {page.games.map((key) => {
         const g = GAME_GUIDE[key];
@@ -29,6 +36,7 @@ export default function BuddyPage() {
         return (
           <section key={key} className="card buddy-game">
             <h2>{g.title}</h2>
+            {page.cta !== 'trip' && !FREE_ROUND_GAMES.includes(key) && <p className="buddy-paid">Foursome and up</p>}
             <p>{g.summary}</p>
             {g.players && <p className="muted">{g.players}</p>}
             {Array.isArray(g.scoring) && g.scoring.length > 0 && (
