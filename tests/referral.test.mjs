@@ -41,8 +41,8 @@ await t('links carry the org slug, embed points at the live site', () => {
   assert.equal(referralHref('weaverridge', 'embed', 'https://fairwayslive.com'), 'https://fairwayslive.com/?ref=weaverridge&via=embed');
   assert.equal(referralHref('../evil', 'lb'), '/');
   assert.equal(referralHref('ok', 'bad'), '/');
-  // FL-66: a group board's link opens the Free start form.
-  assert.equal(referralHref('g-abc', 'grp'), '/?ref=g-abc&via=grp&plan=free#book');
+  // FL-66, FL-94: a group board's link opens the start page.
+  assert.equal(referralHref('g-abc', 'grp'), '/start?ref=g-abc&via=grp');
   assert.equal(cleanVia('grp'), 'grp');
   const p = parseReferral('?ref=g-abc&via=grp&plan=free');
   assert.deepEqual(p.saved, { ref: 'g-abc', via: 'grp' });

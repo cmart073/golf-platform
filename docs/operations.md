@@ -50,53 +50,6 @@ npm test && npm run build
 ```
 Commit that with its own message and push. If other work has gone live since, undo only the FL-93 files by hand. Scores still waiting on a phone are sent by the old page too, and so is an Undo: it takes back its own tap and nobody else's score. One gap: 8, then 5, both sent or on their way, then an Undo that was still waiting when the page changed can leave the 5. So put the page back when no round is live, and fix forward during one.
 
-### The event page in four tabs (FL-100): release and undo
-Browser files, and one line more in the history when a team is deleted: no database change, no new server call, no new setting, no cost. It uses the score buttons of FL-93, so release FL-93 first, on its own evening. Release this when no round is live, as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
-
-- Customers get it at `/manage/event/<id>`. The owner's area keeps the one-page version (`EventDetail.jsx`); both read the event through `src/components/event/useEvent.js`.
-- Two faults that were live before it are fixed for both areas: "Delete team" called an address with no server behind it, and a signed-in page with no signal reloaded itself into a blank screen. `tests/api-addresses.test.mjs` looks up every address in `src/api.js` from now on.
-
-Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: open an event, go through the four tabs, open scoring, tap a score on a team, delete a made-up team.
-
-**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. Customers get the one-page version again; the fixes and the history row stay. Nothing saved with the new page is lost: both versions write the same data. Only if the shared parts themselves are wrong: `git revert <the release commit>`. A deleted team doesn't come back with either.
-
-- When an answer gets lost on bad signal, the page looks at the event again before it says whether a change went in (`sure` in `useEvent.js`). Loads are counted, so an older one that comes late never lands on a newer one.
-- "Who changed what" shows a deleted team with its players and how many hole scores it had.
-
-### One front door and the group's page (FL-101): release and undo
-Browser and server files: no database change, no new setting, no cost. Release FL-93 and FL-100 first (it uses their buttons and lists), each on its own evening. Release this when no round is live, as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
-
-- `/login` asks for the group code, or takes a pasted scorecard link. A round this phone knows comes first. Organizers have their own button to `/manage`.
-- `/group/<main link key>` is the group's page: the round that's on, past rounds, the season table, the code, and "Start the next round". `/group/<key>/start` picks who's here. A season group whose code has no round yet starts its first one from the code. A Free group and a trip have no next round to start here.
-- The key is the group's main scorecard link, so whoever could score for the whole group can open this page, and nobody else: a playing group's own link or a team's link can't. It is kept out of search and out of the address other sites see, like the scorecard.
-- Starting a round follows the same rules as a rematch: plan, player limit, held groups, 30 changes in 10 minutes. Two presses, or a lost answer and a second press, make one round.
-- With no signal the page shows the phone's last copy and says so.
-
-Check: the Cloudflare build and the browser test on `main` are green, then with a made-up Crew group: type its code at `/login`, open the round, go back to the group's page, start the next round, see last round's names there.
-
-**To undo it, put back the phone part only.** The server part only adds answers the page from before doesn't ask for.
-```
-REL=<the release commit>
-git checkout $REL^ -- src tests/smoke playwright.config.mjs
-git diff --name-only --diff-filter=A $REL^ $REL -- src tests/smoke | xargs git rm -f
-git rm -f tests/group-pages.test.mjs && sed -i 's/ && node tests\/group-pages.test.mjs//' package.json
-npm test && npm run build
-```
-Commit that with its own message and push. Rounds started from the group's page are ordinary rounds and stay. A saved `/group/...` link then says the page isn't found; the scorecard link and the code still work.
-
-### A new event in three questions (FL-103): release and undo
-Browser files, and one line on the server (a new event may bring its start time): no database change, no new setting, no cost. Release FL-93, FL-100 and FL-101 first. Release this as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
-
-- Customers get it at `/manage/wizard` (`src/pages/NewEvent.jsx`): what kind of day, where and when, who's playing. The kind of day sets the rest, one sentence says what, and "Change any of it" opens it. The owner's area keeps the five steps (`EventWizard.jsx`). Both find courses through `src/pages/wizard/useCourse.js`.
-- A new event is never open for scoring. Opening it is its own button on the event page.
-- The question is in the address, so the phone's Back works. The answers stay in that browser tab until the event is made, then they are gone.
-- When an answer gets lost on bad signal, the page looks for what the first press made before it makes anything again (`makeEvent` in `src/newevent/helpers.js`). So one event, and its teams once.
-- The web address comes from the name. If this organization has it already, a number is added.
-
-Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: make a made-up scramble with a pasted list, see its teams and starting holes on the event page, delete it.
-
-**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. Customers get the five steps again. Events made with the new page are ordinary events and stay.
-
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
@@ -114,7 +67,7 @@ Check: the Cloudflare build and the browser test on `main` are green, then sign 
 - A new customer call needs three things: its file under `functions/manage/api`, a rule in `routeScope` (`functions/_org_access.js`), and its one-line twin under `functions/owner/api`. Tests fail until all three are there. A new owner-only call goes in `functions/owner/api` alone, and its name in `OWNER_ONLY` in `tests/areas.test.mjs`.
 - Browser code only the owner needs goes in `src/owner`, or behind `OWNER_AREA` (`src/area.js`) in a shared screen. `tests/areas.test.mjs` builds both apps and checks the site's files.
 - Settings are plain values in `wrangler.toml`: the Access team domain and the two tags. A tag is an id, not a secret. A build of `main` stops if the owner's tag is missing.
-- When a session runs out, the page reloads once so Access can sign the person back in. A call that fails for want of signal does not reload it (`reauthIfSignedOut` in `src/api.js`).
+- When a session runs out, the page reloads once so Access can sign the person back in.
 - Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" has an External Evaluation rule: after someone signs in, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization, and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
 
 **To change an address:** `functions/_areas.js` holds them all. A new path also needs its folder under `functions/` renamed, `public/_routes.json`, `public/robots.txt`, and the Access application; `tests/areas.test.mjs` says what is left. To put the owner area on the main address (`fairwayslive.com/owner`), set `OWNER_HOST = SITE_HOST` and give the owner's Access application those two paths instead. Two Access applications on one address keep their sign-in in a cookie of the same name, so whoever uses both areas in one browser may have to sign in again when changing over.
@@ -225,7 +178,7 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 - The Booking requests card also counts requests older than 24 months that never booked, with a list. Nothing is deleted; real deletes need Chris's yes.
 
 ## Approving a booking and the welcome email (FL-55)
-- On a paid booking request in the owner area, **Approve and set up** opens a short panel (account name, web address, plan, organizer email, nonprofit price ($50 off an outing, 20% off a standard Course Season), founding $995 for Course Season booked by March 1, 2027). The invoice amount is shown; Chris still sends the invoice himself.
+- On a paid booking request in the owner area, **Approve and set up** opens a short panel (account name, web address, plan, organizer email, nonprofit price ($50 off an outing, 20% off a standard Course Season), founding $995 for Course Season booked by March 1, 2027). The nonprofit box starts ticked when the booking said nonprofit or park district (FL-97); it can be ticked or unticked by hand. The invoice amount is shown, for the booked package; Chris still sends the invoice himself.
 - **Approve** (owner only, `POST /owner/api/leads/:id/approve`) makes the organization with the plan, adds the organizer login, marks the request booked and ties it to the new organization (`leads.org_id`), then emails the customer. A request already tied to an organization is refused, so a second press can't make a second account. Upgrade requests from Free groups are not approved here (change the plan on the group page).
 - The welcome is plain text from `welcome@fairwayslive.com` ("Fairways Live"), Reply-To `chris@fairwayslive.com`, to the booking's own address only: sign-in at fairwayslive.com/manage with a one-time code, what happens next, invoice comes from chris@fairwayslive.com. Text is in `functions/_welcome.js`.
 - It goes through the `fairways-mail` Worker, path `/welcome`, binding `CUSTOMER_MAIL` (Cloudflare Email Sending, locked to that one sender address). fairwayslive.com was onboarded for Email Sending on Dec 18, 2026; its DNS records (cf-bounce MX/SPF/DKIM, `_dmarc`) are managed by Cloudflare. The account is on Workers Paid ($5/month, already paid), which can send to any address with 3,000 emails a month included, then $0.35 per 1,000.

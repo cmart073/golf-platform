@@ -5,8 +5,8 @@ import { padNumbers, scoreName } from './holes.js';
 const ALL = Array.from({ length: 20 }, (_, i) => i + 1);
 
 // name: whose score, for screen readers and the "Other" sheet.
-// onPick(v): v is 1 to 20, or null to clear (unless clearable is off).
-export default function ScorePad({ name, hole, par, value, waiting, big = false, clearable = true, onPick }) {
+// onPick(v): v is 1 to 20, or null to clear.
+export default function ScorePad({ name, hole, par, value, waiting, big = false, onPick }) {
   const [more, setMore] = useState(false);
   const show = padNumbers(par, big);
   const odd = value != null && !show.includes(value);
@@ -36,7 +36,7 @@ export default function ScorePad({ name, hole, par, value, waiting, big = false,
             ))}
           </div>
           <div className="sc-sheet-actions">
-            {clearable && value != null && <button type="button" className="sc-btn out" onClick={() => { setMore(false); onPick(null); }}>Clear this score</button>}
+            {value != null && <button type="button" className="sc-btn out" onClick={() => { setMore(false); onPick(null); }}>Clear this score</button>}
             <button type="button" className="sc-btn out" onClick={() => setMore(false)}>Close</button>
           </div>
         </Sheet>
