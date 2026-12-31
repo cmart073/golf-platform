@@ -83,7 +83,7 @@
 
 /* wider pages (FL-95) */
 .s-in { display: grid; gap: 24px; max-width: 1104px; margin: 0 auto; }
-.s-split { gap: 28px; }
+.s-split { display: grid; gap: 28px; }
 .s-in .s-in { margin: 0; }
 .s-site .s-h2 { font: 400 28px/1.1 var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
 .s-site :where(h3:not(.landing *)) { font: 700 18px/1.3 var(--font-body); }
@@ -162,6 +162,38 @@
 .s-tv .s-topar { color: #8fd19e; }
 .s-tv p { padding-top: 10px; border-top: 1px solid rgba(246, 241, 231, 0.16); text-align: center; }
 
+/* groups, trips and games (FL-98) */
+.s-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+.s-tabs .s-chip { color: var(--s-ink); text-decoration: none; }
+.s-tabs .s-chip[aria-current] { background: var(--s-green); border-color: var(--s-green); color: var(--s-cream); }
+.s-game { min-height: 236px; align-content: start; }
+.s-game h2 { font: 400 32px/1.15 var(--font-display); }
+.s-holes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; list-style: none; }
+.s-holes li { display: grid; align-content: space-between; min-height: 84px; padding: 8px 4px; border: 1px solid var(--s-line); border-radius: 10px; background: #fff; text-align: center; font-size: 14px; }
+.s-holes b { font-size: 15px; overflow-wrap: anywhere; }
+.s-holes .is-now { border: 2px solid var(--s-green); background: var(--s-pale); }
+.s-step { justify-items: stretch; }
+.s-step .s-msg { min-height: 72px; }
+.s-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.s-lines details { border-bottom: 1px solid var(--s-line); }
+.s-lines details:first-child { border-top: 1px solid var(--s-line); }
+.s-lines summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 14px 0; cursor: pointer; list-style: none; }
+.s-lines summary::-webkit-details-marker { display: none; }
+.s-lines summary b { font-size: 19px; }
+.s-lines summary em { font-style: normal; font-weight: 600; font-size: 19px; }
+.s-lines summary em small { font-weight: 400; }
+.s-lines summary span { grid-column: 1 / -1; color: var(--s-soft); }
+.s-lines summary span::after { content: 'What\2019s in it'; display: inline-block; margin-left: 5px; color: var(--s-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.s-lines [open] summary span::after { content: 'Close'; }
+.s-lines details > div { display: grid; gap: 14px; padding: 2px 0 20px; }
+.s-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.s-table th, .s-table td { padding: 10px 8px; border-bottom: 1px solid var(--s-line); text-align: left; }
+.s-card .s-table th:nth-child(n + 3), .s-card .s-table td:nth-child(n + 3) { text-align: right; }
+.s-table thead th { font-size: 14px; color: var(--s-soft); }
+.s-site .s-light { background: var(--s-cream); color: var(--s-ink); }
+.s-greenbg .s-card { color: var(--s-ink); }
+.s-gap { margin-top: 48px; }
+
 /* the practice hole and small leaderboards */
 .s-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .s-play { align-self: start; }
@@ -204,6 +236,8 @@
   .s-menu small, .s-menubtn { display: none !important; }
   .s-card { padding: 24px; }
   .s-site .s-pc { display: inline-flex; }
+  .s-site .s-compare { display: block; margin-top: 48px; overflow-x: auto; }
+  .s-holes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .s-in { gap: 32px; }
   .s-split { grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
   .s-split.is-top { align-items: start; }
@@ -214,6 +248,7 @@
   .s-four { grid-template-columns: repeat(4, 1fr); }
   .s-strip { display: grid; gap: 24px; margin: 0; padding: 0; overflow: visible; }
   .s-door { min-height: 220px; padding: 32px; }
+  .s-in > .s-door { min-height: 0; }
   .s-bar { display: none; }
   .s-foot { padding: 56px 48px; }
   .s-footcols { grid-template-columns: repeat(4, 1fr); }
