@@ -9,10 +9,9 @@
 }
 .s-site main { flex: 1; }
 .s-site h1 { font-size: 34px; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
-/* .landing is what's left of the older home page; it keeps its own look. */
-.s-site :where(h2:not(.landing *)) { font: 700 18px/1.3 var(--font-body); }
+.s-site :where(h2) { font: 700 18px/1.3 var(--font-body); }
 .s-site h1:focus { outline: none; }
-.s-site :where(a:not(.landing *)) { color: var(--s-green); text-decoration: underline; text-underline-offset: 3px; }
+.s-site :where(a) { color: var(--s-green); text-decoration: underline; text-underline-offset: 3px; }
 .s-site :focus-visible { outline: 3px solid var(--s-gold); outline-offset: 2px; }
 .s-site small, .s-fine { font-size: 14px; line-height: 1.45; color: var(--s-soft); }
 .s-sub { font-size: 17px; color: var(--s-soft); }
@@ -86,7 +85,7 @@
 .s-split { display: grid; gap: 28px; }
 .s-in .s-in { margin: 0; }
 .s-site .s-h2 { font: 400 28px/1.1 var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
-.s-site :where(h3:not(.landing *)) { font: 700 18px/1.3 var(--font-body); }
+.s-site :where(h3) { font: 700 18px/1.3 var(--font-body); }
 .s-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .s-site .s-pc { display: none; }
 .s-white { background: #fff; }
@@ -115,15 +114,6 @@
 .s-site .s-back .s-o { background: transparent; color: var(--s-cream); }
 .s-bar { position: sticky; bottom: 0; z-index: 4; display: flex; gap: 10px; padding: 10px 16px; background: #fff; border-top: 1px solid var(--s-line); box-shadow: 0 -6px 20px rgba(12, 31, 22, 0.1); }
 .s-site .s-bar .s-b { flex: 1 1 auto; min-height: 48px; padding-inline: 14px; }
-.s-site .landing { min-height: 0; }
-.s-site .landing::before { display: none; }
-.landing .lp-lede-sm { margin-inline: auto; }
-/* Gold and light green words are too faint on cream and white. */
-.landing .lp-section:not(.lp-section-dark) .lp-h2 em { color: #8a6325; }
-.landing .lp-section:not(.lp-section-dark) .lp-lede a { color: var(--lp-green); text-decoration: underline; }
-.landing .lp-compare th { color: inherit; }
-.lp-faq-dark { margin: 2rem auto 0; color: var(--lp-cream); }
-.lp-faq-dark .lp-faq-item { border-color: rgba(246, 241, 231, 0.2); }
 
 /* booking and outings (FL-96) */
 .s-f textarea { width: 100%; min-height: 96px; padding: 12px 14px; border: 1.5px solid var(--s-edge); border-radius: 10px; background: #fff; font: 400 17px/1.4 var(--font-body); color: var(--s-ink); }
@@ -182,7 +172,7 @@
 .s-lines summary em { font-style: normal; font-weight: 600; font-size: 19px; }
 .s-lines summary em small { font-weight: 400; }
 .s-lines summary span { grid-column: 1 / -1; color: var(--s-soft); }
-.s-lines summary span::after { content: 'What\2019s in it'; display: inline-block; margin-left: 5px; color: var(--s-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.s-lines summary span::after { content: 'What\2019s in it'; display: inline-block; color: var(--s-green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .s-lines [open] summary span::after { content: 'Close'; }
 .s-lines details > div { display: grid; gap: 14px; padding: 2px 0 20px; }
 .s-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -192,6 +182,22 @@
 .s-site .s-light { background: var(--s-cream); color: var(--s-ink); }
 .s-greenbg .s-card { color: var(--s-ink); }
 .s-gap { margin-top: 48px; }
+
+/* courses, pricing, sample, legal (FL-99) */
+.s-gets { display: grid; gap: 24px; }
+.s-yours h2 { font: 400 32px/1.15 var(--font-display); }
+.s-lb .is-hit { background: var(--s-pale); box-shadow: -8px 0 var(--s-pale), 8px 0 var(--s-pale); }
+.s-tv .s-lb .is-hit { background: #1d3a2a; box-shadow: -8px 0 #1d3a2a, 8px 0 #1d3a2a; }
+.s-tv .s-topar.is-over { color: #f2a48f; }
+.s-legal { display: grid; gap: 24px; }
+.s-legal nav { padding: 16px 20px; border: 1px solid var(--s-line); border-radius: 14px; background: #fff; }
+.s-legal nav ol { list-style: none; }
+.s-legal nav a { display: flex; align-items: center; min-height: 44px; }
+.s-text { max-width: 44em; line-height: 1.65; }
+.s-text h2 { margin: 28px 0 8px; scroll-margin-top: 16px; }
+.s-text p { margin-bottom: 12px; }
+.s-text ul { margin: 0 0 12px 20px; }
+.s-text .legal-caps { text-transform: uppercase; font-weight: 600; font-size: 14px; letter-spacing: 0.01em; }
 
 /* the practice hole and small leaderboards */
 .s-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -237,6 +243,10 @@
   .s-site .s-pc { display: inline-flex; }
   .s-site .s-compare { display: block; margin-top: 48px; overflow-x: auto; }
   .s-holes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .s-gets { grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .s-legal { grid-template-columns: 300px minmax(0, 1fr); gap: 32px 64px; align-items: start; }
+  .s-legal header { grid-column: 1 / -1; }
+  .s-legal nav { position: sticky; top: 24px; }
   .s-in { gap: 32px; }
   .s-split { grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
   .s-split.is-top { align-items: start; }

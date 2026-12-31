@@ -93,32 +93,17 @@
 }
 
 /* ── Landing: group plans ── */
-.lp-group-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 2.5rem; align-items: stretch; }
-.lp-group-grid .lp-price { padding: 1.6rem 1.4rem; }
-.lp-group-who { font-size: 0.85rem; font-weight: 600; color: var(--lp-green, #14502d); }
-.lp-group-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem; }
-.lp-group-point { background: white; border: 1px solid var(--lp-line, #e5e0d5); border-radius: 12px; padding: 1.1rem 1.2rem; }
-.lp-group-point strong { display: block; margin-bottom: 0.3rem; }
-.lp-group-point p { margin: 0; font-size: 0.92rem; color: #4b5563; }
 
 /* White cards inside the dark golf-groups section keep dark text. */
-.lp-section-dark .lp-price,
-.lp-section-dark .lp-group-point { color: var(--lp-ink); }
-.lp-section-dark .lp-price h3,
-.lp-section-dark .lp-group-point strong { color: var(--lp-ink); }
 
 /* Hero: who it's for */
 
 /* Booking form: plan first */
 /* FL-56: one small line under a plan card's price. */
-.lp-plan-includes { font-size: 0.82rem; color: var(--lp-ink-soft); margin: -0.25rem 0 0.6rem; line-height: 1.35; }
 /* FL-54: nonprofit box and EIN on the booking form. */
 
 /* Hero text shows at full strength almost at once (the old fade took
    about a second and read as washed out on phones). */
-@media (prefers-reduced-motion: reduce) {
-  .landing *, .landing *::before, .landing *::after { animation: none !important; transition: none !important; }
-}
 
 /* Phones: keep the floating Skins and Closest-to-pin cards off the
    sample leaderboard, and close the gap above the booking form. */

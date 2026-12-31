@@ -93,7 +93,7 @@ test('G6 no money, no town, and every link goes somewhere', async ({ page, reque
     for (const href of hrefs) {
       await page.goto(href);
       await expect(page.locator('h1').first(), href).toBeVisible();
-      await expect(page.getByText(/couldn.t find that page|Page not found/i), href).toHaveCount(0);
+      await expect(page.getByText(/can.t find that page/i), href).toHaveCount(0);
     }
     const html = await (await request.get(path)).text();
     expect(html).toContain(`<link rel="canonical" href="https://fairwayslive.com${path}"`);
