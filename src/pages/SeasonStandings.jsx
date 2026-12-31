@@ -223,8 +223,18 @@ export default function SeasonStandings() {
         </div>
       )}
 
+      <div className="ss-rule"><strong>How points work.</strong> {season?.rule}</div>
+
       {standings.length === 0 ? (
-        <div className="card empty-state">{season?.league ? 'No league rounds yet.' : 'No finished rounds this season yet. Play one and the table fills in.'}</div>
+        <>
+          <div className="card empty-state">{season?.league ? 'No league rounds yet.' : 'No finished rounds this season yet. Play one and the table fills in.'}</div>
+          {data.waiting?.length > 0 && (
+            <table className="ss-table ss-waiting">
+              <thead><tr><th>Player</th><th className="num">Pts</th></tr></thead>
+              <tbody>{data.waiting.map((n) => <tr key={n}><td className="ss-name">{n}</td><td className="num ss-pts">0</td></tr>)}</tbody>
+            </table>
+          )}
+        </>
       ) : (
         <div className="ss-table-wrap">
           <table className="ss-table">
@@ -252,7 +262,9 @@ export default function SeasonStandings() {
 
       {openPlayer && <PlayerPanel p={openPlayer} orgSlug={orgSlug} onClose={() => setOpen(null)} />}
 
-      <div className="ss-rule"><strong>How points work.</strong> {season?.rule}</div>
+      {myScorer && (
+        <p className="ss-group"><Link className="btn btn-primary" to={`/group/${myScorer}${canUpgrade ? '' : '/start'}`}>{canUpgrade ? 'Our group page' : standings.length ? 'Start the next round' : 'Play the first round'}</Link>{!canUpgrade && <Link to={`/group/${myScorer}`}>Our group page</Link>}</p>
+      )}
 
       {rounds.length > 0 && (
         <>

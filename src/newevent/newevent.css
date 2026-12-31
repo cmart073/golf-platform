@@ -1,0 +1,17 @@
+/* FL-103: a new event in three questions. Built on the event page's and the
+   group page's pieces. */
+.ne h2:focus { outline: none; }
+.ne .ev-field select { display: block; width: 100%; min-height: 52px; margin-top: 4px; padding: 10px 14px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
+.ne .ev-field.bad input { border-color: var(--bad); }
+.ne-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+.ne-check { background: var(--amber); }
+.ne-change { margin-top: 4px; padding: 4px 0 8px; }
+.ne-change .wiz-section { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.ne-change .wiz-section-head { display: none; }
+.ne-more { margin: 10px 0; }
+.ne-more summary { min-height: 48px; display: flex; align-items: center; color: var(--deep); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ne-more label { cursor: pointer; }
+.ne-more label:focus-within { outline: 3px solid var(--gold); outline-offset: 2px; }
+.ne-team { margin: 12px 0 0; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.ne-hcp input { width: 110px; }
+.ne-link { display: inline-flex; align-items: center; }
