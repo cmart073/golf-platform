@@ -517,9 +517,6 @@ export default function ScoreEntry() {
                   waiting={!!scores[selectedHole]?.waiting} onPick={tapTeam} />
               </>
             )}
-            {canScore && scoring.next != null && (
-              <button type="button" className="sc-btn sc-next" onClick={() => goTo(scoring.next)}>Go to hole {scoring.next}</button>
-            )}
             {stand && leaderboardUrl && (
               <a className="sc-strip" href={leaderboardUrl}><span><b>{stand.place}</b>{stand.back}</span><span className="sc-soft">Board ›</span></a>
             )}
@@ -701,7 +698,8 @@ export default function ScoreEntry() {
           who={(l) => (l.route === 'players' ? roster[Number(l.cell.split(':')[4])] || '' : '')}>
           {canScore && (allHolesComplete
             ? <button type="button" className="sc-btn" onClick={() => setShowConfirm(true)}>Check and send our card</button>
-            : <button type="button" className="sc-btn out" onClick={seeCard}>See our card</button>)}
+            : scoring.next != null ? <button type="button" className="sc-btn" onClick={() => goTo(scoring.next)}>Go to hole {scoring.next}</button>
+              : <button type="button" className="sc-btn out" onClick={seeCard}>See our card</button>)}
         </Dock>
       )}
     </div>

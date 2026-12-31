@@ -264,6 +264,8 @@ for (const kind of ALL) {
         .filter(([, w, h]) => w < 48 || h < 48));
       expect(await p.page.locator('.sc-entry .sc-pad button:visible').count(), 'numbers to tap').toBeGreaterThanOrEqual(5);
       expect(small).toEqual([]);
+      const bar = await p.page.locator('.sc-top').evaluate((e) => [e.getBoundingClientRect().left, Math.round(innerWidth - e.getBoundingClientRect().right)]);
+      expect(bar, 'the top bar goes edge to edge').toEqual([0, 0]);
       expect(await p.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
 
@@ -326,6 +328,24 @@ test.describe('one card only', () => {
     await fill(p, 4); await sleep(1200);
     expect(await p.hole()).toBe(1);
     await expect(p.page.getByRole('button', { name: 'Go to hole 2' })).toBeVisible();
+    // In view and on top, without scrolling to it.
+    expect(await p.page.getByRole('button', { name: 'Go to hole 2' }).evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
+  });
+
+  test("G5 group: the list of what didn't go in can be read", async ({ phones }) => {
+    const g = await seedCard('group'); const p = await phones(g); await p.open(); await p.noSignal(); await p.save(1, 5);
+    await setStatus(g.eventId, 'completed'); await p.signalBack();
+    await expect(p.page.getByRole('button', { name: "1 didn't go in" })).toBeVisible({ timeout: 20000 });
+    await p.page.getByRole('button', { name: "1 didn't go in" }).click();
+    const sheet = p.page.getByRole('dialog', { name: "Scores that didn't go in" });
+    await expect(sheet).toContainText('Hole 1, Ann: 5');
+    // Text against its white panel: 4.5 to 1 is the least that reads well.
+    const worst = await sheet.evaluate((box) => {
+      const light = (c) => c.match(/[\d.]+/g).slice(0, 3).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((n, x, i) => n + x * [0.2126, 0.7152, 0.0722][i], 0);
+      const back = light(getComputedStyle(box).backgroundColor);
+      return Math.min(...[...box.querySelectorAll('div')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())).map((e) => { const t = light(getComputedStyle(e).color); return (Math.max(t, back) + 0.05) / (Math.min(t, back) + 0.05); }));
+    });
+    expect(worst).toBeGreaterThan(4.5);
   });
 
   test('M1 team: a shotgun start follows its own order, and says how far along it is', async ({ phones }) => {

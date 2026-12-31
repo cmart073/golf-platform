@@ -684,9 +684,6 @@ export default function MatchScorer() {
                 </div>
               );
           })}
-          {scoring.next != null && (
-            <button type="button" className="sc-btn sc-next" onClick={() => goTo(scoring.next)}>Go to hole {scoring.next}</button>
-          )}
           <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
             <span>{riding ? <><b>{riding} skins</b> on the next hole</> : <b>Standings</b>}</span>
             <span className="sc-soft">{showStandings ? 'Close' : riding ? 'Standings ›' : 'See ›'}</span>
@@ -909,8 +906,10 @@ export default function MatchScorer() {
           who={(l) => teams.find((t) => t.id === l.cell.split(':')[1])?.team_name || ''}>
           {canScore && (
             <>
-              <button type="button" className="sc-btn out" onClick={seeCard}>Full card</button>
               {groupRound && holesComplete > 0 && <button type="button" className={`sc-btn${holesComplete === holes.length ? '' : ' out'}`} disabled={roundBusy} onClick={() => handleRound('finish')}>Finish</button>}
+              {scoring.next != null
+                ? <button type="button" className="sc-btn" onClick={() => goTo(scoring.next)}>Go to hole {scoring.next}</button>
+                : <button type="button" className="sc-btn out" onClick={seeCard}>Full card</button>}
             </>
           )}
         </Dock>
