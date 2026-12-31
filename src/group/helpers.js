@@ -22,6 +22,10 @@ export function toggleGame(list, id) {
 // Holes everyone has a score on, as the card itself counts them.
 export const holesIn = (now) => Array.from({ length: now.holes }, (_, i) => i + 1).filter((h) => now.teams.length > 0 && now.teams.every((t) => t.scores[h] != null)).length;
 
+export const isEmpty = (r) => r.status === 'live' && r.teams.every((t) => !Object.keys(t.scores).length);
+// On, but its day has passed: last week's, never finished. today: the server's.
+export const isLate = (r, today) => r.status === 'live' && !!r.date && !!today && String(r.date).slice(0, 10) < today;
+
 // "Mike leads at +2". Only when total strokes decide it and nobody gets
 // strokes: anything else is worked out on the card, not guessed here.
 export function leaderLine(now) {

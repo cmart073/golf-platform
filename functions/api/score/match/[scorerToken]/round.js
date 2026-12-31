@@ -4,6 +4,9 @@
 //
 //   { action: 'start' }   draft → live
 //   { action: 'finish' }  live → completed (locks scores; counts in season)
+//   { action: 'take_off' } FL-101: a live round nobody scored on (the wrong
+//                         game, say) → completed. Nothing is deleted, it
+//                         counts nowhere, and an organizer can open it again.
 //   { action: 'set_time', start_time }
 //                         FL-22: the group's tee time ("HH:MM" or null),
 //                         only while the round is a draft.
@@ -52,7 +55,7 @@ export async function onRequestPost(context) {
   const db = env.DB;
   const body = await readJson(request, 2000);
   const action = body && body.action;
-  if (!['start', 'finish', 'rematch', 'set_time', 'next_day'].includes(action)) return err('Unknown action');
+  if (!['start', 'finish', 'take_off', 'rematch', 'set_time', 'next_day'].includes(action)) return err('Unknown action');
 
   const scorer = await loadScorer(db, context.params.scorerToken, (col) => `SELECT e.*, o.slug AS org_slug, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
@@ -125,6 +128,29 @@ export async function onRequestPost(context) {
     await logAudit(db, {
       event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'set_status',
       actor: 'match_scorer', before: { status: 'live' }, after: { status: 'completed', locked_at: lockedAt }, reason: 'Group finished the round',
+    });
+    return json({ success: true, status: 'completed', locked_at: lockedAt });
+  }
+
+  if (action === 'take_off') {
+    if (plan.trip) return err('A trip\u2019s day stays on until it\u2019s played.', 403);
+    // One step with the score check, so a score saved right now wins.
+    const lockedAt = now();
+    const off = await db.prepare(
+      `UPDATE events SET status = 'completed', locked_at = ? WHERE id = ? AND status = 'live'
+          AND NOT EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id)`
+    ).bind(lockedAt, event.id).run();
+    if (!Number(off?.meta?.changes)) {
+      const at = await db.prepare(
+        `SELECT status, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS scored FROM events WHERE id = ?`
+      ).bind(event.id).first();
+      if (at?.scored) return err('This round has a score on it. Finish it from its scorecard.', 409);
+      if (at?.status === 'completed') return json({ success: true, status: 'completed' });
+      return err('Only a round that\u2019s on can be taken off.', 409);
+    }
+    await logAudit(db, {
+      event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'set_status',
+      actor: 'match_scorer', before: { status: 'live' }, after: { status: 'completed', locked_at: lockedAt }, reason: 'Group took the round off, nothing was scored',
     });
     return json({ success: true, status: 'completed', locked_at: lockedAt });
   }

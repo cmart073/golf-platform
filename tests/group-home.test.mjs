@@ -13,8 +13,10 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const group = await import('../functions/api/score/match/[scorerToken]/group.js');
 const first = await import('../functions/api/public/group-start.js');
 const login = await import('../functions/api/public/group-login.js');
+const control = await import('../functions/api/score/match/[scorerToken]/round.js');
+const hole = await import('../functions/api/score/match/[scorerToken]/hole.js');
 const { hashCode } = await import('../functions/_group_code.js');
-const { createGroupRound } = await import('../functions/_free_start.js');
+const { createGroupRound, todayCT } = await import('../functions/_free_start.js');
 
 let passed = 0;
 const t = async (name, fn) => { try { await fn(); passed += 1; console.log('PASS', name); } catch (e) { console.error(`FAIL ${name}`); throw e; } };
@@ -47,7 +49,8 @@ async function world(plan = 'crew') {
   const round = async (names, { games = ['skins', 'stroke_play'], status = 'completed', scores = null, orgId = 'o1', courseId = 'c1', holes = 18 } = {}) => {
     const r = await createGroupRound(DB, { orgId, courseId, entries: names.map((x) => (typeof x === 'string' ? { team_name: x, players: [x], handicap_strokes: 0 } : x)), holes, pars: PARS.slice(0, holes), games });
     n += 1; // each one a day later than the one before, all in the past
-    DB.raw.prepare('UPDATE events SET status = ?, created_at = ?, date = ? WHERE id = ?').run(status, new Date(Date.now() - (30 - n) * 86400000).toISOString(), `2026-11-${String(n).padStart(2, '0')}`, r.eventId);
+    const past = status === 'completed'; const at = new Date(Date.now() - (past ? (30 - n) * 86400000 : 7200000 - n * 1000)); // what isn't finished was made two hours ago
+    DB.raw.prepare('UPDATE events SET status = ?, created_at = ?, date = ? WHERE id = ?').run(status, at.toISOString(), past ? `2026-11-${String(n).padStart(2, '0')}` : todayCT(), r.eventId);
     const teams = DB.raw.prepare('SELECT id, team_name FROM teams WHERE event_id = ?').all(r.eventId);
     for (const [name, list] of Object.entries(scores || {})) list.forEach((v, i) => DB.raw.prepare('INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at) VALUES (?, ?, ?, ?, ?)').run(`s${r.eventId}${name}${i}`, teams.find((x) => x.team_name === name).id, i + 1, v, 'x'));
     return r;
@@ -61,6 +64,9 @@ async function world(plan = 'crew') {
     first: async (body) => say(await first.onRequestPost({ env: { DB }, params: {}, request: req(body) })),
     login: async (code) => say(await login.onRequestPost({ env: { DB }, params: {}, request: req({ code }) })),
     event: (url) => DB.raw.prepare('SELECT * FROM events WHERE scorer_token = ?').get(url.split('/').pop()),
+    round_: async (token, action) => say(await control.onRequestPost({ env: { DB }, params: { scorerToken: token }, request: req({ action }) })),
+    score: async (token, h, strokes) => { const ts = DB.raw.prepare('SELECT t.id FROM teams t JOIN events e ON e.id = t.event_id WHERE e.scorer_token = ? ORDER BY t.rowid').all(token); return say(await hole.onRequestPost({ env: { DB }, params: { scorerToken: token }, waitUntil() {}, request: req({ hole_number: h, scores: strokes.map((v, i) => ({ team_id: ts[i].id, strokes: v })) }) })); },
+    age: (token, days, date) => DB.raw.prepare('UPDATE events SET created_at = ?, date = ? WHERE scorer_token = ?').run(new Date(Date.now() - days * 86400000).toISOString(), date === undefined ? todayCT(new Date(Date.now() - days * 86400000)) : date, token),
     teams: (id) => DB.raw.prepare('SELECT * FROM teams WHERE event_id = ? ORDER BY rowid').all(id),
     rounds: (o = 'o1') => DB.raw.prepare('SELECT COUNT(*) AS n FROM events WHERE org_id = ?').get(o).n,
   };
@@ -99,6 +105,54 @@ await t('two rounds on at once: both are listed, the one the link belongs to fir
   }
   const h = await w.home(old.scorerToken); assert.deepEqual(h.on.map((r) => r.scorer_url), [`/match/${b.scorerToken}`, `/match/${a.scorerToken}`], 'an old link: the newest first');
   w.DB.raw.exec("UPDATE events SET status = 'draft' WHERE status = 'live'"); const d = await w.home(a.scorerToken); assert.deepEqual(d.on.map((r) => r.scorer_url), [`/match/${a.scorerToken}`], 'two waiting: the one the link belongs to');
+});
+// What a round that never got a score does to the group's page (Review Guy's find).
+const tok = (r) => (r.scorerToken || r.scorer_url.split('/').pop());
+await t('a round started by mistake and never scored is not "on" a week later: not on the page, not from the code, not from its own link', async () => {
+  const w = await world(); const last = await w.round(FOUR, { scores: { Mike: all(4), Dave: all(5), Tom: all(6), Joe: all(6) } });
+  const wrong = tok(await w.start(last.scorerToken, { players: FOUR, games: ['wolf'] })); const right = tok(await w.start(last.scorerToken, { players: FOUR, games: ['skins'] })); assert.notEqual(wrong, right);
+  assert.deepEqual((await w.home(right)).on.map(tok), [right, wrong], 'today both are there');
+  for (let h = 1; h <= 18; h++) assert.equal((await w.score(right, h, [4, 5, 5, 5])).status, 200);
+  assert.equal((await w.round_(right, 'finish')).status, 'completed');
+  for (const [x, d] of [[wrong, 7.001], [right, 7]]) w.age(x, d);
+  for (const x of [right, last.scorerToken, wrong]) { const h = await w.home(x); assert.deepEqual(h.on, [], x === wrong ? 'its own link' : ''); assert.equal(tok({ scorer_url: h.key }), right); assert.ok(h.start); assert.equal(h.past.length, 2); }
+  assert.equal(tok(await w.login('maple-birdie-river-47')), right);
+  // Nothing is lost: a score that comes in late brings it back.
+  assert.equal((await w.score(wrong, 1, [4])).status, 200); assert.deepEqual((await w.home(right)).on.map(tok), [wrong]);
+});
+await t('what stays on although nobody scored on it: one made days ahead, the other four\'s, one with a day to come, a trip\'s day', async () => {
+  const w = await world(); const last = await w.round(FOUR); const live = tok(await w.round(FOUR, { status: 'live' })); const on = async () => (await w.home(last.scorerToken)).on.map(tok);
+  const at = (d) => todayCT(new Date(Date.now() + d * 86400000));
+  for (const [days, date, yes] of [[0.1, at(0), true], [2, at(-2), true], [7, at(-7), true], [13, at(-13), true], [15, at(-15), false], [15, at(2), true], [15, at(0), true], [0.5, at(-20), true], [15, null, false], [3, null, true]]) { w.age(live, days, date); assert.deepEqual(await on(), yes ? [live] : [], `made ${days} days ago for ${date}`); }
+  // Made on Thursday for Saturday, two fours: the first four's scores say nothing about the other four's round.
+  w.age(live, 2); const other = tok(await w.round(['Cal', 'Dee', 'Ray', 'Lou'], { status: 'live' })); w.age(other, 1.9); assert.equal((await w.score(other, 1, [4])).status, 200); assert.deepEqual((await on()).sort(), [live, other].sort());
+  // Somebody on it has scored on a later one, so this one was a mistake; not while its own day is still to come.
+  const later = tok(await w.round(['Sam', 'JOE '], { status: 'live' })); w.age(later, 1.8); assert.equal((await w.score(later, 1, [4])).status, 200); assert.deepEqual((await on()).sort(), [other, later].sort()); w.age(live, 2, at(1)); assert.equal((await on()).length, 3); w.age(live, 0.5, at(-1)); assert.equal((await on()).length, 3, 'made today');
+  w.age(live, 1.5); assert.equal((await on()).length, 3, 'made after the one they scored on');
+  assert.equal((await w.score(live, 1, [4])).status, 200); w.age(live, 40); assert.equal((await on()).length, 3, 'it has a score, so it can be finished from its card');
+  const x = await world('trip'); const day = tok(await x.round(FOUR, { status: 'live' })); x.age(day, 20); assert.deepEqual((await x.home(day)).on.map(tok), [day], 'a rained out day is played later');
+});
+await t('"take it off": only a live round nobody scored on, only from its main link; it is kept, counts nowhere and fills in nothing', async () => {
+  const w = await world(); const last = await w.round(FOUR, { scores: { Mike: all(4), Dave: all(5), Tom: all(6), Joe: all(6) }, games: ['stroke_play'] });
+  const wrong = tok(await w.start(last.scorerToken, { players: ['Zed', 'Yan'], games: ['match_play'] })); const id = w.event(wrong).id;
+  w.DB.raw.prepare("INSERT INTO play_groups (id, event_id, label, sort, scorer_token, created_at) VALUES ('g1', ?, 'Group 1', 0, 'GROUPLINK', 'x')").run(id);
+  assert.equal((await w.round_('GROUPLINK', 'take_off')).status, 403); assert.equal((await w.round_('nothere', 'take_off')).status, 404);
+  assert.equal((await w.score(wrong, 1, [4, 4])).status, 200); let r = await w.round_(wrong, 'take_off'); assert.match(r.error, /has a score/); assert.equal(w.event(wrong).status, 'live');
+  w.DB.raw.exec("DELETE FROM hole_scores WHERE team_id IN (SELECT id FROM teams WHERE event_id = '" + id + "')");
+  assert.match((await w.round_(wrong, 'finish')).error, /at least one hole/);
+  r = await w.round_(wrong, 'take_off'); assert.equal(r.status, 'completed'); assert.equal((await w.round_(wrong, 'take_off')).status, 'completed', 'twice is once');
+  const h = await w.home(wrong); assert.deepEqual(h.on, []); assert.equal(h.past.length, 1); assert.equal(tok({ scorer_url: h.key }), last.scorerToken);
+  assert.deepEqual(h.start.games, ['stroke_play']); assert.deepEqual(h.start.people.filter((p) => p.here).map((p) => p.name).sort(), [...FOUR].sort(), 'the last round they played fills in the next');
+  assert.ok(h.start.people.some((p) => p.name === 'Zed')); assert.equal(tok(await w.login('maple-birdie-river-47')), last.scorerToken);
+  assert.equal(w.teams(id).length, 2, 'nothing is deleted'); assert.match(w.DB.raw.prepare("SELECT reason FROM audit_log WHERE event_id = ? ORDER BY rowid DESC").get(id).reason, /nothing was scored/i);
+  const done = last.scorerToken; assert.match((await w.round_(done, 'take_off')).error, /has a score/);
+  const o = await world('outing'); const ev = await o.round(FOUR, { status: 'live' }); assert.equal((await o.round_(ev.scorerToken, 'take_off')).status, 403);
+  const x = await world('trip'); const day = await x.round(FOUR, { status: 'live' }); assert.equal((await x.round_(day.scorerToken, 'take_off')).status, 403);
+});
+await t('an old round the organizer never opened is not "up next" for good', async () => {
+  const w = await world(); const last = await w.round(FOUR, { scores: { Mike: all(4), Dave: all(5) } }); const d = tok(await w.round(FOUR, { status: 'draft' }));
+  assert.deepEqual((await w.home(last.scorerToken)).on.map(tok), [d]); w.age(d, 9); assert.equal((await w.home(last.scorerToken)).on.length, 1); w.age(d, 15); const h = await w.home(last.scorerToken); assert.deepEqual(h.on, []); assert.ok(h.start); assert.equal(tok({ scorer_url: h.key }), last.scorerToken);
+  w.age(d, 15, null); assert.deepEqual((await w.home(last.scorerToken)).on.map(tok), [d], 'no day set: it waits');
 });
 await t('who may open it: not a playing group, not an outing, not a made-up or another group\'s link', async () => {
   const w = await world();

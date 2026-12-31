@@ -72,6 +72,8 @@ Browser and server files: no database change, no new setting, no cost. Release F
 - The key is the group's main scorecard link, so whoever could score for the whole group can open this page, and nobody else: a playing group's own link or a team's link can't. It is kept out of search and out of the address other sites see, like the scorecard.
 - Starting a round follows the same rules as a rematch: plan, player limit, held groups, 30 changes in 10 minutes. Two presses, or a lost answer and a second press, make one round.
 - The same press again within 3 minutes opens the round just made, but only if nothing changed. Another game, course, number of holes, strokes or name makes a new round, and both are listed.
+- A round nobody scored on has two ways off the page. "Started by mistake? Take it off" closes it (its status becomes `completed`, with a line in the audit log); nothing is deleted, it counts nowhere, and an organizer can open it again. Left alone, it is no longer listed once its day has passed and somebody on it has scored on a round made later, or after 14 days (`markGone` in `functions/_group_home.js`). That writes nothing: its card still opens, and one score puts it back. A trip's days are left alone.
+- A round can be finished as soon as it has one score, also when somebody on the card never showed up.
 - A group whose organizer uses team links has no group card, so its code says to ask the organizer. When the organizer ended the links of every round, the code offers the next round instead of a dead link; an ended link itself opens nothing.
 - With no signal the page shows the phone's last copy and says so.
 

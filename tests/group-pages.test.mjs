@@ -1,7 +1,7 @@
 // FL-101: what the group's page works out for itself. Pure rules.
 // Run: node tests/group-pages.test.mjs
 import assert from 'node:assert/strict';
-import { toggleGame, holesIn, leaderLine, wonLine, fours, splitTitle, canSplit } from '../src/group/helpers.js';
+import { toggleGame, holesIn, leaderLine, wonLine, fours, splitTitle, canSplit, isEmpty, isLate } from '../src/group/helpers.js';
 import { FIELD_GAMES, autoGroups } from '../functions/_play_groups.js';
 let n = 0; const t = (name, f) => { f(); n += 1; console.log('PASS', name); };
 
@@ -18,6 +18,11 @@ t('holes in counts holes everyone has; the leader only when strokes decide it an
   assert.equal(leaderLine(now({ teams: [{ name: 'Mike', strokes: 0, scores: { 1: 4 } }, { name: 'Dave', strokes: 0, scores: { 2: 3 } }] })), 'Mike and Dave are level at even');
   assert.equal(leaderLine(now({ games: ['match_play'] })), ''); assert.equal(leaderLine(now({ teams: [{ name: 'Mike', strokes: 3, scores: { 1: 4 } }, { name: 'Dave', strokes: 0, scores: { 1: 4 } }] })), '');
   assert.equal(leaderLine(now({ teams: [{ name: 'Mike', strokes: 0, scores: { 1: 4 } }, { name: 'Dave', strokes: 0, scores: {} }] })), '');
+});
+t('nobody scored on it, and its day has passed', () => {
+  const r = (scores, more) => ({ status: 'live', date: '2026-12-24', teams: [{ scores: {} }, { scores }], ...more });
+  assert.ok(isEmpty(r({}))); assert.ok(!isEmpty(r({ 4: 5 }))); assert.ok(!isEmpty(r({}, { status: 'draft' })));
+  assert.ok(isLate(r({}), '2026-12-25')); assert.ok(!isLate(r({}), '2026-12-24')); assert.ok(!isLate(r({}), undefined)); assert.ok(!isLate(r({}, { date: null }), '2026-12-25')); assert.ok(!isLate(r({}, { status: 'draft' }), '2026-12-25'));
 });
 t('who won', () => { assert.equal(wonLine({ winners: ['Mike'] }), 'Mike won'); assert.equal(wonLine({ winners: ['Mike', 'Dave'] }), 'Mike and Dave tied'); assert.equal(wonLine({ winners: [] }), 'No winner'); });
 t('the split shown is the split made', () => {

@@ -23,14 +23,44 @@ const NOT_OWNER = { access: { owner: false } }; // a scorecard link is never the
 const RECENT = 12; // rounds looked at for regulars
 const DAY_ROUNDS = 6; // same as a rematch
 
+// A round started by mistake (the wrong game) never gets a score, and its card
+// can't finish it. Left alone it would be "on now" for good, and next week's
+// scores would go into it. So a round nobody scored on is over once its day is
+// and somebody on it has scored on a round made later, or after two weeks. A
+// round made on Thursday for Saturday stays, and so does the other four's.
+// The same goes for one the organizer set up and never opened. Nothing is
+// written: its own card still opens, and one score puts it back. A trip's day
+// waits: a rained out day is played on a later one.
+const DAY = 86400000;
+const WAITS_DAYS = 14;
+const dayOf = (r) => (r.date ? String(r.date).slice(0, 10) : r.status === 'live' && r.created_at ? todayCT(new Date(r.created_at)) : null);
+export async function markGone(db, rounds, at = Date.now()) {
+  const old = rounds.filter((r) => (r.status === 'draft' || r.status === 'live') && !r.scored
+    && dayOf(r) && dayOf(r) < todayCT(new Date(at)) && at - Date.parse(r.created_at) > DAY);
+  if (!old.length) return rounds;
+  const played = rounds.filter((r) => r.scored);
+  const ids = [...old, ...played].map((r) => r.id);
+  const { results } = await db.prepare(`SELECT event_id, team_name, players_json FROM teams WHERE event_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  const who = new Map(ids.map((id) => [id, new Set()]));
+  for (const t of results || []) for (const e of rematchEntries([t])) for (const x of [e.team_name, ...e.players]) who.get(t.event_id).add(normalizeName(x));
+  const gone = new Set(old.filter((r) => dayOf(r) <= todayCT(new Date(at - WAITS_DAYS * DAY))
+    || played.some((p) => String(p.created_at) > String(r.created_at) && [...who.get(p.id)].some((x) => who.get(r.id).has(x)))).map((r) => r.id));
+  return rounds.map((r) => ({ ...r, gone: gone.has(r.id) }));
+}
+const idle = (r) => r.gone || (r.status === 'completed' && !r.scored); // taken off, or its day went by
+
 // The group's rounds, the one to open first at the top: live, then waiting,
-// then the newest finished one. /login opens the same one.
+// then the newest finished one, and rounds that were never played last.
+// /login opens the same one. Each carries scored and gone.
 export async function groupRounds(db, orgId, plan, limit = 60) {
   const { results } = await db.prepare(
-    `SELECT * FROM events WHERE org_id = ? AND scorer_token IS NOT NULL
+    `SELECT *, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS scored
+       FROM events WHERE org_id = ? AND scorer_token IS NOT NULL
       ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC LIMIT ?`
   ).bind(orgId, limit).all();
-  const rounds = results || [];
+  let rounds = (results || []).map((r) => ({ ...r, scored: !!r.scored, gone: false }));
+  if (!plan.trip) rounds = await markGone(db, rounds);
+  rounds = [...rounds.filter((r) => !idle(r)), ...rounds.filter(idle)];
   // FL-86: days added ahead of time open in playing order.
   if (plan.trip) rounds.sort((a, b) => (a.status === 'draft' && b.status === 'draft' ? (a.round_number || 1) - (b.round_number || 1) : 0));
   if (plan.id !== 'group_free') return rounds;
@@ -52,11 +82,13 @@ export const opens = (r) => !isEventTokenExpired(r);
 
 const marks = (list) => list.map(() => '?').join(',');
 const newestFirst = (rounds) => [...rounds].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+// What the next round is filled in from: the last one that counts first.
+const latest = (rounds) => { const all = newestFirst(rounds); return [...all.filter((r) => !idle(r)), ...all.filter(idle)]; };
 
 // Who plays in this group: everyone on its last rounds, the latest line-up
 // first and marked as here.
 export async function groupPeople(db, rounds) {
-  const recent = newestFirst(rounds).slice(0, RECENT);
+  const recent = latest(rounds).slice(0, RECENT);
   if (!recent.length) return [];
   const { results } = await db.prepare(
     `SELECT event_id, team_name, players_json, handicap_strokes FROM teams WHERE event_id IN (${marks(recent)}) ORDER BY created_at, team_name`
@@ -98,8 +130,8 @@ export async function groupHome(db, org, mine = null) {
   // Every round that's on, or else the next one waiting. The round this phone
   // came from is first: with two fours out, "Keep scoring" must never open the
   // other group's card.
-  const live = rounds.filter((r) => r.status === 'live' && opens(r));
-  const waiting = rounds.filter((r) => r.status === 'draft' && opens(r));
+  const live = rounds.filter((r) => r.status === 'live' && !r.gone && opens(r));
+  const waiting = rounds.filter((r) => r.status === 'draft' && !r.gone && opens(r));
   const own = (list) => [...list.filter((r) => r.id === mine), ...list.filter((r) => r.id !== mine)];
   const open = live.length ? own(live) : (plan.trip ? waiting : own(waiting)).slice(0, 1);
   const on = [];
@@ -143,7 +175,7 @@ export async function groupHome(db, org, mine = null) {
   let start = null;
   if (mayStart(plan, held)) {
     const people = await groupPeople(db, rounds);
-    const last = newestFirst(rounds)[0] || null;
+    const last = latest(rounds)[0] || null;
     const games = last ? safeJsonArray(last.enabled_games_json, ['stroke_play']) : ['stroke_play'];
     start = {
       people, games: games.some(isPrivateGame) ? ['stroke_play'] : games,
@@ -157,7 +189,7 @@ export async function groupHome(db, org, mine = null) {
   return {
     group: { slug: org.slug, name: org.name },
     plan: { id: plan.id, name: plan.name, players: plan.players, trip: !!plan.trip },
-    on, past, season, start, free_held_until: held || null,
+    today: todayCT(), on, past, season, start, free_held_until: held || null,
     key: on[0]?.scorer_url || (rounds.find(opens) ? `/match/${rounds.find(opens).scorer_token}` : null),
   };
 }
@@ -227,7 +259,7 @@ export async function startGroupRound(db, org, body, ip) {
   if (refused) return refused;
 
   // The course: one of the group's own, a new one, or last time's.
-  const last = newestFirst(rounds)[0] || null;
+  const last = latest(rounds)[0] || null;
   const fresh = cleanDayCourse(body.course);
   if (fresh.error) return err(fresh.error);
   let courseId = null; let pars = null; let hcp = null; const add = [];
