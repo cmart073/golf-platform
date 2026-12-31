@@ -117,6 +117,9 @@
 .s-site .landing { min-height: 0; }
 .s-site .landing::before { display: none; }
 .landing .lp-lede-sm { margin-inline: auto; }
+/* Gold and light green words are too faint on cream and white. */
+.landing .lp-section:not(.lp-section-dark) .lp-h2 em { color: #8a6325; }
+.landing .lp-section:not(.lp-section-dark) .lp-lede a { color: var(--lp-green); text-decoration: underline; }
 .landing .lp-compare th { color: inherit; }
 .lp-faq-dark { margin: 2rem auto 0; color: var(--lp-cream); }
 .lp-faq-dark .lp-faq-item { border-color: rgba(246, 241, 231, 0.2); }
