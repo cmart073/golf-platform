@@ -178,7 +178,7 @@ test('N14 Next tapped again and again on slow signal never makes the event, and 
   for (let i = 0; i < 7; i++) { await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(850); } await expect(heading(page, "Who's playing?")).toBeVisible(); expect(await events(org)).toHaveLength(0);
   // Tapping Make again and again after typing does make it, once.
   await page.getByLabel('One team a line').fill('Oak: Ann\nElm: Ben'); for (let i = 0; i < 3; i++) { await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(700); }
-  expect((await landed(page)).teams).toHaveLength(2); expect(await events(org)).toHaveLength(1);
+  await expect(page).toHaveURL(/\/manage\/event\//, { timeout: 15000 }); await sleep(800); const all = await events(org); expect(all).toHaveLength(1); expect((await must('GET', `/owner/api/events/${all[0].id}`)).teams).toHaveLength(2); // a tap too many only opens a tab there
 });
 
 test('N15 back at the first question a reload keeps everything', async ({ page }) => {
