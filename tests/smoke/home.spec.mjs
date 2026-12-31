@@ -69,7 +69,7 @@ test('P3 the made-up names never turn up in a real round', async ({ page }) => {
 
 test('P4 three doors, and every link on the page goes somewhere', async ({ page, request }) => {
   await page.goto('/');
-  for (const [door, there] of [['A round with my group', '/golf-groups'], ['An outing I’m running', '/outings'], ['A season at our course', '#pricing']]) {
+  for (const [door, there] of [['A round with my group', '/golf-groups'], ['An outing I’m running', '/outings'], ['A season at our course', '/courses']]) {
     await page.goto('/');
     await page.getByRole('link', { name: new RegExp(`^${door}`) }).click();
     if (there[0] === '#') await expect(page.locator(there)).toBeInViewport();
@@ -81,11 +81,11 @@ test('P4 three doors, and every link on the page goes somewhere', async ({ page,
   for (const href of hrefs) {
     if (href.startsWith('mailto:')) continue;
     const [path, part] = href.split('#');
-    if (part) { await page.goto(path || '/'); expect(await page.locator(`[id="${part}"]`).count(), href).toBe(1); continue; }
+    if (part) { await page.goto(path || "/"); await expect(page.locator(`[id="${part}"]`), href).toHaveCount(1); continue; }
     const html = await request.get(path || '/');
     expect(html.status(), href).toBe(200);
     await page.goto(path || '/');
-    await expect(page.getByText(/couldn.t find that page|Page not found/i), href).toHaveCount(0);
+    await expect(page.getByText(/can.t find that page/i), href).toHaveCount(0);
   }
 });
 
@@ -125,10 +125,11 @@ for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
 
 test('P7 the prices on the doors are the prices on the plans', async ({ page }) => {
   await page.goto('/');
-  const outing = page.locator('.lp-price', { has: page.getByRole('heading', { name: 'Outing', exact: true }) });
-  await expect(page.getByRole('link', { name: /^An outing/ })).toContainText((await outing.locator('.lp-price-amt').innerText()).match(/\$\d+/)[0]);
-  const season = page.locator('.lp-price', { has: page.getByRole('heading', { name: 'Course Season' }) });
-  await expect(page.getByRole('link', { name: /^A season/ })).toContainText((await season.locator('.lp-price-amt').innerText()).match(/\$[\d,]+/)[0]);
+  const doors = [await page.getByRole('link', { name: /^An outing/ }).innerText(), await page.getByRole('link', { name: /^A season/ }).innerText()];
+  await page.goto('/pricing');
+  const price = async (n) => (await page.locator('.s-lines').nth(1).locator('summary').nth(n).locator('em').innerText()).match(/\$[\d,]+/)[0];
+  expect(doors[0]).toContain(await price(0));
+  expect(doors[1]).toContain(await price(2));
 });
 
 test('P8 keyboard only: score a hole and start', async ({ page }) => {
@@ -148,7 +149,4 @@ test('P9 every word can be read against what is behind it', async ({ page }) => 
     await expect(page.locator('h1')).toBeVisible();
     expect(await unreadable(page), path).toEqual([]);
   }
-  // The buttons under the older plan cards sit on a card, not on a fade.
-  await page.goto('/#groups');
-  await expect(page.locator('#groups .lp-btn-primary').first()).toHaveCSS('color', 'rgb(246, 241, 231)');
 });

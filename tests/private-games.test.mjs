@@ -95,7 +95,7 @@ await t('nothing a customer reads names Jeff Martin', () => {
     'index.html', ...walk('public').filter((f) => /\.(html|xml|txt|json|webmanifest|js)$/.test(f)),
     'functions/_seo_pages.js', 'functions/_seo_page_fn.js', 'functions/_og.js', 'functions/_play_groups.js',
     'functions/golf-groups.js', 'functions/golf-trips.js', 'functions/match-play.js', 'functions/nassau.js', 'functions/skins.js',
-    'src/pages/BuddyPage.jsx', 'src/pages/wizard/PresetStep.jsx',
+    'src/pages/Groups.jsx', 'src/pages/Trips.jsx', 'src/pages/Game.jsx', 'src/pages/Outings.jsx', 'src/pages/Book.jsx', 'src/lib/samples.js', 'src/lib/planList.js', 'src/pages/wizard/PresetStep.jsx',
     ...walk('src/pages').filter((f) => /Home|Landing|Pricing|Faq|FAQ|Buddy|Legal|Plans/.test(f)),
   ];
   for (const f of files) {
