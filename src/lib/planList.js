@@ -1,4 +1,4 @@
-// FL-97: every plan in one line each: who it's for, the price, the one thing
+// FL-98: every plan in one line each: who it's for, the price, the one thing
 // it adds, and the rest behind a tap. Prices and player counts come from
 // functions/_season.js and functions/_pricing.js, never from here.
 import { GROUP_PLANS } from '../../functions/_season.js';

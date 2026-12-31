@@ -1,7 +1,7 @@
 // FL-71: pages people search for (golf groups, skins, match play, nassau,
 // golf trips). One list feeds the React pages and the Pages Function that
 // puts each page's own title and description into the served HTML.
-// The pages themselves: src/pages/Groups.jsx, Trips.jsx and Game.jsx (FL-97).
+// The pages themselves: src/pages/Groups.jsx, Trips.jsx and Game.jsx (FL-98).
 import { GROUP_PLANS } from './_season.js';
 
 const TRIP = GROUP_PLANS.trip;

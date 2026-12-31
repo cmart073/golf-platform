@@ -1,4 +1,4 @@
-// FL-97: /skins, /match-play and /nassau. One layout: six holes to step
+// FL-98: /skins, /match-play and /nassau. One layout: six holes to step
 // through, the rules in three lines, and the button for a plan that has it.
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';

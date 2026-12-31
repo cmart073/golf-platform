@@ -1,4 +1,4 @@
-// FL-97: the made-up rounds on the golf group, trip and game pages. The
+// FL-98: the made-up rounds on the golf group, trip and game pages. The
 // scores are here and tests/samples.test.mjs runs them through the app's own
 // scoring, so a sample never shows something a real round wouldn't.
 
@@ -23,14 +23,14 @@ export const STEPS = {
     sub: 'The lowest score alone takes the hole. Tie, and the skin rides to the next one. The scorecard keeps track of what\u2019s riding.',
     who: 'Mike, Dave and Tom', cards: { Mike: [4, 4, 4, 5, 5, 4], Dave: [5, 5, 4, 3, 4, 4], Tom: [5, 4, 5, 4, 3, 5] },
     holes: [['Mike', '1 skin'], ['Tie', '1 rides'], ['Tie', '2 ride'], ['Dave', '3 skins'], ['Tom', '1 skin'], ['Tie', '1 rides']],
-    say: ['Mike is low alone on 1. He takes a skin.', 'Mike and Tom tie on 2. The skin rides.', 'Tie again. Two skins ride into hole 4.', 'Dave is low alone on 4. He takes 3 skins.', 'Tom takes hole 5 for one.', 'Hole 6 is tied, so hole 7 is worth 2.'],
+    say: ['Mike is low alone on 1 and takes a skin.', 'Mike and Tom tie on 2. The skin rides.', 'Tie again. Two skins ride into hole 4.', 'Dave is low alone on 4 and takes 3 skins.', 'Tom takes hole 5 for one.', 'Hole 6 is tied, so hole 7 is worth 2.'],
     rules: ['Lowest score alone takes the hole.', 'Tied low score: nobody takes it, and it rides.', 'You can turn riding off when you start.'],
   },
   '/match-play': {
     tab: 'Match play', game: 'match_play', h1: 'Match play, hole by hole', first: 1,
     sub: 'Every hole is its own fight. The card keeps the holes won and who\u2019s ahead, on every phone.',
     who: 'Mike and Dave', cards: { Mike: [4, 4, 5, 5, 3, 4], Dave: [5, 4, 4, 4, 4, 5] },
-    holes: [['Mike', '1 UP'], ['Halved', '1 UP'], ['Dave', 'Square'], ['Dave', 'Dave 1 UP'], ['Mike', 'Square'], ['Mike', '1 UP']],
+    holes: [['Mike', 'Mike 1 UP'], ['Halved', 'Mike 1 UP'], ['Dave', 'Square'], ['Dave', 'Dave 1 UP'], ['Mike', 'Square'], ['Mike', 'Mike 1 UP']],
     say: ['Mike wins 1 and goes 1 up.', 'Hole 2 is halved. Mike stays 1 up.', 'Dave wins 3. All square.', 'Dave wins 4 and leads by one.', 'Mike wins 5. All square again.', 'Mike wins 6. 1 UP thru 6.'],
     rules: ['Lowest score wins the hole.', 'Same score: the hole is halved.', 'Give a player strokes and it\u2019s scored as net.'],
   },
@@ -38,8 +38,8 @@ export const STEPS = {
     tab: 'Nassau', game: 'nassau', h1: 'Nassau: front, back and overall', first: 4,
     sub: 'Three matches in one round. The card keeps all three, and every press, so nobody argues about 14.',
     who: 'Mike and Dave, holes 4 to 9', press: { by: 'Mike', from: 6 }, cards: { Mike: [4, 4, 5, 5, 5, 4, 3, 4, 5], Dave: [4, 4, 5, 4, 4, 4, 4, 4, 4] },
-    holes: [['Dave', '1 UP'], ['Dave', '2 UP'], ['Halved', '2 UP'], ['Mike', '1 UP'], ['Halved', '1 UP'], ['Dave', '2 UP']],
-    say: ['Dave wins 4. 1 up on the front.', 'Dave wins 5. 2 up, and Mike presses from 6.', 'Hole 6 is halved. The press is all square.', 'Mike wins 7. He leads the press by one.', 'Hole 8 is halved. Mike still leads the press.', 'Dave wins 9 and takes the front, 2 UP. The press ends square.'],
+    holes: [['Dave', 'Dave 1 UP'], ['Dave', 'Dave 2 UP'], ['Halved', 'Dave 2 UP'], ['Mike', 'Dave 1 UP'], ['Halved', 'Dave 1 UP'], ['Dave', 'Dave 2 UP']],
+    say: ['Dave wins 4. 1 up on the front.', 'Dave wins 5. 2 up, and Mike presses from 6.', 'Hole 6 is halved. The press is all square.', 'Mike wins 7 and leads the press by one.', 'Hole 8 is halved. Mike still leads the press.', 'Dave wins 9 and takes the front, 2 UP. The press ends square.'],
     rules: ['Front 9, back 9 and all 18 are three separate results.', 'A side that\u2019s behind can press: a new match to the end of the 9.', 'Each press has its own line.'],
   },
 };

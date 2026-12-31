@@ -1,4 +1,4 @@
-// FL-97: the sample rounds on the group, trip and game pages, run through the
+// FL-98: the sample rounds on the group, trip and game pages, run through the
 // app's own scoring. A sample may not show what a real round wouldn't.
 import assert from 'node:assert/strict';
 import { computeGameResults } from '../functions/_game_scoring.js';
@@ -76,8 +76,8 @@ for (const [path, first] of [['/match-play', 1], ['/nassau', 4]]) {
       const hole = i + first; const a = g.cards.Mike[hole - 1]; const b = g.cards.Dave[hole - 1];
       assert.equal(who, a === b ? 'Halved' : a < b ? 'Mike' : 'Dave', `hole ${hole}`);
       const now = lead(play('match_play', g.cards, hole).match_play);
-      assert.equal(state.replace('Dave ', ''), stands(now), `after ${hole}`);
-      if (path === '/match-play' && now < 0) assert.match(state, /^Dave/);
+      // A square names nobody; a lead always says whose it is.
+      assert.equal(state, now ? `${now > 0 ? 'Mike' : 'Dave'} ${stands(now)}` : stands(now), `after ${hole}`);
     });
     if (first > 1) {
       assert.equal(lead(play('match_play', g.cards, 3).match_play), 0);

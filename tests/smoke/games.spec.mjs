@@ -1,4 +1,4 @@
-// FL-97: the golf group, trip and game pages.
+// FL-98: the golf group, trip and game pages.
 import { test, expect } from '@playwright/test';
 import { checkServer, watchErrors, unreadable } from './helpers.mjs';
 
@@ -106,4 +106,20 @@ test('G7 a link at the bottom of a page opens the next one at its top', async ({
   await expect(page).toHaveURL(/golf-trips$/);
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('G8 the sample card never touches the words above it, and sits beside them on a computer', async ({ page }) => {
+  for (const [w, h] of [[412, 839], [1440, 900]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const path of ['/skins', '/match-play', '/nassau', '/golf-groups', '/golf-trips']) {
+      await page.goto(path);
+      await expect(page.locator('h1')).toBeVisible();
+      const [words, card] = await page.evaluate(() => {
+        const split = document.querySelector('.s-split');
+        return [split.children[0].getBoundingClientRect(), split.children[1].getBoundingClientRect()].map((r) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right }));
+      });
+      if (w > 1000) expect(card.left - words.right, path).toBeGreaterThan(20);
+      else expect(card.top - words.bottom, path).toBeGreaterThan(12);
+    }
+  }
 });

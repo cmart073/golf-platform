@@ -1,4 +1,4 @@
-// FL-97: /golf-trips. A trip board you can tap through, and how to set one up
+// FL-98: /golf-trips. A trip board you can tap through, and how to set one up
 // before you leave.
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
