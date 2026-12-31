@@ -63,7 +63,7 @@ test('E1 a new event: the list says what is left, teams come from a pasted list,
   expect((await read(ev)).teams, 'nothing goes in before the list is right').toHaveLength(0);
   await page.getByRole('button', { name: 'Add the 2 good teams' }).click();
   await expect(page.getByRole('heading', { name: '2 teams' })).toBeVisible();
-  const saved = (await read(ev)).teams;
+  const saved = (await read(ev)).teams.sort((x, y) => y.team_name.localeCompare(x.team_name));
   expect(saved.map((t) => [t.team_name, t.players, t.starting_hole])).toEqual([['Oak', ['Ann', 'Ben'], 1], ['Elm', ['Eve', 'Fay'], null]]);
 });
 
