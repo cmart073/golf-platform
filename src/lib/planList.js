@@ -31,3 +31,11 @@ export function planList(now = new Date()) {
   ].map((p) => ({ href: bookLink(p.id), ...p }));
 }
 export const GROUP_IDS = ['free', 'foursome', 'crew', 'league'];
+
+// The answers on /pricing -> one plan.
+export function pickPlan({ what, many, keep, there }) {
+  if (what === 'trip') return 'trip';
+  if (what === 'event') return there === 'yes' ? 'outing_onsite' : 'outing';
+  if (what === 'course') return 'season';
+  return { crew: 'crew', more: 'league' }[many] || (keep === 'year' ? 'foursome' : 'free');
+}

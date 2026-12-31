@@ -95,6 +95,7 @@ function Sent({ sent }) {
           <li><h2>{dated ? 'Once we agree' : 'Then'}</h2><p>{kind === 'event' ? 'I send the invoice and build your event.' : kind === 'season' ? 'I send the invoice and set up your course.' : kind === 'unsure' ? 'You pick what fits. No payment until you do.' : 'I set you up and send one invoice.'}</p></li>
           {kind === 'event' && <li><h2>Before event day</h2><p>You get the scorecards, and captains can fill in their teams from a link.</p></li>}
         </ol>
+        {kind === 'event' && <p><Link className="s-b" to="/sample">Show the committee a sample board</Link></p>}
         {founding && <p>Your founding rate of $995 for the 2027 season is noted.</p>}
       </div>
       <div className="s-card">

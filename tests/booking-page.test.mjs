@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, bookingTrouble, checkBooking, needs, nonprofitLine, planOf, sentRows, twoSteps } from '../src/lib/booking.js';
-import { bookFromOldLink, bookLink } from '../src/lib/startLinks.js';
+import { bookFromOldLink, bookLink, movedSection } from '../src/lib/startLinks.js';
 import { carryEvent, keepBooking, readBooking } from '../src/lib/bookDraft.js';
 import { nonprofitPrice } from '../functions/_pricing.js';
 import { packageInfo } from '../functions/_welcome.js';
@@ -91,6 +91,11 @@ t('the event tried on the outings page is carried in memory, nothing else touche
   for (const f of ['src/lib/bookDraft.js', 'src/pages/Book.jsx', 'src/pages/Outings.jsx', 'src/components/TvBoard.jsx']) {
     assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /localStorage|sessionStorage|dangerouslySetInnerHTML|innerHTML/, f);
   }
+});
+
+t('the sections that left the home page have a page each', () => {
+  for (const [h, p] of [['#groups', '/golf-groups'], ['#trips', '/golf-trips'], ['#pricing', '/pricing'], ['#faq', '/golf-groups']]) assert.equal(movedSection(h), p);
+  for (const h of ['', null, '#book', '#constructor', '#nope']) assert.equal(movedSection(h), null);
 });
 
 t('a lost answer never says nothing was sent, and a broken site speaks plainly', () => {

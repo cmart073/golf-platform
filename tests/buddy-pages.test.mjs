@@ -63,13 +63,12 @@ t('every page with its own title is routed, in the sitemap and in the app', () =
   assert.equal(new Set(Object.values(PAGE_META).map((m) => m.title)).size, Object.keys(PAGE_META).length);
 });
 
-t('the open answers and the questions under the plans: plain, points never money', () => {
+t('the open answers: plain, points never money', () => {
   const landing = read('src/pages/Landing.jsx');
   const list = (name) => landing.slice(landing.indexOf(`const ${name} = [`), landing.indexOf('];', landing.indexOf(`const ${name} = [`)));
   assert.equal((list('FAQ').match(/q:/g) || []).length, 4);
-  assert.doesNotMatch(list('FAQ') + list('GROUP_FAQ'), /\$/);
+  assert.doesNotMatch(list('FAQ'), /\$/);
   assert.match(list('FAQ'), /need an app\?/);
   assert.match(list('FAQ'), /72 hours after the last score/);
-  assert.match(list('GROUP_FAQ'), /group code/);
-  assert.ok(landing.indexOf('FAQ.map') < landing.indexOf('id="groups"'));
+  assert.match(read('src/pages/Groups.jsx'), /Use your group code/);
 });
