@@ -14,8 +14,10 @@ export function useGroup(token) {
       setData(r.data); setOld(!r.fresh); setError('');
       // This phone holds the key, so the season page may offer the next round.
       if (r.data.plan.id !== 'group_free') saveGroupScorer(r.data.group.slug, r.data.key || `/match/${token}`);
+      return r;
     } catch (e) {
       if (e.expired) setError('expired'); else if (e.status) setError(e.status === 403 || e.status === 410 ? e.message : e.status === 404 || e.status === 400 ? 'gone' : 'server'); else { setOld(true); setError('away'); }
+      return null;
     }
   }, [token]);
   useEffect(() => {
@@ -40,4 +42,14 @@ export function keepRound(slug, r, players) {
   saveGroupScorer(slug, r.scorer_url);
   const s = savedFreeRound();
   if (orgSlugFromLinks(s) === slug) saveFreeRound({ scorer_url: r.scorer_url, leaderboard_url: r.leaderboard_url, players });
+}
+
+// A round that was taken off isn't this phone's round any more: the door opens
+// the one that's on, or the last one played.
+export function forgetRound(slug, url, data) {
+  const s = savedFreeRound();
+  if (s?.scorer_url !== url || orgSlugFromLinks(s) !== slug) return;
+  const next = data?.on?.[0];
+  if (next) keepRound(slug, next, next.teams.map((t) => t.name));
+  else if (data?.key) keepRound(slug, { scorer_url: data.key }, undefined);
 }

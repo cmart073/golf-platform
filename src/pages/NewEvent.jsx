@@ -20,6 +20,7 @@ import Change from '../newevent/Change.jsx';
 import { Pick } from '../newevent/Pick.jsx';
 import CoursePick from '../newevent/CoursePick.jsx';
 import { applyKind, kinds, makeEvent, nextSaturday, rosterRows, setupWords, slugOf, today } from '../newevent/helpers.js';
+import { fitHoles, pickHoles } from '../newevent/courseHoles.js';
 import { CALM_LONG_MS, List, Row, useCalm } from '../eventpage/ui.jsx';
 import { count, listNames } from '../eventpage/helpers.js';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
@@ -89,7 +90,7 @@ export default function NewEvent() {
   const course = useCourse({ data, setData });
   // A nine-hole course has nine holes to play.
   useEffect(() => {
-    if (data.courseHoleCount && data.courseHoleCount < data.holes) setData((d) => ({ ...d, holes: 9 }));
+    if (data.courseHoleCount && data.courseHoleCount < data.holes) setData(fitHoles);
   }, [data.courseHoleCount, data.holes]);
 
   const set = (more_) => setData((d) => ({ ...d, ...more_ }));
@@ -141,6 +142,7 @@ export default function NewEvent() {
   };
   const failed = (e) => {
     if (e.planLimit) setLimit(e);
+    else if (e.stands) setWrong('Your first press got through after all, with your answers from then. You can change them on its page.');
     else setWrong(e.fromServer ? e.message : e.unsure
       ? "We can't tell if that went in: no signal. Press it again when it's back. It won't be made twice."
       : 'No signal. Nothing is lost. Try again in a moment.');
@@ -229,7 +231,7 @@ export default function NewEvent() {
             {showErrors && at.name && <p className="ev-err" role="alert">{at.name}</p>}
             <CoursePick data={data} setData={setData} course={course} error={showErrors ? at.course : null} open={card} setOpen={setCard} />
             <div className="gh-label">Holes</div>
-            <Pick label="Holes" value={data.holes} onPick={(v) => set({ holes: v })} options={[[18, '18 holes', data.courseHoleCount === 9 && !!data.courseId], [9, '9 holes']]} />
+            <Pick label="Holes" value={data.holes} onPick={(v) => setData((d) => pickHoles(d, v))} options={[[18, '18 holes', data.courseHoleCount === 9 && !!data.courseId], [9, '9 holes']]} />
             <div className="ne-two">
               <label className="ev-field">Date<input type="date" value={data.date} onChange={(e) => set({ date: e.target.value, datePicked: true })} /></label>
               <label className={`ev-field${showErrors && at.time ? ' bad' : ''}`}>{data.start_type === 'tee_times' ? 'First tee time' : 'Start time'}

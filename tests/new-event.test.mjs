@@ -2,6 +2,7 @@
 // means, and that one press makes one event, whatever the signal does.
 // Run with: node tests/new-event.test.mjs
 import assert from 'node:assert/strict';
+import { fitHoles, noCourse, pickHoles } from '../src/newevent/courseHoles.js';
 import { kinds, applyKind, setupWords, tidyList, rosterRows, slugOf, freeSlug, makeEvent, nextSaturday, today } from '../src/newevent/helpers.js';
 import { planInfo, formatReasons, OUTING_PRESETS } from '../functions/_plan_limits.js';
 import { validateSetup } from '../functions/_setup_checks.js';
@@ -89,15 +90,25 @@ await test('the web address: from the name, and free', () => {
   assert.equal(freeSlug('Thursday League', new Set(['thursday-league', 'thursday-league-2'])), 'thursday-league-3');
 });
 
+await test('a nine-hole course picked by mistake: the next course gets its holes back, a choice of nine stays', async () => {
+  const pick = (d, n) => fitHoles({ ...d, courseId: 'c', courseHoleCount: n });
+  assert.equal(pick({ holes: 18 }, 9).holes, 9);
+  assert.equal(pick(noCourse(pick({ holes: 18 }, 9)), 18).holes, 18);
+  assert.equal(pick(noCourse(pick(noCourse(pick({ holes: 18 }, 9)), 9)), 18).holes, 18, 'two mistakes');
+  assert.equal(pick(noCourse(pick({ holes: 9 }, 18)), 18).holes, 9, 'they wanted nine');
+  assert.equal(pick(noCourse(pickHoles(pick({ holes: 18 }, 9), 9)), 18).holes, 9, 'picked nine themselves on that course');
+  const none = noCourse({ courseId: 'c', coursePars: {}, parsConfirmed: true, holes: 18 }); assert.deepEqual([none.courseId, none.coursePars, none.parsConfirmed, none.holes], ['', null, false, 18]);
+});
 // ── One press, one event ─────────────────────────────────────
 const NO = () => new TypeError('Failed to fetch');
 const said = (m) => Object.assign(new Error(m), { fromServer: true, status: 400 });
 // fail: { call: ['before' (never got there) | 'after' (answer lost) | Error, ...] }, one a call.
 function server(fail = {}) {
-  const s = { events: [{ id: 'old', slug: 'fall-day', name: 'Fall Day' }], teams: {} };
+  const s = { late: [], land: () => { while (s.late.length) try { s.late.shift()(); } catch { /* the server said no */ } }, events: [{ id: 'old', slug: 'fall-day', name: 'Fall Day' }], teams: {} };
   const run = (name, f) => async (...a) => {
     const how = fail[name]?.shift();
     if (how === 'before') throw NO();
+    if (how === 'late') { s.late.push(() => f(...a)); throw NO(); } // gets there after the page has looked
     if (how instanceof Error) throw how;
     const r = f(...a);
     if (how === 'after') throw NO();
@@ -105,12 +116,12 @@ function server(fail = {}) {
   };
   return Object.assign(s, { api: {
     getEvents: run('list', () => s.events),
-    createEvent: run('create', (org, b) => { if (s.events.some((e) => e.slug === b.slug)) throw said('taken'); const e = { id: `e${s.events.length}`, slug: b.slug, name: b.name }; s.events.push(e); s.teams[e.id] = []; return e; }),
+    createEvent: run('create', (org, b) => { if (s.events.some((e) => e.slug === b.slug)) throw said('taken'); if (s.one && s.events.length > 1) throw said('Your plan covers one event'); const e = { id: `e${s.events.length}`, ...b }; s.events.push(e); s.teams[e.id] = []; return e; }),
     getEvent: run('event', (id) => ({ teams: s.teams[id] })),
     importTeams: run('teams', (id, t) => { s.teams[id].push(...t); return { count: t.length }; }),
   } });
 }
-const press = (s, tried, roster = [{ team_name: 'Oak' }, { team_name: 'Elm' }]) => makeEvent({ api: s.api, orgId: 'o', body: { name: 'Fall Day' }, roster, tried });
+const press = (s, tried, roster = [{ team_name: 'Oak' }, { team_name: 'Elm' }], more = {}) => makeEvent({ api: s.api, orgId: 'o', body: { name: 'Fall Day', date: '2027-05-01', holes: 18, ...more }, roster, tried });
 const made = (s) => [s.events.length - 1, ...s.events.slice(1).map((e) => s.teams[e.id].length)];
 
 await test('made in one press, with its own address', async () => {
@@ -130,6 +141,24 @@ await test('any one or two lost calls, before or after they got there: press aga
     while (!e && presses < 6) { presses += 1; try { e = await press(s, tried); } catch (x) { if (x.fromServer) throw new Error(`${JSON.stringify(c)}: ${x.message}`); } }
     assert.deepEqual(made(s), [1, 2], `${JSON.stringify(c)} after ${skip}`);
     assert.equal(e.id, 'e1');
+  }
+});
+await test('the first press gets there after the page looked: at once, between two looks, on a plan with one event; pressing again makes no second one', async () => {
+  for (const one of [false, true]) for (const when of ['before the next press', 'after its first look', 'never']) for (const more of [[], ['late'], ['before'], ['after']]) {
+    const s = server({ create: ['late', ...more] }); s.one = one; const tried = {}; let e; let presses = 0;
+    while (!e && presses < 6) {
+      presses += 1; if (when === 'before the next press') s.land();
+      if (when === 'after its first look' && presses === 2) { const list = s.api.getEvents; let looks = 0; s.api.getEvents = async () => { const x = await list(); looks += 1; if (looks === 2) s.land(); return x; }; }
+      try { e = await press(s, tried); } catch (x) { assert.ok(x.unsure, `${one} ${when} ${more}: ${x.message}`); }
+    }
+    s.land(); assert.deepEqual(made(s), [1, 2], `${one} ${when} ${more}`); assert.equal(e.id, 'e1');
+  }
+});
+await test('answers changed after a lost press that did get there: it says so instead of making a second one', async () => {
+  for (const more of [{ name: 'Autumn Day' }, { date: '2027-05-08' }, { holes: 9 }]) {
+    const s = server({ create: ['late'] }); const tried = {}; await assert.rejects(press(s, tried), (e) => e.unsure); s.land();
+    await assert.rejects(press(s, tried, undefined, more), (e) => e.stands); assert.equal(tried.event.name, 'Fall Day'); await press(s, tried, undefined, more); assert.deepEqual(made(s), [1, 2]);
+    const x = server({ create: ['before'] }); const t2 = {}; await assert.rejects(press(x, t2), (e) => e.unsure); await press(x, t2, undefined, more); assert.deepEqual(made(x), [1, 2]); assert.equal(x.events[1][Object.keys(more)[0]], Object.values(more)[0]); // it never got there: made as it is now
   }
 });
 await test("the server's no is passed on, and the next press starts clean", async () => {

@@ -1,7 +1,8 @@
 import { publicOrigin } from '../../area.js';
 import { bookLink } from '../../lib/startLinks.js';
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import { makeOnce } from '../../lib/makeOnce.js';
 import PlanLimitNote from '../PlanLimitNote.jsx';
 
 /* ── Sponsor management ── */
@@ -13,6 +14,7 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
   const [hole, setHole] = useState('');
   const takenHoles = new Set(sponsors.filter(sp => Number.isInteger(sp.hole_number)).map(sp => sp.hole_number));
   const [adding, setAdding] = useState(false);
+  const memo = useRef({});
   // FL-61: plan limits show the note with "Ask to move up"; other errors a red line, never a browser popup.
   const [limitError, setLimitError] = useState(null);
   const [errorText, setErrorText] = useState('');
@@ -28,9 +30,13 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
     if (!logoUrl.trim()) return;
     setAdding(true);
     try {
-      await api.addSponsor(eventId, {
-        logo_url: logoUrl, display_order: sponsors.length, link_url: linkUrl || undefined,
-        name: name.trim() || undefined, hole_number: hole ? Number(hole) : null,
+      const url = logoUrl.trim();
+      await makeOnce(memo.current, JSON.stringify([url, name.trim(), hole]), {
+        before: async () => sponsors, list: () => api.getSponsors(eventId), mine: (x) => (x.hole_number ?? null) === (hole ? Number(hole) : null),
+        make: () => api.addSponsor(eventId, {
+          logo_url: url, display_order: sponsors.length, link_url: linkUrl || undefined,
+          name: name.trim() || undefined, hole_number: hole ? Number(hole) : null,
+        }),
       });
       setLogoUrl(''); setLinkUrl(''); setName(''); setHole('');
       clear();

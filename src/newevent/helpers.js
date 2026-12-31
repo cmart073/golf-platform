@@ -116,24 +116,38 @@ export function freeSlug(name, taken) {
 
 // Makes the event, then puts the teams in. `tried` belongs to this one new
 // event and is kept between tries, so a second press after a lost answer
-// finds what the first one made instead of making another. Throws the
-// server's own words, or { unsure } when nobody can tell.
+// finds what the first one made instead of making another. The first press can
+// also get there a moment after the page looked (a phone moving from wifi to
+// mobile), so its address is kept: the next press looks for it, and uses the
+// same one, which the server takes only once.
+// Throws the server's own words, { unsure } when nobody can tell, or { stands }
+// when an earlier press got through with other answers than these.
+const SAME = ['name', 'date', 'start_time', 'holes', 'course_id', 'team_size', 'start_type'];
+const differs = (e, body) => SAME.some((k) => e[k] !== undefined && String(e[k] ?? '') !== String(body[k] ?? ''));
 export async function makeEvent({ api, orgId, body, roster, tried }) {
   const lost = (e) => !e.fromServer;
   const unsure = () => Object.assign(new Error('no answer'), { unsure: true });
+  const sent = JSON.stringify(body);
   const look = async () => {
-    const mine = (await api.getEvents(orgId)).find((e) => e.slug === tried.slug && !tried.had.includes(e.id));
-    if (mine) tried.event = { id: mine.id, name: mine.name };
+    const mine = (await api.getEvents(orgId)).find((e) => tried.slugs[e.slug] && !tried.had.includes(e.id));
+    if (!mine) return;
+    tried.event = { id: mine.id, name: mine.name };
+    if (tried.sent.some((x) => x !== sent) && differs(mine, body)) throw Object.assign(new Error('made with other answers'), { stands: true });
   };
-  if (!tried.event && tried.slug) { try { await look(); } catch (e) { throw lost(e) ? unsure() : e; } }
+  const again = !!tried.slugs && Object.keys(tried.slugs).length > 0;
+  if (!tried.event && again) { try { await look(); } catch (e) { throw !e.stands && lost(e) ? unsure() : e; } }
   if (!tried.event) {
     const before = await api.getEvents(orgId);
-    tried.had = before.map((e) => e.id);
-    tried.slug = freeSlug(body.name, new Set(before.map((e) => e.slug)));
-    try { tried.event = await api.createEvent(orgId, { ...body, slug: tried.slug }); } catch (e) {
-      if (!lost(e)) { tried.slug = null; throw e; }
-      try { await look(); } catch { throw unsure(); }
-      if (!tried.event) { tried.slug = null; throw e; }
+    if (!again) { tried.had = before.map((e) => e.id); tried.slugs = {}; tried.sent = []; }
+    const slug = Object.keys(tried.slugs).find((x) => tried.slugs[x] === body.name) || freeSlug(body.name, new Set([...before.map((e) => e.slug), ...Object.keys(tried.slugs)]));
+    tried.slugs[slug] = body.name;
+    if (!tried.sent.includes(sent)) tried.sent.push(sent);
+    try { tried.event = await api.createEvent(orgId, { ...body, slug }); } catch (e) {
+      // A no to the first press is a no. To a later one it can mean that the
+      // first just got there: the address is taken, or the plan is full.
+      if (!lost(e) && !again) { tried.slugs = {}; throw e; }
+      try { await look(); } catch (x) { throw x.stands ? x : unsure(); }
+      if (!tried.event) throw lost(e) ? unsure() : e;
     }
   }
   if (!roster.length) return tried.event;

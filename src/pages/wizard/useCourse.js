@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { allParsDefault, strokeIndexProblems } from '../../../functions/_setup_checks.js';
 import { api } from '../../api';
 import { useGeolocation } from '../../hooks/useGeolocation';
+import { noCourse } from '../../newevent/courseHoles.js';
 
 const words = (e) => (e.fromServer ? e.message : 'No signal. Try again in a moment.');
 
@@ -65,7 +66,7 @@ export function useCourse({ data, setData }) {
   const turn = useRef(0);
   const dropCourse = () => {
     turn.current += 1; setLookup({ status: 'idle' }); setNameQuery(''); setNameResults(null); setReusedNote(''); setError('');
-    setData((d) => ({ ...d, courseId: '', courseName: '', coursePars: null, courseHcp: null, courseYards: null, courseMeta: null, courseHoleCount: null, parsConfirmed: false, parsDirty: false, parsChecked: false }));
+    setData(noCourse);
   };
   const runLookup = async (want) => {
     const mine = ++turn.current;

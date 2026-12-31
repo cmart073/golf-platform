@@ -202,3 +202,34 @@ test('H18 the code typed on the not found page goes the same ways', async ({ pag
   await must('DELETE', `/owner/api/events/${g.last.id}`); await lost(g.code); await expect(page.getByRole('heading', { name: 'Your first round' })).toBeVisible();
   await page.getByRole('button', { name: '+ Add a name' }).click(); for (const p of ['Ann', 'Ben']) { await page.getByLabel('Name', { exact: true }).fill(p); await page.keyboard.press('Enter'); } await page.getByRole('button', { name: 'Start our round' }).click(); expect((await newRound(page)).teams).toHaveLength(2);
 });
+
+test('H19 a round started by mistake can be taken off the page; one with a score, or a score waiting on this phone, can not', async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR, scores: [4, 5, 5, 5], status: 'completed' }]); const off = page.getByRole('button', { name: 'Started by mistake? Take it off' }); const yes = page.getByRole('button', { name: 'Take it off', exact: true });
+  await signIn(page, g.code); await page.getByRole('link', { name: 'Start the next round' }).click(); await page.getByRole('button', { name: 'Wolf', exact: true }).click(); await page.getByRole('button', { name: 'Start our round' }).click(); await newRound(page); const wrong = tokenOf(page);
+  await page.goto(`/group/${wrong}`); await expect(page.getByRole('region', { name: 'On now' })).toBeVisible(); await off.click(); await expect(page.getByRole('dialog')).toContainText('Nobody has a score on it'); await page.getByRole('button', { name: 'Keep it' }).click(); await expect(page.getByRole('region', { name: 'On now' })).toBeVisible();
+  // The answer gets lost on the way: the page goes by what the server has.
+  await page.route('**/round', async (r) => { await r.fetch(); await r.abort('connectionreset'); }); await off.click(); await yes.click(); await expect(page.getByText('Round taken off')).toBeVisible({ timeout: 15000 }); await expect(page.getByRole('region', { name: 'On now' })).toHaveCount(0); await page.unroute('**/round');
+  expect((await context(wrong)).event.status).toBe('completed'); await expect(page.getByText('Mike won').first()).toBeVisible(); await expect(page.getByRole('link', { name: 'Start the next round' })).toBeVisible();
+  await page.goto('/login'); await expect(page.getByRole('link', { name: 'Keep scoring' })).not.toHaveAttribute('href', `/match/${wrong}`);
+  await signIn(page, g.code); await expect(page).toHaveURL(new RegExp(`/group/${g.last.scorer_token}`));
+  // With a score on it there is nothing to take off, also when the score came in while the question was up.
+  await page.getByRole('link', { name: 'Start the next round' }).click(); await page.getByRole('button', { name: 'Start our round' }).click(); const c = await newRound(page); const t = tokenOf(page); await page.goto(`/group/${t}`); await off.click();
+  await must('POST', `/api/score/match/${t}/hole`, { body: { hole_number: 1, scores: [{ team_id: c.teams[0].id, strokes: 4 }] } }); await yes.click(); await expect(page.getByText('This round has a score on it')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.getByRole('region', { name: 'On now' })).toBeVisible(); await expect(off).toHaveCount(0); expect((await context(t)).event.status).toBe('live');
+  // A score that couldn't be sent yet is only on this phone: the round stays.
+  const w = await group('crew', [{ players: ['Mike', 'Dave'] }, { players: ['Tom', 'Joe'], scores: [4, 5], upTo: 1 }]); const k = w.rounds[0].scorer_token; await page.route('**/hole', (r) => r.abort('connectionreset'));
+  await page.goto(`/match/${k}`); await page.locator('.sc-entry .sc-pad').first().locator('button[data-score="4"]').click(); await expect(page.locator('.sc-note')).toContainText('saved on this phone', { timeout: 15000 });
+  await page.goto(`/group/${k}`); await off.click(); await expect(page.getByText('A score for it is still on this phone')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0); expect((await context(k)).event.status).toBe('live');
+});
+
+test('H20 somebody on the card never showed up: the round can still be finished', async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR }]); const c = await context(g.last.scorer_token); let asked = ''; page.on('dialog', (d) => { asked = d.message(); d.accept(); });
+  for (let h = 1; h <= 9; h++) await must('POST', `/api/score/match/${g.last.scorer_token}/hole`, { body: { hole_number: h, scores: c.teams.filter((t) => t.team_name !== 'Joe').map((t) => ({ team_id: t.id, strokes: 4 })) } });
+  await page.goto(`/match/${g.last.scorer_token}`); await page.getByRole('button', { name: 'Finish', exact: true }).click(); await expect.poll(async () => (await context(g.last.scorer_token)).event.status, { timeout: 15000 }).toBe('completed'); expect(asked).toContain("0 of 9 holes have everyone's score");
+  await page.goto(`/group/${g.last.scorer_token}`); await expect(page.getByRole('region', { name: 'On now' })).toHaveCount(0); await expect(page.getByText('tied').first()).toBeVisible();
+});
+
+test("H21 last week's round never finished says so with its day, and an old one waiting doesn't stop the next", async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR, scores: [4, 5, 5, 5], upTo: 3 }]); const old = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10); await must('PATCH', `/owner/api/events/${g.last.id}`, { body: { date: old } });
+  await page.goto(`/group/${g.last.scorer_token}`); const box = page.getByRole('region', { name: 'Not finished' }); await expect(box).toBeVisible(); await expect(box).toContainText(String(Number(old.slice(8)))); await expect(box.getByRole('button')).toHaveCount(0); await expect(page.getByRole('link', { name: 'Keep scoring' })).toBeVisible();
+  await setStatus(g.last.id, 'draft'); await page.reload(); await expect(page.getByRole('region', { name: 'Up next' })).toBeVisible(); await row(page, 'Start another round').click(); await page.getByRole('button', { name: 'Start our round' }).click(); expect(await newRound(page)).toBeTruthy(); expect(tokenOf(page)).not.toBe(g.last.scorer_token);
+});

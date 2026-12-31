@@ -492,7 +492,8 @@ export default function MatchScorer() {
   };
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
-    if (action === 'finish' && !window.confirm(selfServe || isTrip ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
+    const short = holesComplete < holes.length ? ` ${holesComplete} of ${holes.length} holes have everyone's score.` : '';
+    if (action === 'finish' && !window.confirm(`Finish the round?${short} ${selfServe || isTrip ? 'Scores lock.' : 'Scores lock and the round goes into your season table.'}`)) return;
     setRoundBusy(true);
     try {
       // Everything on this phone goes in before the round locks (FL-84).
@@ -557,6 +558,9 @@ export default function MatchScorer() {
     teams.every(t => t.scores[h.hole_number] != null)
   ).length;
 
+  // Somebody on the card may never have shown up: then no hole has everyone's
+  // score, and the round must still have an end (FL-101).
+  const anyScore = teams.some((t) => Object.values(t.scores).some((v) => v != null));
   const anyWaiting = teams.some((t) => Object.keys(t.waiting || {}).length > 0);
   const canScore = !isLocked && !isNotLive;
   const tapScore = (teamId, v) => scoring.tap('hole', holeCell(teamId, selectedHole), v);
@@ -846,7 +850,7 @@ export default function MatchScorer() {
           {event.status === 'live' && (
             <>
               <p>{holesComplete === holes.length ? 'Every hole is in. ' : ''}{selfServe ? "Finish the round when you're done to lock the scores." : isTrip ? `Finish the round when you're done to lock the scores.${trip && trip.day < trip.days && !trip.next?.scorer_url ? ` Then start Day ${trip.day + 1} here.` : ''}` : "Finish the round when you're done so it counts in your season table."}</p>
-              <button className="btn btn-primary" disabled={roundBusy || holesComplete === 0} onClick={() => handleRound('finish')}>Finish round</button>
+              <button className="btn btn-primary" disabled={roundBusy || !anyScore} onClick={() => handleRound('finish')}>Finish round</button>
             </>
           )}
           {trip && event.status === 'completed' && (
@@ -909,7 +913,7 @@ export default function MatchScorer() {
           who={(l) => teams.find((t) => t.id === l.cell.split(':')[1])?.team_name || ''}>
           {canScore && (
             <>
-              {groupRound && holesComplete > 0 && <button type="button" className={`sc-btn${holesComplete === holes.length ? '' : ' out'}`} disabled={roundBusy} onClick={() => handleRound('finish')}>Finish</button>}
+              {groupRound && anyScore && <button type="button" className={`sc-btn${holesComplete === holes.length ? '' : ' out'}`} disabled={roundBusy} onClick={() => handleRound('finish')}>Finish</button>}
               {scoring.next != null
                 ? <button type="button" className="sc-btn" onClick={() => goTo(scoring.next)}>Go to hole {scoring.next}</button>
                 : <button type="button" className="sc-btn out" onClick={seeCard}>Full card</button>}
