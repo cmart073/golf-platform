@@ -96,23 +96,12 @@ const HEADER_ALIASES = {
 };
 
 function headerRole(cell) {
-  // A number belongs to a player column ("Player 2"). "Team 1" is a team.
-  if (/\d/.test(cell)) return /^(player|p) ?#?\d+$/i.test(cell.trim()) ? 'player' : null;
   const c = cell.toLowerCase().replace(/[^a-z ]/g, '').trim();
+  if (/^player ?\d+$/.test(c) || /^p\d+$/.test(c)) return 'player';
   for (const [role, names] of Object.entries(HEADER_ALIASES)) {
     if (names.includes(c)) return role;
   }
   return null;
-}
-
-// Is this line a row of headings? One that starts with "Player 1" only when
-// everything on it is a heading and the next line isn't just like it: people
-// do list "Player 1", "Player 2" until they have the names (FL-105).
-function isHeader(cells, next) {
-  const roles = cells.map(headerRole);
-  if (roles[0] === null || cells.some((c) => asNumber(c) !== null)) return false;
-  if (!/\d/.test(cells[0])) return true;
-  return cells.length > 1 && roles.every(Boolean) && !(next && next.map(headerRole).every(Boolean));
 }
 
 function splitLine(line) {
@@ -150,7 +139,8 @@ export function parseRoster(raw, opts = {}) {
 
   const first = splitLine(lines[0]);
   const roles = first.map(headerRole);
-  const hasHeader = isHeader(first, lines[1] && splitLine(lines[1]));
+  const hasHeader = roles.filter(Boolean).length >= 1 && roles[0] !== null
+    && first.every((c) => asNumber(c) === null);
   const dataLines = hasHeader ? lines.slice(1) : lines;
 
   const rows = dataLines.map((line) => {
