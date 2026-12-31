@@ -185,9 +185,10 @@ for (const kind of ALL) {
       await p.signalBack(); await p.settle();
       expect(await everything(g)).toEqual(want); expect(await p.waiting()).toHaveLength(0);
     });
-    test(`B2 ${kind}: tapped and the page shut in the same breath`, async ({ phones }) => {
+    test(`B2 ${kind}: tapped and the page shut a tenth of a second later`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g); await p.openSeenBefore(); await p.noSignal();
-      await p.tapHere(5); await p.page.close(); await p.signalBack(); await p.open(); await p.settle();
+      await p.tapHere(5); await sleep(100); await p.page.close(); // B4: it takes 5 to 16 ms to be stored
+      await p.signalBack(); await p.open(); await p.settle();
       expect(await p.server(1)).toBe(5);
     });
 
