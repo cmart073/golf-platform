@@ -1,33 +1,43 @@
-// FL-97: a nonprofit books on /book and says so. When the owner
+// FL-97: a nonprofit books on the home page and says so. When the owner
 // presses "Approve and set up", the nonprofit box is already ticked and the
 // invoice line shows the price the booking form promised. Made-up data only;
 // nothing is emailed (the local server has no mail Worker binding).
 import { test, expect } from '@playwright/test';
-import { testIp, checkServer, watchErrors, siteHeader, bookPlan } from './helpers.mjs';
+import { testIp, checkServer, watchErrors, siteHeader } from './helpers.mjs';
 import { NONPROFIT_LINE, foundingOpen } from '../../functions/_pricing.js';
 
 // Its own tag, not RUN: booking.spec.mjs counts the bookings that carry RUN.
 const TAG = `np${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 const EMAIL = (id) => `zz-smoke-${id}-${TAG}@example.com`;
+const VALUES = { tel: '3095550100', date: '2027-05-15', number: '12' };
 
 test.beforeAll(checkServer);
 
+async function fillAndSend(form, page, id) {
+  const required = form.locator('input[required]');
+  for (let i = 0; i < await required.count(); i++) {
+    const input = required.nth(i);
+    const type = (await input.getAttribute('type')) || 'text';
+    await input.fill(type === 'email' ? EMAIL(id) : VALUES[type] || `zz-smoke ${id} ${TAG}`);
+  }
+  await form.getByRole('button', { name: 'Get started' }).click();
+  await expect(page.locator('.lp-book-done')).toBeVisible({ timeout: 15000 });
+}
+
 // Books a plan the way a buyer does. Returns the two prices the form showed:
-// "That's $249 instead of $299" gives ['$249', '$299'].
+// "($249 instead of $299)" gives ['$249', '$299'].
 async function book(page, plan, id, { nonprofit = false, ein = '' } = {}) {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
-  let promised;
-  await bookPlan(page, plan, id, undefined, {
-    run: TAG,
-    before: async () => {
-      const box = page.getByRole('checkbox', { name: /We’re a nonprofit or park district/ });
-      promised = (await page.locator('label', { has: box }).innerText()).match(/\$[\d,]+/g);
-      if (!nonprofit) return;
-      await box.check();
-      if (ein) await page.getByLabel(/EIN/).fill(ein);
-    },
-  });
-  await expect(page.getByRole('heading', { name: 'Got it. Here’s what happens next.' })).toBeVisible({ timeout: 15000 });
+  await page.goto(`/?plan=${plan}#book`);
+  const form = page.locator('form.lp-book-form');
+  await expect(form.locator(`input[name="plan"][value="${plan}"]`)).toBeChecked();
+  const box = form.getByLabel(/We're a nonprofit or park district/);
+  const promised = (await form.locator('.lp-book-nonprofit').innerText()).match(/\$[\d,]+/g);
+  if (nonprofit) {
+    await box.check();
+    if (ein) await form.getByLabel(/EIN/).fill(ein);
+  }
+  await fillAndSend(form, page, id);
   return promised;
 }
 
@@ -111,9 +121,10 @@ test('Course Season: the founding rate wins while it is open, then the nonprofit
   await expect(invoice(panel)).toHaveText('Invoice to send: $1,200 (Course Season)');
 });
 
-test('the home page and the outings page say the same prices', async ({ page }) => {
+test('the home page says the same prices', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText(NONPROFIT_LINE)).toBeVisible();
-  await page.goto('/outings');
-  await expect(page.getByText('$299, or $249 for nonprofits.')).toBeVisible();
+  const cards = page.locator('form.lp-book-form');
+  await expect(cards.getByText('$299', { exact: true })).toBeVisible();
+  await expect(cards.getByText('$499', { exact: true })).toBeVisible();
 });

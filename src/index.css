@@ -1166,8 +1166,21 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
 .lp-price .lp-feat-list { flex: 1; }
 .lp-price-note { font-size: 0.8rem; color: var(--lp-green-moss); }
 .lp-price .lp-btn { justify-content: center; }
+.lp-section-book { background: white; }
+.lp-book-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 3rem; align-items: start; }
+@media (max-width: 860px) { .lp-book-wrap { grid-template-columns: 1fr; gap: 1.5rem; } }
+.lp-book-form { display: flex; flex-direction: column; gap: 1rem; }
+.lp-book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem 1rem; }
+@media (max-width: 560px) { .lp-book-grid { grid-template-columns: 1fr; } }
+.lp-book-form label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; font-weight: 500; color: var(--lp-ink-soft); }
+.lp-book-form input, .lp-book-form select, .lp-book-form textarea { font: inherit; font-size: 0.95rem; padding: 0.6rem 0.75rem; border: 1px solid var(--lp-line-strong); border-radius: 8px; background: var(--lp-cream); color: var(--lp-ink); }
+.lp-book-form input:focus, .lp-book-form select:focus, .lp-book-form textarea:focus { outline: 2px solid var(--lp-gold-soft); border-color: var(--lp-gold); }
+.lp-book-form .lp-btn { align-self: flex-start; }
+.lp-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .lp-book-error { color: #b42318; font-size: 0.9rem; }
 .lp-book-fine { font-size: 0.8rem; color: var(--lp-ink-soft); margin: 0; }
+.lp-book-done { background: var(--lp-cream); border: 1px solid var(--lp-gold-soft); border-radius: 14px; padding: 2rem; }
+.lp-book-done h3 { margin-top: 0; }
 
 /* ── Launch readiness: footer links, legal and 404 pages ── */
 .legal-page { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; line-height: 1.65; color: var(--slate-700); }
