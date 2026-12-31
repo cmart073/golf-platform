@@ -24,7 +24,8 @@ async function saved(page) {
   trackEvent(c.event.id);
   return c;
 }
-const teamsOf = (c) => c.teams.map((t) => t.team_name);
+// The server lists the players by name.
+const teamsOf = (c) => c.teams.map((t) => t.team_name).sort();
 
 test('N1 two names and one button start a round, with the code in the open', async ({ page }) => {
   const errs = watchErrors(page);
@@ -36,7 +37,7 @@ test('N1 two names and one button start a round, with the code in the open', asy
   await buddy(page).fill('zz Dave');
   await go(page).click();
   const c = await saved(page);
-  expect(teamsOf(c)).toEqual(['zz Mike', 'zz Dave']);
+  expect(teamsOf(c)).toEqual(['zz Mike', 'zz Dave'].sort());
   expect(c.holes.length).toBe(18);
   expect(c.holes.reduce((n, h) => n + h.par, 0)).toBe(72);
   // Nothing to open first: the code is on the screen, and Copy copies it.
@@ -73,7 +74,7 @@ test('N2 four players, skins, nine holes, strokes, course and group name all arr
   await page.getByLabel('Group name (optional)').fill(`zz-smoke start ${RUN}`);
   await go(page).click();
   const c = await saved(page);
-  expect(teamsOf(c)).toEqual(['zz Mike', 'zz Dave', 'zz Tom', 'zz Joe']);
+  expect(teamsOf(c)).toEqual(['zz Mike', 'zz Dave', 'zz Tom', 'zz Joe'].sort());
   expect(c.holes.length).toBe(9);
   const ev = await must('GET', `/api/admin/events/${c.event.id}`);
   const text = JSON.stringify(ev);
@@ -166,7 +167,7 @@ test('N5 no signal, too many tries: plain words, names kept, then it starts', as
   await expect(you(page)).toHaveValue('zz Mike');
   await expect(buddy(page)).toHaveValue('zz Dave');
   await go(page).click();
-  expect(teamsOf(await saved(page))).toEqual(['zz Mike', 'zz Dave']);
+  expect(teamsOf(await saved(page))).toEqual(['zz Mike', 'zz Dave'].sort());
 });
 
 test('N6 a double tap starts one round', async ({ page }) => {
@@ -299,6 +300,11 @@ test('N12 a booked Crew starts here, more than four, and a refresh keeps its pla
 });
 
 test('N13 a booked trip: teams that don’t add up are caught before anything is sent', async ({ page }) => {
+  // Booked and started without the server: 20 groups a day may start at once,
+  // and trip.spec.mjs plays real trips with teams.
+  let sent;
+  await page.route('**/api/public/lead', (r) => r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ok: true, start_token: 'zz'.repeat(16), plan: 'trip' }) }));
+  await page.route('**/api/public/start-round', (r) => { sent = r.request().postDataJSON(); return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'zz not today' }) }); });
   await book(page, 'trip', 'starttrip');
   for (let i = 1; i <= 5; i++) {
     if (i > 2) await page.getByRole('button', { name: 'Add a player' }).click();
@@ -311,11 +317,12 @@ test('N13 a booked trip: teams that don’t add up are caught before anything is
   await expect(page.locator('#teams-err')).toHaveCount(0);
   await go(page).click();
   await expect(page.locator('#teams-err')).toContainText('last team would have one player');
+  expect(sent).toBeUndefined();
   await page.getByRole('button', { name: 'Add a player' }).click();
   await page.keyboard.type('zz T6');
   await go(page).click();
-  const c = await saved(page);
-  expect(c.teams.map((t) => t.players)).toEqual([['zz T1', 'zz T2'], ['zz T3', 'zz T4'], ['zz T5', 'zz T6']]);
+  await expect(page.getByRole('alert')).toContainText('zz not today');
+  expect([sent.team_size, sent.players.length, sent.held_token]).toEqual([2, 6, 'zz'.repeat(16)]);
   await expect(page.locator('main')).not.toContainText(/foursome|upgrade|season|72 hours/i);
 });
 
@@ -332,7 +339,7 @@ test('N14 a used booking link says so and still lets them play', async ({ page }
   await page.getByRole('button', { name: 'Start a free round instead' }).click();
   await expect(you(page)).toHaveValue('zz Mike');
   await go(page).click();
-  expect(teamsOf(await saved(page))).toEqual(['zz Mike', 'zz Dave']);
+  expect(teamsOf(await saved(page))).toEqual(['zz Mike', 'zz Dave'].sort());
   await expect(page.locator('main')).toContainText('72 hours after the last score');
 });
 

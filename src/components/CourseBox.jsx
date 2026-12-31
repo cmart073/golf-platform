@@ -12,7 +12,7 @@ export default function CourseBox({ value, onType, picked, onPick }) {
     if (picked || q.length < 3) { setFound(null); return undefined; }
     const t = setTimeout(async () => {
       let list = null;
-      try { list = (await api.searchCourses(q)).courses || []; } catch { /* no answer: the name still counts */ }
+      try { list = (await api.findSavedCourses(q)).courses || []; } catch { /* no answer: the name still counts */ }
       if (latest.current === q) setFound(list && { q, list });
     }, 350);
     return () => clearTimeout(t);
