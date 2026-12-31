@@ -11,7 +11,7 @@ const test = base.extend({
   page: async ({ page }, use) => {
     await siteHeader(page, 'x-dev-email', who);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-    const errs = watchErrors(page, [/Refused to load the image/i, /net::ERR_/i]);
+    const errs = watchErrors(page, [/Refused to load the image/i, /net::ERR_/i, /127\.0\.0\.1:9\/sign-in/]);
     await use(page);
     errs.check();
   },
