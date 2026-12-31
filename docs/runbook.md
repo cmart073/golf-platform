@@ -4,7 +4,7 @@ From a booking request to a live, paid customer, and what to do on event day.
 Every booking request on the admin home has an **Onboarding** checklist with
 the same 8 steps; tick each one as you go.
 
-Prices below match the home and booking pages. If they change, `npm test` fails
+Prices below match the home page. If the home page changes, `npm test` fails
 until this page matches (tests/onboarding.test.mjs).
 
 ## 1. Booking to live, by plan

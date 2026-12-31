@@ -76,7 +76,7 @@ assert.ok(!/plan=\$\{encodeURIComponent\(err\.upgradePlan/.test(note));
 // Home page: group plan cards never sell scrambles or shotgun outings, and
 // the groups section says where those live.
 const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
-const groupBlock = landing.slice(landing.indexOf('const GROUP_PLANS'), landing.indexOf('const FAQ'));
+const groupBlock = landing.slice(landing.indexOf('const GROUP_PLANS'), landing.indexOf('const PLAN_OPTIONS'));
 assert.ok(groupBlock.length > 100, 'found the group plan cards');
 assert.ok(!/shotgun/i.test(groupBlock), 'group cards name no shotgun');
 assert.ok(!/(?<!2-person )scramble/i.test(groupBlock), 'group cards name no scramble');
