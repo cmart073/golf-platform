@@ -442,12 +442,19 @@ function BookingForm() {
 export default function Landing() {
   // A link to one part of this page (/?plan=outing#book, /#pricing from the
   // start page's menu). The browser's own jump runs before React has drawn
-  // the page, so it lands on the hero; scroll once here.
+  // the page, so it lands on the hero; scroll here. Once more when the fonts
+  // are in: they change the height of everything above. Never after they have
+  // started to scroll themselves.
   useEffect(() => {
     const part = window.location.hash.slice(1);
     if (!part) return;
-    const id = requestAnimationFrame(() => document.getElementById(part)?.scrollIntoView());
-    return () => cancelAnimationFrame(id);
+    const theirs = ['wheel', 'touchstart', 'keydown'];
+    let mine = true;
+    const stop = () => { mine = false; };
+    const go = () => { if (mine) document.getElementById(part)?.scrollIntoView(); };
+    theirs.forEach((n) => window.addEventListener(n, stop, { once: true, passive: true }));
+    const id = requestAnimationFrame(() => { go(); document.fonts?.ready.then(go); });
+    return () => { stop(); cancelAnimationFrame(id); theirs.forEach((n) => window.removeEventListener(n, stop)); };
   }, []);
 
   return (

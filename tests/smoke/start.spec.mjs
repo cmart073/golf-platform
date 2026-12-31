@@ -395,8 +395,17 @@ test('N17 the page has its own name for search and for a texted link', async ({ 
 });
 
 test('N18 a section link from another page lands on that section', async ({ page }) => {
-  await page.goto('/#pricing');
-  await expect(page.locator('#pricing')).toBeInViewport();
+  // Five loads: the fonts arrive after the first jump and move the page, more
+  // often than not.
+  for (let i = 0; i < 5; i++) {
+    await page.goto('about:blank');
+    await page.goto('/#pricing');
+    await expect(page.locator('#pricing')).toBeInViewport();
+    await page.waitForFunction(() => document.fonts.status === 'loaded');
+    await page.waitForTimeout(400);
+    const top = await page.evaluate(() => document.getElementById('pricing').getBoundingClientRect().top);
+    expect(Math.abs(top), `load ${i}`).toBeLessThan(110);
+  }
 });
 
 // ── What Test Guy found (Dec 30), each as a golfer meets it ──
@@ -412,6 +421,7 @@ test('N19 a picked course, and pars typed by hand, are still there after a look 
   const look = async () => {
     await page.getByRole('main').getByRole('link', { name: 'Terms' }).click();
     await expect(page).toHaveURL(/\/terms$/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Terms'); // really there, not only the address
     await page.goBack();
     await expect(you(page)).toHaveValue('zz Mike');
   };
