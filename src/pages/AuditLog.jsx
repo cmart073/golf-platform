@@ -54,10 +54,6 @@ function describeChange(entry) {
   if (t === 'team' && entry.action === 'unlock') {
     return 'Team scorecard unlocked';
   }
-  if (t === 'team' && entry.action === 'delete') {
-    const n = entry.before?.scores || 0;
-    return `${entry.before?.team_name || 'Team'} deleted${entry.before?.players?.length ? ` (${entry.before.players.join(', ')})` : ''}, with ${n} hole score${n === 1 ? '' : 's'}`;
-  }
   return `${ACTION_LABELS[entry.action] || entry.action} ${t}`;
 }
 
