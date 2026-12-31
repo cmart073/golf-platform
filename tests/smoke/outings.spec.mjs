@@ -87,6 +87,42 @@ test('O3 Back goes to step 1 with everything still there; a link straight to ste
   await expect(page.getByLabel('What’s your outing called?')).toHaveValue('zz Cup');
 });
 
+test('O11 after a reload on step 2 they can type step 1 again, letter by letter', async ({ page }) => {
+  for (const [plan, box] of [['outing', 'What\u2019s your outing called?'], ['season', 'Course name']]) {
+    await page.goto(`/book?plan=${plan}`);
+    await page.getByLabel(box).fill('zz First');
+    await next(page).click();
+    await expect(page.getByText('Step 2 of 2')).toBeVisible();
+    await page.reload();
+    await page.getByLabel(box).click();
+    await page.keyboard.type('zz Bend', { delay: 30 });
+    await expect(page.getByLabel(box)).toHaveValue('zz Bend');
+    await expect(page.getByText('Step 1 of 2')).toBeVisible();
+  }
+});
+
+test('O13 what they sent fits a small phone, however long', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route('**/api/public/lead', (r) => r.fulfill({ status: 201, contentType: 'application/json', body: '{"ok":true}' }));
+  await page.goto('/book?plan=unsure');
+  await page.getByLabel('Your name').fill('W'.repeat(80));
+  await page.getByLabel('Email').fill(`${'w'.repeat(100)}@example.com`);
+  await send(page).click();
+  await expect(sent(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('O12 a request the site didn\u2019t save never says "Got it"', async ({ page }) => {
+  await page.route('**/api/public/lead', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"duplicate":true}' }));
+  await page.goto('/book?plan=unsure');
+  await page.getByLabel('Your name').fill('zz Pat');
+  await page.getByLabel('Email').fill(`zz-smoke-dup-${RUN}@example.com`);
+  await send(page).click();
+  await expect(page.getByRole('alert')).toContainText('wasn\u2019t saved');
+  await expect(sent(page)).toHaveCount(0);
+  await expect(page.getByLabel('Your name')).toHaveValue('zz Pat');
+});
+
 test('O4 no signal and a full site: it says so and keeps every word', async ({ page }) => {
   await page.goto('/book?plan=outing');
   await page.getByLabel('What’s your outing called?').fill('zz Cup');
