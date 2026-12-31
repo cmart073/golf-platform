@@ -9,6 +9,7 @@ test.beforeAll(checkServer);
 
 const card = (page) => page.getByRole('region', { name: 'Practice hole' });
 const board = (page) => card(page).locator('.s-lb > li');
+const said = (page) => card(page).locator('p[role="status"]');
 const match = (page) => card(page).locator('.s-facts');
 
 test('P1 the practice hole keeps score, the match and the skins, and sends nothing', async ({ page }) => {
@@ -25,18 +26,18 @@ test('P1 the practice hole keeps score, the match and the skins, and sends nothi
   await expect(match(page)).toContainText('Mike 1 UP thru 6');
   await page.getByRole('button', { name: 'One less for Mike' }).click();
   await page.getByRole('button', { name: 'Save hole 7' }).click();
-  await expect(card(page).getByRole('status')).toHaveText('Mike takes hole 7 and 2 skins.');
+  await expect(said(page)).toHaveText('Mike takes hole 7 and 2 skins.');
   await expect(match(page)).toContainText('Mike 2 UP thru 7');
   await expect(match(page)).toContainText('Mike 5, Dave 2');
   await expect(board(page).nth(0)).toContainText(/Mike.*\+1/);
   await expect(board(page).nth(1)).toContainText(/Dave.*\+3/);
   // Hole 8, par 3: tied, the skin rides.
   await page.getByRole('button', { name: 'Save hole 8' }).click();
-  await expect(card(page).getByRole('status')).toHaveText('Hole 8 is halved. The skin rides on the next one.');
+  await expect(said(page)).toHaveText('Hole 8 is halved. The skin rides on the next one.');
   // Hole 9, par 5: Dave birdies, two skins.
   await page.getByRole('button', { name: 'One less for Dave' }).click();
   await page.getByRole('button', { name: 'Save hole 9' }).click();
-  await expect(card(page).getByRole('status')).toHaveText('Dave takes hole 9 and 2 skins.');
+  await expect(said(page)).toHaveText('Dave takes hole 9 and 2 skins.');
   await expect(match(page)).toContainText('Mike 1 UP thru 9');
   await expect(card(page)).toContainText('That’s the whole job');
   expect(sent, 'nothing sent').toEqual([]);
@@ -80,7 +81,7 @@ test('P4 three doors, and every link on the page goes somewhere', async ({ page,
   for (const href of hrefs) {
     if (href.startsWith('mailto:')) continue;
     const [path, part] = href.split('#');
-    if (part) { expect(await page.locator(`[id="${part}"]`).count(), href).toBe(1); continue; }
+    if (part) { await page.goto(path || '/'); expect(await page.locator(`[id="${part}"]`).count(), href).toBe(1); continue; }
     const html = await request.get(path || '/');
     expect(html.status(), href).toBe(200);
     await page.goto(path || '/');
