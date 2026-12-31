@@ -1,4 +1,3 @@
-import { publicOrigin } from '../../area.js';
 import { bookLink } from '../../lib/startLinks.js';
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api';
@@ -72,7 +71,7 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
         </div>
       )}
       {locked ? (
-        <div className="plan-lock">Sponsor logos come with the Outing plan. You're on {planName}. <a href={publicOrigin() + bookLink('outing')}>Book an Outing</a></div>
+        <div className="plan-lock">Sponsor logos come with the Outing plan. You're on {planName}. <a href={bookLink('outing')}>Book an Outing</a></div>
       ) : (
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ flex: '2 1 200px' }}>

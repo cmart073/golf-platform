@@ -69,7 +69,7 @@ test('P3 the made-up names never turn up in a real round', async ({ page }) => {
 
 test('P4 three doors, and every link on the page goes somewhere', async ({ page, request }) => {
   await page.goto('/');
-  for (const [door, there] of [['A round with my group', '/golf-groups'], ['An outing I’m running', '/outings'], ['A season at our course', '/courses']]) {
+  for (const [door, there] of [['A round with my group', '/golf-groups'], ['An outing I’m running', '/outings'], ['A season at our course', '#pricing']]) {
     await page.goto('/');
     await page.getByRole('link', { name: new RegExp(`^${door}`) }).click();
     if (there[0] === '#') await expect(page.locator(there)).toBeInViewport();
@@ -81,11 +81,11 @@ test('P4 three doors, and every link on the page goes somewhere', async ({ page,
   for (const href of hrefs) {
     if (href.startsWith('mailto:')) continue;
     const [path, part] = href.split('#');
-    if (part) { await page.goto(path || "/"); await expect(page.locator(`[id="${part}"]`), href).toHaveCount(1); continue; }
+    if (part) { await page.goto(path || '/'); expect(await page.locator(`[id="${part}"]`).count(), href).toBe(1); continue; }
     const html = await request.get(path || '/');
     expect(html.status(), href).toBe(200);
     await page.goto(path || '/');
-    await expect(page.getByText(/can.t find that page/i), href).toHaveCount(0);
+    await expect(page.getByText(/couldn.t find that page|Page not found/i), href).toHaveCount(0);
   }
 });
 
@@ -125,11 +125,10 @@ for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
 
 test('P7 the prices on the doors are the prices on the plans', async ({ page }) => {
   await page.goto('/');
-  const doors = [await page.getByRole('link', { name: /^An outing/ }).innerText(), await page.getByRole('link', { name: /^A season/ }).innerText()];
-  await page.goto('/pricing');
-  const price = async (n) => (await page.locator('.s-lines').nth(1).locator('summary').nth(n).locator('em').innerText()).match(/\$[\d,]+/)[0];
-  expect(doors[0]).toContain(await price(0));
-  expect(doors[1]).toContain(await price(2));
+  const outing = page.locator('.lp-price', { has: page.getByRole('heading', { name: 'Outing', exact: true }) });
+  await expect(page.getByRole('link', { name: /^An outing/ })).toContainText((await outing.locator('.lp-price-amt').innerText()).match(/\$\d+/)[0]);
+  const season = page.locator('.lp-price', { has: page.getByRole('heading', { name: 'Course Season' }) });
+  await expect(page.getByRole('link', { name: /^A season/ })).toContainText((await season.locator('.lp-price-amt').innerText()).match(/\$[\d,]+/)[0]);
 });
 
 test('P8 keyboard only: score a hole and start', async ({ page }) => {
@@ -149,74 +148,7 @@ test('P9 every word can be read against what is behind it', async ({ page }) => 
     await expect(page.locator('h1')).toBeVisible();
     expect(await unreadable(page), path).toEqual([]);
   }
-});
-
-// ── What Test Guy found (Dec 30) ──
-const first = (page) => card(page).getByLabel('First player\u2019s name');
-const second = (page) => card(page).getByLabel('Second player\u2019s name');
-
-test('P10 names typed in the practice hole come along from every way to start on the page', async ({ page }) => {
-  await page.goto('/');
-  await expect(card(page)).toBeVisible();
-  const count = await page.locator('a[href^="/start"]').count();
-  const lost = []; let tried = 0;
-  for (let i = 0; i < count; i++) {
-    await page.goto('about:blank');
-    await page.goto('/');
-    await first(page).fill('zz Al');
-    await second(page).fill('zz Bo');
-    const a = page.locator('a[href^="/start"]').nth(i);
-    if (!(await a.isVisible())) continue;
-    const label = await a.innerText();
-    tried += 1;
-    await a.click();
-    await expect(page.getByLabel('You', { exact: true })).toBeVisible();
-    const got = [await page.getByLabel('You', { exact: true }).inputValue(), await page.getByLabel('Your buddy', { exact: true }).inputValue()];
-    if (got.join() !== 'zz Al,zz Bo') lost.push(`${i} ${label}: ${got}`);
-  }
-  expect(tried).toBeGreaterThan(2);
-  expect(lost).toEqual([]);
-});
-
-test('P11 back home, other names typed: the newest names count', async ({ page }) => {
-  const start = page.locator('.s-bar').getByRole('link', { name: 'Start a free round' });
-  await page.goto('/');
-  await first(page).fill('zz Al');
-  await second(page).fill('zz Bo');
-  await start.click();
-  await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Al');
-  await page.goBack();
-  await first(page).fill('zz Cy');
-  await second(page).fill('zz Di');
-  await start.click();
-  await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Cy');
-  await expect(page.getByLabel('Your buddy', { exact: true })).toHaveValue('zz Di');
-  // A name changed on the form itself stays when nothing new is typed here.
-  await page.getByLabel('You', { exact: true }).fill('zz Ed');
-  await page.goBack();
-  await expect(card(page)).toBeVisible();
-  await start.click();
-  await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Ed');
-});
-
-test('P12 a double tap saves one hole', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Save hole 7' }).dblclick();
-  await page.waitForTimeout(600);
-  await expect(page.getByRole('button', { name: 'Save hole 8' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save hole 8' }).tap();
-  await page.getByRole('button', { name: 'Save hole 9' }).tap();
-  await expect(page.getByRole('button', { name: 'Save hole 9' })).toBeVisible();
-});
-
-test('P13 a saved round the page can\u2019t read never stops it from drawing', async ({ page }) => {
-  const errs = watchErrors(page);
-  await page.goto('/');
-  for (const players of ['zz Mike', 7, null, {}]) {
-    await page.evaluate((x) => localStorage.setItem('fl-free-round', JSON.stringify({ scorer_url: `/match/${'A'.repeat(32)}`, players: x, saved_at: Date.now() })), players);
-    await page.reload();
-    await expect(page.getByRole('link', { name: 'Keep scoring' })).toBeVisible();
-    await expect(card(page)).toBeVisible();
-  }
-  errs.check();
+  // The buttons under the older plan cards sit on a card, not on a fade.
+  await page.goto('/#groups');
+  await expect(page.locator('#groups .lp-btn-primary').first()).toHaveCSS('color', 'rgb(246, 241, 231)');
 });

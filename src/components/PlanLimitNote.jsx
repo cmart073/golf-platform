@@ -1,4 +1,3 @@
-import { publicOrigin } from '../area.js';
 import { bookLink } from '../lib/startLinks.js';
 import React, { useState } from 'react';
 import { CONTACT_EMAIL } from '../lib/contact.js';
@@ -13,7 +12,7 @@ import UpgradeRequest from './UpgradeRequest.jsx';
 // hears that Course Season covers every event at the course.
 export function limitLink(err) {
   if (!err) return null;
-  if (err.bookPlan) return { href: publicOrigin() + bookLink(encodeURIComponent(err.bookPlan)), label: err.groupPlan ? 'Book an Outing' : 'Book another outing' };
+  if (err.bookPlan) return { href: bookLink(encodeURIComponent(err.bookPlan)), label: err.groupPlan ? 'Book an Outing' : 'Book another outing' };
   if (err.renew) return { href: `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Renew Course Season')}`, label: 'Renew Course Season' };
   return null;
 }
@@ -39,7 +38,7 @@ export default function PlanLimitNote({ error, className = 'wiz-issues err', sty
         {up && (orgId
           ? <> <button type="button" className="btn btn-secondary btn-sm plan-up-btn" onClick={() => setAsking(true)}>Ask to move up</button></>
           : <> <a href={moveUpMailto(up, orgName)}>Ask to move up</a></>)}
-        {error.seasonLink && <div className="plan-season-line">{SEASON_LINE} <a href={publicOrigin() + bookLink('season')}>See Course Season</a></div>}
+        {error.seasonLink && <div className="plan-season-line">{SEASON_LINE} <a href={bookLink('season')}>See Course Season</a></div>}
       </div>
       {asking && orgId && (
         <UpgradeRequest

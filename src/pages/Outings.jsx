@@ -30,7 +30,7 @@ const ASKED = [
 export default function Outings() {
   usePageTitle(PAGE_META['/outings'].title);
   const [event, setEvent] = useState(() => { const b = readBooking(); return { name: b.organization, color: b.color }; });
-  const put = (patch) => { const next = { ...event, ...patch }; next.color ||= TV_COLORS[0][0]; /* the one the board shows */ setEvent(next); carryEvent(next); };
+  const put = (patch) => { const next = { ...event, ...patch }; setEvent(next); carryEvent(next); };
   const outing = planOf('outing');
   const ask = <Link className="s-b" to={bookLink('outing')}>Ask for our date</Link>;
   return (
@@ -60,8 +60,7 @@ export default function Outings() {
 
       <section className="s-sec s-white">
         <div className="s-in s-split is-top">
-          <div className="s-head"><h2 className="s-h2">How it goes</h2><p className="s-sub">No app for anyone. Each team scans one card and taps in one score per hole.</p>
-            <p><Link className="s-b s-o" to="/sample">Open a sample board</Link></p></div>
+          <div className="s-head"><h2 className="s-h2">How it goes</h2><p className="s-sub">No app for anyone. Each team scans one card and taps in one score per hole.</p></div>
           <ol className="s-time">
             <li><h3>You ask for your date</h3><p>I write back within one business day.</p></li>
             <li><h3>We set it up</h3><p>I load the teams and get your scorecards ready. The invoice is due before event day.</p></li>

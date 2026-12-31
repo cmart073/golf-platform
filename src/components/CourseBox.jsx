@@ -8,30 +8,20 @@ export default function CourseBox({ value, onType, picked, onPick }) {
   const latest = useRef('');
   const q = value.trim();
   latest.current = q;
-  const wait = useRef(0);
-  const look = async () => {
-    clearTimeout(wait.current);
-    let list = null;
-    try { list = (await api.findSavedCourses(q)).courses || []; } catch { /* no answer: the name still counts */ }
-    if (latest.current === q) setFound(list && { q, list });
-  };
   useEffect(() => {
     if (picked || q.length < 3) { setFound(null); return undefined; }
-    wait.current = setTimeout(look, 350);
-    return () => clearTimeout(wait.current);
-  }, [q, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Enter (Go on a phone's keyboard) looks for the course. It never starts
-  // the round from here.
-  const onKey = (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    if (!picked && q.length >= 3 && found?.q !== q) look();
-  };
+    const t = setTimeout(async () => {
+      let list = null;
+      try { list = (await api.findSavedCourses(q)).courses || []; } catch { /* no answer: the name still counts */ }
+      if (latest.current === q) setFound(list && { q, list });
+    }, 350);
+    return () => clearTimeout(t);
+  }, [q, picked]);
   const list = !picked && found?.q === q ? found.list : null;
   return (
     <div className="s-f">
       <label htmlFor="course">Course <i>(optional)</i></label>
-      <input id="course" value={value} onChange={(e) => onType(e.target.value)} onKeyDown={onKey} maxLength={80} autoComplete="off" enterKeyHint="search" placeholder="Start typing the name" aria-describedby="course-note" />
+      <input id="course" value={value} onChange={(e) => onType(e.target.value)} maxLength={80} autoComplete="off" placeholder="Start typing the name" aria-describedby="course-note" />
       {list?.length > 0 && (
         <ul className="s-hits">
           {list.map((c) => (

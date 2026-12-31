@@ -14,7 +14,7 @@ export function Pick({ legend, name, value, onChange, options, error }) {
       <legend>{legend}</legend>
       <div>
         {options.map(([v, label, off]) => (
-          <label key={v} className={`s-chip${value === v ? ' is-on' : ''}${off ? ' is-off' : ''}`}><input type="radio" name={name} value={v} checked={value === v} disabled={!!off} onChange={() => onChange(v)} />{label}</label>
+          <label key={v} className="s-chip"><input type="radio" name={name} value={v} checked={value === v} disabled={!!off} onChange={() => onChange(v)} />{label}</label>
         ))}
       </div>
       <Err id={name} text={error} />

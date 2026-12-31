@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { findRound } from '../lib/findRound.js';
-import { savedFreeRound } from '../lib/freeRound';
+import { api } from '../api';
+import { savedFreeRound, saveFreeRound, parseScorecardLink } from '../lib/freeRound';
 import { START_PATH } from '../lib/startLinks.js';
 import '../styles/season.css';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -25,12 +25,22 @@ export default function Login() {
     e.preventDefault();
     setError('');
     setNoRound(null);
+    const link = parseScorecardLink(code);
+    if (link) { navigate(link); return; }
+    if (!code.trim()) { setError('Type your group code, or paste your scorecard link.'); return; }
     setBusy(true);
-    const r = await findRound(code);
-    setBusy(false);
-    if (r.to) navigate(r.to);
-    else if (r.noRound) setNoRound(r.noRound);
-    else setError(r.error);
+    try {
+      const r = await api.groupLogin(code);
+      if (!r.scorer_url) { setNoRound({ group: r.group, season_url: r.season_url }); return; }
+      // FL-86: this phone may have played with another group before; its
+      // code, names and board must not show on this one's card.
+      saveFreeRound({ scorer_url: r.scorer_url, season_url: r.season_url, group: r.group, group_code: code.trim(), leaderboard_url: undefined, players: undefined });
+      navigate(r.scorer_url);
+    } catch (ex) {
+      setError(ex.message || "We couldn't find that code.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

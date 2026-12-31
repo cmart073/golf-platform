@@ -11,7 +11,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 import { clearHeldStart } from '../lib/heldStart';
-import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
+import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody } from '../lib/startCheck.js';
 import { keepDraft, readDraft } from '../lib/startDraft.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
@@ -22,19 +22,16 @@ const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
 const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
 const inMore = (key) => key === 'strokes'; // this box sits in the closed part
 
-// typed: the pars typed by hand, or null for the standard card.
-function Pars({ typed, holes, onChange }) {
-  const pars = (typed || STANDARD_PARS).slice(0, holes);
-  const editing = !!typed;
+function Pars({ pars, setPars, editing, setEditing }) {
   return (
     <div className="s-f">
       <span>Par {pars.reduce((a, b) => a + b, 0)} card{editing ? '' : ', a standard layout'}.{' '}
-        <button type="button" className="s-t" onClick={() => onChange(editing ? null : STANDARD_PARS)}>{editing ? 'Use the standard card' : 'Type in your course\u2019s pars'}</button></span>
+        <button type="button" className="s-t" onClick={() => setEditing(!editing)}>{editing ? 'Use the standard card' : 'Type in your course\u2019s pars'}</button></span>
       {editing && (
         <div className="s-pars">
           {pars.map((p, i) => (
             <label key={i}>{i + 1}
-              <select aria-label={`Hole ${i + 1} par`} value={p} onChange={(e) => onChange(typed.map((x, j) => (j === i ? Number(e.target.value) : x)))}>
+              <select aria-label={`Hole ${i + 1} par`} value={p} onChange={(e) => setPars((all) => all.map((x, j) => (j === i ? Number(e.target.value) : x)))}>
                 {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
@@ -62,9 +59,11 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
   const isTrip = !!heldToken && heldPlan === 'trip';
   const plan = heldToken ? `Your ${planName || 'plan'}` : 'Free';
   const [form, setForm] = useState(firstForm);
+  const [course, setCourse] = useState(null);
+  const [pars, setPars] = useState(STANDARD_PARS);
+  const [editPars, setEditPars] = useState(false);
   const [custom, setCustom] = useState(false); // "Other" strokes
-  // Open when they come back to something they put in it.
-  const [moreOpen, setMoreOpen] = useState(() => usesMore(form));
+  const [moreOpen, setMoreOpen] = useState(false);
   const [errors, setErrors] = useState({});
   const [trouble, setTrouble] = useState(null); // { text, gone } from the server
   const [sending, setSending] = useState(false);
@@ -86,6 +85,11 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
   };
   const putName = (i, v) => put({ players: form.players.map((x, j) => (j === i ? v : x)) }, `p${i}`, 'teams', 'strokes');
   const addPlayer = () => { focusName.current = form.players.length; put({ players: [...form.players, ''] }, 'teams'); };
+  const pickCourse = (c) => {
+    setCourse(c);
+    if (c) put({ course: c.name, ...(c.holes === 9 ? { holes: '9' } : {}) });
+  };
+
   const shape = shapeOf(form, { isTrip });
   const names = named(form.players);
   const holes = form.holes === '9' ? 9 : 18;
@@ -121,9 +125,8 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     setErrors({});
     busy.current = true;
     setSending(true);
-    const offline = navigator.onLine === false;
     try {
-      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken }));
+      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken, course, pars: editPars ? pars : null }));
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       clearHeldStart();
       saveFreeRound(r);
@@ -132,7 +135,8 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     } catch (ex) {
       // FL-77: a used or expired link is gone for good; stop showing it.
       if (ex?.status === 410) clearHeldStart();
-      setTrouble({ text: startTrouble(ex, { offline, held: !!heldToken }), gone: ex?.status === 410 });
+      const text = !ex?.status && ex?.name === 'TypeError' ? 'No signal, so nothing was sent. Try again when you have a bar.' : ex?.message || 'Something went wrong. Please try again.';
+      setTrouble({ text, gone: ex?.status === 410 });
       busy.current = false;
       setSending(false);
     }
@@ -169,10 +173,10 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
       <details className="s-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
         <summary>Course, holes, strokes and group name</summary>
         <div className="s-form">
-          <CourseBox value={form.course} onType={(v) => put({ ...(form.picked ? withCourse(form, null) : {}), course: v })} picked={form.picked} onPick={(c) => put(withCourse(form, c))} />
+          <CourseBox value={form.course} onType={(v) => { setCourse(null); put({ course: v }); }} picked={course} onPick={pickCourse} />
           <Pick legend="Holes" name="holes" value={form.holes} onChange={(v) => put({ holes: v })}
-            options={[['18', '18', form.picked?.holes === 9], ['9', '9']]} />
-          {!form.picked && <Pars typed={form.pars} holes={holes} onChange={(p) => put({ pars: p })} />}
+            options={[['18', '18', course?.holes === 9], ['9', '9']]} />
+          {!course && <Pars pars={pars.slice(0, holes)} setPars={setPars} editing={editPars} setEditing={setEditPars} />}
           {!shape.teams && (
             <div className="s-form">
               <Pick legend="Give someone strokes?" name="strokes" value={other ? 'other' : String(strokes)} onChange={pickStrokes}

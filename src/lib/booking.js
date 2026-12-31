@@ -3,7 +3,6 @@
 // (functions/api/public/lead.js) have the last word. Prices come from
 // functions/_season.js and functions/_pricing.js only.
 import { GROUP_PLANS } from '../../functions/_season.js';
-import { startTrouble } from './startCheck.js';
 import { FOUNDING, foundingOpen, cleanEin, nonprofitPrice } from '../../functions/_pricing.js';
 
 const usd = (n) => `$${n.toLocaleString('en-US')}`;
@@ -123,14 +122,4 @@ export function sentRows(form, id, now = new Date()) {
     ['Nonprofit', b.nonprofit ? (b.ein ? `Yes, EIN ${b.ein}` : 'Yes, letter to follow') : ''],
     ['Your name', b.name], ['Email', b.email], ['Phone', b.phone], ['Note', b.notes],
   ].filter(([k, v]) => k && String(v ?? '').trim());
-}
-
-// Why a booking didn't go through. The answer can get lost after the request
-// arrived, so "nothing was sent" is only said when the phone was offline.
-export function bookingTrouble(ex, { offline = false, plays = false } = {}) {
-  const lost = !offline && !ex?.status && ex?.name === 'TypeError';
-  // Their link to start came with that answer; a second one isn't given out.
-  if (lost && plays) return 'The signal dropped before we heard back, so your booking may have reached us already. Try again when you have a bar. If it says you may already have a group, write to me and I\u2019ll get you started.';
-  if (lost) return 'The signal dropped before we heard back, so your request may have reached us already. Try again when you have a bar; twice does no harm.';
-  return startTrouble(ex, { offline });
 }
