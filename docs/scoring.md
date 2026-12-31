@@ -91,7 +91,7 @@ Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `fu
 - A score typed over one that hasn't been sent takes that one along (`before`), with its own time and id, so Undo can give it back.
 - An Undo is no score. Its time is the tap's with a minus, and it carries the tap's id. The page from before FL-93 sends only the time; the server then takes back the tap of that time and nothing else.
 - The same number tapped twice is one score, and one Undo.
-- Best ball: the team score is worked out again after every save. A team score the organizer typed after the newest player score stands. With too few players left to count, the organizer's comes back, and one that only the players made goes away. A team score can be 20 at most: if an Undo makes the players' own come to more (12 and 12, best 2), the team score stays as it was.
+- Best ball: the team score is worked out again after every save. A team score the organizer typed after the newest player score stands. With too few players left to count, the organizer's comes back, and one that only the players made goes away.
 
 | What happened | An Undo of the last tap leaves |
 |---|---|

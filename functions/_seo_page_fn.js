@@ -1,9 +1,9 @@
-// FL-71: puts a page's own title, description and canonical link into
+// FL-71: puts a search page's own title, description and canonical link into
 // the served index.html, so the page reads right before any script runs.
-import { PAGE_META } from './_seo_pages.js';
+import { SEO_PAGES } from './_seo_pages.js';
 
 export async function withSeoPage(context, path) {
-  const page = PAGE_META[path];
+  const page = SEO_PAGES[path];
   const res = await context.next();
   const type = res.headers.get('Content-Type') || '';
   if (!page || !res.ok || !type.includes('text/html')) return res;

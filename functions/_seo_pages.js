@@ -59,14 +59,3 @@ export const SEO_PAGES = {
 };
 
 export const SEO_PATHS = Object.keys(SEO_PAGES);
-
-// FL-94: every page whose served HTML gets its own title and description.
-// The search pages above, plus pages that have their own React page.
-export const START_TITLE = 'Start a free round';
-export const PAGE_META = {
-  ...SEO_PAGES,
-  '/start': {
-    title: START_TITLE,
-    description: 'Type two names and your round is live on every phone: match play or stroke play, with skins if you like. Free for up to 4 players. No app, no email, no card.',
-  },
-};

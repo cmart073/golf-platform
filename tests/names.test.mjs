@@ -97,7 +97,7 @@ t('Terms and Privacy carry the organizer promise and removal line', () => {
 
 t('agree line under Free start, booking form and wizard', () => {
   assert.match(read('src/components/AgreeLine.jsx'), /By continuing you agree to the <Doc to="\/terms">Terms<\/Doc> and <Doc to="\/privacy">Privacy policy<\/Doc>\./);
-  assert.match(read('src/components/FreeStart.jsx'), /<AgreeLine /);
+  assert.match(read('src/components/FreeStart.jsx'), /<AgreeLine \/>/);
   assert.match(read('src/pages/Landing.jsx'), /<AgreeLine \/>/);
   assert.match(read('src/pages/EventWizard.jsx'), /<AgreeLine /);
   assert.doesNotMatch(read('src/components/AgreeLine.jsx'), /type="checkbox"/);

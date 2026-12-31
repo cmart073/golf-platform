@@ -1,0 +1,49 @@
+// FL-101: what the group's page says about its rounds. Pure, so tests can load it.
+import { parText, listNames } from '../eventpage/helpers.js';
+
+export const MAINS = ['stroke_play', 'match_play', 'stableford'];
+const MAIN_FIELD = ['stroke_play', 'stableford', 'skins', 'net_skins', 'nine_points']; // functions/_play_groups.js FIELD_GAMES
+export const GAMES = [
+  ['stroke_play', 'Stroke play'], ['match_play', 'Match play'], ['skins', 'Skins'], ['nassau', 'Nassau'], ['wolf', 'Wolf'],
+  ['stableford', 'Stableford'], ['net_skins', 'Net skins'], ['nine_points', 'Nine points'], ['bingo', 'Bingo Bango Bongo'],
+];
+export const FEW = 5; // shown before "More games"
+
+// Tapping a game: one main game at a time, side games on top.
+export function toggleGame(list, id) {
+  const bbb = ['bingo', 'bango', 'bongo'];
+  const has = list.includes(id);
+  const rest = list.filter((g) => (id === 'bingo' ? !bbb.includes(g) : g !== id));
+  if (has) return rest;
+  return [...(MAINS.includes(id) ? rest.filter((g) => !MAINS.includes(g)) : rest), ...(id === 'bingo' ? bbb : [id])];
+}
+
+// Holes everyone has a score on, as the card itself counts them.
+export const holesIn = (now) => Array.from({ length: now.holes }, (_, i) => i + 1).filter((h) => now.teams.length > 0 && now.teams.every((t) => t.scores[h] != null)).length;
+
+// "Mike leads at +2". Only when total strokes decide it and nobody gets
+// strokes: anything else is worked out on the card, not guessed here.
+export function leaderLine(now) {
+  if (!now.games.includes('stroke_play') || now.teams.some((t) => t.strokes)) return '';
+  const on = now.teams.map((t) => { const h = Object.keys(t.scores); return { name: t.name, n: h.length, v: h.reduce((s, x) => s + t.scores[x] - (now.pars[x] || 4), 0) }; }).filter((t) => t.n);
+  if (on.length < 2) return '';
+  const best = Math.min(...on.map((t) => t.v)); const top = on.filter((t) => t.v === best).map((t) => t.name);
+  const at = parText(best) === 'E' ? 'even' : parText(best);
+  return top.length === 1 ? `${top[0]} leads at ${at}` : `${listNames(top, 3)} are level at ${at}`;
+}
+
+export const wonLine = (r) => (!r?.winners?.length ? 'No winner' : r.winners.length > 1 ? `${listNames(r.winners, 3)} tied` : `${r.winners[0]} won`);
+
+// The groups a long list is split into: fours, and never one player alone.
+export function fours(names) {
+  const out = []; for (let i = 0; i < names.length; i += 4) out.push(names.slice(i, i + 4));
+  if (out.length > 1 && out.at(-1).length === 1) out.at(-2).push(...out.pop());
+  return out;
+}
+export const canSplit = (games) => games.length > 0 && games.every((g) => MAIN_FIELD.includes(g));
+
+const WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+export function splitTitle(groups) {
+  const n = WORDS[groups.length] || groups.length; const sizes = [...new Set(groups.map((g) => g.length))];
+  return sizes.length === 1 ? `${n} groups of ${['', '', 'two', 'three', 'four', 'five'][sizes[0]] || sizes[0]}` : `${n} groups`;
+}

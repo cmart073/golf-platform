@@ -1,6 +1,6 @@
 import { resultLine, shareText } from '../lib/shareResult';
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useCard, savedNote, holdsNote, overruledNote, NEWS_MS } from '../offline/useCard';
 import { holeCell, yourHoleCell, gameCell, wolfCell } from '../offline/card.js';
@@ -14,7 +14,6 @@ import { HoleBar, CardTable, Dock } from '../scorecard/parts';
 import '../scorecard/scorecard.css';
 import { EventRules } from '../components/GameGuide';
 import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
-import { START_AGAIN } from '../lib/startLinks.js';
 import '../styles/season.css';
 import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
 import TripDays, { NextDayLink } from '../components/TripDays';
@@ -573,6 +572,7 @@ export default function MatchScorer() {
   return (
     <div className="ms-page sc-page">
       <header className="sc-top">
+        {groupRound && <Link className="sc-back" to={`/group/${scorerToken}`} aria-label="Your group's page">‹</Link>}
         <div className="sc-top-t">
           <h1 className="ms-event-name">{event.name}</h1>
           <small className="ms-event-meta">
@@ -603,7 +603,7 @@ export default function MatchScorer() {
       )}
       {isNotLive && (
         <div className="locked-banner" style={{ background: 'var(--slate-100)', borderColor: 'var(--slate-200)' }}>
-          {selfServe || trip ? (
+          {groupRound || trip ? (
             <>
               Round hasn't started yet.{' '}
               <button className="btn btn-primary btn-sm" disabled={roundBusy} onClick={() => handleRound('start')}>Start the round</button>
@@ -856,6 +856,7 @@ export default function MatchScorer() {
             <>
               <p><strong>Same time next week?</strong> Rematch starts a new round with the same players, course, pars and games.</p>
               <button className="btn btn-primary" disabled={roundBusy} onClick={() => handleRound('rematch')}>Rematch</button>
+              <p><Link to={`/group/${scorerToken}/start`}>Somebody missing, or another game? Pick who's here</Link></p>
             </>
           )}
           {event.status === 'completed' && canPlayNext && (
@@ -869,7 +870,7 @@ export default function MatchScorer() {
               <p>Playing again? Start a new free round, or upgrade to keep your group, its season and one-tap rematches.</p>
               <p className="ms-upgrade-moment">On Foursome, this round would be on your season table.</p>
               <div className="ms-round-actions">
-                <a className="btn btn-primary" href={START_AGAIN}>Start a new free round</a>
+                <a className="btn btn-primary" href="/?plan=free&again=1#book">Start a new free round</a>
                 {orgSlug && (
                   <button type="button" className="btn btn-secondary ms-locked" onClick={() => setUpgrading(true)}>🔒 Rematch: upgrade to keep your group</button>
                 )}

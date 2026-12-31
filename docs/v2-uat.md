@@ -144,7 +144,14 @@ For each format that supports distributed:
       (existing V1 flow).
 - [ ] Confirm formats that *don't* support distributed (wolf, BBB,
       nassau, match_play, nine_points) actually disable the radio in
-      the wizard and EventDetail.
+      the wizard and the event page (Settings, Games and scoring).
+
+## 12b. The group's page (FL-101)
+
+- [ ] Type a Crew group's code at `/login`: its page opens, with the round that's on first.
+- [ ] Start the next round with one player missing and one new: the right names are on the card.
+- [ ] A pasted scorecard link at `/login` opens that card.
+- [ ] With no signal the group's page still opens and says it's the phone's copy.
 
 ## 13. Regression smoke
 

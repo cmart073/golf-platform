@@ -10,7 +10,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 - **Organizer:** runs events for one organization (a charity outing, a course, a league). Signs in at `/manage` and sees only their own organizations (`org_members`).
 - **Scorer / player:** gets a scorecard link (or scans a QR code). No account. The link itself is the key.
 - **Spectator:** opens the public leaderboard, TV screen or results page. Read only.
-- **Free group:** 2 to 4 friends who start a round themselves at `/start`. No account; they get a scorecard link and can get a group code to come back later. A Free round is deleted 72 hours after its last score.
+- **Free group:** 2 to 4 friends who start a round themselves from the home page. No account; they get a scorecard link and can get a group code to come back later. A Free round is deleted 72 hours after its last score.
 - **Team captain:** on outings, gets a roster link from the organizer to type in player names before the day. Names only, no scoring.
 
 ## The screens
@@ -19,7 +19,9 @@ No app to install: it is a website that works on a phone, and it keeps working o
 | Path | Screen | Who |
 | --- | --- | --- |
 | `/` | Home page: pitch, pricing, booking form, "Start free" round | Everyone |
-| `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/manage` | Golf groups (any group plan), organizers |
+| `/login` | The way in: the round this phone knows, a group code, or a pasted scorecard link. Organizers have their own button to `/manage` | Golf groups (any group plan), organizers |
+| `/group/<link key>` | The group's page: the round that's on, past rounds, season table, code. The key is the group's main scorecard link (FL-101) | Golf groups |
+| `/group/<link key>/start` | Start the next round: who's here, game, course | Crew, League, Foursome |
 | `/score/<link key>` | Team scorecard: one card per team | Players |
 | `/match/<link key>` | Group scorecard: one card for the whole group (match play, wolf, nassau and similar) | Players, Free groups |
 | `/o/<org>/e/<event>` (also `/leaderboard`) | Live leaderboard | Everyone |
