@@ -173,6 +173,7 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 - Every API answer gets strict headers from `functions/_middleware.js` (no framing, no sniffing, no referrer).
 - Pages get theirs from `public/_headers`. Scorecard pages are marked not to be indexed; the signed-in areas are by `functions/_area_gate.js`.
 - The home page, `sw.js` and `/assets/*` are served `no-cache` so a deploy reaches phones straight away (this fixed the Dec 17 unstyled-site incident).
+- The fonts (DM Sans, DM Serif Display) come from our own site: `src/fonts/`, with their free licenses (FL-92). Don't load them from Google again: `public/sw.js` would fetch them under our own security rule, which blocks it, and they'd be gone from the second page on. A phone saves the two a scorecard uses after the card itself; a card never waits for them.
 - API replies are built with the helpers in `functions/_shared.js` (`json`, `err`, `replyWith` for a route-specific `Cache-Control`). Every function must import them; a test fails if a file makes its own copy.
 - The public leaderboard and sponsors replies are also kept in Cloudflare's edge cache (`functions/_edge_cache.js`, FL-37): 5 seconds for the leaderboard, 30 for sponsors, keyed by the path only, so a made-up query string can't force a fresh database read. A 404 or 410 is cached for 5 seconds too. Every reply carries `X-Board-Cache: hit`, `miss` or `off`. This works on fairwayslive.com only; on `*.pages.dev` every reply is a miss.
 

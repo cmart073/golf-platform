@@ -34,6 +34,8 @@ Defined in `functions/_season.js` (`GROUP_PLANS`); feature switches in `function
 | Trip pass | $99 | 24 | no | no | no | no | no | no season table |
 | Full access, Outing, Outing + On-site, Course Season | invoice | no limit | yes | yes | yes | yes | yes | yes |
 
+A Free round has match play, stroke play and skins. Every other group game (Nassau, wolf, nine points, bingo bango bongo) comes with Foursome and up. Pages that name one say so and send people to a plan that has it (FL-92; `FREE_ROUND_GAMES` in `functions/_seo_pages.js`, checked by `tests/smoke/offers.spec.mjs`). Nassau, wolf, match play, nine points and bingo bango bongo need everyone on one card, so they can't run beside an outing where each team has its own card; skins and net skins can.
+
 How the limits work:
 - An organizer who goes past a plan gets a clear "403" message naming the plan and what unlocks it. The owner is never blocked.
 - Player count is distinct players across the event's teams. A change that adds no players (fixing a name) is never blocked.

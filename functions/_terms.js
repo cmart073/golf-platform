@@ -3,7 +3,7 @@
 // quote it, so Chris has a record of which version a customer agreed to when
 // they sent a booking or upgrade request. Change it whenever the legal text
 // changes (tests/legal.test.mjs checks the two stay together).
-export const TERMS_VERSION = 'December 30, 2026';
+export const TERMS_VERSION = 'December 31, 2026';
 
 export function termsLine(version = TERMS_VERSION) {
   return `Sent after seeing "By continuing you agree to the Terms and Privacy policy" (version dated ${version}).`;
