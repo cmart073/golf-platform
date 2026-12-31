@@ -17,8 +17,7 @@ export function parseStrokes(value) {
 }
 
 // scores: [{ team_id, strokes }], teams: [{ id, team_name }].
-// All or nothing: the first bad entry fails the whole hole. strokes null with
-// a typed time beside it clears that player's box (FL-93).
+// All or nothing: the first bad entry fails the whole hole.
 export function validateHoleScores(scores, teams) {
   if (!Array.isArray(scores) || scores.length === 0) {
     return { ok: false, error: 'Enter at least one score' };
@@ -35,9 +34,8 @@ export function validateHoleScores(scores, teams) {
     if (!names.has(s.team_id)) return { ok: false, error: 'Unknown player for this match' };
     if (seen.has(s.team_id)) return { ok: false, error: `${names.get(s.team_id)} has two scores` };
     seen.add(s.team_id);
-    const clears = s.strokes === null && s.typed_at != null;
-    const strokes = clears ? null : parseStrokes(s.strokes);
-    if (!clears && strokes == null) {
+    const strokes = parseStrokes(s.strokes);
+    if (strokes == null) {
       const shown = String(s.strokes ?? '').slice(0, 10) || 'blank';
       return { ok: false, error: `Strokes must be 1 to 20 (${names.get(s.team_id)}: ${shown})` };
     }

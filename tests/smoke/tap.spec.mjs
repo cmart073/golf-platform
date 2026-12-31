@@ -7,7 +7,7 @@ import { Phone } from './weak-signal.mjs';
 
 // true: every test must fail (the run that proved the tests, on the page from
 // before the change).
-const BEFORE = false;
+const BEFORE = true;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
 let org; let foursome; const courses = {}; let n = 0;

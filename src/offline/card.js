@@ -39,24 +39,13 @@ export function setCell(ctx, cell, v, { waiting = false, at = null } = {}) {
   return { ...ctx, scores: put(ctx.scores, c.hole, score) };
 }
 
-// What a box shows now (null: blank).
-export function getCell(ctx, cell) {
-  const c = parseCell(cell);
-  if (c.kind === 'player') return ctx?.player_scores?.[c.hole]?.[c.player] ?? null;
-  if (c.kind !== 'hole') return null;
-  if (ctx?.teams) return ctx.teams.find((t) => t.id === c.team)?.scores?.[c.hole] ?? null;
-  return ctx?.scores?.[c.hole]?.strokes ?? null;
-}
-
 export const isOver = (ctx) => !!(ctx.event?.locked_at || ctx.event?.status === 'completed' || ctx.team?.locked_at);
 
-// The best ball team score once a waiting player score is counted in. A
-// player taken back with too few left takes the team score along.
-function addUp(ctx, hole, at, cells) {
+// The best ball team score once a waiting player score is counted in.
+function addUp(ctx, hole, at) {
   const ps = ctx.player_scores?.[hole] || {};
   const team = teamScoreFromPlayers(Object.values(ps), Number(ctx.event?.balls_counted) || 0);
-  if (team == null && !Object.values(cells).some((c) => c.v == null)) return ctx;
-  return setCell(ctx, holeCell(ctx.team.id, hole), team, { waiting: true, at });
+  return team == null ? ctx : setCell(ctx, holeCell(ctx.team.id, hole), team, { waiting: true, at });
 }
 
 // The card with this phone's waiting taps on it. In a round that is over, a
@@ -74,7 +63,7 @@ export function withWaiting(ctx, rows) {
         shown[cell] = c.t;
         out = setCell(out, cell, c.v, { waiting: true, at: new Date(c.t).toISOString() });
       }
-      if (row.api === 'players') out = addUp(out, row.hole, new Date(row.updated_at).toISOString(), row.cells);
+      if (row.api === 'players') out = addUp(out, row.hole, new Date(row.updated_at).toISOString());
     } else if (row.api === 'mulligan') out = addMulligan(out, row.body);
     else if (row.api === 'press') out = { ...out, presses: [...(out.presses || []), { ...row.body, id: row.body.op_id }] };
   }
@@ -135,7 +124,7 @@ export function overruled({ cells, res }) {
   if (!cells || !res?.cells) return [];
   return Object.entries(cells)
     .filter(([cell, c]) => res.cells[cell] && !same(pick(res.cells[cell].v), pick(c.v)))
-    .map(([cell, c]) => ({ ...parseCell(cell), now: res.cells[cell].v, ...(c.undo ? { undo: true } : {}) }));
+    .map(([cell]) => ({ ...parseCell(cell), now: res.cells[cell].v }));
 }
 const pick = (v) => (v && typeof v === 'object' ? [v.wolf_team_id, v.partner_team_id || null] : v);
 
@@ -200,19 +189,19 @@ export function toRequest(row, cells = row.cells) {
   const group = row.group ? 'match/' : '';
   const at = (p) => `${group}${row.token}/${p}`;
   if (!cells) return { path: at(row.api), body: row.body };
-  const list = Object.entries(cells).map(([cell, c]) => ({ ...parseCell(cell), v: c.v, t: c.t, tap: c.id, undo: c.undo }));
+  const list = Object.entries(cells).map(([cell, c]) => ({ ...parseCell(cell), v: c.v, t: c.t }));
   const hole_number = row.hole;
   // One value a hole. (An old row and a new one can both be here: newest.)
   const one = list.reduce((a, b) => (b.t > a.t ? b : a));
   switch (row.api) {
     case 'hole':
-      if (!row.group) return { path: at('hole'), body: { hole_number, strokes: one.v, typed_at: one.t, tap: one.tap, undo: one.undo } };
-      return { path: at('hole'), body: { hole_number, scores: list.map((c) => ({ team_id: c.team, strokes: c.v, typed_at: c.t, tap: c.tap, undo: c.undo })) } };
+      if (!row.group) return { path: at('hole'), body: { hole_number, strokes: one.v, typed_at: one.t } };
+      return { path: at('hole'), body: { hole_number, scores: list.map((c) => ({ team_id: c.team, strokes: c.v, typed_at: c.t })) } };
     case 'players': {
       const size = Math.max(row.size || 0, ...list.map((c) => c.player + 1));
       const fill = () => Array.from({ length: size }, () => null);
-      const body = { hole_number, strokes: fill(), typed_at: fill(), tap: fill(), undo: fill() };
-      for (const c of list) { body.strokes[c.player] = c.v; body.typed_at[c.player] = c.t; body.tap[c.player] = c.tap ?? null; body.undo[c.player] = c.undo ?? null; }
+      const body = { hole_number, strokes: fill(), typed_at: fill() };
+      for (const c of list) { body.strokes[c.player] = c.v; body.typed_at[c.player] = c.t; }
       return { path: at('players-hole'), body };
     }
     case 'bbb': {
