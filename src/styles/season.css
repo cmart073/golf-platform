@@ -235,10 +235,3 @@ button.ss-chip-locked { font: inherit; cursor: pointer; }
 .ms-group-links { margin: 0.5rem 0.75rem; }
 .ms-group-list { display: grid; gap: 0.35rem; margin-top: 0.5rem; }
 .ms-group-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.9rem; }
-
-/* FL-101: from the table back to the group. */
-.ss-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin: 1.25rem 0; }
-.ss-group a:not(.btn) { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
-.ss-group .btn { min-height: 48px; }
-.ss-waiting { margin-top: 0.75rem; }
-.ss-waiting tbody tr { cursor: default; }
