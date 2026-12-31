@@ -138,6 +138,8 @@ for (const kind of ALL) {
       await p.openSeenBefore(); await p.noSignal();
       await p.save(1, 5); await p.undo();
       await expect.poll(() => p.shown(1)).toBe('—');
+      // The number goes at once, the phone has it within a tenth of a second.
+      await expect(p.page.locator('.sc-note')).not.toHaveAttribute('data-state', 'going', { timeout: 15000 });
       await p.page.close(); await p.open();
       expect(await p.shown(1), 'also after a reopen').toBe('—');
       await p.signalBack(); await p.settle();
