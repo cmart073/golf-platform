@@ -370,25 +370,3 @@ test('E16 each tab fits a phone and a computer: nothing sideways, everything a t
     }
   }
 });
-
-async function shot(page, name, full = false) {
-  await sleep(500);
-  const b = (await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', fullPage: full })).toString('base64');
-  for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name} ${i / 6000} ${b.slice(i, i + 6000)}`);
-}
-test('LOOK', async ({ page }) => {
-  test.setTimeout(150000);
-  const names = ['Magnolia', 'Cypress', 'Redbud', 'Hickory', 'Elm', 'Spruce', 'Walnut', 'Juniper'];
-  const ev = await seed({ shotgun: true, size: 4, games: ['stroke_play', 'skins'], teams: names.map((x, i) => ({ team_name: x, players: i === 2 ? [] : ['Mike', 'Dave', 'Tom', 'Joe'], ...(i < 5 ? { starting_hole: i + 1 } : {}) })) });
-  const all = async (k, wide) => { for (const [q, m] of [['', 'over'], ['?tab=teams', 'teams'], ['?tab=share', 'share'], ['?tab=settings', 'set']]) { await go(page, ev, q); await sleep(900); await shot(page, `${k}-${m}`, wide); } };
-  await all('a'); await page.getByRole('button', { name: 'x' }).count();
-  await go(page, ev); await page.getByRole('button', { name: 'Open scoring' }).click(); await shot(page, 'a-open');
-  await go(page, ev, '?tab=settings&open=games'); await shot(page, 'a-games', true);
-  await go(page, ev, '?tab=settings&open=holes'); await shot(page, 'a-holes', true);
-  await go(page, ev, '?tab=teams'); await page.getByRole('button', { name: 'Add teams' }).click(); await page.locator('.sc-sheet .ev-row').first().click(); await shot(page, 'a-add');
-  await setStatus(ev.id, 'live'); for (const [i, t] of ev.teams.slice(0, 6).entries()) for (let h = 1; h <= 3 + i; h++) await score(t, h, 3 + ((h + i) % 3));
-  await go(page, ev); await sleep(1500); await shot(page, 'b-live', true);
-  await go(page, ev, `?tab=teams&team=${ev.teams[0].id}`); await page.locator('.sc-card th[data-hole="2"] button').click(); await shot(page, 'b-team', true);
-  await page.setViewportSize({ width: 1280, height: 860 }); await all('w', false);
-  await setStatus(ev.id, 'completed'); await page.setViewportSize({ width: 412, height: 839 }); await go(page, ev); await sleep(6500); await page.reload(); await sleep(1500); await shot(page, 'c-done', true);
-});
