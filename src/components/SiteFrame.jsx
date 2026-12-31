@@ -1,6 +1,5 @@
-// FL-94: the top bar and footer of the new public pages. The menu points at
-// today's pages and sections; each new page takes its own place here as it
-// goes live. Plain links, so every page opens at its top.
+// FL-94: the top bar and footer of the new public pages. Plain links, so
+// every page opens at its top.
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
@@ -10,15 +9,16 @@ import '../styles/site.css';
 const MENU = [
   { href: '/golf-groups', label: 'Golf groups', note: 'Match play, skins and your season' },
   { href: '/golf-trips', label: 'Golf trips', note: 'One leaderboard for the whole trip' },
-  { href: '/outings', label: 'Outings', note: 'Charity, company and club events, set up for you' },
-  { href: '/#pricing', label: 'Pricing', note: 'Every plan, courses included' },
+  { href: '/outings', label: 'Outings', note: 'Charity, company and club events' },
+  { href: '/courses', label: 'Courses', note: 'Leagues and events all season' },
+  { href: '/pricing', label: 'Pricing', note: 'From $0' },
 ];
 
 const FOOT = [
   ['Play', [[START_PATH, 'Start a free round'], ['/golf-groups', 'Golf groups'], ['/golf-trips', 'Golf trips']]],
   ['Games', [['/skins', 'Skins'], ['/match-play', 'Match play'], ['/nassau', 'Nassau']]],
-  ['Host', [['/outings', 'Outings'], ['/#pricing', 'Courses'], ['/login', 'Organizer sign-in']]],
-  ['Fairways Live', [['/login', 'Get back to your round'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
+  ['Host', [['/outings', 'Outings'], ['/courses', 'Courses'], ['/sample', 'Sample board'], ['/login', 'Organizer sign-in']]],
+  ['Fairways Live', [['/pricing', 'Pricing'], ['/login', 'Get back to your round'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
 ];
 
 function TopBar({ start }) {

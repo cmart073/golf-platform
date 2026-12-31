@@ -52,6 +52,18 @@ export const PAGE_META = {
     title: 'Live scoring for golf outings',
     description: `Your outing live on every phone and the clubhouse TV. I set it up: event, QR scorecards, skins, sponsors and results. $${GROUP_PLANS.outing.price} an event, no app.`,
   },
+  '/courses': {
+    title: 'Live scoring for golf courses',
+    description: 'Leagues, member events and club scrambles on one plan: live on phones, your clubhouse TV and your own website, in your colors. April 1 to October 31.',
+  },
+  '/pricing': {
+    title: 'Pricing',
+    description: `Free for up to ${GROUP_PLANS.group_free.players} players. Groups from $${FOURSOME.price} a season, golf trips $${TRIP.price}, outings from $${GROUP_PLANS.outing.price}. No card on the site: one invoice, by email.`,
+  },
+  '/sample': {
+    title: 'Sample leaderboard',
+    description: 'A made-up golf outing you can play with: post a score and watch the live leaderboard move, on a phone or on the clubhouse TV.',
+  },
   '/book': {
     title: 'Book your outing, trip or season',
     description: 'Tell me about your outing, golf trip, group or course. No payment now: I write back within one business day.',
