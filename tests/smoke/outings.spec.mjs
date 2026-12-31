@@ -186,7 +186,7 @@ test('O6 a second booking from the same email is told how to get back in', async
 
 for (const [from, to] of [
   ['/?plan=outing#book', '/book?plan=outing'], ['/?plan=trip', '/book?plan=trip'], ['/#book', '/book'],
-  ['/?plan=season&utm_source=ig#book', '/book?plan=season&utm_source=ig'], ['/?plan=crew#groups', '/golf-groups'], ['/#pricing', '/pricing'], ['/#trips', '/golf-trips'],
+  ['/?plan=season&utm_source=ig#book', '/book?plan=season&utm_source=ig'], ['/?plan=crew#groups', '/golf-groups'], ['/?utm_source=ig#pricing', '/pricing?utm_source=ig'], ['/#pricing', '/pricing'], ['/#trips', '/golf-trips'],
 ]) {
   test(`O7 ${from} opens ${to}`, async ({ page }) => {
     await page.goto(from);

@@ -1,7 +1,7 @@
 // FL-99: any address we don't have. Most people here hold a broken scorecard
-// link with a group waiting on the tee.
+// link with a group waiting on the tee. Every way on from here loads the page
+// afresh: when the server itself says there is nothing, App draws only this.
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import SiteFrame from '../components/SiteFrame.jsx';
 import { Field } from '../components/FormBits.jsx';
 import { findRound } from '../lib/findRound.js';
@@ -10,7 +10,6 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 
 export default function NotFound() {
   usePageTitle('Page not found');
-  const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [noRound, setNoRound] = useState(null);
@@ -21,7 +20,7 @@ export default function NotFound() {
     setError(''); setNoRound(null); setBusy(true);
     const r = await findRound(code);
     setBusy(false);
-    if (r.to) navigate(r.to);
+    if (r.to) window.location.assign(r.to);
     else if (r.noRound) setNoRound(r.noRound);
     else setError(r.error);
   };
@@ -34,8 +33,8 @@ export default function NotFound() {
           <Field id="code" label="Have a group code?" value={code} onChange={(v) => { setCode(v); setError(''); }} error={error} placeholder="maple-birdie-river-47" autoCapitalize="none" autoComplete="off" spellCheck="false" maxLength={300} />
           {noRound && <p className="s-msg" role="status">Found {noRound.group || 'your group'}. There’s no scorecard open right now. Ask your organizer for today’s link.{noRound.season_url && <> <a href={noRound.season_url}>Open your season page</a></>}</p>}
           <button className="s-b" type="submit" disabled={busy}>{busy ? 'Finding your round\u2026' : 'Go to our round'}</button>
-          <Link className="s-b s-o" to={START_PATH}>Start a free round</Link>
-          <p><Link to="/">Go to the home page</Link></p>
+          <a className="s-b s-o" href={START_PATH}>Start a free round</a>
+          <p><a href="/">Go to the home page</a></p>
           <p className="s-fine">At an outing? Ask the organizer to send the link again.</p>
         </form>
       </section>

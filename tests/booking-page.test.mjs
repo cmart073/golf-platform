@@ -96,6 +96,7 @@ t('the event tried on the outings page is carried in memory, nothing else touche
 t('the sections that left the home page have a page each', () => {
   for (const [h, p] of [['#groups', '/golf-groups'], ['#trips', '/golf-trips'], ['#pricing', '/pricing'], ['#faq', '/golf-groups']]) assert.equal(movedSection(h), p);
   for (const h of ['', null, '#book', '#constructor', '#nope']) assert.equal(movedSection(h), null);
+  assert.equal(movedSection('#pricing', '?utm_source=ig&plan=crew'), '/pricing?utm_source=ig');
 });
 
 t('a lost answer never says nothing was sent, and a broken site speaks plainly', () => {
