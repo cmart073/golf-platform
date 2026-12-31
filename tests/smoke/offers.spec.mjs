@@ -20,46 +20,41 @@ async function freeGames(page) {
 }
 
 for (const path of GAME_PAGES) {
-  test(`${path}: a free button only over games Free has`, async ({ page }) => {
-    const free = await freeGames(page);
-    expect(free).toContain('match play');
+  test(`${path}: every button opens the plan it names`, async ({ page }) => {
     await page.goto(path);
-    const cards = page.locator('.buddy-game');
-    await expect(cards.first()).toBeVisible();
-    const main = page.locator('.buddy-cta .btn-primary');
-    const labels = await main.allInnerTexts();
-    expect(labels.length).toBeGreaterThan(0);
-    for (const label of labels) {
-      if (!/free/i.test(label)) continue;
-      for (let i = 0; i < await cards.count(); i++) {
-        if (await cards.nth(i).getByText(PAID_TAG).count()) continue;
-        const game = (await cards.nth(i).locator('h2').innerText()).trim().toLowerCase();
-        expect(free, `"${label}" sits over ${game}`).toContain(game);
-      }
-    }
-    // Every button opens the plan it names, already picked.
-    const buttons = page.locator('.buddy-cta a');
-    const all = [];
-    for (let i = 0; i < await buttons.count(); i++) all.push([await buttons.nth(i).innerText(), await buttons.nth(i).getAttribute('href')]);
+    await expect(page.locator('h1')).toBeVisible();
+    const all = await page.locator('main a.s-b, .s-bar a').evaluateAll((l) => [...new Map(l.map((a) => [a.textContent, a.getAttribute('href')]))]);
+    expect(all.length).toBeGreaterThan(0);
     for (const [label, href] of all) {
       await page.goto('about:blank'); await page.goto(href);
-      const plan = /trip/i.test(label) ? 'trip' : /foursome/i.test(label) ? 'foursome' : 'free';
-      if (plan === 'free') await expect(page.getByRole('heading', { name: 'Who’s playing?' }), label).toBeVisible();
-      else {
-        await expect(page, label).toHaveURL(new RegExp(`/book\\?plan=${plan}$`));
-        await expect(page.locator('.s-sum b'), label).toContainText(plan === 'trip' ? 'Trip pass, $' : 'Foursome, $');
-      }
+      const plan = /trip/i.test(label) ? 'Trip pass' : (label.match(/Foursome|Crew|League/) || [])[0];
+      if (!plan) await expect(page.getByRole('heading', { name: 'Who’s playing?' }), label).toBeVisible();
+      else await expect(page.locator('.s-sum b'), label).toContainText(`${plan}, $`);
     }
   });
 }
+
+test('/golf-groups: only games Free has say Free', async ({ page }) => {
+  const free = await freeGames(page);
+  await page.goto('/golf-groups');
+  const card = page.locator('.s-game');
+  const games = (await page.getByRole('group', { name: 'Pick your game' }).locator('label').allInnerTexts()).map((g) => g.trim());
+  expect(games).toEqual(['Match play', 'Skins', 'Nassau', 'Wolf']);
+  for (const game of games) {
+    const isFree = free.includes(game.toLowerCase());
+    await page.getByLabel(game, { exact: true }).check();
+    await expect(card.locator('.s-hd b'), game).toHaveText(isFree ? 'Free' : PAID_TAG);
+    if (!isFree) await expect(card).toContainText('Free rounds have match play, stroke play and skins');
+  }
+});
 
 test('/nassau: says which plan has it, at the price on the plan card', async ({ page }) => {
   await page.goto('/#groups');
   const card = page.locator('.lp-group-grid .lp-price', { has: page.getByRole('heading', { name: 'Foursome', exact: true }) });
   const price = (await card.locator('.lp-price-amt').innerText()).match(/\$\d+/)[0];
   await page.goto('/nassau');
-  await expect(page.locator('.buddy-cta .btn-primary').first()).toHaveText(`Get Foursome, ${price} a season`);
-  await expect(page.locator('.buddy-page')).toContainText('Free rounds have match play, stroke play and skins');
+  await expect(page.locator('main a.s-b').first()).toHaveText(`Get Foursome, ${price} a season`);
+  await expect(page.locator('main')).toContainText('Free rounds have match play, stroke play and skins');
 });
 
 test('home: Nassau, wolf and your own points are never offered as free', async ({ page }) => {
