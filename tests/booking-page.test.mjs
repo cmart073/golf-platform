@@ -102,6 +102,8 @@ t('a lost answer never says nothing was sent, and a broken site speaks plainly',
   const lost = new TypeError('Failed to fetch');
   assert.match(bookingTrouble(lost, { offline: true }), /nothing was sent/);
   assert.match(bookingTrouble(lost), /may have reached us/);
+  assert.match(bookingTrouble(lost, { plays: true }), /may have reached us.*write to me/);
+  assert.doesNotMatch(bookingTrouble(lost, { plays: true }), /nothing was sent/);
   assert.doesNotMatch(bookingTrouble(Object.assign(new Error('Expected JSON but received text/html'), { status: 502 })), /JSON|html/i);
   assert.equal(bookingTrouble(Object.assign(new Error('Pick a plan'), { status: 400, fromServer: true })), 'Pick a plan');
 });
