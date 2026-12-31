@@ -1,24 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { readReferral } from '../lib/referral';
-import { compareColumns, compareRows } from '../lib/groupCompare';
-import { perPlayerLine } from '../lib/plans';
-import { GROUP_PLANS as PLAN_LIST } from '../../functions/_season.js';
-
-const TRIP = PLAN_LIST.trip;
-import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
-import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
-import { START_PATH } from '../lib/startLinks.js';
-import { roundToReturnTo, savedFreeRound } from '../lib/freeRound';
+import { Link } from 'react-router-dom';
 import SiteFrame from '../components/SiteFrame.jsx';
 import PracticeHole from '../components/PracticeHole.jsx';
-import { saveHeldStart, readHeldStart } from '../lib/heldStart';
-import AgreeLine from '../components/AgreeLine.jsx';
+import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
+import { roundToReturnTo, savedFreeRound } from '../lib/freeRound';
+import { compareColumns, compareRows } from '../lib/groupCompare';
+import { perPlayerLine } from '../lib/plans';
+import { START_PATH, bookLink } from '../lib/startLinks.js';
+import { GROUP_PLANS as PLAN_LIST } from '../../functions/_season.js';
 import {
-  FOUNDING, foundingOpen, seasonCardNote, seasonCardPrice, seasonOption, FOUNDING_LINE, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
-  SEASON_ONSITE_LINE, NONPROFIT_LINE, nonprofitPrice,
+  FOUNDING, foundingOpen, seasonCardNote, seasonCardPrice, ONSITE_LINE, OUTING_INCLUDES, SEASON_INCLUDES,
+  SEASON_ONSITE_LINE, NONPROFIT_LINE,
 } from '../../functions/_pricing.js';
 import '../styles/season.css';
+
+const TRIP = PLAN_LIST.trip;
 
 const PACKAGES = [
   {
@@ -139,95 +135,6 @@ const GROUP_PLANS = [
   },
 ];
 
-// Every plan someone can pick, cheapest first, by the id used in ?plan=
-// links. Each plan asks only for what Chris needs to set it up: the more
-// a plan costs, the more it asks.
-const PLAN_OPTIONS = [
-  { id: 'free', label: 'Group: Free', name: 'Free', price: '$0', sub: 'Up to 4 players' },
-  { id: 'foursome', label: 'Group: Foursome', name: 'Foursome', price: '$29', sub: 'Up to 4 players' },
-  { id: 'crew', label: 'Group: Crew', name: 'Crew', price: '$79', sub: 'Up to 16 players' },
-  { id: 'league', label: 'Group: League', name: 'League', price: '$149', sub: '17 players and up' },
-  // FL-69: one trip, up to 24 players.
-  { id: 'trip', label: 'Trip pass', name: 'Trip pass', price: `$${TRIP.price}`, sub: `One trip, up to ${TRIP.players} players` },
-  { id: 'outing', label: 'Outing', name: 'Outing', price: '$299', sub: 'One event' },
-  { id: 'outing_onsite', label: 'Outing + On-site', name: 'Outing + On-site', price: '$499', sub: 'One event, I am there' },
-  // FL-54: price and line come from seasonOption() (founding $995 until March 1, 2027).
-  { id: 'season', label: 'Course Season', name: 'Course Season', price: '$1,500', sub: 'April 1 to October 31', season: true },
-  { id: 'unsure', label: 'Not sure yet', name: 'Not sure yet', price: '', sub: 'Ask me anything' },
-];
-
-// Fields per plan. "req" fields must be filled; the rest are optional.
-const GROUP_FIELDS = { fields: ['name', 'email', 'organization'], req: ['name', 'email', 'organization'] };
-// FL-54: course and town: optional on Outing, needed on Outing + On-site to
-// confirm the on-site day.
-const OUTING_FIELDS = { fields: ['name', 'email', 'phone', 'organization', 'course', 'event_date', 'teams', 'notes'], req: ['name', 'email', 'phone', 'organization'] };
-const ONSITE_FIELDS = { fields: OUTING_FIELDS.fields, req: [...OUTING_FIELDS.req, 'course'] };
-const PLAN_FIELDS = {
-  free: { fields: ['email'], req: ['email'] },
-  foursome: GROUP_FIELDS,
-  crew: GROUP_FIELDS,
-  league: GROUP_FIELDS,
-  trip: { fields: ['name', 'email', 'organization', 'event_date', 'notes'], req: ['name', 'email', 'organization'] },
-  outing: OUTING_FIELDS,
-  outing_onsite: ONSITE_FIELDS,
-  season: { fields: ['name', 'email', 'phone', 'course', 'notes'], req: ['name', 'email', 'phone', 'course'] },
-  unsure: { fields: ['name', 'email', 'notes'], req: ['name', 'email'] },
-};
-
-const GROUP_IDS = ['free', 'foursome', 'crew', 'league'];
-// FL-54: the plans a nonprofit or park district can say so on.
-const NONPROFIT_IDS = ['outing', 'outing_onsite', 'season'];
-// The nonprofit price for the plan picked, e.g. "$249 instead of $299".
-function nonprofitNote(planId) {
-  const pricingId = planId === 'season' ? 'course_season' : planId;
-  const price = nonprofitPrice(pricingId);
-  const list = PLAN_OPTIONS.find((p) => p.id === planId)?.price;
-  return price != null && list ? `$${price.toLocaleString('en-US')} instead of ${list}` : 'nonprofit price';
-}
-
-function fieldLabel(key, planId) {
-  const group = GROUP_IDS.includes(planId);
-  switch (key) {
-    case 'name': return 'Your name';
-    case 'email': return 'Email';
-    case 'phone': return 'Phone';
-    case 'organization': return group ? 'Group name' : 'Organization or event';
-    case 'event_date': return 'Event date, or roughly when';
-    case 'teams': return 'About how many teams';
-    case 'course': return planId === 'season' ? 'Course name' : 'Course name and town';
-    case 'notes': return 'Anything you want me to know?';
-    default: return key;
-  }
-}
-
-const FIELD_INPUT = {
-  name: { autoComplete: 'name' },
-  email: { type: 'email', autoComplete: 'email' },
-  phone: { type: 'tel', autoComplete: 'tel' },
-  organization: { autoComplete: 'organization' },
-  event_date: { placeholder: 'May 2027' },
-  teams: { type: 'number', min: 1, max: 999, inputMode: 'numeric' },
-  course: {},
-};
-
-function validPlan(id) {
-  return PLAN_OPTIONS.some((x) => x.id === id) ? id : null;
-}
-
-function initialPlan() {
-  if (typeof window === 'undefined') return null;
-  return validPlan(new URLSearchParams(window.location.search).get('plan'));
-}
-
-// Pick a plan from the pricing cards: fill the form's plan and scroll to
-// it without reloading the page.
-function pickPlan(e, id) {
-  e.preventDefault();
-  window.history.replaceState(null, '', `?plan=${id}#book`);
-  window.dispatchEvent(new CustomEvent('fl-plan', { detail: id }));
-  document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' });
-}
-
 // FL-95: the four doubts that stop a group, answered in the open. Points,
 // never money (FL-29).
 const FAQ = [
@@ -244,200 +151,6 @@ const GROUP_FAQ = [
   { q: 'What happens when we upgrade?', a: 'Your group and its rounds are kept all season, with a season table, head-to-head records and one-tap rematch. Chris sends one invoice for the season.' },
 ];
 const GROUP_PLAN_KEY = { free: 'group_free', foursome: 'foursome', crew: 'crew', league: 'league' };
-
-const EMPTY = { name: '', email: '', phone: '', organization: '', event_date: '', teams: '', course: '', notes: '', website: '', nonprofit: false, ein: '' };
-
-// FL-54: the Course Season choice shows the founding rate while it's open.
-function planChoices(now = new Date()) {
-  return PLAN_OPTIONS.map((p) => (p.season ? { ...p, ...seasonOption(now) } : p));
-}
-
-// FL-77: a play-now link this tab already got (kept through a refresh).
-function initialHeld() {
-  return typeof window === 'undefined' ? null : readHeldStart();
-}
-
-// FL-78: the plans that play right after booking (one invoice later).
-export const PLAY_NOW_IDS = ['foursome', 'crew', 'trip'];
-export const PLAY_NOW_FINE = 'No payment now. Start playing right after this; Chris sends one invoice for the season. ';
-export const PLAY_NOW_FINE_TRIP = 'No payment now. Start playing right after this, or set it up now for a later day: your week starts with your first score. Chris sends one invoice for the trip. ';
-export const REPEAT_NOTE = 'Already started your group? Use your group code on My round, at the top, or open your saved scorecard. Otherwise Chris will reach out.';
-
-function BookingForm() {
-  const navigate = useNavigate();
-  const [held0] = useState(initialHeld);
-  const [plan, setPlan] = useState(() => held0?.plan || initialPlan());
-  const [form, setForm] = useState(EMPTY);
-  const [state, setState] = useState(held0 ? 'sent' : 'idle');
-  const [error, setError] = useState('');
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  useEffect(() => {
-    const onPlan = (e) => { const id = validPlan(e.detail); if (id) setPlan(id); };
-    window.addEventListener('fl-plan', onPlan);
-    return () => window.removeEventListener('fl-plan', onPlan);
-  }, []);
-
-  const choices = planChoices();
-  const founding = foundingOpen();
-  const choice = choices.find((x) => x.id === plan);
-  const spec = plan ? PLAN_FIELDS[plan] : null;
-  const paid = choice && choice.price && choice.price !== '$0';
-  const nonprofitOk = NONPROFIT_IDS.includes(plan);
-  const [sentFounding, setSentFounding] = useState(false);
-  const [startToken, setStartToken] = useState(held0?.token || null);
-  const [heldPlan, setHeldPlan] = useState(held0?.plan || null);
-  const [startNote, setStartNote] = useState(null);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!spec) { setError('Pick a plan first.'); return; }
-    setState('sending');
-    setError('');
-    const body = { package: choice.label, website: form.website };
-    const referral = readReferral();
-    if (referral) { body.ref = referral.ref; body.via = referral.via; }
-    for (const k of spec.fields) body[k] = form[k];
-    // FL-54: the server decides the founding rate; the form never sends it.
-    if (nonprofitOk) {
-      body.nonprofit = !!form.nonprofit;
-      if (form.nonprofit && form.ein.trim()) body.ein = form.ein.trim();
-    }
-    try {
-      const r = await api.submitLead(body);
-      // FL-70: Foursome and Crew can start playing now (held for approval).
-      // FL-76: plan is the booked plan id (sets the start form's player cap).
-      // FL-77: kept in this tab so a refresh doesn't lose the link.
-      const token = r && typeof r.start_token === 'string' ? r.start_token : null;
-      const bookedPlan = r && ['foursome', 'crew', 'trip'].includes(r.plan) ? r.plan : (PLAY_NOW_IDS.includes(plan) ? plan : null);
-      setStartToken(token);
-      setHeldPlan(bookedPlan);
-      setStartNote(!token && r?.start_note === 'repeat' ? 'repeat' : null);
-      if (token) saveHeldStart({ token, plan: bookedPlan, name: choice?.name });
-      setSentFounding(plan === 'season' && founding);
-      setState('sent');
-      if (token) navigate(START_PATH);
-    } catch (ex) {
-      setError(ex.message || 'Something went wrong. Please try again.');
-      setState('idle');
-    }
-  };
-
-  // FL-94: the round itself starts on /start, which reads the same link.
-  if (state === 'sent' && startToken) {
-    return (
-      <div className="lp-book-done">
-        <h3>You're set. Your group can play now.</h3>
-        <p>{heldPlan === 'trip' ? 'Chris will send one invoice for the trip. You can set up your first day before the trip.' : 'Chris will send one invoice for the season.'}</p>
-        <Link className="lp-btn lp-btn-primary" to={START_PATH}>Start your first round</Link>
-      </div>
-    );
-  }
-
-  if (state === 'sent') {
-    return (
-      <div className="lp-book-done">
-        <h3>Thanks, you're in.</h3>
-        <p>{startNote === 'repeat' ? REPEAT_NOTE : paid
-          ? "I'll email you within one business day to get what I need, set you up and send the invoice."
-          : "I'll email you within one business day with everything you need to get going."}</p>
-        {sentFounding && <p>Your founding rate of $995 for the 2027 season is noted.</p>}
-        <p>Questions before then? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
-      </div>
-    );
-  }
-
-  const picker = (
-      <fieldset className="lp-plan-step">
-        <legend>1. Which plan?</legend>
-        <div className="lp-plan-pick" role="radiogroup">
-          {choices.map((p) => (
-            <label key={p.id} className={`lp-plan-opt ${plan === p.id ? 'is-on' : ''}`}>
-              <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => { setPlan(p.id); setError(''); }} />
-              <span className="lp-plan-opt-name">{p.name}</span>
-              <span className="lp-plan-opt-price">{p.price || ' '}</span>
-              <span className="lp-plan-opt-sub">{p.sub}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-  );
-
-  // Free needs no booking: it has its own page.
-  if (plan === 'free') {
-    return (
-      <div className="lp-book-form">
-        {picker}
-        <p>No booking needed. Type two names and your round is live, for up to four players.</p>
-        <Link className="lp-btn lp-btn-primary" to={START_PATH}>Start a free round</Link>
-      </div>
-    );
-  }
-
-  return (
-    <form className="lp-book-form" onSubmit={submit}>
-      {picker}
-
-      {spec && (
-        <fieldset className="lp-plan-step">
-          <legend>2. A few details</legend>
-          <div className="lp-book-grid">
-            {spec.fields.filter((k) => k !== 'notes').map((k) => (
-              <label key={k} className={spec.fields.length === 1 ? 'lp-book-wide' : ''}>
-                {fieldLabel(k, plan)}{spec.req.includes(k) ? ' *' : ' (optional)'}
-                <input value={form[k]} onChange={set(k)} required={spec.req.includes(k)}
-                  placeholder={k === 'organization' && GROUP_IDS.includes(plan) ? 'Tuesday Skins Crew'
-                    : k === 'course' && plan !== 'season' ? 'Course name, town' : undefined}
-                  {...FIELD_INPUT[k]} />
-              </label>
-            ))}
-          </div>
-          {plan === 'season' && founding && <p className="lp-book-fine lp-book-founding">{FOUNDING_LINE}</p>}
-          {nonprofitOk && (
-            <div className="lp-book-nonprofit">
-              <label className="lp-book-check">
-                <input type="checkbox" checked={form.nonprofit}
-                  onChange={(e) => setForm((f) => ({ ...f, nonprofit: e.target.checked }))} />
-                We're a nonprofit or park district ({nonprofitNote(plan)})
-              </label>
-              {form.nonprofit && (
-                <>
-                  <label>EIN (optional, like 12-3456789)
-                    <input value={form.ein} onChange={set('ein')} inputMode="numeric" maxLength={12} autoComplete="off" />
-                  </label>
-                  <p className="lp-book-fine">Or send your determination letter after booking.</p>
-                  {plan === 'season' && founding && (
-                    <p className="lp-book-fine">The founding rate is lower, so you'd pay $995; the nonprofit discount doesn't add to it.</p>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-          {spec.fields.includes('notes') && (
-            <label className="lp-book-notes">{fieldLabel('notes', plan)} (optional)
-              <textarea rows="2" value={form.notes} onChange={set('notes')} />
-            </label>
-          )}
-        </fieldset>
-      )}
-
-      <input className="lp-hp" tabIndex="-1" autoComplete="off" value={form.website} onChange={set('website')} aria-hidden="true" />
-      {error && <div className="lp-book-error">{error}</div>}
-      {spec && (
-        <button className="lp-btn lp-btn-primary" type="submit" disabled={state === 'sending'}>
-          {state === 'sending' ? 'Sending...' : 'Get started'}
-        </button>
-      )}
-      {spec && <AgreeLine />}
-      <p className="lp-book-fine">
-        {!spec ? 'Pick a plan and I will only ask what that plan needs. '
-          : plan === 'trip' ? PLAY_NOW_FINE_TRIP
-          : PLAY_NOW_IDS.includes(plan) ? PLAY_NOW_FINE
-          : paid ? "No payment now. I'll email you, set you up and send an invoice once you're happy. " : "Free, no card needed. "}
-        Rather email? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.
-      </p>
-    </form>
-  );
-}
 
 const OUTING_PRICE = PLAN_LIST.outing.price;
 function seasonDoor(now = new Date()) {
@@ -462,8 +175,7 @@ function WelcomeBack({ round }) {
 
 export default function Landing() {
   const [back] = useState(() => roundToReturnTo(savedFreeRound()));
-  // A link to one part of this page (/?plan=outing#book, /#pricing from the
-  // start page's menu). The browser's own jump runs before React has drawn
+  // A link to one part of this page (/#pricing from the menu). The browser's own jump runs before React has drawn
   // the page, so it lands on the hero; scroll once here.
   useEffect(() => {
     const part = window.location.hash.slice(1);
@@ -481,7 +193,7 @@ export default function Landing() {
           <div className="s-head">
             <h1>Tap a score. Everyone sees it.</h1>
             <p className="s-sub">Live scoring for your golf group or your outing, on the phones you already carry. No app, no account. Try hole 7 right here.</p>
-            <p className="s-row s-pc"><Link className="s-b" to={START_PATH}>Start a free round</Link><a className="s-b s-o" href="#pricing">Plan an outing</a></p>
+            <p className="s-row s-pc"><Link className="s-b" to={START_PATH}>Start a free round</Link><a className="s-b s-o" href="/outings">Plan an outing</a></p>
           </div>
           <PracticeHole />
         </div>
@@ -492,7 +204,7 @@ export default function Landing() {
           <h2 className="s-h2">What are you playing?</h2>
           <div className="s-three">
             <a className="s-door" href="/golf-groups"><strong>A round with my group</strong><span>The same guys every week, or a trip. Match play and skins are free for up to four.</span><u>See how groups play</u></a>
-            <a className="s-door is-ink" href="#pricing"><strong>An outing I’m running</strong><span>Charity, company or club event. I set it up for you, from ${OUTING_PRICE}.</span><u>See what I do for you</u></a>
+            <a className="s-door is-ink" href="/outings"><strong>An outing I’m running</strong><span>Charity, company or club event. I set it up for you, from ${OUTING_PRICE}.</span><u>See your event on the board</u></a>
             <a className="s-door is-white" href="#pricing"><strong>A season at our course</strong><span>Leagues, member events and scrambles under one price. {seasonDoor()}</span><u>See what’s covered</u></a>
           </div>
         </div>
@@ -531,8 +243,7 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* The plans and the booking form, until outings, courses and pricing
-          have pages of their own (FL-94's card lists the order). */}
+      {/* The plans, until courses and pricing have pages of their own. */}
       <div className="landing">
       {/* ═══ GOLF GROUPS ═══ */}
       <section id="groups" className="lp-section lp-section-dark">
@@ -560,7 +271,7 @@ export default function Landing() {
                   {p.items.map((i) => <li key={i}>{i}</li>)}
                 </ul>
                 {p.id === 'free' ? <Link to={START_PATH} className="lp-btn lp-btn-ghost">Start a free round</Link> : (
-                  <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
+                  <a href={bookLink(p.id)}
                     className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Get {p.name}</a>
                 )}
               </div>
@@ -594,7 +305,7 @@ export default function Landing() {
               <p>Bachelor party, buddies trip, member-guest weekend: one leaderboard for the whole trip. ${TRIP.price}.</p>
               <p className="lp-trip-fine">Up to {TRIP.players} players and up to {TRIP.trip_days} days within one week. Scrambles, teams and shotgun starts are in. Kept {TRIP.keep_days} days after your last day.</p>
             </div>
-            <a href="?plan=trip#book" onClick={(e) => pickPlan(e, 'trip')} className="lp-btn lp-btn-ghost lp-btn-trip">Get a Trip pass</a>
+            <a href={bookLink('trip')} className="lp-btn lp-btn-ghost lp-btn-trip">Get a Trip pass</a>
           </div>
           <p className="lp-lede lp-lede-sm lp-group-outing-note" style={{ color: 'var(--lp-cream)', textAlign: 'center', marginTop: '0.75rem' }}>
             Group plans are for your regular group and league: match play, side games and pairs formats. Charity scrambles and shotgun outings are on the Outing plan. A buddies trip with a scramble day fits the Trip pass.
@@ -623,23 +334,11 @@ export default function Landing() {
                 {(p.seasonNote ? seasonCardNote() : p.note) && (
                   <div className="lp-price-note">{p.seasonNote ? seasonCardNote() : p.note}</div>
                 )}
-                <a href={`?plan=${p.id}#book`} onClick={(e) => pickPlan(e, p.id)}
+                <a href={bookLink(p.id)}
                   className={`lp-btn ${p.featured ? 'lp-btn-primary' : 'lp-btn-ghost'}`}>Get {p.name}</a>
               </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* ═══ BOOK ═══ */}
-      <section id="book" className="lp-section lp-section-book">
-        <div className="lp-section-inner lp-book-wrap">
-          <div className="lp-section-head">
-            <div className="lp-eyebrow lp-eyebrow-dark"><span className="lp-dot"></span> Plans and booking</div>
-            <h2 className="lp-h2">Pick a plan. <em>I'll handle the rest.</em></h2>
-            <p className="lp-lede lp-lede-sm">I'm Chris, a golfer and software engineer. For a free round, up to four players, all you need is <Link to={START_PATH}>two names</Link>. For a paid plan, I'll only ask what that plan needs and reach out within one business day to set you up.</p>
-          </div>
-          <BookingForm />
         </div>
       </section>
       </div>

@@ -6,7 +6,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { SEO_PAGES, FREE_ROUND_GAMES, FOURSOME_CTA } from '../../functions/_seo_pages.js';
 import { GAME_GUIDE } from '../../functions/_game_guide.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
-import { START_PATH } from '../lib/startLinks.js';
+import { START_PATH, bookLink } from '../lib/startLinks.js';
 import LegalLinks from '../components/LegalLinks.jsx';
 
 export default function BuddyPage() {
@@ -15,8 +15,8 @@ export default function BuddyPage() {
   usePageTitle(page.title);
   // FL-92: the main button opens a plan that has this page's game.
   const primary = {
-    trip: { href: '/?plan=trip#book', label: 'Get a Trip pass' },
-    foursome: { href: '/?plan=foursome#book', label: FOURSOME_CTA },
+    trip: { href: bookLink('trip'), label: 'Get a Trip pass' },
+    foursome: { href: bookLink('foursome'), label: FOURSOME_CTA },
   }[page.cta] || { href: START_PATH, label: 'Start a free round' };
   const second = {
     trip: 'Start a free round',
