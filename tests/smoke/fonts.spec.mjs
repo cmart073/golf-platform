@@ -9,7 +9,7 @@ import { startRelay } from './weak-signal.mjs';
 
 const LIVE = fileURLToPath(new URL('./live-2fc5bff', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PAGES = ['/', '/start', '/golf-groups', '/skins', '/match-play', '/nassau', '/golf-trips', '/login', '/privacy', '/terms', '/no-such-page'];
+const PAGES = ['/', '/?plan=free#book', '/golf-groups', '/skins', '/match-play', '/nassau', '/golf-trips', '/login', '/privacy', '/terms', '/no-such-page'];
 
 let ev; let org; let team;
 test.beforeAll(async () => {

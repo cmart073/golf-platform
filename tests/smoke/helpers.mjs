@@ -90,11 +90,10 @@ export async function cleanup() {
 // Adds a header to this site's own requests only. page.setExtraHTTPHeaders
 // would also put it on cross-site requests (Google Fonts), which then fail
 // their CORS check and log console errors a real visitor never sees.
-// It falls back, not on, so an answer a test made up earlier still counts.
 export async function siteHeader(page, name, value) {
   const origin = new URL(BASE).origin;
   await page.route((url) => url.origin === origin, (route) =>
-    route.fallback({ headers: { ...route.request().headers(), [name.toLowerCase()]: value } }));
+    route.continue({ headers: { ...route.request().headers(), [name.toLowerCase()]: value } }));
 }
 
 export function watchErrors(page, allow = []) {

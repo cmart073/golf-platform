@@ -1998,6 +1998,13 @@ html {
 .ss-upgrade-adds { margin: 0.25rem 0 0 1.1rem; padding: 0; font-size: 0.82rem; }
 .ss-upgrade-adds li { margin: 0.1rem 0; }
 .ms-upgrade-moment { font-size: 0.88rem; opacity: 0.85; }
+.fs-ready-actions { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.75rem 0; }
+.fs-ready-actions .lp-btn { justify-content: center; }
+.fs-more { margin: 0.5rem 0; }
+.fs-more summary { cursor: pointer; font-weight: 600; }
+.fs-course-hits { list-style: none; margin: 0.25rem 0; padding: 0; }
+.fs-course-hits li button { background: none; border: 0; padding: 0.3rem 0; text-align: left; cursor: pointer; font: inherit; text-decoration: underline; }
+.fs-strokes { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: end; margin-top: 0.5rem; }
 /* FL-65: buddy section */
 .lp-buddy-steps { list-style: none; counter-reset: bs; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 0 0 2rem; padding: 0; color: var(--lp-cream); }
 .lp-buddy-steps li { counter-increment: bs; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem; border: 1px solid rgba(246, 241, 231, 0.18); border-radius: 14px; }

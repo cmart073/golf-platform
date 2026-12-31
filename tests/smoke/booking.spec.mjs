@@ -47,26 +47,16 @@ test.describe('booking form', () => {
         await input.fill((VALUES[type] || VALUES.text)(id));
       }
       await form.getByRole('button', { name: 'Get started' }).click();
+      await expect(page.locator('.lp-book-done')).toBeVisible({ timeout: 15000 });
       // FL-70: Foursome and Crew can start playing now (each test uses its own network and email).
-      if (id !== 'foursome' && id !== 'crew') await expect(page.locator('.lp-book-done')).toBeVisible({ timeout: 15000 });
-      else {
-        // FL-94: booking leads straight to the start page.
-        const start = page.getByRole('heading', { name: 'You’re in. Play today if you want.' });
-        await expect(start).toBeVisible({ timeout: 15000 });
+      if (id === 'foursome' || id === 'crew') {
+        await expect(page.getByText('Your group can play now')).toBeVisible();
         // FL-77: a refresh keeps the start form (this tab only).
         await page.reload();
-        await expect(start).toBeVisible({ timeout: 15000 });
-        // And the home page leads back to it.
-        await page.goto('/#book');
-        await page.getByRole('link', { name: 'Start your first round' }).click();
-        await expect(start).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText('Your group can play now')).toBeVisible({ timeout: 15000 });
         // FL-76: Crew offers more than four name boxes.
-        if (id === 'crew') await expect(page.getByText('Up to 16 on your Crew')).toBeVisible();
-        else {
-          await page.getByRole('button', { name: 'Add a player' }).click();
-          await page.getByRole('button', { name: 'Add a player' }).click();
-          await expect(page.getByRole('button', { name: 'Add a player' })).toHaveCount(0);
-        }
+        if (id === 'crew') await expect(page.getByRole('button', { name: 'Add a player' })).toBeVisible();
+        else await expect(page.getByRole('button', { name: 'Add a player' })).toHaveCount(0);
       }
       errs.check();
     });

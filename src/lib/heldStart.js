@@ -6,9 +6,6 @@
 export const HELD_KEY = 'fl-held-start';
 export const HELD_MAX_MS = 24 * 3600 * 1000;
 const PLANS = ['foursome', 'crew', 'trip'];
-// FL-94: booking and starting are two pages now. A browser that refuses to
-// store anything still gets from one to the other on this copy.
-let memory = null;
 
 function store(storage) {
   if (storage) return storage;
@@ -29,27 +26,24 @@ export function cleanHeldStart(v, nowMs = Date.now()) {
 export function saveHeldStart({ token, plan, name }, storage = null, nowMs = Date.now()) {
   const s = store(storage);
   const v = cleanHeldStart({ token, plan, name, until: nowMs + HELD_MAX_MS }, nowMs);
-  if (!storage) memory = v;
   if (!s || !v) return;
   try { s.setItem(HELD_KEY, JSON.stringify(v)); } catch {}
 }
 
 export function readHeldStart(storage = null, nowMs = Date.now()) {
   const s = store(storage);
-  const kept = storage ? null : cleanHeldStart(memory, nowMs);
-  if (!s) return kept;
+  if (!s) return null;
   try {
     const v = cleanHeldStart(JSON.parse(s.getItem(HELD_KEY) || 'null'), nowMs);
     if (!v) s.removeItem(HELD_KEY);
-    return v || kept;
+    return v;
   } catch {
     try { s.removeItem(HELD_KEY); } catch {}
-    return kept;
+    return null;
   }
 }
 
 export function clearHeldStart(storage = null) {
   const s = store(storage);
-  if (!storage) memory = null;
   try { s?.removeItem(HELD_KEY); } catch {}
 }

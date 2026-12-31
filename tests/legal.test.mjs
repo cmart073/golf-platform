@@ -86,7 +86,7 @@ t('agree line beside every form that sends or saves for a person', () => {
   assert.match(read('src/components/UpgradeRequest.jsx'), /<AgreeLine /);
   assert.match(read('src/pages/RosterFill.jsx'), /<AgreeLine /);
   assert.match(read('src/components/DayOfCard.jsx'), /<AgreeLine /);
-  assert.match(read('src/components/FreeStart.jsx'), /<AgreeLine /);
+  assert.match(read('src/components/FreeStart.jsx'), /<AgreeLine \/>/);
   assert.match(read('src/pages/Landing.jsx'), /<AgreeLine \/>/);
   assert.match(read('src/pages/EventWizard.jsx'), /<AgreeLine /);
 });
