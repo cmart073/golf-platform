@@ -104,4 +104,4 @@ Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `fu
 
 `tests/undo-phone.test.mjs` runs the phone's own code against the routes through all of these, on all three cards, and then at random.
 
-**Double taps.** A second tap on the same spot within half a second counts only if it lands on the same button (`src/scorecard/doubleTap.js`). If the first tap closed a panel or moved the page, what is under the thumb now belongs to someone else.
+**Double taps.** A second tap on the same spot within half a second counts only if it lands on the same button (`src/scorecard/doubleTap.js`); with a mouse, a double click. If the first tap closed a panel or moved the page, what is under the thumb now belongs to someone else.

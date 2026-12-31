@@ -259,6 +259,9 @@ await t('a second tap of the same thumb counts only on the same thing', () => {
   assert.equal(slip(a, b({ at: 1501 })), false, 'half a second later');
   assert.equal(slip(a, b({ y: 260 })), false, 'the next player down');
   assert.equal(slip(a, b({ by: 'mouse' })), false, 'a finger and a mouse are two');
+  const m = { ...a, by: 'mouse' };
+  assert.equal(slip(m, b({ by: 'mouse', count: 2 })), true, 'a double click with a mouse');
+  assert.equal(slip(m, b({ by: 'mouse', count: 1 })), false, 'two clicks of their own');
   assert.equal(slip(null, b()), false, 'the first tap of all');
 });
 

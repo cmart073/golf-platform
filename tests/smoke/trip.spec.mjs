@@ -325,7 +325,6 @@ for (const plan of ['foursome', 'crew', 'league']) {
     const no = await call('POST', `/api/score/match/${ev.scorer_token}/round`, { headers: { 'CF-Connecting-IP': testIp() }, body: { action: 'next_day' } });
     expect(no.status).toBeGreaterThanOrEqual(400);
     expect(no.data.scorer_url).toBeUndefined();
-    await page.waitForTimeout(600); // Rematch comes up where Finish was: a double tap there doesn't count (doubleTap.js)
     await page.getByRole('button', { name: 'Rematch', exact: true }).click();
     await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
     const n = await context(tokenOf(page));

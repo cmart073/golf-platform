@@ -336,6 +336,13 @@ for (const kind of ALL) {
       else expect(c.player_scores).toEqual({ 1: { 0: 7 }, 2: { 0: 8 }, 3: { 0: 9 }, 4: { 0: 12 } });
     });
 
+    if (kind === 'group') test('D3 group: a double click with a mouse under Other scores that player only, two single clicks both count', async ({ phones }) => {
+      const p = await phones(await seedCard(kind, { players: FOUR })); await p.open(); await p.pad().locator('[data-score="other"]').click();
+      const b = await p.page.locator('.sc-sheet [data-score="8"]').boundingBox(); await p.page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await sleep(600);
+      await p.settle(); expect((await context(p.g)).teams.map((t) => t.scores)).toEqual([{ 1: 8 }, {}, {}, {}]);
+      await p.pad().locator('[data-score="other"]').click(); await p.page.locator('.sc-sheet [data-score="9"]').click(); await p.settle(); expect(await p.server(1)).toBe(9);
+    });
+
     test(`D2 ${kind}: a double tap on a hole in the full card goes there and scores nothing`, async ({ phones }) => {
       const p = await phones(await seedCard(kind, { players: kind === 'group' ? FOUR : null })); await p.open();
       for (const h of [3, 5, 8]) {
