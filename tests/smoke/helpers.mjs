@@ -141,6 +141,8 @@ export function unreadable(page) {
     }
     return [...bad];
   });
+}
+
 // FL-96: books a plan on the real page the way a buyer would: only the boxes
 // that aren't marked optional, through one step or two.
 export async function bookPlan(page, plan, tag, link = `/book?plan=${plan}`) {
