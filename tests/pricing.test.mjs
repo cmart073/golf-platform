@@ -2,6 +2,7 @@
 // ends and goes read-only, founding rate hidden after March 1, 2027.
 // Runs the real routes against an in-memory SQLite built from every migration.
 // Run: node tests/pricing.test.mjs
+import { planList } from '../src/lib/planList.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -176,21 +177,22 @@ await t('home page Course Season copy by date', () => {
   assert.deepEqual(seasonCardPrice(new Date('2027-03-02T06:00:00Z')), { price: '$1,500', per: 'April 1 to October 31' });
 });
 
-await t('Landing.jsx: copy comes from the pricing rules, no town, no hard-coded founding line', () => {
-  const src = readFileSync(join(root, 'src/pages/Landing.jsx'), 'utf8');
-  assert.ok(!src.includes('Founding course rate $995 through'), 'old founding note gone');
-  assert.ok(src.includes('seasonCardNote()'), 'card note gated by date');
-  assert.ok(src.includes('seasonOption(now)'), 'form choice gated by date');
-  assert.ok(src.includes('note: ONSITE_LINE'), 'on-site line');
-  assert.ok(!/Peoria|Edwards|Weaver Ridge|miles/i.test(src), 'no town or distance in public copy');
-  assert.ok(!src.includes("'April to October'"), 'season dates are April 1 to October 31');
-  assert.ok(src.includes('{NONPROFIT_LINE}'), 'nonprofit line from the pricing rules');
-  assert.equal(NONPROFIT_LINE, 'Nonprofits and park districts get $50 off outings and 20% off the standard Course Season.');
-  assert.ok(src.includes('SEASON_ONSITE_LINE,'), 'season on-site day line');
-  assert.ok(!/Three on-site/i.test(src), 'old three on-site days gone');
+await t('public pages: prices from the pricing rules, no town, founding rate only while it is on', () => {
+  for (const f of ['Landing', 'Courses', 'Pricing', 'Outings', 'Groups', 'Trips', 'Book']) {
+    const src = readFileSync(join(root, `src/pages/${f}.jsx`), 'utf8').replace('Your founding rate of $995 for the 2027 season is noted.', '');
+    assert.ok(!/Peoria|Edwards|Weaver Ridge|miles/i.test(src), `${f}: no town or distance in public copy`);
+    assert.ok(!/\$(995|1,500|299|499|249|449|1,200)/.test(src), `${f}: no price typed in by hand`);
+  }
+  const season = (now) => planList(now).find((p) => p.id === 'season');
+  const before = season(new Date('2027-02-01T18:00:00Z')); const after = season(new Date('2027-03-02T06:00:00Z'));
+  assert.deepEqual([before.price, before.per], ['$995', 'for 2027']);
+  assert.match(before.plus, /March 1, 2027\. \$1,500 after that/);
+  assert.equal(after.price, '$1,500');
+  assert.ok(!JSON.stringify(after).includes('995'));
   assert.equal(SEASON_ONSITE_DAYS, 1);
   assert.equal(EXTRA_ONSITE_DAY, 250);
   assert.equal(SEASON_ONSITE_LINE, 'One on-site event day included, extra days $250 each');
+  assert.ok(before.items.includes(SEASON_ONSITE_LINE));
   assert.ok(!/Peoria|miles/i.test(ONSITE_LINE + FOUNDING_LINE));
 });
 

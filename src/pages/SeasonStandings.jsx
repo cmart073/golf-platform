@@ -219,7 +219,7 @@ export default function SeasonStandings() {
       {data.over_limit && (
         <div className="ss-banner">
           {data.player_count} players have played this season, and the {plan.name} plan covers {plan.players}.{' '}
-          {canUpgrade ? <button type="button" className="ss-link" onClick={openUpgrade}>Upgrade the group</button> : <a href="/?plan=crew#groups">See group plans</a>}
+          {canUpgrade ? <button type="button" className="ss-link" onClick={openUpgrade}>Upgrade the group</button> : <a href="/pricing">See group plans</a>}
         </div>
       )}
 

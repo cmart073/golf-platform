@@ -1,8 +1,7 @@
-// FL-94: the top bar and footer of the new public pages. The menu points at
-// today's pages and sections; each new page takes its own place here as it
-// goes live. Plain links, so every page opens at its top.
+// FL-94: the top bar and footer of the new public pages. Plain links, so
+// every page opens at its top.
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { START_PATH } from '../lib/startLinks.js';
 import '../styles/site.css';
@@ -10,14 +9,16 @@ import '../styles/site.css';
 const MENU = [
   { href: '/golf-groups', label: 'Golf groups', note: 'Match play, skins and your season' },
   { href: '/golf-trips', label: 'Golf trips', note: 'One leaderboard for the whole trip' },
-  { href: '/#pricing', label: 'Outings and courses', note: 'Charity, company and club events, set up for you' },
+  { href: '/outings', label: 'Outings', note: 'Charity, company and club events' },
+  { href: '/courses', label: 'Courses', note: 'Leagues and events all season' },
+  { href: '/pricing', label: 'Pricing', note: 'From $0' },
 ];
 
 const FOOT = [
   ['Play', [[START_PATH, 'Start a free round'], ['/golf-groups', 'Golf groups'], ['/golf-trips', 'Golf trips']]],
   ['Games', [['/skins', 'Skins'], ['/match-play', 'Match play'], ['/nassau', 'Nassau']]],
-  ['Host', [['/#pricing', 'Outings and courses'], ['/login', 'Organizer sign-in']]],
-  ['Fairways Live', [['/login', 'Get back to your round'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
+  ['Host', [['/outings', 'Outings'], ['/courses', 'Courses'], ['/sample', 'Sample board'], ['/login', 'Organizer sign-in']]],
+  ['Fairways Live', [['/pricing', 'Pricing'], ['/login', 'Get back to your round'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
 ];
 
 function TopBar({ start }) {
@@ -44,7 +45,13 @@ function TopBar({ start }) {
 
 // wide: a page to look around on, with the start button in the top bar and,
 // on a phone, in a bar under the thumb. The start page itself has neither.
-export default function SiteFrame({ children, wide = false }) {
+// bar: another main button than the free round, for a page about outings.
+export default function SiteFrame({ children, wide = false, bar = null }) {
+  // A link from the bottom of one page opens the next one at its top. Back
+  // leaves the place alone.
+  const { pathname, hash } = useLocation();
+  const how = useNavigationType();
+  useEffect(() => { if (how !== 'POP' && !hash) window.scrollTo(0, 0); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="s-site">
       <TopBar start={wide} />
@@ -63,9 +70,10 @@ export default function SiteFrame({ children, wide = false }) {
       {wide && (
         <div className="s-bar">
           <Link className="s-b" to={START_PATH}>Start a free round</Link>
-          <a className="s-b s-o" href="/#pricing">Outing</a>
+          <a className="s-b s-o" href="/outings">Outing</a>
         </div>
       )}
+      {bar && <div className="s-bar">{bar}</div>}
     </div>
   );
 }
