@@ -25,42 +25,46 @@ const DAY_ROUNDS = 6; // same as a rematch
 
 // A round started by mistake (the wrong game) never gets a score, and its card
 // can't finish it. Left alone it would be "on now" for good, and next week's
-// scores would go into it. So a round nobody scored on is over once its day is
-// and somebody on it has scored on a round made later, or after two weeks. A
-// round made on Thursday for Saturday stays, and so does the other four's.
-// The same goes for one the organizer set up and never opened. Nothing is
-// written: its own card still opens, and one score puts it back. A trip's day
-// waits: a rained out day is played on a later one.
+// scores would go into it. So a round nobody scored on:
+// - steps aside once somebody on it has finished a round made later. The page
+//   still lists it, lower down: it may be Saturday's, set up on Thursday. One with
+//   its day still to come stays "up next".
+// - is gone once its day is over and somebody on it has scored on a round made
+//   later, or after two weeks.
+// The other four's round stays where it is. The same goes for one the organizer
+// set up and never opened. Nothing is written: its own card still opens, and
+// one score puts it back. A trip's day waits: a rained out day is played later.
 const DAY = 86400000;
 const WAITS_DAYS = 14;
 const dayOf = (r) => (r.date ? String(r.date).slice(0, 10) : r.status === 'live' && r.created_at ? todayCT(new Date(r.created_at)) : null);
-export async function markGone(db, rounds, at = Date.now()) {
-  const old = rounds.filter((r) => (r.status === 'draft' || r.status === 'live') && !r.scored
-    && dayOf(r) && dayOf(r) < todayCT(new Date(at)) && at - Date.parse(r.created_at) > DAY);
-  if (!old.length) return rounds;
+export async function markStray(db, rounds, at = Date.now()) {
+  const empty = rounds.filter((r) => (r.status === 'draft' || r.status === 'live') && !r.scored);
+  if (!empty.length) return rounds;
   const played = rounds.filter((r) => r.scored);
-  const ids = [...old, ...played].map((r) => r.id);
+  const ids = [...empty, ...played].map((r) => r.id);
   const { results } = await db.prepare(`SELECT event_id, team_name, players_json FROM teams WHERE event_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
   const who = new Map(ids.map((id) => [id, new Set()]));
   for (const t of results || []) for (const e of rematchEntries([t])) for (const x of [e.team_name, ...e.players]) who.get(t.event_id).add(normalizeName(x));
-  const gone = new Set(old.filter((r) => dayOf(r) <= todayCT(new Date(at - WAITS_DAYS * DAY))
-    || played.some((p) => String(p.created_at) > String(r.created_at) && [...who.get(p.id)].some((x) => who.get(r.id).has(x)))).map((r) => r.id));
-  return rounds.map((r) => ({ ...r, gone: gone.has(r.id) }));
+  const later = (r) => played.filter((p) => String(p.created_at) > String(r.created_at) && [...who.get(p.id)].some((x) => who.get(r.id).has(x)));
+  const over = (r) => dayOf(r) && dayOf(r) < todayCT(new Date(at)) && at - Date.parse(r.created_at) > DAY;
+  const gone = new Set(empty.filter((r) => over(r) && (dayOf(r) <= todayCT(new Date(at - WAITS_DAYS * DAY)) || later(r).length)).map((r) => r.id));
+  const aside = new Set(empty.filter((r) => !gone.has(r.id) && dayOf(r) && dayOf(r) <= todayCT(new Date(at)) && later(r).some((p) => p.status === 'completed')).map((r) => r.id));
+  return rounds.map((r) => ({ ...r, gone: gone.has(r.id), aside: aside.has(r.id) }));
 }
 const idle = (r) => r.gone || (r.status === 'completed' && !r.scored); // taken off, or its day went by
 
 // The group's rounds, the one to open first at the top: live, then waiting,
 // then the newest finished one, and rounds that were never played last.
-// /login opens the same one. Each carries scored and gone.
+// /login opens the same one. Each carries scored, gone and aside.
 export async function groupRounds(db, orgId, plan, limit = 60) {
   const { results } = await db.prepare(
     `SELECT *, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS scored
        FROM events WHERE org_id = ? AND scorer_token IS NOT NULL
       ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC LIMIT ?`
   ).bind(orgId, limit).all();
-  let rounds = (results || []).map((r) => ({ ...r, scored: !!r.scored, gone: false }));
-  if (!plan.trip) rounds = await markGone(db, rounds);
-  rounds = [...rounds.filter((r) => !idle(r)), ...rounds.filter(idle)];
+  let rounds = (results || []).map((r) => ({ ...r, scored: !!r.scored, gone: false, aside: false }));
+  if (!plan.trip) rounds = await markStray(db, rounds);
+  rounds = [...rounds.filter((r) => !idle(r) && !r.aside), ...rounds.filter((r) => r.aside), ...rounds.filter(idle)];
   // FL-86: days added ahead of time open in playing order.
   if (plan.trip) rounds.sort((a, b) => (a.status === 'draft' && b.status === 'draft' ? (a.round_number || 1) - (b.round_number || 1) : 0));
   if (plan.id !== 'group_free') return rounds;
@@ -130,13 +134,14 @@ export async function groupHome(db, org, mine = null) {
   // Every round that's on, or else the next one waiting. The round this phone
   // came from is first: with two fours out, "Keep scoring" must never open the
   // other group's card.
-  const live = rounds.filter((r) => r.status === 'live' && !r.gone && opens(r));
-  const waiting = rounds.filter((r) => r.status === 'draft' && !r.gone && opens(r));
+  const live = rounds.filter((r) => r.status === 'live' && !r.gone && !r.aside && opens(r));
+  const waiting = rounds.filter((r) => r.status === 'draft' && !r.gone && !r.aside && opens(r));
   const own = (list) => [...list.filter((r) => r.id === mine), ...list.filter((r) => r.id !== mine)];
   const open = live.length ? own(live) : (plan.trip ? waiting : own(waiting)).slice(0, 1);
-  const on = [];
-  for (let i = 0; i < open.length; i += 50) {
-    const some = open.slice(i, i + 50); const ids = some.map((r) => r.id);
+  const aside = rounds.filter((r) => r.aside && opens(r));
+  const shown = []; const all = [...open, ...aside];
+  for (let i = 0; i < all.length; i += 50) {
+    const some = all.slice(i, i + 50); const ids = some.map((r) => r.id);
     const [{ results: teams }, { results: scores }, { results: holes }] = await Promise.all([
       db.prepare(`SELECT id, event_id, team_name, handicap_strokes FROM teams WHERE event_id IN (${marks(ids)}) ORDER BY team_name`).bind(...ids).all(),
       db.prepare(`SELECT hs.team_id, hs.hole_number, hs.strokes FROM hole_scores hs JOIN teams t ON t.id = hs.team_id WHERE t.event_id IN (${marks(ids)})`).bind(...ids).all(),
@@ -144,7 +149,7 @@ export async function groupHome(db, org, mine = null) {
     ]);
     const scored = new Map((teams || []).map((t) => [t.id, {}]));
     for (const s of scores || []) scored.get(s.team_id)[s.hole_number] = s.strokes;
-    on.push(...some.map((r) => ({
+    shown.push(...some.map((r) => ({
       name: r.name, date: r.date, status: r.status, holes: r.holes, day: plan.trip ? r.round_number || 1 : null,
       course: courses.get(r.course_id)?.name || null, games: safeJsonArray(r.enabled_games_json, ['stroke_play']),
       pars: Object.fromEntries((holes || []).filter((h) => h.event_id === r.id).map((h) => [h.hole_number, h.par])),
@@ -152,6 +157,8 @@ export async function groupHome(db, org, mine = null) {
       ...link(r),
     })));
   }
+
+  const on = shown.slice(0, open.length);
 
   // Finished rounds with who won, and the season so far.
   const bySlug = new Map(rounds.map((r) => [r.slug, r]));
@@ -189,7 +196,7 @@ export async function groupHome(db, org, mine = null) {
   return {
     group: { slug: org.slug, name: org.name },
     plan: { id: plan.id, name: plan.name, players: plan.players, trip: !!plan.trip },
-    today: todayCT(), on, past, season, start, free_held_until: held || null,
+    today: todayCT(), on, aside: shown.slice(open.length), past, season, start, free_held_until: held || null,
     key: on[0]?.scorer_url || (rounds.find(opens) ? `/match/${rounds.find(opens).scorer_token}` : null),
   };
 }

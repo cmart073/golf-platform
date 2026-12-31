@@ -114,9 +114,13 @@ await t('a round started by mistake and never scored is not "on" a week later: n
   const wrong = tok(await w.start(last.scorerToken, { players: FOUR, games: ['wolf'] })); const right = tok(await w.start(last.scorerToken, { players: FOUR, games: ['skins'] })); assert.notEqual(wrong, right);
   assert.deepEqual((await w.home(right)).on.map(tok), [right, wrong], 'today both are there');
   for (let h = 1; h <= 18; h++) assert.equal((await w.score(right, h, [4, 5, 5, 5])).status, 200);
+  assert.deepEqual((await w.home(right)).on.map(tok), [right, wrong], 'while they play, both are there');
   assert.equal((await w.round_(right, 'finish')).status, 'completed');
+  // Finished: the wrong one steps aside at once, for the code and every link (Test Guy's S15).
+  for (const x of [right, last.scorerToken, wrong]) { const h = await w.home(x); assert.deepEqual(h.on, []); assert.deepEqual(h.aside.map(tok), [wrong]); assert.equal(tok({ scorer_url: h.key }), right); assert.ok(h.start); assert.ok(!h.start.games.includes('wolf')); }
+  assert.equal(tok(await w.login('maple-birdie-river-47')), right);
   for (const [x, d] of [[wrong, 7.001], [right, 7]]) w.age(x, d);
-  for (const x of [right, last.scorerToken, wrong]) { const h = await w.home(x); assert.deepEqual(h.on, [], x === wrong ? 'its own link' : ''); assert.equal(tok({ scorer_url: h.key }), right); assert.ok(h.start); assert.equal(h.past.length, 2); }
+  for (const x of [right, last.scorerToken, wrong]) { const h = await w.home(x); assert.deepEqual([h.on, h.aside], [[], []], x === wrong ? 'its own link' : ''); assert.equal(tok({ scorer_url: h.key }), right); assert.ok(h.start); assert.equal(h.past.length, 2); }
   assert.equal(tok(await w.login('maple-birdie-river-47')), right);
   // Nothing is lost: a score that comes in late brings it back.
   assert.equal((await w.score(wrong, 1, [4])).status, 200); assert.deepEqual((await w.home(right)).on.map(tok), [wrong]);
@@ -132,6 +136,19 @@ await t('what stays on although nobody scored on it: one made days ahead, the ot
   w.age(live, 1.5); assert.equal((await on()).length, 3, 'made after the one they scored on');
   assert.equal((await w.score(live, 1, [4])).status, 200); w.age(live, 40); assert.equal((await on()).length, 3, 'it has a score, so it can be finished from its card');
   const x = await world('trip'); const day = tok(await x.round(FOUR, { status: 'live' })); x.age(day, 20); assert.deepEqual((await x.home(day)).on.map(tok), [day], 'a rained out day is played later');
+});
+await t('what steps aside: only a round with nobody\'s score, when somebody on it finished a later one; it comes back with a score, and never when its day is still to come', async () => {
+  const w = await world(); const last = await w.round(FOUR); const early = tok(await w.round(FOUR, { status: 'live' })); w.age(early, 2, todayCT(new Date(Date.now() - 86400000 / 2)));
+  const at = (d) => todayCT(new Date(Date.now() + d * 86400000)); const both = async () => { const h = await w.home(last.scorerToken); return [h.on.map(tok), h.aside.map(tok)]; };
+  const other = tok(await w.round(['Cal', 'Dee', 'Ray', 'Lou'], { status: 'live' })); assert.equal((await w.score(other, 1, [4])).status, 200); assert.equal((await w.round_(other, 'finish')).status, 'completed'); w.age(early, 0.5, at(0)); w.age(other, 0.1, at(0));
+  assert.deepEqual(await both(), [[early], []], "the other four's round says nothing about ours");
+  const ours = tok(await w.round(['Sam', 'JOE '], { status: 'live' })); w.age(ours, 0.05, at(0)); assert.equal((await w.score(ours, 1, [4])).status, 200); assert.deepEqual((await both())[1], [], 'not finished yet');
+  assert.equal((await w.round_(ours, 'finish')).status, 'completed'); assert.deepEqual(await both(), [[], [early]]);
+  w.age(early, 0.5, at(2)); assert.deepEqual(await both(), [[early], []], 'Saturday is still to come'); w.age(early, 0.01, at(0)); assert.deepEqual(await both(), [[early], []], 'made after the one they finished');
+  w.age(early, 0.5, at(0)); w.DB.raw.prepare("UPDATE events SET status = 'draft', date = NULL WHERE scorer_token = ?").run(early); assert.deepEqual(await both(), [[early], []], 'waiting, no day set'); w.DB.raw.prepare("UPDATE events SET status = 'live', date = ? WHERE scorer_token = ?").run(at(0), early);
+  assert.equal((await w.score(early, 1, [4])).status, 200); assert.deepEqual(await both(), [[early], []], 'a score brings it back'); w.DB.raw.exec('DELETE FROM hole_scores WHERE strokes = 4 AND team_id IN (SELECT t.id FROM teams t JOIN events e ON e.id = t.event_id WHERE e.scorer_token = \'' + early + '\')');
+  assert.deepEqual((await both())[1], [early]); assert.equal((await w.round_(early, 'take_off')).status, 'completed'); assert.deepEqual(await both(), [[], []]);
+  const x = await world('trip'); const day = tok(await x.round(FOUR, { status: 'live' })); const next = tok(await x.round(FOUR, { status: 'live' })); x.age(next, 0.01, at(0)); assert.equal((await x.score(next, 1, [4])).status, 200); await x.round_(next, 'finish'); assert.deepEqual((await x.home(day)).on.map(tok), [day], 'a trip day');
 });
 await t('"take it off": only a live round nobody scored on, only from its main link; it is kept, counts nowhere and fills in nothing', async () => {
   const w = await world(); const last = await w.round(FOUR, { scores: { Mike: all(4), Dave: all(5), Tom: all(6), Joe: all(6) }, games: ['stroke_play'] });

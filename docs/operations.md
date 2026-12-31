@@ -73,7 +73,7 @@ Browser and server files: no database change, no new setting, no cost. Release F
 - The key is the group's main scorecard link, so whoever could score for the whole group can open this page, and nobody else: a playing group's own link or a team's link can't. It is kept out of search and out of the address other sites see, like the scorecard.
 - Starting a round follows the same rules as a rematch: plan, player limit, held groups, 30 changes in 10 minutes. Two presses, or a lost answer and a second press, make one round.
 - The same press again within 3 minutes opens the round just made, but only if nothing changed. Another game, course, number of holes, strokes or name makes a new round, and both are listed. Rematch on the scorecard and on the season page works the same way.
-- A round nobody scored on has two ways off the page. "Started by mistake? Take it off" closes it (its status becomes `completed`, with a line in the audit log); nothing is deleted, it counts nowhere, and an organizer can open it again. Left alone, it is no longer listed once its day has passed and somebody on it has scored on a round made later, or after 14 days (`markGone` in `functions/_group_home.js`). That writes nothing: its card still opens, and one score puts it back. A trip's days are left alone.
+- A round nobody scored on has two ways off the page. "Started by mistake? Take it off" closes it (its status becomes `completed`, with a line in the audit log); nothing is deleted, it counts nowhere, and an organizer can open it again. Left alone, it steps aside as soon as somebody on it has finished a round made later: the group's code and the big button go on to the next round, and the page lists it lower down as "Not started yet" (it may be Saturday's round, set up on Thursday; one dated ahead stays "Up next"). It is no longer listed once its day has passed and somebody on it has scored on a round made later, or after 14 days (`markStray` in `functions/_group_home.js`). That writes nothing: its card still opens, and one score puts it back. A trip's days are left alone.
 - A round can be finished as soon as it has one score, also when somebody on the card never showed up.
 - A group whose organizer uses team links has no group card, so its code says to ask the organizer. When the organizer ended the links of every round, the code offers the next round instead of a dead link; an ended link itself opens nothing.
 - With no signal the page shows the phone's last copy and says so.
@@ -89,6 +89,20 @@ git rm -f tests/group-pages.test.mjs && sed -i 's/ && node tests\/group-pages.te
 npm test && npm run build
 ```
 Commit that with its own message and push. Rounds started from the group's page are ordinary rounds and stay. A saved `/group/...` link then says the page isn't found; the scorecard link and the code still work.
+
+### A new event in three questions (FL-103): release and undo
+Browser files, and one line on the server (a new event may bring its start time): no database change, no new setting, no cost. Release FL-93, FL-100 and FL-101 first. Release this as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
+
+- Customers get it at `/manage/wizard` (`src/pages/NewEvent.jsx`): what kind of day, where and when, who's playing. The kind of day sets the rest, one sentence says what, and "Change any of it" opens it. The owner's area keeps the five steps (`EventWizard.jsx`). Both find courses through `src/pages/wizard/useCourse.js`.
+- A new event is never open for scoring. Opening it is its own button on the event page.
+- "Make the event" counts only once the last question has stood still for a second, and an empty list has to be answered with "Later". Repeated taps on Next never make an event.
+- The question is in the address, so the phone's Back works. The answers stay in that browser tab until the event is made, then they are gone.
+- When an answer gets lost on bad signal, the page looks for what the first press made before it makes anything again (`makeEvent` in `src/newevent/helpers.js`). So one event, and its teams once.
+- The web address comes from the name. If this organization has it already, a number is added.
+
+Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: make a made-up scramble with a pasted list, see its teams and starting holes on the event page, delete it.
+
+**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. In the same commit put `new-event.spec.mjs` in the `testIgnore` list of every project in `playwright.config.mjs` (and out of `testMatch`): it looks for the three questions. Customers get the five steps again. Events made with the new page are ordinary events and stay.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |

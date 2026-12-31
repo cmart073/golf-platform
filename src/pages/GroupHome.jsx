@@ -46,7 +46,7 @@ export default function GroupHome() {
   usePageTitle(data?.group?.name || 'Your group');
   if (!data) return error ? <GroupTrouble error={error} retry={load} /> : <div className="page-shell"><div className="loading">Loading...</div></div>;
 
-  const { group, plan, on, past, season, start } = data;
+  const { group, plan, on, aside = [], past, season, start } = data; // a copy kept on the phone may have no aside
   const now = on[0]; // the round this phone came from, when it's on
   const say = (m) => { setToast(m); setTimeout(() => setToast(''), 2500); };
   const live = now?.status === 'live';
@@ -79,11 +79,11 @@ export default function GroupHome() {
     let why = '';
     try { await api.matchRound(card, 'take_off'); } catch (e) { why = e.fromServer ? e.message : 'No signal. Try again in a moment.'; }
     const now = await load(); // an answer can get lost on the way: go by what the server has
-    const off = now?.fresh ? !now.data.on.some((x) => x.scorer_url === r.scorer_url) : !why;
+    const off = now?.fresh ? ![...now.data.on, ...(now.data.aside || [])].some((x) => x.scorer_url === r.scorer_url) : !why;
     if (off) forgetRound(group.slug, r.scorer_url, now?.data);
     ask(null); say(off ? 'Round taken off' : why);
   };
-  const mayTakeOff = (r) => !old && !plan.trip && (start || on.length > 1) && isEmpty(r);
+  const mayTakeOff = (r) => !old && !plan.trip && (start || on.length > 1 || aside.includes(r)) && isEmpty(r);
 
   const shown = more ? past : past.slice(0, 5);
   const leadOf = (r) => { const w = r.status === 'live' ? leaderLine(r) : ''; return w ? ` ${w}.` : ''; };
@@ -104,6 +104,15 @@ export default function GroupHome() {
           </section>
         ))
           : last ? <><h2>{wonLine(last)}</h2><p className="ev-soft">{place(last)}</p></> : <h2>No round on</h2>}
+
+        {aside.map((r) => (
+          <section key={r.scorer_url} className="gh-now" aria-label="Not started yet">
+            <div><b>Not started yet</b></div>
+            <p>{[gameNames(r.games), day(r.date), r.course].filter(Boolean).join(', ')}. {who(r)}.</p>
+            <Link className="gh-text" to={r.scorer_url} onClick={() => keepRound(group.slug, r, r.teams.map((t) => t.name))}>Open its scorecard</Link>
+            {mayTakeOff(r) && <button type="button" className="gh-text" onClick={() => takeOff(r)}>Started by mistake? Take it off</button>}
+          </section>
+        ))}
 
         {season && <><h3>Season</h3><List><Row title="Season table" note={season.top.length ? season.top.map((p) => `${p.name} ${p.points}`).join(', ') : 'Fills in after your first round'} to={season.url} /></List></>}
         {past.length > 0 && (

@@ -41,23 +41,30 @@ export async function copy(text, showToast, said = 'Copied') {
 // came in meanwhile: on slow signal people tap again because nothing seems to
 // happen, and that tap must not be the answer (FL-100).
 const CALM_MS = 700;
-const CALM_LONG_MS = 1000; // it can't be undone, or it took a while to come up
+export const CALM_LONG_MS = 1000; // it can't be undone, or it took a while to come up
+
+// [calm, settle]: settle(ms) starts the wait again, calm says it's over.
+export function useCalm() {
+  const [calm, setCalm] = useState(false);
+  const timer = useRef(null);
+  const settle = useCallback((ms = CALM_MS) => { setCalm(false); clearTimeout(timer.current); timer.current = setTimeout(() => setCalm(true), ms); }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return [calm, settle];
+}
 
 export function useAsk() {
   const [q, setQ] = useState(null); // step: 'look', 'ask' or 'do'
-  const [calm, setCalm] = useState(false);
+  const [calm, settle] = useCalm();
+  const wait = (long) => settle(long ? CALM_LONG_MS : CALM_MS);
   const done = useRef(null);
-  const timer = useRef(null);
-  const settle = (long) => { setCalm(false); clearTimeout(timer.current); timer.current = setTimeout(() => setCalm(true), long ? CALM_LONG_MS : CALM_MS); };
-  useEffect(() => () => clearTimeout(timer.current), []);
   const ask = useCallback((question, look) => {
     done.current?.(false); done.current = null;
     if (!question) { setQ(null); return Promise.resolve(false); }
     return new Promise((ok) => {
       done.current = ok;
-      const show = (more) => { const next = { ...question, ...more, step: 'ask', long: !!(question.danger || look) }; setQ(next); settle(next.long); };
+      const show = (more) => { const next = { ...question, ...more, step: 'ask', long: !!(question.danger || look) }; setQ(next); wait(next.long); };
       if (!look) { show(); return; }
-      setQ({ ...question, step: 'look' }); setCalm(false);
+      setQ({ ...question, step: 'look' });
       look.then((more) => { if (done.current !== ok) return; if (more) show(more); else { done.current = null; setQ(null); ok(false); } });
     });
   }, []);
@@ -70,7 +77,7 @@ export function useAsk() {
     <Sheet label={q.title} onClose={() => answer(false)}>
       <div className="sc-sheet-title">{q.title}</div>
       {q.body}
-      <div className="sc-sheet-actions" onPointerDown={() => { if (q.step === 'ask' && !calm) settle(q.long); }}>
+      <div className="sc-sheet-actions" onPointerDown={() => { if (q.step === 'ask' && !calm) wait(q.long); }}>
         <button type="button" className={`sc-btn ev-yes${q.danger ? ' ev-danger' : ''}`} disabled={q.step !== 'ask' || !calm} onClick={() => answer(true)}>{q.step === 'look' ? 'Looking...' : q.step === 'do' ? q.doing : q.yes}</button>
         <button type="button" className="sc-btn out" disabled={q.step === 'do'} onClick={() => answer(false)}>{q.no || 'Not now'}</button>
       </div>

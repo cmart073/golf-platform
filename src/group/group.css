@@ -15,6 +15,7 @@
 .gh-now p { margin-top: 4px; }
 .gh-line { display: block; }
 .gh-text { min-height: 48px; padding: 0; border: 0; background: none; color: var(--deep); font: 600 16px/1.2 var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gh-now a.gh-text { display: flex; align-items: center; }
 .gh-add { display: flex; gap: 8px; margin-top: 10px; }
 .gh-add input, .gh-strokes input { min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
 .gh-add input { flex: 1; min-width: 0; }
