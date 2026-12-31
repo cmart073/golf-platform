@@ -106,7 +106,7 @@ export function bookingBody(form, id, referral = null) {
   if (has.includes('notes')) body.notes = BOOKABLE[id].kind === 'event' ? notesLine(form) : form.notes;
   if (has.includes('nonprofit')) {
     // The server decides the founding rate; the form never sends it (FL-54).
-    body.nonprofit = !!form.nonprofit;
+    body.nonprofit = false;
     if (form.nonprofit && form.ein.trim()) body.ein = form.ein.trim();
   }
   return body;

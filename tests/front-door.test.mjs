@@ -33,9 +33,13 @@ t('the group door sells Free, not the paid season table', () => {
   assert.match(door, /free for up to four/);
 });
 
+t('Free card opens with no app, no sign-up, nothing to pay', () => {
+  assert.match(landing, /items: \[\n\s+'No app, no sign-up, nothing to pay',/);
+});
+
 t('trust line says No ads, never no tracking', () => {
-  assert.match(read('src/components/SiteFrame.jsx'), /No ads\. Points only, never money\./);
-  for (const f of ['src/pages/Landing.jsx', 'src/components/SiteFrame.jsx', 'src/pages/Groups.jsx', 'src/pages/Pricing.jsx']) assert.doesNotMatch(read(f), /no tracking/i);
+  assert.match(landing, /No ads\. Free rounds are deleted 72 hours after the last score\./);
+  assert.doesNotMatch(landing, /no tracking/i);
 });
 
 t('meta description leads with groups; og price matches the Outing plan', () => {

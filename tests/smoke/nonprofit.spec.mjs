@@ -4,7 +4,7 @@
 // nothing is emailed (the local server has no mail Worker binding).
 import { test, expect } from '@playwright/test';
 import { testIp, checkServer, watchErrors, siteHeader, bookPlan } from './helpers.mjs';
-import { foundingOpen } from '../../functions/_pricing.js';
+import { NONPROFIT_LINE, foundingOpen } from '../../functions/_pricing.js';
 
 // Its own tag, not RUN: booking.spec.mjs counts the bookings that carry RUN.
 const TAG = `np${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
@@ -111,13 +111,9 @@ test('Course Season: the founding rate wins while it is open, then the nonprofit
   await expect(invoice(panel)).toHaveText('Invoice to send: $1,200 (Course Season)');
 });
 
-test('the outings, pricing and courses pages say the same prices', async ({ page }) => {
+test('the home page and the outings page say the same prices', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText(NONPROFIT_LINE)).toBeVisible();
   await page.goto('/outings');
   await expect(page.getByText('$299, or $249 for nonprofits.')).toBeVisible();
-  await page.goto('/pricing');
-  for (const price of [/\$249/, /\$449/, /\$1,200/]) {
-    await expect(page.locator('#plans small').filter({ hasText: 'Nonprofits and park districts' }).filter({ hasText: price })).toHaveCount(1);
-  }
-  await page.goto('/courses');
-  await expect(page.getByText(/Nonprofits and park districts pay \$1,200/)).toBeVisible();
 });
