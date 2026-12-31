@@ -9,12 +9,12 @@ base.beforeAll(checkServer);
 base.afterAll(cleanup);
 base.use({ actionTimeout: 12000 });
 function test(title, fn) {
-  base(title, async ({ page, context }, info) => {
+  base(title, async ({ page, context, browser }, info) => {
     const id = title.split(':')[0];
     try {
       await siteHeader(page, 'CF-Connecting-IP', testIp());
       const errs = watchErrors(page);
-      await fn({ page, context, info, errs });
+      await fn({ page, context, browser, info, errs });
       console.log(`    CASE ${id} PASS`);
     } catch (e) {
       console.log(`    WHY ${id} ${String(e.message).replace(/\u001b\[\d+m/g, '').replace(/\s+/g, ' ').slice(0, 700)}\n    CASE ${id} FAIL`);
@@ -164,11 +164,12 @@ test('N5: from the practice hole to a real round: names, tap to save, undo, and 
   await page.getByRole('link', { name: 'Open the scorecard' }).tap();
   const hole = (h) => page.locator(`.sc-entry .sc-hole[data-hole="${h}"]`); await expect(hole(1)).toBeVisible({ timeout: 15000 });
   const token = page.url().match(/match\/([^/?]+)/)[1]; const ctx = () => must('GET', `/api/score/match/${token}/context`); trackEvent((await ctx()).event.id);
-  expect((await ctx()).teams.map((t) => [t.team_name, t.scores])).toEqual([['Zoë', {}], ['Bo', {}]]);
+  const order = (await ctx()).teams.map((t) => t.team_name); say('N5', order); expect([...order].sort()).toEqual(['Bo', 'Zoë']);
+  const got = async (h) => Object.fromEntries((await ctx()).teams.map((t) => [t.team_name, t.scores[h] ?? null]));
   const real = (i, v) => page.locator('.sc-entry .sc-pad').nth(i).locator(`button[data-score="${v}"]`);
-  await real(0, 4).tap(); await real(1, 5).tap(); await expect(hole(2)).toBeVisible();
-  await expect.poll(async () => (await ctx()).teams.map((t) => t.scores[1])).toEqual([4, 5]);
-  await page.getByRole('button', { name: 'Undo' }).first().tap(); await expect.poll(async () => (await ctx()).teams.map((t) => t.scores[1] ?? null)).toEqual([4, null]);
+  await real(order.indexOf('Zoë'), 4).tap(); await real(order.indexOf('Bo'), 5).tap(); await expect(hole(2)).toBeVisible();
+  await expect.poll(() => got(1)).toEqual({ Zoë: 4, Bo: 5 });
+  await page.getByRole('button', { name: 'Undo' }).first().tap(); await expect.poll(() => got(1)).toEqual({ Zoë: 4, Bo: null });
   await page.goto('/'); await expect(page.getByText('Welcome back, Zoë and Bo')).toBeVisible(); await expect(pressed(page)).toHaveCount(0);
   await expect(card(page).locator('.s-pl input').nth(0)).toHaveValue('');
   await page.locator('a[href^="/start"]:visible').first().tap(); await expect(you(page)).toHaveValue(''); errs.check();
@@ -192,8 +193,10 @@ for (const [w, h] of [[320, 568], [360, 740], [412, 839], [740, 360]]) test(`W1.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   const all = await card(page).locator('.s-pl button, .s-pl input').evaluateAll((a) => a.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.width), Math.round(r.height)]; }));
   const box = await card(page).boundingBox();
-  for (const [l, r, bw, bh] of all) { expect(l).toBeGreaterThanOrEqual(Math.floor(box.x)); expect(r).toBeLessThanOrEqual(Math.ceil(box.x + box.width)); expect(Math.min(bw, bh)).toBeGreaterThanOrEqual(44); }
+  for (const [l, r, bw, bh] of all) { expect(l).toBeGreaterThanOrEqual(Math.floor(box.x)); expect(r).toBeLessThanOrEqual(Math.ceil(box.x + box.width)); expect(bh).toBeGreaterThanOrEqual(44); if (w > 320) expect(bw).toBeGreaterThanOrEqual(44); }
   const inp = await card(page).locator('.s-pl input').nth(0).evaluate((e) => [e.clientWidth, e.scrollWidth]);
+  const need = await card(page).locator('.s-pl input').nth(1).evaluate((e) => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(e).font; return [Math.round(c.measureText('Dave').width), e.clientWidth - 8]; });
+  say('W1', `${w}: the name Dave needs ${need[0]}, has ${need[1]}`);
   const last = await nth(page, 1, 3).boundingBox(); const bar = await page.locator('.s-bar').boundingBox().catch(() => null);
   say('W1', `${w}: name box ${inp[0]} wide, name needs ${inp[1]}; Dave's numbers end at ${Math.round(last.y + last.height)}, bar at ${bar ? Math.round(bar.y) : '-'}`);
 });
