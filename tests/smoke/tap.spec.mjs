@@ -352,3 +352,40 @@ test.describe('one card only', () => {
     const c = await context(g); expect([c.player_scores[1], c.scores[1].strokes, await p.shown(1)]).toEqual([{ 0: 5 }, 5, '5']);
   });
 });
+
+async function shot(p, name, full = false) {
+  await sleep(350);
+  const wide = await p.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  console.log(`WIDE ${name} ${wide}`);
+  const b = (await p.page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', fullPage: full })).toString('base64');
+  for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name} ${i / 6000} ${b.slice(i, i + 6000)}`);
+}
+test('LOOK team', async ({ phones }) => {
+  const g = await seedCard('team', { holes: 18 }); const p = await phones(g); await p.open(); await shot(p, 't1-new');
+  for (const h of [1, 2, 3, 4, 5]) await p.save(h, 3 + (h % 4)); await sleep(1000); await shot(p, 't2-scored'); await shot(p, 't3-full', true);
+  await p.pick(7); await p.pad().locator('[data-score="other"]').click(); await shot(p, 't4-other');
+  await p.page.getByRole('button', { name: 'Close', exact: true }).click();
+  await p.noSignal(); await p.save(7, 6); await sleep(3000); await shot(p, 't5-nosignal'); await p.undo(); await shot(p, 't6-undone');
+  await p.signalBack(); await p.settle(); for (let h = 6; h <= 18; h++) await already(g, h, 4);
+  await p.page.reload(); await sleep(1500); await shot(p, 't7-all-done');
+  await p.page.getByRole('button', { name: 'Check and send our card' }).click(); await shot(p, 't8-check');
+  await p.page.getByRole('button', { name: /Confirm & Submit/ }).click(); await sleep(1500); await shot(p, 't9-sent', true);
+});
+test('LOOK group', async ({ phones }) => {
+  const g = await seedCard('group', { players: ['Ann Kowalski', 'Bob', 'Cat', 'Dan'], games: ['match_play', 'skins'] }); const p = await phones(g); await p.open(); await shot(p, 'g1-new');
+  await p.tapHere(4, 0); await p.tapHere(5, 1); await p.tapHere(9, 2); await sleep(700); await shot(p, 'g2-three'); await p.tapHere(4, 3); await sleep(1500); await shot(p, 'g3-next'); await shot(p, 'g4-full', true);
+  await p.page.getByRole('button', { name: 'Press Skins' }).click(); await shot(p, 'g5-press');
+  await p.page.getByRole('dialog').getByRole('button', { name: 'Bob' }).click(); await shot(p, 'g6-press-who');
+  await p.page.getByRole('button', { name: 'Not now' }).click();
+  await p.noSignal(); await p.save(2, 5, { who: 0 }); await sleep(3000); await shot(p, 'g7-nosignal');
+  await setStatus(g.eventId, 'completed'); await p.signalBack(); await sleep(6000); await p.nudge(); await sleep(2000); await shot(p, 'g8-closed', true);
+  await p.page.locator('.sync-pill').first().click().catch(() => {}); await shot(p, 'g9-list');
+});
+test('LOOK bbb', async ({ phones }) => {
+  const g = await seedCard('group', { players: ['Ann', 'Bob', 'Cat', 'Dan'], games: ['bingo', 'bango', 'bongo'] }); const p = await phones(g); await p.open();
+  for (let i = 0; i < 4; i++) await p.tapHere(4, i); await sleep(900); await shot(p, 'b1-bbb', true);
+});
+test('LOOK bestball small phone', async ({ phones }) => {
+  const g = await seedCard('bestball', { players: ['Ann', 'Bob', 'Cat', 'Dan'] }); const p = await phones(g); await p.open();
+  await p.page.setViewportSize({ width: 320, height: 568 }); await p.tapHere(4, 0); await p.tapHere(3, 1); await shot(p, 'x1-320'); await shot(p, 'x2-320-full', true);
+});
