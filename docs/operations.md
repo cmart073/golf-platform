@@ -48,7 +48,7 @@ git checkout $REL^ -- src tests package.json playwright.config.mjs
 git diff --name-only --diff-filter=A $REL^ $REL -- src tests | xargs git rm -f
 npm test && npm run build
 ```
-Commit that with its own message and push. If other work has gone live since, undo only the FL-93 files by hand. Scores still waiting on a phone are sent by the old page too.
+Commit that with its own message and push. If other work has gone live since, undo only the FL-93 files by hand. Scores still waiting on a phone are sent by the old page too, and so is an Undo: it takes back its own tap and nobody else's score. One gap: 8, then 5, both sent or on their way, then an Undo that was still waiting when the page changed can leave the 5. So put the page back when no round is live, and fix forward during one.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |

@@ -253,11 +253,12 @@ await t('the pad has the likely numbers, none under 1', () => {
 
 const { slip } = await import('../src/scorecard/doubleTap.js');
 await t('a second tap of the same thumb counts only on the same thing', () => {
-  const a = { x: 100, y: 200, at: 1000, on: 'panel' }; const b = (o) => ({ x: 104, y: 205, at: 1200, on: 'Dan 4', ...o });
+  const a = { x: 100, y: 200, at: 1000, on: 'panel', by: 'touch' }; const b = (o) => ({ x: 104, y: 205, at: 1200, on: 'Dan 4', by: 'touch', ...o });
   assert.equal(slip(a, b()), true, 'what was behind the panel');
   assert.equal(slip(a, b({ on: 'panel' })), false, 'the same button again');
   assert.equal(slip(a, b({ at: 1501 })), false, 'half a second later');
   assert.equal(slip(a, b({ y: 260 })), false, 'the next player down');
+  assert.equal(slip(a, b({ by: 'mouse' })), false, 'a finger and a mouse are two');
   assert.equal(slip(null, b()), false, 'the first tap of all');
 });
 

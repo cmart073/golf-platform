@@ -45,7 +45,7 @@ async function already(g, h, v) {
 const size = (kind) => (kind === 'team' ? 1 : 2); // taps that fill a hole
 // Two taps of a thumb on the same spot of the glass, so many ms apart.
 async function twice(p, thing, ms) {
-  await thing.scrollIntoViewIfNeeded();
+  await thing.evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the bar at the bottom
   const b = await thing.boundingBox(); const at = [b.x + b.width / 2, b.y + b.height / 2]; const from = Date.now();
   await p.page.touchscreen.tap(...at); await sleep(Math.max(0, ms - (Date.now() - from))); await p.page.touchscreen.tap(...at);
 }
