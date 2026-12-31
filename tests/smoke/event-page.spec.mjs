@@ -27,9 +27,9 @@ test.afterAll(cleanup);
 
 async function seed({ o = org, teams = [], games = ['stroke_play'], shotgun = false, size = 2, single = false, status } = {}) {
   n += 1;
-  courses[o.id] ||= must('POST', `/owner/api/orgs/${o.id}/courses`, { body: { name: `zz-smoke evp ${RUN} ${o.id}`, holes: HOLES, pars: HOLES.map((h) => (h.hole_number === 2 ? 3 : 4)), force_new: true } }).then((c) => c.id || c.course?.id);
+  courses[o.id] ||= must('POST', `/owner/api/orgs/${o.id}/courses`, { body: { name: `zz-smoke evp ${RUN} ${o.id}`, holes: HOLES, pars: Object.fromEntries(HOLES.map((h) => [h.hole_number, h.hole_number === 2 ? 3 : 4])), force_new: true } }).then((c) => c.id || c.course?.id);
   const ev = await must('POST', `/owner/api/orgs/${o.id}/events`, {
-    body: { name: `zz-smoke evp ${n}`, slug: `zz-smoke-evp-${test.info().workerIndex}-${n}-${RUN}`, holes: 18, course_id: await courses[o.id], enabled_games: games, team_size: size, scoring_mode: single ? 'single' : 'distributed', ...(shotgun ? { shotgun_start: true } : {}) },
+    body: { name: `zz-smoke evp ${n}`, slug: `zz-smoke-evp-${test.info().workerIndex}-${n}-${RUN}`, holes: 18, course_id: await courses[o.id], enabled_games: games, team_size: size, scoring_mode: single ? 'single' : 'distributed', ...(shotgun ? { start_type: 'shotgun' } : {}) },
   });
   trackEvent(ev.id);
   const made = [];
@@ -145,6 +145,19 @@ test('E5 no signal at the table: the last picture stays, and says when it is fro
   await expect(row(page, 'Oak')).toBeVisible();
   await page.context().setOffline(false);
   await expect(page.getByText('You have no signal')).toHaveCount(0, { timeout: 25000 });
+});
+
+test('E5b a sign-in that ran out still opens the sign-in again; bad signal never reloads the page', async ({ page }) => {
+  const ev = await seed({ teams: TWO, status: 'live' });
+  await go(page, ev);
+  let loads = 0; page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads += 1; });
+  await page.route('**/manage/api/**', (r) => r.abort());
+  await expect(page.getByText('You have no signal')).toBeVisible({ timeout: 25000 });
+  await sleep(1000); expect(loads, 'no reload without signal').toBe(0);
+  await page.unroute('**/manage/api/**');
+  // Cloudflare Access answers a call without a session with a redirect to its own address.
+  await page.route('**/manage/api/**', (r) => r.fulfill({ status: 302, headers: { location: 'http://127.0.0.1:9/sign-in' } }));
+  await expect.poll(() => loads, { timeout: 25000 }).toBe(1);
 });
 
 // ── Afterwards ──

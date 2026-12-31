@@ -71,7 +71,7 @@ export default function Settings(p) {
           <h3>The game</h3>
           <List>
             <Row title="Games and scoring" note={games.join(', ')} {...row('games')}>
-              <GameSettingsCard eventId={event.id} event={event} teams={teams} gameResults={gameResults} tally={tally} onUpdate={load} showToast={showToast} {...settings} saveGameSettings={saveGames} />
+              <GameSettingsCard standings={false} eventId={event.id} event={event} teams={teams} gameResults={gameResults} tally={tally} onUpdate={load} showToast={showToast} {...settings} saveGameSettings={saveGames} />
             </Row>
             <Row title="Rules players see" note="On their card and on the leaderboard" {...row('rules')}>
               <EventRules enabledGames={savedGames} presetId={event.format_preset} skinsCarryover={settings.skinsCarryover} title="Rules for this event" />

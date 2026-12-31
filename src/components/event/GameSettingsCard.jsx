@@ -12,7 +12,7 @@ export default function GameSettingsCard({
   eventId, event, teams, gameResults, tally = null, onUpdate, showToast,
   scoringMode, setScoringMode, scoringModeMeta, enabledGames, toggleGame, hasBBB,
   jmShowMulligans, setJmShowMulligans, showSideGamesOnLb, setShowSideGamesOnLb, saveGameSettings,
-  skinsCarryover = true, setSkinsCarryover = () => {},
+  skinsCarryover = true, setSkinsCarryover = () => {}, standings = true,
 }) {
   // Private games (Jeff Martin): the owner sees them; anyone else only on an
   // event that was already saved with one, so it can be turned off.
@@ -238,8 +238,8 @@ export default function GameSettingsCard({
         </div>
       )}
 
-      <GameStandings gameResults={gameResults} />
-      {tally && (
+      {standings && <GameStandings gameResults={gameResults} />}
+      {standings && tally && (
         <div className="pt-card">
           <h3>{tally.title} (set by the group's scorer)</h3>
           <TallyView tally={tally} eventName={event?.name || ''} />

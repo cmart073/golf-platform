@@ -54,6 +54,14 @@ button.ev-row .ev-row-e { color: var(--deep); text-decoration: underline; text-u
 .ev-open .god-card > h2 { display: none; }
 .ev-open .card .card { border: 1px solid var(--line); background: #fff; padding: 12px; margin-top: 8px !important; }
 .ev-open .btn, .evp .announcement-card .btn, .evp .roster-links .btn, .evp .plan-limit-note .btn { min-height: 48px; font-size: 15px; }
+.ev-open .form-group { margin: 14px 0 0; }
+.ev-open .form-group > label:not(:has(input)) { font-size: 15px; font-weight: 700; color: var(--ink); text-transform: none; letter-spacing: 0; margin-bottom: 6px; }
+.ev-open .form-group label:has(input) { display: grid !important; grid-template-columns: 24px minmax(0, 1fr); align-items: center !important; gap: 2px 12px !important; flex: 1 1 100% !important; min-height: 48px; margin: 0; padding: 8px 12px !important; border: 1px solid var(--line) !important; border-radius: 10px !important; background: #fff !important; color: var(--ink); font-size: 16px !important; font-weight: 500; line-height: 1.35; text-transform: none; letter-spacing: 0; }
+.ev-open .form-group label:has(input:checked) { background: var(--pale) !important; border-color: var(--deep) !important; }
+.ev-open .form-group label strong { margin: 0 !important; font-weight: 600; }
+.ev-open .form-group label > div { grid-column: 2; }
+.ev-open .form-group label div { font-size: 14px !important; font-weight: 400; color: var(--soft) !important; }
+.ev-open .form-group input[type=checkbox], .ev-open .form-group input[type=radio] { width: 22px; height: 22px; margin: 0 !important; accent-color: var(--deep); }
 .ev-open .copy-btn { min-height: 48px; padding: 0 14px; font-size: 15px; }
 .ev-open input:not([type=checkbox]):not([type=radio]), .ev-open select, .ev-open textarea { font-size: 16px; min-height: 44px; }
 .evp .announcement-card, .evp .roster-links, .evp .ev-body > .god-card { background: #fff; border: 1px solid var(--line) !important; border-radius: 14px !important; box-shadow: none; }

@@ -32,7 +32,7 @@ export default function Overview(p) {
 
 // ── Before the day ──
 function Ready(p) {
-  const { event, teams, holes, totalPar, tab, readyErrors, readiness, playerCount, single, solo, move, ask, load, holesOn } = p;
+  const { event, teams, holes, totalPar, tab, readyErrors, readiness, single, solo, move, ask, load, holesOn } = p;
   const [note, setNote] = useState(false);
   const noHole = teams.filter((t) => needs(event, t).includes('hole'));
   const parErrors = readyErrors.filter((e) => e.step === 'basics');
@@ -40,7 +40,7 @@ function Ready(p) {
   const items = [
     { title: 'Course and pars', to: tab('settings', { open: 'holes' }), mark: parErrors.length || allFour ? 'w' : 'y',
       note: parErrors[0]?.message || (allFour ? 'Every hole says par 4. Check them against the card.' : `Par ${totalPar}, ${holes.length} holes`) },
-    { title: solo ? 'Players' : 'Teams', to: tab('teams'), mark: teams.length ? 'y' : '', note: teams.length ? (solo ? count(teams.length, 'player') : `${count(teams.length, 'team')}, ${count(playerCount, 'player')}`) : 'None yet' },
+    { title: solo ? 'Players' : 'Teams', to: tab('teams'), mark: teams.length ? 'y' : '', note: teams.length ? (solo ? count(teams.length, 'player') : `${count(teams.length, 'team')}, ${count(teams.reduce((n, t) => n + (t.players || []).length, 0), 'player')}`) : 'None yet' },
   ];
   if (isShotgun(event) && holesOn) {
     items.push({ title: 'Starting holes', to: tab('teams'), mark: !teams.length ? '' : noHole.length ? 'w' : 'y',
