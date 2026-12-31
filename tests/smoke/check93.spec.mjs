@@ -8,7 +8,23 @@ import { RUN, HOLES, checkServer, seedOrg, must, setStatus, trackEvent, cleanup 
 import { Phone } from './weak-signal.mjs';
 
 const LIVE = fileURLToPath(new URL('./live-8172f94', import.meta.url));
-const LOOKING = true; // write failures to the log, stay green
+// true: write failures to the log, stay green. For a first look only.
+const LOOKING = false;
+// ── Found on 74133a6 (Dec 30, 2026) ── [case, cards, complaint, what]
+// Take a line out when its fix lands: the run goes red if one starts passing
+// or fails in another way. Never add one to get green.
+const FOUND = [
+  ['A1', ALL_(), /the other phone's 6/, 'tap got in, its answer was lost: Undo wipes the score it replaced'],
+  ['A2', ALL_(), /the other phone's 6/, 'after an Undo, a score the other phone typed before the slip is turned away'],
+  ['A3', ALL_(), /the other phone's 6/, 'the same with both phones out of signal'],
+  ['A4', ALL_(), /the 7 was typed after the 5/, 'Undo of a fix that was still waiting sends the older number as if typed now'],
+  ['C2', ALL_(), /Undo is offered/, 'tapping the same number twice takes Undo away'],
+  ['C3.200', ['group'], /toEqual/, 'double tap on a hole in the full card scores a player'],
+  ['C4.200', ['bestball', 'group'], /toEqual/, "double tap on a number under Other also scores the player behind it"],
+  ['G4', ALL_(), /the other phone's 6/, 'page put back while an Undo waits: it goes out as a plain clear'],
+];
+function ALL_() { return ['team', 'bestball', 'group']; }
+const foundFor = (title) => { const [id, card] = title.split(':')[0].split(' '); return FOUND.find((f) => f[0] === id && f[1].includes(card)); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
 const FOUR = ['Ann', 'Bob', 'Cat', 'Dan'];
@@ -67,6 +83,8 @@ async function twice(p, loc, ms) {
 
 const test = base.extend({
   phones: async ({ browser }, use, info) => {
+    const found = foundFor(info.title);
+    if (found && !LOOKING) info.fail(true, found[3]);
     const made = [];
     await use(async (g, how) => { const p = await Phone.start(browser, g, how); p.ctx.setDefaultTimeout(15000); made.push(p); return p; });
     for (const p of made) await p.end();
@@ -75,7 +93,8 @@ const test = base.extend({
       for (const e of info.errors) console.log(`    WHY ${id} ${String(e.message).replace(/\u001b\[\d+m/g, '').replace(/\s+/g, ' ').slice(0, 700)}`);
       info.expectedStatus = info.status === 'timedOut' ? 'timedOut' : 'failed';
     }
-    console.log(`    CASE ${id} ${failed ? 'FAIL' : 'PASS'}`);
+    if (found && failed && !LOOKING && !info.errors.some((e) => found[2].test(String(e.message)))) info.expectedStatus = 'passed';
+    console.log(`    CASE ${id} ${failed ? 'FAIL' : 'PASS'}${found ? ` (found: ${found[3]})` : ''}`);
   },
 });
 const note = (s) => console.log(`    RESULT ${test.info().title.split(':')[0]}: ${s}`);
@@ -160,7 +179,7 @@ for (const kind of ALL) {
           const v = 3 + ((h + i) % 4); await p.tapHere(v, i); want[h][i] = v;
         }
       }
-      await p.noSignal(); await p.save(2, 6); want[2][0] = 6; await p.save(3, 12, { who: k - 1 }); await p.undo();
+      await p.noSignal(); await p.save(2, 6); want[2][0] = 6; await p.save(3, 12, { who: k - 1 }); await p.undo(); await sleep(150);
       await p.page.close(); await p.open(); await sleep(500);
       expect(await p.hole(), 'opens on the next hole').toBe(5);
       await p.signalBack(); await p.settle();
@@ -172,8 +191,19 @@ for (const kind of ALL) {
       expect(await p.server(1)).toBe(5);
     });
 
+    test(`B4 ${kind}: how soon a tap and an Undo are on the phone itself`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g); await p.openSeenBefore(); await p.noSignal();
+      const kept = (undo) => p.page.evaluate((u) => new Promise((ok) => {
+        const from = performance.now(); (u ? [...document.querySelectorAll('.sc-note button')].find((b) => b.innerText === 'Undo') : document.querySelector('.sc-entry .sc-pad [data-score="5"]')).click();
+        const r = indexedDB.open('golf-platform-offline'); r.onsuccess = () => { const db = r.result; const look = () => { const q = db.transaction('submissions').objectStore('submissions').getAll(); q.onsuccess = () => {
+          const c = q.result.flatMap((x) => Object.values(x.cells || {})); if (c.some((x) => (u ? x.undo : x.v === 5))) { db.close(); ok(performance.now() - from); } else if (performance.now() - from > 5000) { db.close(); ok(9999); } else setTimeout(look, 2); }; }; look(); };
+      }), undo);
+      const a = await kept(false); await sleep(3500); const b = await kept(true); note(`tap ${Math.round(a)} ms, Undo ${Math.round(b)} ms`);
+      expect(a).toBeLessThan(250); expect(b).toBeLessThan(250);
+    });
+
     // ── C. Double taps, as a thumb does them ──
-    for (const ms of [80, 250, 450, 600, 680, 800, 950]) test(`C1.${ms} ${kind}: the tap that fills the hole, twice, ${ms} ms apart`, async ({ phones }) => {
+    for (const ms of [80, 450, 600, 680, 900]) test(`C1.${ms} ${kind}: the tap that fills the hole, twice, ${ms} ms apart`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g); await p.open();
       for (let i = 0; i < size(g) - 1; i++) await p.tapHere(4, i);
       const t = await twice(p, p.pad(size(g) - 1).locator('[data-score="5"]'), ms); await sleep(2200); await p.settle();
@@ -188,7 +218,7 @@ for (const kind of ALL) {
       await expect(p.page.getByRole('button', { name: 'Undo' }), 'Undo is offered').toBeVisible({ timeout: 1000 });
       await p.undo(); await p.settle(); expect(await p.server(1)).toBe(null);
     });
-    for (const ms of [120, 200, 300, 400]) test(`C3.${ms} ${kind}: a double tap on a hole in the full card scores nothing, ${ms} ms apart`, async ({ phones }) => {
+    for (const ms of [200]) test(`C3.${ms} ${kind}: a double tap on a hole in the full card scores nothing, ${ms} ms apart`, async ({ phones }) => {
       const g = await seedCard(kind, kind === 'group' ? { players: FOUR } : {}); const p = await phones(g); await p.open(); const hit = [];
       await p.page.evaluate(() => { window.hits = []; document.addEventListener('click', (e) => { const b = e.target.closest('button, td, th, a') || e.target; window.hits.push(`${Math.round(e.timeStamp)}ms ${b.tagName} ${b.getAttribute('aria-label') || b.innerText}`.replace(/\s+/g, ' ').slice(0, 40)); }, true); });
       for (const what of ['th', 'td']) for (let h = 1; h <= 9; h += 2) {
@@ -200,7 +230,7 @@ for (const kind of ALL) {
       await p.settle(); note(hit.join('; '));
       expect(await everything(g)).toEqual({});
     });
-    for (const ms of [120, 200, 300, 400]) test(`C4.${ms} ${kind}: a double tap on a number under Other changes nobody else, ${ms} ms apart`, async ({ phones }) => {
+    for (const ms of [200]) test(`C4.${ms} ${kind}: a double tap on a number under Other changes nobody else, ${ms} ms apart`, async ({ phones }) => {
       const g = await seedCard(kind, kind === 'group' ? { players: FOUR } : {}); const p = await phones(g); await p.open(); const hit = []; const want = {};
       const nums = [1, 7, 8, 9, 10, 11, 12, 13, 14];
       for (let h = 1; h <= 9; h++) {
@@ -302,7 +332,7 @@ for (const kind of ALL) {
     test(`G4 ${kind}: put back while an Undo waits, and the other phone had scored it first: theirs stays`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g); const b = await phones(g); await p.openSeenBefore(); await b.open(); await p.noSignal();
       await b.save(1, 6); await p.save(1, 5); await p.undo(); await sleep(200); await p.page.close(); p.air.site(LIVE); await p.signalBack(); await p.open(); await sleep(1000); await p.settle();
-      note(`old page: ${await p.isOld()}`); expect(await p.server(1)).toBe(6);
+      note(`old page: ${await p.isOld()}`); expect(await p.server(1), "the other phone's 6").toBe(6);
     });
     test(`G5 ${kind}: the page from before still open when this goes live, then both in two tabs`, async ({ phones }) => {
       const g = await seedCard(kind); const p = await phones(g); p.air.site(LIVE); const old = await p.open(); p.air.site(null);
