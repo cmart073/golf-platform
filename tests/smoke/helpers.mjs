@@ -143,3 +143,25 @@ export function unreadable(page) {
     return [...bad];
   });
 }
+
+// FL-96: books a plan on the real page the way a buyer would: only the boxes
+// that aren't marked optional, through one step or two. before: what else to
+// do on step 1. run: the tag in the names and the email.
+export async function bookPlan(page, plan, tag, link = `/book?plan=${plan}`, { before, run = RUN } = {}) {
+  await page.goto(link);
+  const send = page.locator('form.s-form button[type="submit"]');
+  await send.waitFor();
+  await before?.();
+  for (let step = 1; step <= 2; step++) {
+    for (const box of await page.locator('form.s-form .s-f').all()) {
+      if (/\(optional\)/.test(await box.locator('label').innerText())) continue;
+      const input = box.locator('input, textarea');
+      const type = await input.getAttribute('type');
+      await input.fill(type === 'email' ? `zz-smoke-${tag}-${run}@example.com` : type === 'tel' ? '3095550100' : `zz-smoke ${tag} ${run}`);
+    }
+    const more = /^Next/.test(await send.innerText());
+    await send.click();
+    if (!more) return;
+    await page.getByRole('heading', { name: 'Where do I reach you?' }).waitFor();
+  }
+}
