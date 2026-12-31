@@ -58,3 +58,24 @@ export function tripBoard(view) {
     return { ...r, pos: same > 1 ? `T${pos}` : String(pos) };
   });
 }
+
+// The sample outing: the TV picture on /outings, and /sample where each tap
+// posts the next score. thru counts holes played, so a shotgun start fits.
+export const OUTING = { name: 'Riverbend Charity Scramble', teams: [['Team Magnolia', -9, 12], ['Team Cypress', -7, 12], ['Team Redbud', -5, 11], ['Team Dogwood', -5, 13], ['Team Hickory', -2, 12]] };
+export const POSTS = [['Team Cypress', -1], ['Team Redbud', -1], ['Team Magnolia', 0], ['Team Cypress', -2], ['Team Hickory', -1], ['Team Dogwood', 0], ['Team Magnolia', -1], ['Team Redbud', 1]];
+const MADE = { '-2': 'an eagle', '-1': 'a birdie', 0: 'par', 1: 'a bogey' };
+const par = (n) => (n === 0 ? 'even' : n > 0 ? `+${n}` : `\u2212${-n}`);
+
+export function outingAfter(posts) {
+  const teams = OUTING.teams.map(([name, toPar, thru]) => ({ name, toPar, thru }));
+  for (const [who, by] of POSTS.slice(0, posts)) { const t = teams.find((x) => x.name === who); t.toPar += by; t.thru += 1; }
+  teams.sort((a, b) => a.toPar - b.toPar);
+  const rows = teams.map((t) => {
+    const pos = teams.findIndex((x) => x.toPar === t.toPar) + 1;
+    return { ...t, pos: teams.filter((x) => x.toPar === t.toPar).length > 1 ? `T${pos}` : String(pos) };
+  });
+  const last = POSTS[posts - 1];
+  if (!last) return { rows, who: null, said: '' };
+  const now = rows.find((r) => r.name === last[0]);
+  return { rows, who: last[0], said: `${last[0]} makes ${MADE[last[1]]}: ${par(now.toPar)} through ${now.thru}, ${now.pos === '1' ? 'in the lead' : now.pos[0] === 'T' ? `tied for ${now.pos.slice(1) === '1' ? 'the lead' : `${now.pos.slice(1)}${['', 'st', 'nd', 'rd'][now.pos.slice(1)] || 'th'}`}` : `in ${now.pos}${['', 'st', 'nd', 'rd'][now.pos] || 'th'}`}.` };
+}
