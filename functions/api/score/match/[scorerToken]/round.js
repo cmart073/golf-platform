@@ -203,8 +203,9 @@ export async function onRequestPost(context) {
 
   const games = safeJsonArray(source.enabled_games_json, ['match_play']);
   // A second press after a lost answer: the round just made is the one (FL-101).
+  // Asked from that round's own card, nothing got lost: they want another.
   const again = await justMade(db, event.org_id, { entries, games, courseId: source.course_id, pars, ties: readSkinsCarryover(source), split: await hasGroups(db, source.id) });
-  if (again) return json({ ok: true, existing: true, ...roundLinks(event.org_slug, again.slug, again.scorer_token) });
+  if (again && again.id !== event.id) return json({ ok: true, existing: true, ...roundLinks(event.org_slug, again.slug, again.scorer_token) });
 
   // A group plays a few rounds a day at most; this also stops a stuck
   // button from making a pile of rounds.

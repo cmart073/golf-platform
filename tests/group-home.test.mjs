@@ -107,6 +107,7 @@ await t('two rounds on at once: both are listed, the one the link belongs to fir
   w.DB.raw.exec("UPDATE events SET status = 'draft' WHERE status = 'live'"); const d = await w.home(a.scorerToken); assert.deepEqual(d.on.map((r) => r.scorer_url), [`/match/${a.scorerToken}`], 'two waiting: the one the link belongs to');
 });
 // What a round that never got a score does to the group's page (Review Guy's find).
+const say2 = async (r) => (await r).status;
 const tok = (r) => (r.scorerToken || r.scorer_url.split('/').pop());
 await t('a round started by mistake and never scored is not "on" a week later: not on the page, not from the code, not from its own link', async () => {
   const w = await world(); const last = await w.round(FOUR, { scores: { Mike: all(4), Dave: all(5), Tom: all(6), Joe: all(6) } });
@@ -235,6 +236,7 @@ await t('a rematch pressed again after a lost answer opens the one just made; la
   const w = await world(); const last = await w.round([...FOUR, 'Ann'], { games: ['stroke_play', 'skins'], scores: { Mike: all(4), Dave: all(5) } });
   w.DB.raw.prepare("INSERT INTO play_groups (id, event_id, label, sort, scorer_token, created_at) VALUES ('g1', ?, 'Group 1', 0, 'GROUPLINK', 'x')").run(last.eventId); w.DB.raw.prepare("UPDATE teams SET play_group_id = 'g1' WHERE event_id = ?").run(last.eventId);
   const a = await w.round_(last.scorerToken, 'rematch'); assert.equal(a.status, 201, a.error); const b = await w.round_(last.scorerToken, 'rematch'); assert.equal(b.status, 200); assert.equal(b.existing, true); assert.equal(b.scorer_url, a.scorer_url); assert.equal(w.rounds(), 2);
+  const own = say2(await control.onRequestPost({ env: { DB: w.DB }, params: { scorerToken: tok(a) }, request: new Request('https://fairwayslive.com/x', { method: 'POST', body: JSON.stringify({ action: 'rematch', source_slug: w.DB.raw.prepare('SELECT slug FROM events WHERE id = ?').get(last.eventId).slug }), headers: { 'CF-Connecting-IP': '198.51.100.7' } }) })); assert.equal(await own, 201, 'from the new one itself: another'); w.DB.raw.prepare('DELETE FROM events WHERE created_at = (SELECT MAX(created_at) FROM events)').run();
   const c = await w.start(last.scorerToken, { players: ['Mike', 'Dave'] }); assert.equal(c.status, 201); await new Promise((r) => setTimeout(r, 5));
   assert.equal((await w.round_(last.scorerToken, 'rematch')).status, 201, 'the newest one is another round'); assert.equal(w.rounds(), 4);
   w.DB.raw.prepare("UPDATE events SET created_at = ? WHERE created_at > ?").run(new Date(Date.now() - 240000).toISOString(), new Date(Date.now() - 100000).toISOString()); assert.equal((await w.round_(last.scorerToken, 'rematch')).status, 201);
