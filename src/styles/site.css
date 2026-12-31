@@ -100,3 +100,9 @@
   .s-foot { padding: 56px 48px; }
   .s-footcols { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* the app's upgrade form, opened from the ready screen */
+.s-site .ss-upgrade { margin-top: 18px; }
+.s-site .ss-upgrade-form input:not([type="radio"]), .s-site .ss-upgrade-form textarea { font-size: 17px; }
+.s-site .ss-upgrade-form .btn { justify-content: center; min-height: 48px; }
+.s-site .ss-close { min-width: 44px; min-height: 44px; }
