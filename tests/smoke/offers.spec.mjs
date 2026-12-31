@@ -49,9 +49,8 @@ test('/golf-groups: only games Free has say Free', async ({ page }) => {
 });
 
 test('/nassau: says which plan has it, at the price on the plan card', async ({ page }) => {
-  await page.goto('/#groups');
-  const card = page.locator('.lp-group-grid .lp-price', { has: page.getByRole('heading', { name: 'Foursome', exact: true }) });
-  const price = (await card.locator('.lp-price-amt').innerText()).match(/\$\d+/)[0];
+  await page.goto('/golf-groups');
+  const price = (await page.locator('.s-lines summary').nth(1).locator('em').innerText()).match(/\$\d+/)[0];
   await page.goto('/nassau');
   await expect(page.locator('main a.s-b').first()).toHaveText(`Get Foursome, ${price} a season`);
   await expect(page.locator('main')).toContainText('Free rounds have match play, stroke play and skins');
@@ -59,32 +58,36 @@ test('/nassau: says which plan has it, at the price on the plan card', async ({ 
 
 test('home: Nassau, wolf and your own points are never offered as free', async ({ page }) => {
   await page.goto('/');
-  const groups = page.locator('#groups');
-  await expect(groups.locator('.lp-group-point', { hasText: 'Nassau' })).toContainText('Free rounds have match play, stroke play and skins');
-  await expect(groups.locator('.lp-group-point', { hasText: '5, 3, 2, 1' })).toContainText('League');
-  // Above the plans, only games Free has are named.
   await expect(page.locator('.s-sec').first()).toBeVisible();
   for (const text of await page.locator('.s-sec').allInnerTexts()) expect(text).not.toMatch(/nassau|wolf|bingo/i);
 });
 
-test('home: an outing is built by Chris everywhere on the page', async ({ page }) => {
+test('an outing is built by Chris wherever it is offered', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#pricing')).toContainText('I build the event and load your teams');
   await expect(page.getByRole('link', { name: /^An outing/ })).toContainText('I set it up for you');
-  await expect(page.locator('main')).not.toContainText(/ten minutes|bulk-import|Most outings/i);
+  for (const path of ['/', '/outings', '/pricing']) {
+    await page.goto(path);
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/ten minutes|bulk-import|Most outings/i);
+  }
 });
 
-test('Course Season shows the same two prices on its card and on the booking page', async ({ page }) => {
-  await page.goto('/#pricing');
-  const card = page.locator('.lp-price', { has: page.getByRole('heading', { name: 'Course Season' }) });
-  const big = (await card.locator('.lp-price-amt').innerText()).match(/\$[\d,]+/)[0];
-  const onCard = await card.innerText();
-  await card.getByRole('link').click();
-  await expect(page).toHaveURL(/\/book\?plan=season$/);
-  const sum = page.locator('.s-sum');
-  await expect(sum.locator('b'), 'the same large price').toHaveText(`Course Season, ${big}`);
+test('Course Season shows the same two prices everywhere', async ({ page }) => {
   const open = Date.now() < Date.parse('2027-03-02T06:00:00Z'); // founding rate still on
-  for (const text of [onCard, await sum.innerText()]) {
+  const texts = [];
+  await page.goto('/courses');
+  texts.push(await page.locator('.s-card').first().innerText());
+  const big = (await page.locator('.s-price').first().innerText());
+  await page.goto('/pricing');
+  texts.push(await page.locator('.s-lines').nth(1).locator('details').nth(2).innerText());
+  await page.getByLabel('A season at a course').check();
+  await expect(page.locator('.s-yours .s-price')).toHaveText(big);
+  texts.push(await page.locator('.s-yours').innerText());
+  await page.locator('main .s-yours a, .s-bar a').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/book\?plan=season$/);
+  await expect(page.locator('.s-sum b'), 'the same large price').toHaveText(`Course Season, ${big}`);
+  texts.push(await page.locator('.s-sum').innerText());
+  for (const text of texts) {
     expect(text).toContain('$1,500');
     if (open) expect(text).toContain('$995'); else expect(text).not.toContain('$995');
   }
