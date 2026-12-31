@@ -45,6 +45,7 @@ function describeChange(entry) {
     const after = entry.after?.strokes;
     const hole = entry.after?.hole_number ?? entry.before?.hole_number;
     if (entry.action === 'create') return `Hole ${hole}: ${after} strokes (new)`;
+    if (entry.action === 'delete') return `Hole ${hole}: ${before} strokes taken back`;
     return `Hole ${hole}: ${before} → ${after} strokes`;
   }
   if (t === 'event' && entry.action === 'set_status') {

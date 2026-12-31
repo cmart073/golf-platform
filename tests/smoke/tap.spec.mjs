@@ -7,7 +7,7 @@ import { Phone } from './weak-signal.mjs';
 
 // true: every test must fail (the run that proved the tests, on the page from
 // before the change).
-const BEFORE = true;
+const BEFORE = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
 let org; let foursome; const courses = {}; let n = 0;
@@ -201,7 +201,9 @@ for (const kind of ALL) {
     test(`U4 ${kind}: once the other phone's later score is on screen, there is no Undo`, async ({ phones }) => {
       const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
       await a.open(); await b.open();
-      await a.save(1, 5); await b.save(1, 7); await a.lookAgain();
+      await a.save(1, 5);
+      await expect(a.page.getByRole('button', { name: 'Undo' }), 'there is one until then').toBeVisible();
+      await b.save(1, 7); await a.lookAgain();
       await expect.poll(() => a.shown(1)).toBe('7');
       await expect(a.page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
     });
@@ -260,6 +262,7 @@ for (const kind of ALL) {
       const small = await p.page.evaluate(() => [...document.querySelectorAll('.sc-entry button, .sc-dock button')]
         .map((b) => [b.getAttribute('aria-label') || b.innerText, Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)])
         .filter(([, w, h]) => w < 48 || h < 48));
+      expect(await p.page.locator('.sc-entry .sc-pad button:visible').count(), 'numbers to tap').toBeGreaterThanOrEqual(5);
       expect(small).toEqual([]);
       expect(await p.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });

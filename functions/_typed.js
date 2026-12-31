@@ -58,28 +58,71 @@ function sinceSaved(db, eventId, cell, { from, binds }) {
 export const savedHole = (teamId, hole, more = '') => ({ from: `hole_scores WHERE team_id = ? AND hole_number = ?${more}`, binds: [teamId, hole] });
 export const savedPlayer = (teamId, hole, i) => ({ from: 'player_hole_scores WHERE team_id = ? AND hole_number = ? AND player_index = ?', binds: [teamId, hole, i] });
 
-// items: [{ cell, typed_at, since, write(guard) -> statements }]. Each write
-// must carry guard.sql in its WHERE and guard.binds in the same place.
+// FL-93: a tap has an id, so Undo can say which tap it takes back. The id is
+// kept as the box's claim, which is how the server knows whose value stands.
+const TAP_ID = /^[A-Za-z0-9_-]{8,40}$/;
+export const cleanTap = (v) => (typeof v === 'string' && TAP_ID.test(v) ? `p_${v}` : null);
+// The taps an Undo takes back (more than one when it takes back a change to a
+// change that had not been sent). null: this save is not an Undo.
+export function cleanUndo(v) {
+  if (!Array.isArray(v)) return null;
+  const ids = v.slice(0, 40).map(cleanTap).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
+// items: [{ cell, typed_at, since, tap, undo, was, write(guard) -> statements }].
+// Each write must carry guard.sql in its WHERE and guard.binds in the same
+// place.
 // since: where the box's score was saved, for one from before FL-84. An item
 // with no write only gets that time.
+// tap: cleanTap(id). undo: cleanUndo(ids). was: a SELECT that answers the
+// box's strokes as v; its value from before this save is given back.
+//
+// An Undo writes only while the tap it takes back is what stands in the box.
+// If the tap never got here, or someone typed after it, the box is right as
+// it is. Either way a late copy of that tap can't come back: the box's time
+// is moved just past it.
+//
 // after(): statements to run in the same batch once every box is decided.
-// Returns { won: Set of cells that took this save, stamps: { cell: typed_at } }.
+// Returns { won: Set of cells that took this save, stamps: { cell: typed_at },
+// was: { cell: value before }, for the boxes this save changed first time }.
 export async function writeTyped(db, eventId, all, after = () => []) {
   const items = all.filter((it) => it.write);
   const claim = newId('c_');
+  const claimOf = (it) => it.tap || claim;
   const nowMs = Date.now();
   const stmts = all.filter((it) => it.since).map((it) => sinceSaved(db, eventId, it.cell, it.since));
+  const asked = items.filter((it) => it.was);
+  const askedAt = stmts.length;
+  for (const it of asked) {
+    stmts.push(db.prepare('SELECT claim FROM score_stamps WHERE event_id = ? AND cell = ?').bind(eventId, it.cell), it.was);
+  }
   for (const it of items) {
-    stmts.push(db.prepare(
-      `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(event_id, cell) DO UPDATE SET
-         typed_at = excluded.typed_at, claim = excluded.claim
-       WHERE excluded.typed_at >= score_stamps.typed_at`,
-    ).bind(eventId, it.cell, typedTime(it.typed_at, nowMs), claim));
+    const at = typedTime(it.typed_at, nowMs);
+    if (it.undo) {
+      stmts.push(db.prepare(
+        `UPDATE score_stamps SET typed_at = MAX(typed_at + 1, ?1), claim = ?2
+          WHERE event_id = ?3 AND cell = ?4 AND claim IN (${it.undo.map((_, i) => `?${i + 5}`).join(',')})`,
+      ).bind(at, claimOf(it), eventId, it.cell, ...it.undo));
+    } else {
+      stmts.push(db.prepare(
+        `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(event_id, cell) DO UPDATE SET
+           typed_at = excluded.typed_at, claim = excluded.claim
+         WHERE excluded.typed_at >= score_stamps.typed_at`,
+      ).bind(eventId, it.cell, at, claimOf(it)));
+    }
     stmts.push(...it.write({
       sql: 'EXISTS (SELECT 1 FROM score_stamps WHERE event_id = ? AND cell = ? AND claim = ?)',
-      binds: [eventId, it.cell, claim],
+      binds: [eventId, it.cell, claimOf(it)],
     }));
+    if (it.undo) {
+      stmts.push(db.prepare(
+        `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, 'undone')
+         ON CONFLICT(event_id, cell) DO UPDATE SET typed_at = excluded.typed_at, claim = excluded.claim
+         WHERE score_stamps.typed_at < excluded.typed_at AND score_stamps.claim != ?4`,
+      ).bind(eventId, it.cell, at, claimOf(it)));
+    }
   }
   stmts.push(...after({ stamps: true }));
   for (const it of items) {
@@ -92,17 +135,24 @@ export async function writeTyped(db, eventId, all, after = () => []) {
     if (!isMissingTable(e)) throw e;
     // Before migration 0039: last to arrive wins, as it was.
     await db.batch([...items.flatMap((it) => it.write(OPEN)), ...after({ stamps: false })]);
-    return { won: new Set(items.map((it) => it.cell)), stamps: {} };
+    return { won: new Set(items.map((it) => it.cell)), stamps: {}, was: {} };
   }
   const won = new Set();
   const stamps = {};
+  const claims = new Map(items.map((it) => [it.cell, claimOf(it)]));
   for (const r of out.slice(-items.length)) {
     const row = r?.results?.[0];
     if (!row) continue;
     stamps[row.cell] = Number(row.typed_at);
-    if (row.claim === claim) won.add(row.cell);
+    if (row.claim === claims.get(row.cell)) won.add(row.cell);
   }
-  return { won, stamps };
+  // A resend finds its own value in the box: that is not what it replaced.
+  const was = {};
+  asked.forEach((it, i) => {
+    const before = out[askedAt + 2 * i]?.results?.[0]?.claim;
+    if (won.has(it.cell) && before !== claimOf(it)) was[it.cell] = out[askedAt + 2 * i + 1]?.results?.[0]?.v ?? null;
+  });
+  return { won, stamps, was };
 }
 
 // Something added once (a press, a mulligan), not a value that replaces
@@ -188,6 +238,15 @@ export function upsertHoleScore(db, guard, teamId, hole, strokes, timestamp, by)
      WHERE hole_scores.strokes != excluded.strokes`,
   ).bind(newId('hs_'), teamId, hole, strokes, timestamp, by, ...guard.binds);
 }
+
+// Take a team's strokes on a hole away (Undo back to blank, FL-93).
+export function clearHoleScore(db, guard, teamId, hole) {
+  return db.prepare(`DELETE FROM hole_scores WHERE team_id = ? AND hole_number = ? AND ${guard.sql}`).bind(teamId, hole, ...guard.binds);
+}
+
+// What a save answers for one box: its value and time now, and what this save
+// replaced, so Undo on the phone can give that back.
+export const boxAnswer = (cell, v, { stamps, was }) => ({ v: v ?? null, t: stamps[cell] ?? null, ...(cell in was ? { was: was[cell] } : {}) });
 
 // Set or clear "your hole" (player null clears it).
 export function setYourHole(db, guard, teamId, hole, player, timestamp) {
