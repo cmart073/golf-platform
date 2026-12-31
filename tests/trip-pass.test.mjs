@@ -1,6 +1,5 @@
 // FL-69: the Trip pass ($99, up to 24 players, up to 4 days within one
 // week, team formats allowed, no sponsors). Run: node tests/trip-pass.test.mjs
-import { BOOKABLE } from '../src/lib/booking.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GROUP_PLANS, GROUP_PLAN_IDS } from '../functions/_season.js';
@@ -55,7 +54,7 @@ t('booked like the group plans: booking label, invoice, approve, play-now; no no
   assert.ok(APPROVE_PLANS.includes('trip'));
   assert.equal(STARTABLE['Trip pass'], 'trip');
   const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
-  assert.equal(BOOKABLE.trip.label, 'Trip pass');
+  assert.match(landing, /\{ id: 'trip', label: 'Trip pass'/);
   assert.match(landing, /Bachelor party, buddies trip, member-guest weekend: one leaderboard for the whole trip\./);
   assert.doesNotMatch(landing, /Peoria/);
 });

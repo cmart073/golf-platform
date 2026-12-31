@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import SiteFrame from '../components/SiteFrame.jsx';
 import FreeStart from '../components/FreeStart.jsx';
 import RoundReady, { whoLine } from '../components/RoundReady.jsx';
-import { savedFreeRound } from '../lib/freeRound';
+import { roundToReturnTo, savedFreeRound } from '../lib/freeRound';
 import { readHeldStart } from '../lib/heldStart';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
@@ -26,7 +26,7 @@ export default function Start() {
   });
   const [round, setRound] = useState(null);
   // A round this phone already has, unless they came from it to start the next.
-  const [saved, setSaved] = useState(() => (held || new URLSearchParams(window.location.search).get('again') === '1' ? null : savedFreeRound()));
+  const [saved, setSaved] = useState(() => (held || new URLSearchParams(window.location.search).get('again') === '1' ? null : roundToReturnTo(savedFreeRound())));
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   if (round) {
