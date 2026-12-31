@@ -109,7 +109,7 @@ t('render: Crew player cap with an org shows the "Ask to move up" button', async
 
 t('render: sponsor gate on a group plan shows "Book an Outing"', async () => {
   const html = await renderNote({ message: 'Sponsor logos come with the Outing plan.', planLimit: true, bookPlan: 'outing', groupPlan: true }, { orgId: 'org_1' });
-  assert.match(html, /href="\/\?plan=outing#book"[^>]*>Book an Outing</);
+  assert.match(html, /href="\/book\?plan=outing"[^>]*>Book an Outing</);
 });
 
 t('render: no org means an email link, not the button', async () => {

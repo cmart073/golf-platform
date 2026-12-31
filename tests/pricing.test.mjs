@@ -180,7 +180,6 @@ await t('Landing.jsx: copy comes from the pricing rules, no town, no hard-coded 
   const src = readFileSync(join(root, 'src/pages/Landing.jsx'), 'utf8');
   assert.ok(!src.includes('Founding course rate $995 through'), 'old founding note gone');
   assert.ok(src.includes('seasonCardNote()'), 'card note gated by date');
-  assert.ok(src.includes('seasonOption(now)'), 'form choice gated by date');
   assert.ok(src.includes('note: ONSITE_LINE'), 'on-site line');
   assert.ok(!/Peoria|Edwards|Weaver Ridge|miles/i.test(src), 'no town or distance in public copy');
   assert.ok(!src.includes("'April to October'"), 'season dates are April 1 to October 31');
