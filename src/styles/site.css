@@ -127,6 +127,7 @@
 .s-head > .s-time { margin-top: 12px; }
 .s-time li { position: relative; padding: 0 0 22px 32px; }
 .s-time li:last-child { padding-bottom: 0; }
+.s-time p { overflow-wrap: anywhere; }
 .s-time li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 12px; height: 12px; border-radius: 50%; background: var(--s-gold); }
 .s-time li:not(:last-child)::after { content: ''; position: absolute; left: 9px; top: 24px; bottom: -4px; width: 2px; background: currentColor; opacity: 0.25; }
 .s-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; }
