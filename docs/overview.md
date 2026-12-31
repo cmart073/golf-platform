@@ -18,13 +18,7 @@ No app to install: it is a website that works on a phone, and it keeps working o
 ### Public (no sign-in)
 | Path | Screen | Who |
 | --- | --- | --- |
-| `/` | Home page: a practice hole and the three ways in | Everyone |
-| `/start` | Start a free round, or the first round of a plan just booked | Everyone |
-| `/outings` | Outings: the organizer sees their own event on a sample TV board | Everyone |
-| `/courses` | A season of events at one course | Everyone |
-| `/pricing` | Two taps to the right plan, and every plan in a list | Everyone |
-| `/sample` | A made-up board to play with, on the phone or as the TV shows it | Everyone |
-| `/book` | Booking form for every paid plan. Old `/?plan=...#book` links land here | Everyone |
+| `/` | Home page: pitch, pricing, booking form, "Start free" round | Everyone |
 | `/login` | Get back to a round: saved round on this phone, group code, or paste a scorecard link. "Organizer sign-in" goes to `/manage` | Golf groups (any group plan), organizers |
 | `/score/<link key>` | Team scorecard: one card per team | Players |
 | `/match/<link key>` | Group scorecard: one card for the whole group (match play, wolf, nassau and similar) | Players, Free groups |

@@ -8,6 +8,7 @@ import { PLAN_FEATURES } from '../functions/_plan_limits.js';
 import { settleDefault } from '../functions/_settle_policy.js';
 
 const t = (name, fn) => { fn(); console.log('PASS', name); };
+const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
 const row = (label) => compareRows().find((r) => r.label === label).cells;
 
 t('Free first, then the paid group plans', () => {
@@ -23,6 +24,7 @@ t('rows come from the plan list and feature flags', () => {
   assert.deepEqual(row('Per player'), ['$0', 'about $7 each for four', 'about $4 each for 16', '\u2014']);
 });
 
-t('the season line sits with the plans', () => {
-  assert.match(readFileSync(new URL('../src/pages/Groups.jsx', import.meta.url), 'utf8'), /A season runs January 1 to December 31\. Start in December and the rest of December is free\./);
+t('groups section sits above outing pricing, and the season line is there', () => {
+  assert.ok(landing.indexOf('id="groups"') > 0 && landing.indexOf('id="groups"') < landing.indexOf('id="pricing"'));
+  assert.match(landing, /A season runs Jan 1 to Dec 31\. Start in December and the rest of December is free\./);
 });

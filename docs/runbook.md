@@ -4,7 +4,7 @@ From a booking request to a live, paid customer, and what to do on event day.
 Every booking request on the owner's home has an **Onboarding** checklist with
 the same 8 steps; tick each one as you go.
 
-Prices below match the home and booking pages. If they change, `npm test` fails
+Prices below match the home page. If the home page changes, `npm test` fails
 until this page matches (tests/onboarding.test.mjs).
 
 ## 1. Booking to live, by plan
@@ -24,6 +24,8 @@ until this page matches (tests/onboarding.test.mjs).
 Nonprofit price for a 501(c) or a park district (ask for the EIN): Outing $249,
 Outing + On-site $449, standard Course Season $1,200 (20% off).
 Not combined with the founding rate, the group plans or the Trip pass.
+Approve and set up ticks the nonprofit box by itself when the booking said so (FL-97);
+untick it if the EIN or letter doesn't check out.
 
 Foursome, Crew and Trip pass bookings can start playing on the spot and are held 14 days until you approve (see [plans.md](plans.md), "Paid groups play now"). Approve or close each held request inside those 14 days, or the group locks.
 
