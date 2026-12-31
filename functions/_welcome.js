@@ -21,25 +21,23 @@
 
 import { GROUP_PLANS } from './_season.js';
 import { isLiveHost, MANAGE_URL } from './_areas.js';
-import { FOUNDING, nonprofitPrice } from './_pricing.js';
 
 export const WELCOME_FROM = 'welcome@fairwayslive.com';
 export const WELCOME_FROM_NAME = 'Fairways Live';
 export const REPLY_TO = 'chris@fairwayslive.com';
 export const SIGN_IN_URL = MANAGE_URL;
 
-// Booking form plan label -> what the account gets. The nonprofit and
-// founding prices come from _pricing.js.
+// Booking form plan label -> what the account gets.
 const PACKAGES = {
   'Group: Foursome': { plan: 'foursome', price: 29, kind: 'group', name: 'Foursome' },
   'Group: Crew': { plan: 'crew', price: 79, kind: 'group', name: 'Crew' },
   'Group: League': { plan: 'league', price: 149, kind: 'group', name: 'League' },
   'Trip pass': { plan: 'trip', price: 99, kind: 'group', name: 'Trip pass' },
-  'Outing': { plan: 'outing', price: 299, kind: 'outing', name: 'Outing' },
-  'Outing + On-site': { plan: 'outing_onsite', price: 499, kind: 'outing', name: 'Outing + On-site' },
-  'Course Season': { plan: 'course_season', price: FOUNDING.standard, founding: FOUNDING.price, kind: 'season', name: 'Course Season' },
+  'Outing': { plan: 'outing', price: 299, nonprofit: 249, kind: 'outing', name: 'Outing' },
+  'Outing + On-site': { plan: 'outing_onsite', price: 499, nonprofit: 449, kind: 'outing', name: 'Outing + On-site' },
+  'Course Season': { plan: 'course_season', price: 1500, founding: 995, nonprofit: 1200, kind: 'season', name: 'Course Season' },
 };
-export const FOUNDING_UNTIL = FOUNDING.bookBy;
+export const FOUNDING_UNTIL = '2027-03-01';
 
 export function packageInfo(pkg) {
   return PACKAGES[String(pkg || '').trim()] || { plan: 'full', price: null, kind: 'other', name: String(pkg || '').trim() || 'Not sure yet' };
@@ -55,12 +53,6 @@ export function foundingEligible(lead) {
   return Number.isFinite(t) && t < Date.parse(`${FOUNDING_UNTIL}T23:59:59-06:00`);
 }
 
-// FL-97: true when the booking said nonprofit or park district on a plan that
-// has that price. The Approve panel starts with its box ticked from this.
-export function nonprofitBooked(lead) {
-  return Number(lead?.nonprofit) === 1 && nonprofitPrice(packageInfo(lead.package).plan) != null;
-}
-
 // Invoice amount for the panel (Chris still sends the invoice by hand).
 // Nonprofits pay the nonprofit price the pricing section shows ($50 off an
 // outing, 20% off the standard Course Season). It never stacks with the
@@ -69,7 +61,8 @@ export function invoiceAmount(pkg, { nonprofit = false, founding = false } = {})
   const info = packageInfo(pkg);
   if (info.price == null) return null;
   if (founding && info.founding) return info.founding;
-  return (nonprofit && nonprofitPrice(info.plan)) || info.price;
+  if (nonprofit && info.nonprofit) return info.nonprofit;
+  return info.price;
 }
 
 function oneLine(v, max = 120) {
