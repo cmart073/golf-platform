@@ -2,11 +2,10 @@
 // page but the round. A group that just booked Foursome, Crew or Trip pass
 // starts here too, on the one-time link its booking left in this tab.
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import SiteFrame from '../components/SiteFrame.jsx';
 import FreeStart from '../components/FreeStart.jsx';
 import RoundReady, { whoLine } from '../components/RoundReady.jsx';
-import { savedFreeRound } from '../lib/freeRound';
+import { roundToReturnTo, savedFreeRound } from '../lib/freeRound';
 import { readHeldStart } from '../lib/heldStart';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
@@ -27,7 +26,7 @@ export default function Start() {
   });
   const [round, setRound] = useState(null);
   // A round this phone already has, unless they came from it to start the next.
-  const [saved, setSaved] = useState(() => (held || new URLSearchParams(window.location.search).get('again') === '1' ? null : savedFreeRound()));
+  const [saved, setSaved] = useState(() => (held || new URLSearchParams(window.location.search).get('again') === '1' ? null : roundToReturnTo(savedFreeRound())));
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   if (round) {
@@ -48,7 +47,7 @@ export default function Start() {
           {!held && (
             <>
               <p className="s-fine">First names are fine. Only people with the link can find the leaderboard. The round is deleted 72 hours after the last score, or 72 hours after you start it if nobody scores.</p>
-              <p>More than four? <Link to="/pricing">Find your plan</Link></p>
+              <p>More than four? <a href="/#groups">Find your plan</a></p>
             </>
           )}
         </div>

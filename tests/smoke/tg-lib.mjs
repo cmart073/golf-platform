@@ -1,4 +1,7 @@
 import { expect } from '@playwright/test';
+import { existsSync } from 'node:fs';
+// Which parts these files hold.
+export const HAS = { B: existsSync('src/components/PracticeHole.jsx'), C: existsSync('src/pages/Outings.jsx'), E: existsSync('src/lib/findRound.js') };
 import { testIp, must, trackEvent, siteHeader } from './helpers.mjs';
 export const visitor = (page) => siteHeader(page, 'CF-Connecting-IP', testIp());
 export const you = (page) => page.getByLabel('You', { exact: true });
@@ -39,3 +42,13 @@ export const clipped = (page) => page.evaluate(() => [...document.querySelectorA
   .map((e) => `${e.tagName}.${e.className}: ${e.textContent.slice(0, 30)}`));
 export const tinyText = (page) => page.evaluate(() => [...document.querySelectorAll('main input:not([type=radio]):not([type=checkbox]):not([tabindex="-1"]), main select')]
   .filter((e) => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => `${e.id || e.name} ${getComputedStyle(e).fontSize}`));
+// The booking form, on the home page (parts A, B) or on /book (from C on).
+export async function book(page, url, { email, group }) {
+  await page.goto(url);
+  const send = page.getByRole('button', { name: /^(Get started|Send my request|Book it and play)$/ });
+  await send.first().waitFor();
+  await page.getByLabel(/^Your name/).fill('zz Mike');
+  await page.getByLabel(/^Email/).fill(email);
+  if (group) await page.getByLabel(/^Group name|your group called/).fill(group);
+  await send.first().click();
+}

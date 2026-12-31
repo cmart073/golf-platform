@@ -29,7 +29,7 @@ async function open(page, path) {
   await page.goto(path);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('#root')).not.toBeEmpty();
-  await expect(page.getByText(/can.t find that page/i)).toHaveCount(0);
+  await expect(page.getByText("We can't find that page")).toHaveCount(0);
   const text = await page.locator('body').innerText();
   const html = await page.content();
   const links = await page.locator('a[href]').evaluateAll((l) => l.map((a) => a.getAttribute('href')));
@@ -63,7 +63,7 @@ test('a customer who types the owner address gets the ordinary not-found page', 
   for (const path of ['/owner', `/owner/org/${org.id}`]) {
     const res = await page.goto(path);
     expect(res.status()).toBe(404);
-    await expect(page.getByText(/can.t find that page/i)).toBeVisible();
+    await expect(page.getByText("We can't find that page")).toBeVisible();
     expect(await page.content()).not.toMatch(/owner\//);
   }
   expect((await call('GET', `/owner/api/orgs/${org.id}`, { as: CUSTOMER })).status).toBe(403);
@@ -88,7 +88,7 @@ test('the owner opens a customer\'s group and event from the owner area', async 
 test('old admin links show the ordinary not-found page', async ({ page }) => {
   for (const path of ['/admin', '/admin/org/x', `/admin/event/${ev.id}`]) {
     await page.goto(path);
-    await expect(page.getByText(/can.t find that page/i)).toBeVisible();
+    await expect(page.getByText("We can't find that page")).toBeVisible();
     expect(await page.locator('body').innerText()).not.toMatch(/owner|admin/i);
   }
 });

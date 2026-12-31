@@ -10,7 +10,7 @@ export default defineConfig({
   testDir: 'tests/smoke',
   testMatch: 'tg-*.spec.mjs',
   timeout: 90000,
-  retries: 0, grep: / (C14|D5|E8) /,
+  retries: 0,
   workers: 3, // the offline tests run side by side; the rest one at a time
   reporter: [['list']],
   outputDir: 'test-results',
