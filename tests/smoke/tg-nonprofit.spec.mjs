@@ -28,8 +28,10 @@ test.describe('from /book', () => {
     await change(page, /^Outing \+ On-site/);
     await expect(tick(page)).toBeChecked(); await expect(page.locator('label', { has: tick(page) })).toContainText('$449');
     await page.getByLabel(/^Course and town/).fill('zz Muni');
+    await page.getByRole('button', { name: 'Next: how to reach you' }).click(); // the Terms link is on step 2
     await page.getByRole('main').getByRole('link', { name: 'Terms' }).click(); await expect(page).toHaveURL(/\/terms$/); await page.goBack();
-    await expect(tick(page)).toBeChecked();
+    await expect(page.getByText('Step 2 of 2')).toBeVisible(); await page.goBack();
+    await expect(tick(page)).toBeChecked(); await expect(page.getByLabel(/EIN/)).toHaveValue('123456789');
     await finish(page, 'n1'); await expect(page.locator('.s-kv')).toContainText('Yes, EIN');
     const l = await lead('n1'); console.log('TG N1 saved:', l.package, l.nonprofit, l.ein);
     expect([l.package, l.nonprofit]).toEqual(['Outing + On-site', 1]); expect(String(l.ein).replace('-', '')).toBe('123456789');
