@@ -2,7 +2,7 @@ import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { json, err, now } from '../../../../_shared.js';
 import { holeCell } from '../../../../_cells.js';
-import { writeTyped, upsertHoleScore, savedHole } from '../../../../_typed.js';
+import { writeTyped, upsertHoleScore, clearHoleScore, savedHole, cleanTap, cleanUndo, boxAnswer } from '../../../../_typed.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
@@ -89,28 +89,30 @@ export async function onRequestPost(context) {
   const before = await readHole();
 
   // FL-86: a trip's day takes the date it's played.
-  await datePlayedDay(db, event, ids.map((id) => typed.get(id)?.typed_at), ids.some((id) => !before.has(id)));
-  const { won, stamps } = await writeTyped(db, event.id, checked.scores.map((s) => ({
+  await datePlayedDay(db, event, ids.map((id) => typed.get(id)?.typed_at), checked.scores.some((s) => s.strokes !== null && !before.has(s.team_id)));
+  const wrote = await writeTyped(db, event.id, checked.scores.map((s) => ({
     cell: holeCell(s.team_id, holeNum),
     typed_at: typed.get(s.team_id)?.typed_at,
     since: savedHole(s.team_id, holeNum),
-    write: (g) => [upsertHoleScore(db, g, s.team_id, holeNum, s.strokes, timestamp, 'match_scorer')],
+    tap: cleanTap(typed.get(s.team_id)?.tap), undo: cleanUndo(typed.get(s.team_id)?.undo),
+    was: db.prepare('SELECT strokes AS v FROM hole_scores WHERE team_id = ? AND hole_number = ?').bind(s.team_id, holeNum),
+    write: (g) => [s.strokes === null ? clearHoleScore(db, g, s.team_id, holeNum) : upsertHoleScore(db, g, s.team_id, holeNum, s.strokes, timestamp, 'match_scorer')],
   })));
 
   // Log after the batch lands, so a failed write leaves no history.
   let saved = 0;
   for (const s of checked.scores) {
     const was = before.get(s.team_id);
-    if (!won.has(holeCell(s.team_id, holeNum)) || was === s.strokes) continue;
+    if (!wrote.won.has(holeCell(s.team_id, holeNum)) || (was ?? null) === s.strokes) continue;
     saved += 1;
     await logScoreChange(db, {
       event_id: event.id,
       team_id: s.team_id,
       hole_number: holeNum,
       ...(was !== undefined ? { before_strokes: was } : {}),
-      after_strokes: s.strokes,
+      ...(s.strokes === null ? {} : { after_strokes: s.strokes }),
       actor: 'match_scorer',
-      action: was !== undefined ? 'update' : 'create',
+      action: s.strokes === null ? 'delete' : was !== undefined ? 'update' : 'create',
     });
   }
 
@@ -119,7 +121,7 @@ export async function onRequestPost(context) {
   const cells = {};
   for (const id of ids) {
     const c = holeCell(id, holeNum);
-    cells[c] = { v: after.get(id) ?? null, t: stamps[c] ?? null };
+    cells[c] = boxAnswer(c, after.get(id), wrote);
   }
   return json({ success: true, hole_number: holeNum, saved, cells });
 }
