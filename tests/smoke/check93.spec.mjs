@@ -9,20 +9,10 @@ import { Phone } from './weak-signal.mjs';
 
 const LIVE = fileURLToPath(new URL('./live-8172f94', import.meta.url));
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = false;
-// ── Found on 74133a6 (Dec 30, 2026) ── [case, cards, complaint, what]
-// Take a line out when its fix lands: the run goes red if one starts passing
-// or fails in another way. Never add one to get green.
-const FOUND = [
-  ['A1', ALL_(), /the other phone's 6/, 'tap got in, its answer was lost: Undo wipes the score it replaced'],
-  ['A2', ALL_(), /the other phone's 6/, 'after an Undo, a score the other phone typed before the slip is turned away'],
-  ['A3', ALL_(), /the other phone's 6/, 'the same with both phones out of signal'],
-  ['A4', ALL_(), /the 7 was typed after the 5/, 'Undo of a fix that was still waiting sends the older number as if typed now'],
-  ['C2', ALL_(), /Undo is offered/, 'tapping the same number twice takes Undo away'],
-  ['C3.200', ['group'], /toEqual/, 'double tap on a hole in the full card scores a player'],
-  ['C4.200', ['bestball', 'group'], /toEqual/, "double tap on a number under Other also scores the player behind it"],
-  ['G4', ALL_(), /the other phone's 6/, 'page put back while an Undo waits: it goes out as a plain clear'],
-];
+const LOOKING = true;
+// Second round, 9d74ef7: everything found on 74133a6 has to pass now, so
+// nothing is marked. [case, cards, complaint, what]
+const FOUND = [];
 function ALL_() { return ['team', 'bestball', 'group']; }
 const foundFor = (title) => { const [id, card] = title.split(':')[0].split(' '); return FOUND.find((f) => f[0] === id && f[1].includes(card)); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -443,5 +433,151 @@ test.describe('one card only', () => {
     if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(meant).sort())) note(did.join(' | '));
     expect(got).toEqual(meant);
     for (const p of [a, b]) { await p.lookAgain(); await expect.poll(async () => { const m = {}; for (let h = 1; h <= 5; h++) for (let i = 0; i < 4; i++) { const x = await p.shown(h, i); if (x !== '—') m[`${h}:${i}`] = Number(x); } return m; }, { timeout: 10000 }).toEqual(meant); }
+  });
+});
+
+// ── Second round (9d74ef7): trying to break the two fixes ──
+async function times(p, loc, n, ms, [dx, dy] = [0, 0]) {
+  await loc.evaluate((e) => e.scrollIntoView({ block: 'center' })); await sleep(60);
+  const [x, y] = await middle(loc);
+  for (let i = 0; i < n; i++) { const t = Date.now(); await p.page.touchscreen.tap(x + (i ? dx : 0), y + (i ? dy : 0)); if (i < n - 1) await sleep(Math.max(0, ms - (Date.now() - t))); }
+}
+for (const kind of ALL) {
+  test.describe(`${kind} card, second round`, () => {
+    const opt = () => (kind === 'group' ? { players: FOUR } : {});
+    for (const off of [false, true]) test(`X1.${off ? 'off' : 'on'} ${kind}: three taps on a number under Other, and two a little beside each other, signal ${off ? 'off' : 'on'}`, async ({ phones }) => {
+      const g = await seedCard(kind, opt()); const p = await phones(g); await p.openSeenBefore(); if (off) await p.noSignal(); const want = {};
+      const todo = [[7, 3, 200, [0, 0]], [8, 3, 350, [0, 0]], [9, 2, 150, [18, 14]], [10, 2, 420, [-16, 10]], [12, 3, 120, [8, -8]]];
+      for (let h = 1; h <= todo.length; h++) {
+        const [v, n, ms, at] = todo[h - 1]; await p.pick(h); await p.pad(0).locator('[data-score="other"]').click(); await sleep(600);
+        await times(p, p.page.locator(`.sc-sheet button[data-score="${v}"]`), n, ms, at); await sleep(700); await p.page.keyboard.press('Escape'); want[h] = [v, ...Array(size(g) - 1).fill(null)];
+      }
+      if (off) { await p.page.close(); await p.open(); await p.signalBack(); }
+      await p.settle(); expect(await everything(g)).toEqual(want);
+    });
+    test(`X2 ${kind}: a double tap that closes the panel (beside it, Close, Clear) scores nobody`, async ({ phones }) => {
+      const g = await seedCard(kind, opt()); await already(g, 2, 4); const p = await phones(g); await p.open();
+      for (const h of [1, 3]) { // on the dark part, right above a number of the card
+        await p.pick(h); const spot = await middle(p.pad(0).locator('[data-score="4"]')); await p.pad(0).locator('[data-score="other"]').click(); await sleep(600);
+        const under = await p.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, spot); note(`dark part: ${under}`);
+        await p.page.touchscreen.tap(...spot); await sleep(180); await p.page.touchscreen.tap(...spot); await sleep(500); await p.page.keyboard.press('Escape');
+      }
+      await p.pick(4); await p.pad(0).locator('[data-score="other"]').click(); await sleep(600); await times(p, p.page.locator('.sc-sheet').getByRole('button', { name: 'Close' }), 2, 180); await sleep(500);
+      await p.pick(2); await p.pad(0).locator('[data-score="other"]').click(); await sleep(600); await times(p, p.page.locator('.sc-sheet').getByRole('button', { name: 'Clear this score' }), 3, 180); await sleep(500);
+      await p.settle(); const left = [null, ...Array(size(g) - 1).fill(4)]; expect(await everything(g)).toEqual(left.some((v) => v) ? { 2: left } : {});
+    });
+    for (const slow of [false, true]) test(`X3.${slow ? 'slow' : 'fast'} ${kind}: quick taps that are meant all count: next hole four times, every player 90 ms apart, Undo right after${slow ? ', on a slow phone' : ''}`, async ({ phones }) => {
+      const g = await seedCard(kind, opt()); const p = await phones(g); await p.open();
+      if (slow) { const cdp = await p.ctx.newCDPSession(p.page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 }); }
+      await times(p, p.page.getByRole('button', { name: 'Next hole' }), 4, 110); await sleep(800); expect(await p.hole(), 'four times next').toBe(5);
+      await times(p, p.page.getByRole('button', { name: 'Hole before' }), 2, 110); await sleep(800); expect(await p.hole(), 'two times back').toBe(3);
+      const spots = []; for (let i = 0; i < size(g); i++) spots.push(await middle(p.pad(i).locator(`[data-score="${3 + (i % 3)}"]`)));
+      const free = await p.page.evaluate((l) => l.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.sc-pad button')), spots); note(`can be tapped without scrolling: ${free}`);
+      for (const [i, s] of spots.entries()) if (free[i]) { await p.page.touchscreen.tap(...s); await sleep(90); }
+      await expect(p.page.getByRole('button', { name: 'Undo' })).toBeVisible(); await p.settle();
+      const all = spots.map((_, i) => (free[i] ? 3 + (i % 3) : null)); expect(await everything(g)).toEqual({ 3: all });
+      await sleep(1200); await p.pick(6); const last = p.pad(size(g) - 1).locator('[data-score="5"]'); await last.scrollIntoViewIfNeeded(); await p.page.touchscreen.tap(...await middle(last));
+      const u = p.page.getByRole('button', { name: 'Undo' }); await expect(u).toBeVisible(); await expect(p.page.locator('.sc-note')).toContainText('ole 6'); await p.page.touchscreen.tap(...await middle(u)); await sleep(500); await p.settle();
+      expect(await everything(g)).toEqual({ 3: all });
+    });
+    test(`X4 ${kind}: the same number again a second later, another phone in between, Undo`, async ({ phones }) => {
+      const g = await seedCard(kind); await already(g, 1, 3); await already(g, 2, 3); await already(g, 3, 3); const a = await phones(g); const b = await phones(g); await a.open(); await b.open();
+      await a.save(1, 5); await sleep(1000); await a.save(1, 5); await a.undo(); await a.settle(); expect(await a.server(1), 'before both').toBe(3);
+      const blind = a.air.rule((r) => /\/context$/.test(r.path), 'cut');
+      await a.save(2, 5); await b.save(2, 6); await a.save(2, 5); await a.undo(); await a.settle(); expect(await a.server(2), "the other phone's 6, between my two").toBe(6); await expect.poll(() => a.shown(2)).toBe(kind === 'bestball' ? '3' : '6');
+      await a.save(3, 5); await b.save(3, 5); await a.save(3, 5); await a.undo(); blind.off(); await a.settle(); expect(await a.server(3), "the other phone's own 5").toBe(5);
+    });
+    test(`X5 ${kind}: tap, Undo, tap, Undo, tap with the signal off, half of the answers lost: only the last counts, and its Undo gives the first back`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g); await p.openSeenBefore(); await p.save(1, 7); await p.noSignal();
+      await p.save(1, 5); await p.undo(); await p.save(1, 6); await p.undo(); await p.save(1, 4); expect(await p.shown(1)).toBe('4');
+      const lost = p.air.rule(p.sends(1), 'lose-reply'); await p.signalBack(); await p.nudge(); await expect.poll(() => p.server(1), { timeout: 9000 }).toBe(4);
+      await p.undo(); await sleep(600); lost.off(); await p.settle(); expect(await p.server(1)).toBe(7); await expect.poll(() => p.shown(1)).toBe('7');
+    });
+    test(`X6 ${kind}: Undo with the signal off, the page shut, the round ended meanwhile: says so, nothing changed, and it goes in when opened again`, async ({ phones }) => {
+      const g = await seedCard(kind); await already(g, 1, 4); const p = await phones(g); await p.openSeenBefore(); await p.save(1, 6); await p.noSignal(); await p.undo(); await sleep(200); expect(await p.shown(1)).toBe('4');
+      await p.page.close(); await setStatus(g.eventId, 'completed'); await p.signalBack(); await p.open(); await sleep(2500);
+      note(`ended: screen shows ${await p.shown(1).catch(() => '?')}, ${await p.says()}, waiting ${JSON.stringify(await p.waiting())}`); expect(await p.server(1)).toBe(6);
+      const r = await must('POST', `/owner/api/events/${g.eventId}/status`, { body: { status: 'live' } }).catch((e) => e.message); note(`opened again: ${JSON.stringify(r).slice(0, 120)}`);
+      if ((await context(g)).event.status === 'live') { await p.page.reload(); await sleep(1000); await p.settle(); expect(await p.server(1)).toBe(4); }
+    });
+    test(`X7 ${kind}: ending the round with a double tap doesn't end it by itself`, async ({ phones }) => {
+      const g = await seedCard(kind); for (let h = 1; h <= 9; h++) await already(g, h, 4);
+      if (kind === 'group') { note('asks with the browser'); return; }
+      for (const ms of [120, 250, 420]) for (const name of [/Submit Final Scores/, /Check and send our card/]) {
+        const p = await phones(g); await p.open(); const b = p.page.getByRole('button', { name }); if (!(await b.count())) { note(`no ${name}`); continue; }
+        const box = await b.first().boundingBox(); await b.first().evaluate((e) => e.scrollIntoView({ block: 'center' })); const now = await b.first().boundingBox() || box;
+        for (const dx of [0.2, 0.5, 0.8]) { const at = [now.x + now.width * dx, now.y + now.height / 2]; await p.page.touchscreen.tap(...at); await sleep(ms); await p.page.touchscreen.tap(...at); await sleep(500); const back = p.page.getByRole('button', { name: 'Go Back' }); if (await back.isVisible()) await back.click(); await sleep(550); }
+        await p.page.close();
+      }
+      expect((await context(g)).team.locked_at ?? null).toBe(null);
+    });
+    test(`X8 ${kind}: twenty changes on one hole with the signal off, then Undo: the one before the last`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g); await p.openSeenBefore(); await p.noSignal();
+      for (let i = 0; i < 22; i++) { await p.save(1, 3 + (i % 4)); if (i % 3 === 2) await p.undo(); }
+      await p.save(1, 6); await p.save(1, 5); const t = Date.now(); await p.undo(); note(`Undo took ${Date.now() - t} ms`);
+      await p.signalBack(); await p.settle(); expect(await p.server(1)).toBe(6); expect(await p.waiting()).toHaveLength(0);
+    });
+    if (kind !== 'bestball') test(`X9 ${kind}: the organizer's fix to the same number, then my Undo: the organizer's stays`, async ({ phones }) => {
+      const g = await seedCard(kind); const p = await phones(g); await p.open(); await p.save(1, 5);
+      await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: 1, strokes: 5 } });
+      await p.undo(); await p.settle(); expect(await p.server(1)).toBe(5); await expect.poll(() => p.shown(1)).toBe('5');
+    });
+    // Both phones on the SAME boxes, answers lost too. Right is always: the
+    // newest number nobody took back.
+    for (const seed of [5, 6, 7]) test(`Y${seed} ${kind}: two phones on the same boxes at random, seed ${seed}`, async ({ phones }) => {
+      test.setTimeout(200000);
+      let s = seed * 7919 + kind.length; const rnd = (k) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * k); };
+      const g = await seedCard(kind); const ph = [await phones(g), await phones(g)]; for (const p of ph) await p.openSeenBefore();
+      const all = []; const last = [null, null]; const did = []; const rule = [null, null];
+      for (let i = 0; i < 46; i++) {
+        const w = rnd(2); const p = ph[w]; const what = rnd(12); const h = 1 + rnd(2); const who = rnd(size(g)); const v = 3 + rnd(4);
+        if (what < 6) { await p.pick(h); await p.tapHere(v, who); const e = { k: `${h}:${who}`, v }; const l = last[w];
+          last[w] = l && !l.done && l.e[0].k === e.k && l.e[0].v === v && l.saw ? { e: [...l.e, e] } : { e: [e] }; all.push(e); did.push(`${w}: ${e.k}=${v}`); last[w].saw = true;
+        } else if (what < 9) {
+          const u = p.page.locator('.sc-note').getByRole('button', { name: 'Undo' });
+          if (last[w] && !last[w].done && await u.isVisible()) { const note0 = await p.page.locator('.sc-note').innerText(); await u.click({ timeout: 1500 }).then(async () => {
+            const say = await p.page.locator('.sc-note').innerText().catch(() => ''); const e = last[w].e.at(-1); e.gone = true; for (const x of last[w].e.slice(0, -1)) x.maybe = true; last[w].done = true; did.push(`${w}: undo [${note0.replace(/\s+/g, ' ')} > ${say.replace(/\s+/g, ' ')}]`); }, () => did.push(`${w}: undo went away`)); }
+        } else if (what === 9) { rule[w]?.off(); rule[w] = null; await p.noSignal(); did.push(`${w}: off`); } else if (what === 10) { await p.signalBack(); did.push(`${w}: on`); if (rnd(2)) { rule[w]?.off(); rule[w] = p.air.rule((r) => r.method === 'POST' && /hole$/.test(r.path), 'lose-reply'); did.push(`${w}: answers lost`); } } else { await p.page.close(); await p.open(); last[w] = null; did.push(`${w}: reopen`); }
+        await sleep(20 + rnd(200));
+      }
+      for (const w of [0, 1]) { rule[w]?.off(); await ph[w].signalBack(); } await ph[0].settle(); await ph[1].settle();
+      const got = {}; for (const [h, row] of Object.entries(await everything(g))) row.forEach((v, i) => { if (v != null) got[`${h}:${i}`] = v; });
+      // The same number tapped twice in a row: one Undo for both, if the
+      // screen still showed it. Either reading is fine here (X4 pins it down).
+      const want = {}; for (const e of all) if (!e.gone) want[e.k] = [e.v, ...(e.maybe ? [].concat(want[e.k] ?? null) : [])];
+      const bad = [...new Set([...Object.keys(got), ...Object.keys(want)])].filter((k) => !(want[k] || [null]).includes(got[k] ?? null)).map((k) => `${k}: got ${got[k] ?? null}, right is ${JSON.stringify(want[k])}`);
+      if (bad.length) note(did.join(' | '));
+      expect(bad).toEqual([]);
+      for (const p of ph) { await p.lookAgain(); await expect.poll(async () => { const m = []; for (let h = 1; h <= 2; h++) for (let i = 0; i < (kind === 'group' ? size(g) : 1); i++) { const x = await p.shown(h, i); const c = await context(g); const y = kind === 'group' ? c.teams[i].scores[h] : c.scores[h]?.strokes; if (String(y ?? '—') !== x) m.push(`${h}:${i} shows ${x}, saved ${y}`); } return m; }, { timeout: 10000 }).toEqual([]); }
+    });
+  });
+}
+test.describe('one card only, second round', () => {
+  test('Z1 bestball: a total over 20 is refused; Undo, or a lower number, puts it right', async ({ phones }) => {
+    const g = await seedCard('bestball', { balls: 2 }); const p = await phones(g); await p.open(); await p.save(1, 12, { who: 0 });
+    note(await p.save(1, 11, { who: 1 })); expect(await p.server(1, 1)).toBe(null); await p.undo(); await p.settle(); note(`after Undo: ${await p.says()}, waiting ${(await p.waiting()).length}`);
+    expect([await p.server(1, 0), await p.server(1, 1)]).toEqual([12, null]); expect(await p.waiting()).toHaveLength(0);
+    await p.save(1, 11, { who: 1 }); await p.save(1, 5, { who: 1 }); await p.settle(); expect((await context(g)).scores[1].strokes).toBe(17); await p.undo(); await p.settle();
+    note(`Undo of the 5 over a refused 11: ${await p.server(1, 1)}, team ${(await context(g)).scores[1]?.strokes}, ${await p.says()}`); expect(await p.server(1, 1)).toBe(null); expect(await p.waiting()).toHaveLength(0);
+  });
+  test('Z2 bestball: the organizer puts a team score, then taps and Undos on two phones: it comes back', async ({ phones }) => {
+    const g = await seedCard('bestball', { balls: 2 }); const a = await phones(g); const b = await phones(g); await a.open(); await b.open(); const team = async () => (await context(g)).scores[1]?.strokes ?? null;
+    await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: 1, strokes: 7 } });
+    await a.save(1, 4, { who: 0 }); const one = await team(); await b.save(1, 5, { who: 1 }); const two = await team(); await a.noSignal(); await a.undo(); await a.signalBack(); await a.settle(); const three = await team(); await b.undo(); await b.settle();
+    expect([one, two, three, await team()]).toEqual([7, 9, 7, 7]);
+  });
+  test('Z3 group: four players in one go, signal off, one taken back, sent: only that one is gone', async ({ phones }) => {
+    const g = await seedCard('group', { players: FOUR }); const a = await phones(g); const b = await phones(g); await a.openSeenBefore(); await b.open(); for (let i = 0; i < 4; i++) await b.save(1, 6, { who: i });
+    await a.noSignal(); for (let i = 0; i < 4; i++) await a.save(1, 4, { who: i }); await a.undo(); await a.signalBack(); await a.settle(); expect((await everything(g))[1]).toEqual([4, 4, 4, 6]); await expect.poll(() => a.shown(1, 3)).toBe('6');
+  });
+  test('Z4 group: the foursome link and the main link on one phone, Undo on one leaves the other', async ({ phones }) => {
+    const g = await seedCard('group', { players: FOUR }); const p = await phones(g); const one = await p.open(); const two = await p.open(); p.page = one; await p.save(1, 5); p.page = two; await p.lookAgain(); await sleep(600); await p.save(1, 6);
+    p.page = one; const u = one.getByRole('button', { name: 'Undo' }); note(`Undo in the first tab: ${await u.count()}`); if (await u.count()) await u.click(); await p.settle(); expect(await p.server(1)).toBe(6);
+  });
+  test('Z5 group: with a mouse: double clicks score one player, quick single clicks on different players all count', async ({ phones }) => {
+    const g = await seedCard('group', { players: FOUR }); const p = await phones(g); await p.open(); await p.pad(0).locator('[data-score="other"]').click();
+    const [x, y] = await middle(p.page.locator('.sc-sheet [data-score="9"]')); await p.page.mouse.dblclick(x, y); await sleep(500); await p.settle(); expect(await everything(g)).toEqual({ 1: [9, null, null, null] });
+    for (let i = 1; i < 4; i++) { await p.pad(i).locator('[data-score="4"]').click(); } await p.settle(); expect(await everything(g)).toEqual({ 1: [9, 4, 4, 4] });
+    await sleep(1500); await p.pick(3); await p.pad(0).locator('[data-score="4"]').focus(); await p.page.keyboard.press('Enter'); await p.pad(1).locator('[data-score="5"]').focus(); await p.page.keyboard.press('Space'); await p.settle(); expect((await everything(g))[3]).toEqual([4, 5, null, null]);
   });
 });

@@ -20,6 +20,8 @@
 // as typed when it was saved ("since"), so an older score still waiting on a
 // phone from then can't undo it.
 import { newId } from './_shared.js';
+import { holeCell, playerCell } from './_cells.js';
+import { parseStrokes } from './_score_validate.js';
 
 export function typedTime(v, nowMs = Date.now()) {
   const n = Number(v);
@@ -55,74 +57,29 @@ function sinceSaved(db, eventId, cell, { from, binds }) {
   ).bind(eventId, cell, ...binds);
 }
 
-export const savedHole = (teamId, hole, more = '') => ({ from: `hole_scores WHERE team_id = ? AND hole_number = ?${more}`, binds: [teamId, hole] });
-export const savedPlayer = (teamId, hole, i) => ({ from: 'player_hole_scores WHERE team_id = ? AND hole_number = ? AND player_index = ?', binds: [teamId, hole, i] });
 
-// FL-93: a tap has an id, so Undo can say which tap it takes back. The id is
-// kept as the box's claim, which is how the server knows whose value stands.
-const TAP_ID = /^[A-Za-z0-9_-]{8,40}$/;
-export const cleanTap = (v) => (typeof v === 'string' && TAP_ID.test(v) ? `p_${v}` : null);
-// The taps an Undo takes back (more than one when it takes back a change to a
-// change that had not been sent). null: this save is not an Undo.
-export function cleanUndo(v) {
-  if (!Array.isArray(v)) return null;
-  const ids = v.slice(0, 40).map(cleanTap).filter(Boolean);
-  return ids.length ? ids : null;
-}
-
-// items: [{ cell, typed_at, since, tap, undo, was, write(guard) -> statements }].
-// Each write must carry guard.sql in its WHERE and guard.binds in the same
-// place.
+// items: [{ cell, typed_at, since, write(guard) -> statements }]. Each write
+// must carry guard.sql in its WHERE and guard.binds in the same place.
 // since: where the box's score was saved, for one from before FL-84. An item
 // with no write only gets that time.
-// tap: cleanTap(id). undo: cleanUndo(ids). was: a SELECT that answers the
-// box's strokes as v; its value from before this save is given back.
-//
-// An Undo writes only while the tap it takes back is what stands in the box.
-// If the tap never got here, or someone typed after it, the box is right as
-// it is. Either way a late copy of that tap can't come back: the box's time
-// is moved just past it.
-//
 // after(): statements to run in the same batch once every box is decided.
-// Returns { won: Set of cells that took this save, stamps: { cell: typed_at },
-// was: { cell: value before }, for the boxes this save changed first time }.
+// Returns { won: Set of cells that took this save, stamps: { cell: typed_at } }.
 export async function writeTyped(db, eventId, all, after = () => []) {
   const items = all.filter((it) => it.write);
   const claim = newId('c_');
-  const claimOf = (it) => it.tap || claim;
   const nowMs = Date.now();
   const stmts = all.filter((it) => it.since).map((it) => sinceSaved(db, eventId, it.cell, it.since));
-  const asked = items.filter((it) => it.was);
-  const askedAt = stmts.length;
-  for (const it of asked) {
-    stmts.push(db.prepare('SELECT claim FROM score_stamps WHERE event_id = ? AND cell = ?').bind(eventId, it.cell), it.was);
-  }
   for (const it of items) {
-    const at = typedTime(it.typed_at, nowMs);
-    if (it.undo) {
-      stmts.push(db.prepare(
-        `UPDATE score_stamps SET typed_at = MAX(typed_at + 1, ?1), claim = ?2
-          WHERE event_id = ?3 AND cell = ?4 AND claim IN (${it.undo.map((_, i) => `?${i + 5}`).join(',')})`,
-      ).bind(at, claimOf(it), eventId, it.cell, ...it.undo));
-    } else {
-      stmts.push(db.prepare(
-        `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(event_id, cell) DO UPDATE SET
-           typed_at = excluded.typed_at, claim = excluded.claim
-         WHERE excluded.typed_at >= score_stamps.typed_at`,
-      ).bind(eventId, it.cell, at, claimOf(it)));
-    }
+    stmts.push(db.prepare(
+      `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(event_id, cell) DO UPDATE SET
+         typed_at = excluded.typed_at, claim = excluded.claim
+       WHERE excluded.typed_at >= score_stamps.typed_at`,
+    ).bind(eventId, it.cell, typedTime(it.typed_at, nowMs), claim));
     stmts.push(...it.write({
       sql: 'EXISTS (SELECT 1 FROM score_stamps WHERE event_id = ? AND cell = ? AND claim = ?)',
-      binds: [eventId, it.cell, claimOf(it)],
+      binds: [eventId, it.cell, claim],
     }));
-    if (it.undo) {
-      stmts.push(db.prepare(
-        `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?1, ?2, ?3, 'undone')
-         ON CONFLICT(event_id, cell) DO UPDATE SET typed_at = excluded.typed_at, claim = excluded.claim
-         WHERE score_stamps.typed_at < excluded.typed_at AND score_stamps.claim != ?4`,
-      ).bind(eventId, it.cell, at, claimOf(it)));
-    }
   }
   stmts.push(...after({ stamps: true }));
   for (const it of items) {
@@ -135,24 +92,231 @@ export async function writeTyped(db, eventId, all, after = () => []) {
     if (!isMissingTable(e)) throw e;
     // Before migration 0039: last to arrive wins, as it was.
     await db.batch([...items.flatMap((it) => it.write(OPEN)), ...after({ stamps: false })]);
-    return { won: new Set(items.map((it) => it.cell)), stamps: {}, was: {} };
+    return { won: new Set(items.map((it) => it.cell)), stamps: {} };
   }
   const won = new Set();
   const stamps = {};
-  const claims = new Map(items.map((it) => [it.cell, claimOf(it)]));
   for (const r of out.slice(-items.length)) {
     const row = r?.results?.[0];
     if (!row) continue;
     stamps[row.cell] = Number(row.typed_at);
-    if (row.claim === claims.get(row.cell)) won.add(row.cell);
+    if (row.claim === claim) won.add(row.cell);
   }
-  // A resend finds its own value in the box: that is not what it replaced.
-  const was = {};
-  asked.forEach((it, i) => {
-    const before = out[askedAt + 2 * i]?.results?.[0]?.claim;
-    if (won.has(it.cell) && before !== claimOf(it)) was[it.cell] = out[askedAt + 2 * i + 1]?.results?.[0]?.v ?? null;
+  return { won, stamps };
+}
+
+// ── Scores (FL-93): every tap is remembered, so Undo takes back that tap only ──
+//
+// A box's score is the newest tap nobody took back. To know that in any
+// order of arrival, each score is also kept as a row of its own:
+//   cell      op:b:<box>#<tap id>
+//   typed_at  when it was typed
+//   claim     the strokes, "-" for cleared, "x" once taken back
+// (op: rows are stepped over by everything that reads boxes.) A save adds its
+// row, an Undo marks one "x", and then the box is set to what those rows say.
+// So an Undo that comes before its tap, a tap that arrives late or twice, and
+// another phone's older score that was still on its way all end the same.
+//
+// A score that was here before, or that the organizer typed, gets its row
+// from the box itself just before something else is put over it.
+const TAP_ID = /^[A-Za-z0-9_-]{8,40}$/;
+export const cleanTap = (v) => (typeof v === 'string' && TAP_ID.test(v) ? `p_${v}` : null);
+// The taps an Undo takes back. null: this save takes nothing back.
+export function cleanUndo(v) {
+  if (!Array.isArray(v)) return null;
+  const ids = v.slice(-20).map(cleanTap).filter(Boolean);
+  return ids.length ? ids : null;
+}
+// A tap that was still waiting on the phone when the next one was typed over
+// it. It comes along, so an Undo of the later one can give it back.
+export function cleanBefore(v) {
+  const tap = cleanTap(v?.tap);
+  const strokes = v?.strokes == null ? null : parseStrokes(v.strokes);
+  return tap && Number(v.typed_at) > 0 && (strokes || v.strokes == null) ? { tap, strokes, typed_at: v.typed_at } : null;
+}
+// A box that only takes something back carries the undone tap's time with a
+// minus. The page from before FL-93 (a phone can go back to it, see
+// docs/operations.md) sends that box as if it was a score, with no ids: then
+// the time says which tap to take back, and nobody else's score is touched.
+const minus = (v) => (Number(v) < 0 ? -Math.floor(Number(v)) : 0);
+
+// Does this save hold a score, or does it only take one back?
+export const isScore = ({ tap, undo, typed_at }) => !!cleanTap(tap) || (!cleanUndo(undo) && !minus(typed_at));
+
+const logKey = (cell, id = '') => `op:b:${cell}#${id}`;
+// The newest score for a box that nobody took back: { id, v ('-': cleared), typed_at }.
+const newest = (cell) => {
+  const from = logKey(cell);
+  return {
+    sql: `SELECT substr(cell, ${from.length + 1}) AS id, claim AS v, typed_at FROM score_stamps
+           WHERE event_id = ? AND cell >= ? AND cell < ? AND claim != 'x' ORDER BY typed_at DESC, rowid DESC LIMIT 1`,
+    binds: (eventId) => [eventId, from, `op:b:${cell}$`],
+  };
+};
+
+// Where a box's strokes are kept.
+export const holeBox = (teamId, hole, by, more = '') => ({
+  cell: holeCell(teamId, hole), by, table: 'hole_scores', keys: { team_id: teamId, hole_number: hole }, more, prefix: 'hs_',
+});
+export const playerBox = (teamId, hole, i) => ({
+  cell: playerCell(teamId, hole, i), table: 'player_hole_scores', keys: { team_id: teamId, hole_number: hole, player_index: i }, more: '', prefix: 'ps_',
+});
+const at = (b) => ({ sql: `${Object.keys(b.keys).map((k) => `${k} = ?`).join(' AND ')}${b.more}`, binds: Object.values(b.keys) });
+
+// One box of a save, from what the phone sent for it.
+export const boxSave = (box, strokes, sent) => ({
+  box, strokes, typed_at: sent.typed_at, score: isScore(sent), tap: cleanTap(sent.tap), undo: cleanUndo(sent.undo), before: cleanBefore(sent.before),
+});
+
+// items: [boxSave(...), or { box } alone]. An item with only a
+// box gets its row if it has none (best ball: the organizer's team score).
+// after(): statements to run in the same batch once every box is right, and
+// before the boxes' own times are moved: until then changed(cell) is true for
+// a box that is about to hold another tap.
+// Returns { cells: what to answer for each box, changes: [{ cell, before, after }] }.
+export async function writeScores(db, eventId, all, after = () => []) {
+  const nowMs = Date.now();
+  const ts = new Date(nowMs).toISOString();
+  const items = all.filter((it) => 'strokes' in it);
+  const read = (b) => { const w = at({ ...b, more: '' }); return db.prepare(`SELECT strokes AS v FROM ${b.table} WHERE ${w.sql}`).bind(...w.binds); };
+  const stmts = items.map((it) => read(it.box));
+  const mine = new Map();
+
+  for (const { box } of all) {
+    const w = at(box);
+    stmts.push(sinceSaved(db, eventId, box.cell, { from: `${box.table} WHERE ${w.sql}`, binds: w.binds }));
+    stmts.push(db.prepare(
+      `INSERT INTO score_stamps (event_id, cell, typed_at, claim)
+       SELECT s.event_id, ? || s.claim, s.typed_at, COALESCE((SELECT CAST(strokes AS TEXT) FROM ${box.table} WHERE ${w.sql}), '-')
+         FROM score_stamps s
+        WHERE s.event_id = ? AND s.cell = ? AND s.claim != 'none'${box.more ? ` AND EXISTS (SELECT 1 FROM ${box.table} WHERE ${w.sql})` : ''}
+       ON CONFLICT(event_id, cell) DO UPDATE SET typed_at = excluded.typed_at, claim = excluded.claim
+        WHERE excluded.typed_at > score_stamps.typed_at AND score_stamps.claim != 'x'`,
+    ).bind(logKey(box.cell), ...w.binds, eventId, box.cell, ...(box.more ? w.binds : [])));
+  }
+
+  for (const it of items) {
+    const { cell } = it.box;
+    const add = (id, typedAt, v) => stmts.push(db.prepare(
+      'INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?, ?, ?, ?) ON CONFLICT(event_id, cell) DO NOTHING',
+    ).bind(eventId, logKey(cell, id), typedTime(typedAt, nowMs), v == null ? '-' : String(v)));
+    if (it.before) add(it.before.tap, it.before.typed_at, it.before.strokes);
+    const id = it.tap || newId('c_');
+    if (it.score) { mine.set(cell, id); add(id, it.typed_at, it.strokes); }
+    if (!it.score && !it.undo) {
+      const from = logKey(cell);
+      stmts.push(db.prepare("UPDATE score_stamps SET claim = 'x' WHERE event_id = ? AND cell >= ? AND cell < ? AND typed_at = ?").bind(eventId, from, `op:b:${cell}$`, minus(it.typed_at)));
+    }
+    for (const gone of it.undo || []) {
+      stmts.push(db.prepare(
+        `INSERT INTO score_stamps (event_id, cell, typed_at, claim) VALUES (?, ?, 0, 'x')
+         ON CONFLICT(event_id, cell) DO UPDATE SET claim = 'x'`,
+      ).bind(eventId, logKey(cell, gone)));
+    }
+  }
+
+  for (const { box } of items) {
+    const w = at(box); const n = newest(box.cell); const b = n.binds(eventId); const keys = Object.keys(box.keys);
+    const by = box.by ? { col: ', updated_by', val: `, CASE WHEN n.id = 'admin' THEN 'admin' ELSE ? END`, set: ', updated_by = excluded.updated_by', binds: [box.by] } : { col: '', val: '', set: '', binds: [] };
+    stmts.push(db.prepare(
+      `INSERT INTO ${box.table} (id, ${keys.join(', ')}, strokes, updated_at${by.col})
+       SELECT ?, ${keys.map(() => '?').join(', ')}, CAST(n.v AS INTEGER), ?${by.val} FROM (${n.sql}) n WHERE n.v != '-'
+       ON CONFLICT(${keys.join(', ')}) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at${by.set}
+        WHERE ${box.table}.strokes != excluded.strokes`,
+    ).bind(newId(box.prefix), ...w.binds, ts, ...by.binds, ...b));
+    stmts.push(db.prepare(
+      `DELETE FROM ${box.table} WHERE ${w.sql} AND COALESCE((SELECT v FROM (${n.sql})), '-') = '-'`,
+    ).bind(...w.binds, ...b));
+  }
+
+  const changed = (cell) => {
+    const n = newest(cell);
+    return { sql: `COALESCE((SELECT claim FROM score_stamps WHERE event_id = ? AND cell = ?), 'none') != COALESCE((SELECT id FROM (${n.sql})), 'none')`, binds: [eventId, cell, ...n.binds(eventId)] };
+  };
+  stmts.push(...after({ stamps: true, ts, changed }));
+
+  for (const { box } of items) {
+    const n = newest(box.cell); const b = n.binds(eventId);
+    stmts.push(db.prepare(
+      `INSERT INTO score_stamps (event_id, cell, typed_at, claim)
+       SELECT ?, ?, COALESCE(MAX(n.typed_at), 0), COALESCE(MAX(n.id), 'none') FROM (${n.sql}) n WHERE 1 = 1
+       ON CONFLICT(event_id, cell) DO UPDATE SET typed_at = excluded.typed_at, claim = excluded.claim`,
+    ).bind(eventId, box.cell, ...b));
+  }
+  const end = stmts.length;
+  for (const { box } of items) {
+    // The two newest: what stands, and what an Undo of it would give back.
+    const n = newest(box.cell);
+    stmts.push(read(box), db.prepare(n.sql.replace('LIMIT 1', 'LIMIT 2')).bind(...n.binds(eventId)));
+  }
+
+  let out;
+  try {
+    out = await db.batch(stmts);
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+    // Before migration 0039: last to arrive wins, as it was.
+    const olds = await Promise.all(items.map((it) => read(it.box).first()));
+    await db.batch([...items.map(({ box, strokes }) => {
+      const w = at(box); const keys = Object.keys(box.keys);
+      if (strokes == null) return db.prepare(`DELETE FROM ${box.table} WHERE ${w.sql}`).bind(...w.binds);
+      return db.prepare(
+        `INSERT INTO ${box.table} (id, ${keys.join(', ')}, strokes, updated_at${box.by ? ', updated_by' : ''}) VALUES (?, ${keys.map(() => '?').join(', ')}, ?, ?${box.by ? ', ?' : ''})
+         ON CONFLICT(${keys.join(', ')}) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at${box.by ? ', updated_by = excluded.updated_by' : ''}`,
+      ).bind(newId(box.prefix), ...w.binds, strokes, ts, ...(box.by ? [box.by] : []));
+    }), ...after({ stamps: false, ts, changed: () => OPEN })]);
+    return {
+      cells: Object.fromEntries(items.map((it) => [it.box.cell, { v: it.strokes, t: null }])),
+      changes: items.map((it, i) => ({ cell: it.box.cell, before: olds[i]?.v ?? null, after: it.strokes })).filter((c) => c.before !== c.after),
+    };
+  }
+  const cells = {}; const changes = [];
+  const num = (r) => (!r || r.v === '-' ? null : Number(r.v));
+  items.forEach(({ box: { cell } }, i) => {
+    const before = out[i].results[0]?.v ?? null;
+    const v = out[end + 2 * i].results[0]?.v ?? null;
+    const [top, under] = out[end + 2 * i + 1].results;
+    // was: what this tap was put over, for the phone to show on an Undo.
+    cells[cell] = { v, t: top ? Number(top.typed_at) : null, ...(top && top.id === mine.get(cell) ? { was: num(under) } : {}) };
+    if (before !== v) changes.push({ cell, before, after: v });
   });
-  return { won, stamps, was };
+  return { cells, changes };
+}
+
+// Best ball: the team score, from the players' scores as saved now, so two
+// phones that each enter a player add up right. For after() above.
+//   A team score someone typed (the organizer) after the newest player score
+//   stands. Otherwise it's the sum of the lowest `count`. With too few player
+//   scores a typed one stands or comes back, and one that only the players
+//   made goes when an Undo leaves too few of them.
+export function bestBallTeam(db, eventId, teamId, hole, count, cells, { stamps, ts, changed }) {
+  const cell = holeCell(teamId, hole);
+  const sum = 'SELECT SUM(s) AS t, COUNT(*) AS n FROM (SELECT strokes AS s FROM player_hole_scores WHERE team_id = ? AND hole_number = ? ORDER BY strokes LIMIT ?)';
+  const sumBinds = [teamId, hole, count];
+  const put = (sql, binds, by) => db.prepare(
+    `INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by)
+     SELECT ?, ?, ?, ${sql}
+     ON CONFLICT(team_id, hole_number) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+      WHERE hole_scores.strokes != excluded.strokes${by}`,
+  ).bind(newId('hs_'), teamId, hole, ...binds);
+  if (!stamps) return [put("t, ?, 'team' FROM (" + sum + ') WHERE n = ? AND t <= 20', [ts, ...sumBinds, count], '')];
+  const typed = newest(cell);
+  const players = logKey(playerCell(teamId, hole, ''));
+  const last = "COALESCE((SELECT MAX(typed_at) FROM score_stamps WHERE event_id = ? AND cell >= ? AND cell < ? AND claim != 'x'), 0)";
+  const lastBinds = [eventId, players.slice(0, -1), `${players.slice(0, -2)};`];
+  const some = cells.map(changed);
+  return [
+    put(`CAST(n.v AS INTEGER), ?, CASE WHEN n.id IN ('admin', 'before') THEN 'admin' ELSE 'team' END FROM (${typed.sql}) n
+          WHERE n.v != '-' AND (n.typed_at > ${last} OR (SELECT n FROM (${sum})) < ?)`,
+    [ts, ...typed.binds(eventId), ...lastBinds, ...sumBinds, count], " OR hole_scores.updated_by IS NOT excluded.updated_by"),
+    put(`t, ?, 'team' FROM (${sum}) WHERE n = ? AND t <= 20
+          AND NOT EXISTS (SELECT 1 FROM score_stamps WHERE event_id = ? AND cell = ? AND typed_at > ${last})`,
+    [ts, ...sumBinds, count, eventId, cell, ...lastBinds], ''),
+    db.prepare(
+      `DELETE FROM hole_scores WHERE team_id = ? AND hole_number = ? AND updated_by = 'team'
+         AND (SELECT n FROM (${sum})) < ? AND NOT EXISTS (${typed.sql}) AND (${some.map((c) => c.sql).join(' OR ')})`,
+    ).bind(teamId, hole, ...sumBinds, count, ...typed.binds(eventId), ...some.flatMap((c) => c.binds)),
+  ];
 }
 
 // Something added once (a press, a mulligan), not a value that replaces
@@ -227,26 +391,6 @@ export async function writeAsNow(db, eventId, cell, stmts) {
     if (stmts.length) await db.batch(stmts);
   }
 }
-
-// Set a team's strokes on a hole, if the guard from writeTyped allows it.
-export function upsertHoleScore(db, guard, teamId, hole, strokes, timestamp, by) {
-  return db.prepare(
-    `INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at, updated_by)
-     SELECT ?, ?, ?, ?, ?, ? WHERE ${guard.sql}
-     ON CONFLICT(team_id, hole_number) DO UPDATE SET
-       strokes = excluded.strokes, updated_at = excluded.updated_at, updated_by = excluded.updated_by
-     WHERE hole_scores.strokes != excluded.strokes`,
-  ).bind(newId('hs_'), teamId, hole, strokes, timestamp, by, ...guard.binds);
-}
-
-// Take a team's strokes on a hole away (Undo back to blank, FL-93).
-export function clearHoleScore(db, guard, teamId, hole) {
-  return db.prepare(`DELETE FROM hole_scores WHERE team_id = ? AND hole_number = ? AND ${guard.sql}`).bind(teamId, hole, ...guard.binds);
-}
-
-// What a save answers for one box: its value and time now, and what this save
-// replaced, so Undo on the phone can give that back.
-export const boxAnswer = (cell, v, { stamps, was }) => ({ v: v ?? null, t: stamps[cell] ?? null, ...(cell in was ? { was: was[cell] } : {}) });
 
 // Set or clear "your hole" (player null clears it).
 export function setYourHole(db, guard, teamId, hole, player, timestamp) {

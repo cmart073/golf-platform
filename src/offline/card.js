@@ -11,6 +11,9 @@ export { holeCell, playerCell, yourHoleCell, gameCell, wolfCell, parseCell };
 const without = (obj, key) => { const o = { ...(obj || {}) }; delete o[key]; return o; };
 const put = (obj, key, v) => (v == null ? without(obj, key) : { ...(obj || {}), [key]: v });
 
+// Which of two waiting values for one box came later (see outbox.js).
+export const orderOf = (c) => c.n ?? c.t;
+
 // ctx with one box set to v (null clears it).
 export function setCell(ctx, cell, v, { waiting = false, at = null } = {}) {
   const c = parseCell(cell);
@@ -70,9 +73,9 @@ export function withWaiting(ctx, rows) {
     if (over && row.status === 'failed') continue;
     if (row.cells) {
       for (const [cell, c] of Object.entries(row.cells)) {
-        if (shown[cell] > c.t) continue;
-        shown[cell] = c.t;
-        out = setCell(out, cell, c.v, { waiting: true, at: new Date(c.t).toISOString() });
+        if (shown[cell] > orderOf(c)) continue;
+        shown[cell] = orderOf(c);
+        out = setCell(out, cell, c.v, { waiting: true, at: new Date(c.only ? orderOf(c) : c.t).toISOString() });
       }
       if (row.api === 'players') out = addUp(out, row.hole, new Date(row.updated_at).toISOString(), row.cells);
     } else if (row.api === 'mulligan') out = addMulligan(out, row.body);
@@ -135,7 +138,7 @@ export function overruled({ cells, res }) {
   if (!cells || !res?.cells) return [];
   return Object.entries(cells)
     .filter(([cell, c]) => res.cells[cell] && !same(pick(res.cells[cell].v), pick(c.v)))
-    .map(([cell, c]) => ({ ...parseCell(cell), now: res.cells[cell].v, ...(c.undo ? { undo: true } : {}) }));
+    .map(([cell, c]) => ({ ...parseCell(cell), now: res.cells[cell].v, ...(c.back ? { undo: true } : {}) }));
 }
 const pick = (v) => (v && typeof v === 'object' ? [v.wolf_team_id, v.partner_team_id || null] : v);
 
@@ -200,19 +203,22 @@ export function toRequest(row, cells = row.cells) {
   const group = row.group ? 'match/' : '';
   const at = (p) => `${group}${row.token}/${p}`;
   if (!cells) return { path: at(row.api), body: row.body };
-  const list = Object.entries(cells).map(([cell, c]) => ({ ...parseCell(cell), v: c.v, t: c.t, tap: c.id, undo: c.undo }));
+  const list = Object.entries(cells).map(([cell, c]) => ({
+    ...parseCell(cell), v: c.v, t: c.t, n: orderOf(c),
+    more: { tap: c.only ? undefined : c.id, undo: c.undo, before: c.before && { tap: c.before.id, strokes: c.before.v, typed_at: c.before.t } },
+  }));
   const hole_number = row.hole;
   // One value a hole. (An old row and a new one can both be here: newest.)
-  const one = list.reduce((a, b) => (b.t > a.t ? b : a));
+  const one = list.reduce((a, b) => (b.n > a.n ? b : a));
   switch (row.api) {
     case 'hole':
-      if (!row.group) return { path: at('hole'), body: { hole_number, strokes: one.v, typed_at: one.t, tap: one.tap, undo: one.undo } };
-      return { path: at('hole'), body: { hole_number, scores: list.map((c) => ({ team_id: c.team, strokes: c.v, typed_at: c.t, tap: c.tap, undo: c.undo })) } };
+      if (!row.group) return { path: at('hole'), body: { hole_number, strokes: one.v, typed_at: one.t, ...one.more } };
+      return { path: at('hole'), body: { hole_number, scores: list.map((c) => ({ team_id: c.team, strokes: c.v, typed_at: c.t, ...c.more })) } };
     case 'players': {
       const size = Math.max(row.size || 0, ...list.map((c) => c.player + 1));
       const fill = () => Array.from({ length: size }, () => null);
-      const body = { hole_number, strokes: fill(), typed_at: fill(), tap: fill(), undo: fill() };
-      for (const c of list) { body.strokes[c.player] = c.v; body.typed_at[c.player] = c.t; body.tap[c.player] = c.tap ?? null; body.undo[c.player] = c.undo ?? null; }
+      const body = { hole_number, strokes: fill(), typed_at: fill(), tap: fill(), undo: fill(), before: fill() };
+      for (const c of list) { body.strokes[c.player] = c.v; body.typed_at[c.player] = c.t; for (const k of ['tap', 'undo', 'before']) body[k][c.player] = c.more[k] ?? null; }
       return { path: at('players-hole'), body };
     }
     case 'bbb': {

@@ -85,8 +85,23 @@ Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `fu
 - Presses and mulligans are added, not replaced, so each tap has its own id and a resend counts once.
 
 **Undo** (FL-93, no database change)
-- Each tapped score has an id, kept in `score_stamps.claim`. An Undo names the tap it takes back, and the server gives the box its earlier value only while that tap is what stands there. So Undo never takes away what another phone or the organizer entered since, and never what they entered before a tap that didn't get through.
-- Either way the box's time moves just past the tap, so a late copy of it can't come back.
-- The answer to a tap says what it replaced on the server. Undo gives that back, not what this phone had on screen.
-- Best ball: if too few players are left to count, the team score made from them goes too. The organizer's own team score stays.
-- Known limit: a score typed on another phone before the tap, but sent after it, was already turned away as older. Undo then leaves the hole blank and it has to be tapped again.
+- A box holds **the newest score nobody took back**, whoever typed it and in whatever order things reached the server.
+- To know that, the server keeps each score of a box as a row of its own in `score_stamps`: `cell` is `op:b:<box>#<tap id>`, `typed_at` when it was typed, `claim` the strokes, `-` for cleared or `x` once taken back. A save adds a row, an Undo marks one `x`, then the box is set to the newest row that is left (`writeScores` in `functions/_typed.js`). A score from before FL-93, or one the organizer typed, gets its row from the box just before something is put over it.
+- So an Undo takes back its own tap and nothing else. It can come before its tap, after it or twice. A score another phone typed earlier but sent later still goes in.
+- A score typed over one that hasn't been sent takes that one along (`before`), with its own time and id, so Undo can give it back.
+- An Undo is no score. Its time is the tap's with a minus, and it carries the tap's id. The page from before FL-93 sends only the time; the server then takes back the tap of that time and nothing else.
+- The same number tapped twice is one score, and one Undo.
+- Best ball: the team score is worked out again after every save. A team score the organizer typed after the newest player score stands. With too few players left to count, the organizer's comes back, and one that only the players made goes away.
+
+| What happened | An Undo of the last tap leaves |
+|---|---|
+| 8, then 5, on one phone, with or without signal, before or after they are sent | 8 |
+| Another phone or the organizer typed a score before the tap, seen here or not, arrived or still on its way | that score |
+| Another phone or the organizer typed a score after the tap | that score |
+| The tap got in but its answer was lost | what was there before it |
+| 5 waits here, another phone types 7, then 6 here | 7 |
+| Nothing else was ever typed | blank |
+
+`tests/undo-phone.test.mjs` runs the phone's own code against the routes through all of these, on all three cards, and then at random.
+
+**Double taps.** A second tap on the same spot within half a second counts only if it lands on the same button (`src/scorecard/doubleTap.js`); with a mouse, a double click. If the first tap closed a panel or moved the page, what is under the thumb now belongs to someone else.

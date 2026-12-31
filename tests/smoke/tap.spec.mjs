@@ -43,6 +43,13 @@ async function already(g, h, v) {
   return must('POST', `/api/score/match/${g.token}/hole`, { body: { hole_number: h, scores: g.teamIds.map((id) => ({ team_id: id, strokes: v })) } });
 }
 const size = (kind) => (kind === 'team' ? 1 : 2); // taps that fill a hole
+// Two taps of a thumb on the same spot of the glass, so many ms apart.
+async function twice(p, thing, ms) {
+  await thing.evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the bar at the bottom
+  const b = await thing.boundingBox(); const at = [b.x + b.width / 2, b.y + b.height / 2]; const from = Date.now();
+  await p.page.touchscreen.tap(...at); await sleep(Math.max(0, ms - (Date.now() - from))); await p.page.touchscreen.tap(...at);
+}
+const FOUR = ['Ann', 'Bob', 'Cat', 'Dan'];
 async function fill(p, v = 4) { for (let i = 0; i < size(p.g.kind); i++) await p.tapHere(v, i); }
 
 const test = base.extend({
@@ -167,6 +174,23 @@ for (const kind of ALL) {
       expect([await p.server(1), await p.shown(1)]).toEqual([null, '—']);
     });
 
+    test(`T10 ${kind}: 8 then 5 with no signal, both gone out, Undo gives back the 8`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind));
+      await p.open(); await p.noSignal();
+      await p.save(1, 8); await p.save(1, 5);
+      await p.signalBack(); await p.settle(); expect(await p.server(1)).toBe(5);
+      await p.undo(); await p.settle();
+      expect(await p.server(1)).toBe(8); await expect.poll(() => p.shown(1)).toBe('8');
+    });
+
+    test(`T11 ${kind}: the same number tapped twice is one score, and Undo takes it back`, async ({ phones }) => {
+      const g = await seedCard(kind); await already(g, 1, 4);
+      const p = await phones(g); await p.open(); await p.pick(1);
+      await twice(p, p.pad().locator('[data-score="5"]'), 200); await sleep(400);
+      await p.undo(); await p.settle();
+      expect([await p.server(1), await p.shown(1)]).toEqual([4, '4']);
+    });
+
     // ── Undo and the other phone ──
     test(`U1 ${kind}: the other phone had scored it, unseen: tap and Undo with no signal leave that alone`, async ({ phones }) => {
       const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
@@ -207,6 +231,40 @@ for (const kind of ALL) {
       await b.save(1, 7); await a.lookAgain();
       await expect.poll(() => a.shown(1)).toBe('7');
       await expect(a.page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    });
+
+    test(`U5 ${kind}: the other phone's 6 unseen, my tap got in but its answer was lost: Undo gives the 6 back`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
+      await a.open(); await b.open(); await b.save(1, 6);
+      const lost = a.air.rule(a.sends(1), 'lose-reply');
+      await a.save(1, 5); expect(await a.server(1)).toBe(5);
+      await a.undo(); await sleep(300); lost.off(); await a.settle();
+      expect(await a.server(1)).toBe(6); await expect.poll(() => a.shown(1)).toBe('6');
+    });
+
+    for (const mine of ['with signal', 'without signal']) test(`U6 ${kind}: the other phone's 6 waits for signal, my slip and Undo ${mine} go first: the 6 still goes in`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
+      await a.open(); await b.open(); await b.noSignal(); await b.save(1, 6);
+      if (mine === 'without signal') await a.noSignal();
+      await a.save(1, 5); await a.undo(); await a.signalBack(); await a.settle();
+      expect(await a.server(1)).toBe(null);
+      await b.signalBack(); await b.settle();
+      expect(await b.server(1)).toBe(6); await expect.poll(() => b.shown(1)).toBe('6');
+    });
+
+    test(`U7 ${kind}: 5 with no signal, the other phone says 7, then 6 and Undo here: the 7 stays`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); const b = await phones(g);
+      await a.open(); await b.open(); await a.noSignal();
+      await a.save(1, 5); await b.save(1, 7); await a.save(1, 6); await a.undo();
+      await a.signalBack(); await a.settle();
+      expect(await a.server(1)).toBe(7); await expect.poll(() => a.shown(1)).toBe('7');
+    });
+
+    if (kind !== 'bestball') test(`U8 ${kind}: 5 with no signal, the organizer puts 7, then 6 and Undo here: the 7 stays`, async ({ phones }) => {
+      const g = await seedCard(kind); const a = await phones(g); await a.open(); await a.noSignal();
+      await a.save(1, 5); await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/override`, { body: { hole_number: 1, strokes: 7 } });
+      await a.save(1, 6); await a.undo(); await a.signalBack(); await a.settle();
+      expect(await a.server(1)).toBe(7); await expect.poll(() => a.shown(1)).toBe('7');
     });
 
     // ── The page turning by itself ──
@@ -264,6 +322,38 @@ for (const kind of ALL) {
       await p.open(); await fill(p, 4); await p.undo(); await sleep(1200);
       expect(await p.hole()).toBe(1);
       await p.settle(); expect(await p.server(1, size(kind) - 1)).toBe(null);
+    });
+
+    if (kind !== 'team') for (const ms of [150, 300, 420]) test(`D1.${ms} ${kind}: a double tap under Other scores that player only, ${ms} ms apart`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind, { players: kind === 'group' ? FOUR : null })); await p.open();
+      for (const [h, v] of [[1, 7], [2, 8], [3, 9], [4, 12]]) {
+        await p.pick(h); await p.pad().locator('[data-score="other"]').click(); await sleep(550);
+        await twice(p, p.page.locator(`.sc-sheet [data-score="${v}"]`), ms); await sleep(600);
+        await p.page.keyboard.press('Escape');
+      }
+      await p.settle(); const c = await context(p.g);
+      if (kind === 'group') expect(c.teams.map((t) => t.scores)).toEqual([{ 1: 7, 2: 8, 3: 9, 4: 12 }, {}, {}, {}]);
+      else expect(c.player_scores).toEqual({ 1: { 0: 7 }, 2: { 0: 8 }, 3: { 0: 9 }, 4: { 0: 12 } });
+    });
+
+    if (kind === 'group') test('D3 group: a double click with a mouse under Other scores that player only, two single clicks both count', async ({ phones }) => {
+      const p = await phones(await seedCard(kind, { players: FOUR })); await p.open(); await p.pad().locator('[data-score="other"]').click();
+      const b = await p.page.locator('.sc-sheet [data-score="8"]').boundingBox(); await p.page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await sleep(600);
+      await p.settle(); expect((await context(p.g)).teams.map((t) => t.scores)).toEqual([{ 1: 8 }, {}, {}, {}]);
+      await p.pad().locator('[data-score="other"]').click(); await p.page.locator('.sc-sheet [data-score="9"]').click(); await p.settle(); expect(await p.server(1)).toBe(9);
+    });
+
+    test(`D2 ${kind}: a double tap on a hole in the full card goes there and scores nothing`, async ({ phones }) => {
+      const p = await phones(await seedCard(kind, { players: kind === 'group' ? FOUR : null })); await p.open();
+      for (const h of [3, 5, 8]) {
+        await twice(p, p.page.locator(`.sc-card td[data-hole="${h}"]`).first(), 200); await sleep(600);
+        expect(await p.hole()).toBe(h);
+        await twice(p, p.page.locator(`.sc-card th[data-hole="${h - 1}"]`).first(), 200); await sleep(600);
+        expect(await p.hole()).toBe(h - 1);
+      }
+      await p.settle(); expect(await p.waiting()).toHaveLength(0);
+      const c = await context(p.g); expect(kind === 'group' ? c.teams.map((t) => t.scores) : [c.scores]).toEqual(kind === 'group' ? [{}, {}, {}, {}] : [{}]);
+      await p.tapHere(4); await p.settle(); expect(await p.server(7), 'and the next tap counts').toBe(4);
     });
 
     // ── The rest of the pad ──

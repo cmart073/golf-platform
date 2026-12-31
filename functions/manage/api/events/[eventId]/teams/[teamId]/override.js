@@ -35,8 +35,9 @@ export async function onRequestPost(context) {
 
   // FL-84: with its time, so a phone still holding an older score for this
   // hole can't undo it.
+  // The same number again is the organizer's word too: it's theirs from now on.
   const changed = existing?.strokes !== strokesNum;
-  await writeAsNow(db, eventId, holeCell(teamId, holeNum), !changed ? [] : [existing
+  await writeAsNow(db, eventId, holeCell(teamId, holeNum), [existing
     ? db.prepare(
       'UPDATE hole_scores SET strokes = ?, updated_at = ?, updated_by = ? WHERE id = ?'
     ).bind(strokesNum, timestamp, 'admin', existing.id)

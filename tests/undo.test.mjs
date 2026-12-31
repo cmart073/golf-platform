@@ -84,14 +84,14 @@ const CARDS = {
 for (const [name, make] of Object.entries(CARDS)) {
   const card = () => {
     const s = seed(); const c = make(s);
-    return { s, ...c, tap: (strokes, at, tap = id()) => c.send({ strokes, typed_at: at, tap }), undo: (undo, was, at) => c.send({ strokes: was, typed_at: at, undo, tap: id() }) };
+    return { s, ...c, tap: (strokes, at, tap = id()) => c.send({ strokes, typed_at: at, tap }), undo: (undo, was) => c.send({ strokes: was, typed_at: -1, undo }) };
   };
 
   await t(`${name}: Undo of the first score goes back to blank`, async () => {
     const c = card(); const a = id();
     const r = await c.tap(5, ago(20), a);
     assert.equal(c.box(r).was, null, 'the answer says the box was empty');
-    const u = await c.undo([a], null, ago(20) + 1);
+    const u = await c.undo([a], null);
     assert.equal(u.status, 200); assert.equal(c.now(), null); assert.equal(c.box(u).v, null);
   });
 
@@ -99,47 +99,47 @@ for (const [name, make] of Object.entries(CARDS)) {
     const c = card(); const a = id();
     await c.tap(4, ago(30)); const r = await c.tap(7, ago(20), a);
     assert.equal(c.box(r).was, 4);
-    await c.undo([a], 4, ago(20) + 1); assert.equal(c.now(), 4);
+    await c.undo([a], 4); assert.equal(c.now(), 4);
   });
 
   await t(`${name}: someone else scored after the tap: Undo leaves that alone`, async () => {
     const c = card(); const a = id();
     await c.tap(5, ago(20), a); await c.tap(7, ago(10));
-    const u = await c.undo([a], null, ago(20) + 1);
+    const u = await c.undo([a], null);
     assert.equal(c.now(), 7); assert.equal(c.box(u).v, 7, 'and the phone is told so');
   });
 
   await t(`${name}: the tap never got here: Undo changes nothing, and the tap can't come in late`, async () => {
     const c = card(); const a = id();
     await c.tap(6, ago(40));
-    await c.undo([a], null, ago(20) + 1); assert.equal(c.now(), 6);
+    await c.undo([a], null); assert.equal(c.now(), 6);
     await c.tap(5, ago(20), a); assert.equal(c.now(), 6);
     await c.tap(3, ago(5)); assert.equal(c.now(), 3, 'a newer score still goes in');
   });
 
   await t(`${name}: the same on an empty box`, async () => {
     const c = card(); const a = id();
-    await c.undo([a], null, ago(20) + 1); await c.tap(5, ago(20), a);
+    await c.undo([a], null); await c.tap(5, ago(20), a);
     assert.equal(c.now(), null);
   });
 
   await t(`${name}: a late copy of the tap, or of the Undo, does nothing`, async () => {
-    const c = card(); const a = id(); const u = id();
+    const c = card(); const a = id();
     await c.tap(4, ago(30)); await c.tap(5, ago(20), a);
-    const undo = () => c.send({ strokes: 4, typed_at: ago(20) + 1, undo: [a], tap: u });
+    const undo = () => c.send({ strokes: 4, typed_at: -1, undo: [a] });
     await undo(); await c.tap(5, ago(20), a); await undo(); assert.equal(c.now(), 4);
     await c.tap(8, ago(5)); await undo(); await c.tap(5, ago(20), a); assert.equal(c.now(), 8);
   });
 
-  await t(`${name}: a resend of the tap doesn't claim to have replaced itself`, async () => {
+  await t(`${name}: a resend of the tap still says what an Undo would give back`, async () => {
     const c = card(); const a = id();
     await c.tap(4, ago(30)); await c.tap(5, ago(20), a);
-    assert.ok(!('was' in c.box(await c.tap(5, ago(20), a))));
+    assert.equal(c.box(await c.tap(5, ago(20), a)).was, 4);
   });
 
   await t(`${name}: Undo from a phone whose clock is ahead still works, and the next score wins`, async () => {
     const c = card(); const a = id();
-    await c.tap(5, NOW + 9e6, a); await c.undo([a], null, NOW + 9e6 + 1);
+    await c.tap(5, NOW + 9e6, a); await c.undo([a], null);
     assert.equal(c.now(), null);
     await new Promise((r) => setTimeout(r, 5));
     await c.tap(6, Date.now()); assert.equal(c.now(), 6);
@@ -156,14 +156,14 @@ for (const [name, make] of Object.entries(CARDS)) {
   await t(`${name}: a finished round refuses an Undo`, async () => {
     const c = card(); const a = id(); await c.tap(5, ago(20), a);
     c.s.DB.raw.exec("UPDATE events SET status = 'completed'");
-    assert.ok((await c.undo([a], null, ago(20) + 1)).status >= 400); assert.equal(c.now(), 5);
+    assert.ok((await c.undo([a], null)).status >= 400); assert.equal(c.now(), 5);
   });
 
   await t(`${name}: any order, any copies: Undo never costs a score typed later, and its tap never comes back`, async () => {
     let x = 7; const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
     for (let round = 0; round < 60; round++) {
       const c = card(); const a = id(); const later = [];
-      const mine = [() => c.tap(5, ago(50), a), () => c.undo([a], null, ago(50) + 1), () => c.tap(5, ago(50), a)];
+      const mine = [() => c.tap(5, ago(50), a), () => c.undo([a], null), () => c.tap(5, ago(50), a)];
       if (rnd(2)) mine.splice(0, 1); // the tap comes only after its Undo
       const theirs = Array.from({ length: rnd(3) }, (_, i) => { const v = 7 + i; const at = ago(40 - i); later.push([at, v]); const tap = id(); return () => c.tap(v, at, tap); });
       const all = [...mine];
@@ -179,7 +179,7 @@ await t('best ball: Undo takes the team score with it when too few are left', as
   const s = seed(); const a = id();
   const p = (b) => s.post(team.players, s.A, { hole_number: 1, ...b });
   await p({ strokes: [5, null], typed_at: [ago(20), null], tap: [a, null] }); assert.equal(s.score(), 5);
-  await p({ strokes: [null, null], typed_at: [ago(20) + 1, null], undo: [[a], null] });
+  await p({ strokes: [null, null], typed_at: [-1, null], undo: [[a], null] });
   assert.equal(s.score(), null, 'no team score from nobody');
 });
 
@@ -188,7 +188,7 @@ await t("best ball: that never takes away the organizer's own team score", async
   const p = (b) => s.post(team.players, s.A, { hole_number: 1, ...b });
   await p({ strokes: [5, null], typed_at: [ago(20), null], tap: [a, null] });
   await s.post(override, { eventId: 'e1', teamId: 'A' }, { hole_number: 1, strokes: 7 });
-  await p({ strokes: [null, null], typed_at: [ago(20) + 1, null], undo: [[a], null] });
+  await p({ strokes: [null, null], typed_at: [-1, null], undo: [[a], null] });
   assert.equal(s.score(), 7);
 });
 
@@ -196,21 +196,21 @@ await t("an organizer's fix after the tap is not undone", async () => {
   const s = seed(); const a = id();
   await s.team({ strokes: 5, typed_at: ago(20), tap: a });
   await s.post(override, { eventId: 'e1', teamId: 'A' }, { hole_number: 1, strokes: 7 });
-  await s.team({ strokes: null, typed_at: ago(20) + 1, undo: [a], tap: id() });
+  await s.team({ strokes: null, typed_at: -1, undo: [a] });
   assert.equal(s.score(), 7);
 });
 
 await t('a card can only undo its own boxes', async () => {
   const s = seed(); const a = id();
   await s.post(team.hole, { accessToken: 'tokB' }, { hole_number: 1, strokes: 4, typed_at: ago(20), tap: a });
-  await s.team({ strokes: null, typed_at: ago(5), undo: [a], tap: id() });
+  await s.team({ strokes: null, typed_at: -1, undo: [a] });
   assert.equal(s.score(1, 'B'), 4);
 });
 
 await t('an Undo is in the change log', async () => {
   const s = seed(); const a = id();
   await s.group([{ team_id: 'A', strokes: 5, typed_at: ago(20), tap: a }]);
-  await s.group([{ team_id: 'A', strokes: null, typed_at: ago(20) + 1, undo: [a], tap: id() }]);
+  await s.group([{ team_id: 'A', strokes: null, typed_at: -1, undo: [a] }]);
   const log = s.DB.raw.prepare("SELECT action, before_json FROM audit_log WHERE entity_id = 'A' ORDER BY rowid").all();
   assert.deepEqual(log.map((l) => l.action), ['create', 'delete']);
   assert.match(log[1].before_json, /5/);
@@ -249,6 +249,20 @@ await t('the pad has the likely numbers, none under 1', () => {
   assert.deepEqual(padNumbers(4), [3, 4, 5, 6]); assert.deepEqual(padNumbers(4, true), [2, 3, 4, 5, 6]);
   assert.deepEqual(padNumbers(3, true), [1, 2, 3, 4, 5]); assert.deepEqual(padNumbers(undefined), [3, 4, 5, 6]);
   assert.deepEqual([[1, 3], [2, 5], [3, 4], [4, 4], [6, 4], [9, 4]].map(([s, p]) => scoreName(s, p)), ['Ace', 'Albatross', 'Birdie', 'Par', 'Double', '+5']);
+});
+
+const { slip } = await import('../src/scorecard/doubleTap.js');
+await t('a second tap of the same thumb counts only on the same thing', () => {
+  const a = { x: 100, y: 200, at: 1000, on: 'panel', by: 'touch' }; const b = (o) => ({ x: 104, y: 205, at: 1200, on: 'Dan 4', by: 'touch', ...o });
+  assert.equal(slip(a, b()), true, 'what was behind the panel');
+  assert.equal(slip(a, b({ on: 'panel' })), false, 'the same button again');
+  assert.equal(slip(a, b({ at: 1501 })), false, 'half a second later');
+  assert.equal(slip(a, b({ y: 260 })), false, 'the next player down');
+  assert.equal(slip(a, b({ by: 'mouse' })), false, 'a finger and a mouse are two');
+  const m = { ...a, by: 'mouse' };
+  assert.equal(slip(m, b({ by: 'mouse', count: 2 })), true, 'a double click with a mouse');
+  assert.equal(slip(m, b({ by: 'mouse', count: 1 })), false, 'two clicks of their own');
+  assert.equal(slip(null, b()), false, 'the first tap of all');
 });
 
 console.log(`undo: ${passed} passed`);
