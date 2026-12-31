@@ -1,5 +1,4 @@
-import React, { Children, cloneElement } from 'react';
-import SiteFrame from '../components/SiteFrame.jsx';
+import React from 'react';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { Link } from 'react-router-dom';
 import { TERMS_VERSION } from '../../functions/_terms.js';
@@ -18,21 +17,14 @@ const LAST_UPDATED = TERMS_VERSION;
 const OPERATOR = 'Chris Martin';
 const VENUE_COUNTY = 'Peoria';
 
-// FL-99: the new look and a list of the sections. The text itself is what it
-// was, word for word: each h2 only gets an id so the list can jump to it.
 function LegalShell({ title, children }) {
-  const parts = Children.toArray(children).map((c) => (c.type === 'h2' ? cloneElement(c, { id: `s${parseInt(c.props.children, 10)}` }) : c));
-  const heads = parts.filter((c) => c.type === 'h2');
   return (
-    <SiteFrame>
-      <section className="s-sec">
-        <div className="s-in s-legal">
-          <header className="s-head"><h1>{title}</h1><p className="s-fine">Last updated {LAST_UPDATED}</p></header>
-          <nav aria-label="Sections"><ol>{heads.map((h) => <li key={h.props.id}><a href={`#${h.props.id}`}>{h.props.children}</a></li>)}</ol></nav>
-          <div className="s-text">{parts}</div>
-        </div>
-      </section>
-    </SiteFrame>
+    <div className="legal-page">
+      <p><Link to="/">← Fairways Live</Link></p>
+      <h1>{title}</h1>
+      <div className="legal-updated">Last updated {LAST_UPDATED}</div>
+      {children}
+    </div>
   );
 }
 
@@ -177,5 +169,17 @@ export function Terms() {
       <h2>20. Contact</h2>
       <p>Questions? Email <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</p>
     </LegalShell>
+  );
+}
+
+export function NotFound() {
+  usePageTitle('Page not found');
+  return (
+    <div className="not-found">
+      <img src="/brand/fairways-live-logo.svg" alt="Fairways Live" width="212" height="48" style={{ height: '48px', width: 'auto' }} />
+      <h1 style={{ marginTop: '1.5rem' }}>We can't find that page</h1>
+      <p style={{ color: 'var(--slate-600)' }}>If you were sent a scorecard or leaderboard link, check it with your event organizer.</p>
+      <p><Link to="/">Go to the Fairways Live home page</Link></p>
+    </div>
   );
 }

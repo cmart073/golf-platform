@@ -35,7 +35,7 @@ export const spill = (page) => page.evaluate(() => {
 });
 // Words hidden inside their own box.
 export const clipped = (page) => page.evaluate(() => [...document.querySelectorAll('main *, header *')]
-  .filter((e) => e.checkVisibility() && e.childElementCount === 0 && e.textContent.trim() && /hidden|clip/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1)
+  .filter((e) => e.checkVisibility() && !e.closest('.s-vh') && e.childElementCount === 0 && e.textContent.trim() && /hidden|clip/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1)
   .map((e) => `${e.tagName}.${e.className}: ${e.textContent.slice(0, 30)}`));
 export const tinyText = (page) => page.evaluate(() => [...document.querySelectorAll('main input:not([type=radio]):not([type=checkbox]):not([tabindex="-1"]), main select')]
   .filter((e) => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => `${e.id || e.name} ${getComputedStyle(e).fontSize}`));

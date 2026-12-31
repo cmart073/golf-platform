@@ -225,3 +225,13 @@ test('C13 a trip booking asks for the names, not for a league, and lands on trip
   await page.getByRole('button', { name: 'Book it and play' }).click();
   await expect(page.locator('main')).toContainText('one invoice for the trip');
 });
+
+for (const [w, email] of [[360, 'membership@riverbendgolfandcountryclub.org'], [412, 'christopher.montgomery@riverbendgolfclub.com'], [360, 'pat@riverbend.org']]) test(`C14 at ${w} wide the "Got it" page fits ${email}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: 740 });
+  await page.route('**/api/public/lead', (r) => r.fulfill({ status: 201, contentType: 'application/json', body: '{"ok":true}' }));
+  await page.goto('/book?plan=outing');
+  await eventName(page).fill('zz Cup'); await next(page).click();
+  await page.getByLabel('Your name').fill('zz Pat'); await page.getByLabel('Email').fill(email); await page.getByLabel('Phone').fill('3095550100');
+  await send(page).click(); await expect(got(page)).toBeVisible();
+  expect(await spill(page)).toEqual([]);
+});
