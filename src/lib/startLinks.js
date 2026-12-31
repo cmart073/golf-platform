@@ -15,3 +15,18 @@ export function startFromOldLink(search) {
   const rest = params.toString();
   return rest ? `${START_PATH}?${rest}` : START_PATH;
 }
+
+// FL-96: the booking page's address, in one place.
+export const BOOK_PATH = '/book';
+export const bookLink = (plan) => `${BOOK_PATH}?plan=${plan}`;
+
+// The booking form used to sit on the home page as /?plan=outing#book. Those
+// links, and a bare /#book, go to the booking page with the rest kept.
+// /?plan=crew#groups is a link to the plans, not to the form: it stays.
+export function bookFromOldLink(search, hash, known) {
+  const params = new URLSearchParams(search || '');
+  const named = known.includes(params.get('plan'));
+  if (hash ? hash !== '#book' : !named) return null;
+  const rest = params.toString();
+  return rest ? `${BOOK_PATH}?${rest}` : BOOK_PATH;
+}
