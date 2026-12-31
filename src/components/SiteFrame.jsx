@@ -2,7 +2,7 @@
 // today's pages and sections; each new page takes its own place here as it
 // goes live. Plain links, so every page opens at its top.
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { START_PATH } from '../lib/startLinks.js';
 import '../styles/site.css';
@@ -47,6 +47,11 @@ function TopBar({ start }) {
 // on a phone, in a bar under the thumb. The start page itself has neither.
 // bar: another main button than the free round, for a page about outings.
 export default function SiteFrame({ children, wide = false, bar = null }) {
+  // A link from the bottom of one page opens the next one at its top. Back
+  // leaves the place alone.
+  const { pathname, hash } = useLocation();
+  const how = useNavigationType();
+  useEffect(() => { if (how !== 'POP' && !hash) window.scrollTo(0, 0); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="s-site">
       <TopBar start={wide} />
