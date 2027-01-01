@@ -36,6 +36,7 @@ function httpError(message, status, data = null) {
   e.status = status;
   // FL-19: a Free round cleared after 72 hours answers 410 { expired: true }.
   e.expired = !!(data && data.expired);
+  if (data && data.free_check) e.freeCheck = data.free_check; // FL-115: what goes when a group moves to Free
   // FL-56: a plan limit says which plan to book, or that a season can renew.
   if (data && data.plan_limit) {
     e.planLimit = true;
