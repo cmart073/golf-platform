@@ -187,10 +187,10 @@ export async function onRequestGet(context) {
 
   // A group's card of a finished round: who has no place in stroke play goes by
   // the holes anybody in the field has a score on, not only these players.
-  let missing = null;
+  let roundEnd = null;
   if (group && event.status === 'completed') {
-    const field = roundResults(await loadRound(db, event, { teams: allTeams, eventHoles })).missing;
-    missing = Object.fromEntries(teams.filter(t => field[t.id]).map(t => [t.id, field[t.id]]));
+    const { missing, stopped } = roundResults(await loadRound(db, event, { teams: allTeams, eventHoles })).end;
+    roundEnd = { stopped, missing: Object.fromEntries(teams.filter(t => missing[t.id]).map(t => [t.id, missing[t.id]])) };
   }
 
   const hold = await orgHold(db, event.org_id);
@@ -205,13 +205,14 @@ export async function onRequestGet(context) {
       enabled_games: enabledGames,
       format_preset: event.format_preset || null,
       event_type: event.event_type,
+      scoring_mode: event.scoring_mode || null,
       // FL-107: what the card needs to score the round the way the board
       // does. A group's card sees its own players only, so it gets the
       // field's lowest handicap and the order the holes are played in.
       use_handicaps: Number(event.use_handicaps) === 1 ? 1 : 0,
       hole_order: shotgunOrder(event, allTeams),
       low_handicap: allTeams.length ? Math.min(...allTeams.map(t => Number(t.handicap_strokes) || 0)) : 0,
-      ...(missing ? { missing } : {}),
+      ...(roundEnd ? { round_end: roundEnd } : {}),
       ...tokenStateSnapshot(event),
     },
     // Free groups run their own round from this link (see round.js). The

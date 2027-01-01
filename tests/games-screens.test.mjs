@@ -16,7 +16,7 @@ import { embedScore } from '../src/lib/embed.js';
 import { loadCompletedRounds, scoreRound } from '../functions/_season.js';
 import { createGroupRound } from '../functions/_free_start.js';
 import { mainBoard, gamePoints } from '../functions/_round_results.js';
-import { blankWords } from '../src/lib/blankWords.js';
+import { blankWords, finishWords } from '../src/lib/blankWords.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const M = '../functions/api/score/match/[scorerToken]/';
@@ -63,10 +63,10 @@ run("INSERT INTO courses (id, org_id, name) VALUES ('c1', 'o1', 'Made-up course'
 PARS.forEach((p, i) => run("INSERT INTO course_holes (id, course_id, hole_number, par, hcp_index) VALUES (?, 'c1', ?, ?, ?)", `ch${i}`, i + 1, p, SI[i]));
 
 let n = 0;
-function make({ holes = 18, games, players, strokes = [], on = 1, si = 'full', starts = null, groups = null, bet = {}, status = 'live' }) {
+function make({ holes = 18, games, players, strokes = [], on = 1, si = 'full', starts = null, groups = null, bet = {}, status = 'live', mode = 'single' }) {
   n += 1; const id = `e${n}`;
   run(`INSERT INTO events (id, org_id, course_id, slug, name, date, holes, status, created_at, scorer_token, scoring_mode, event_type, leaderboard_visible, enabled_games_json, use_handicaps, shotgun_start, bet_config_json)
-       VALUES (?, 'o1', 'c1', ?, ?, '2026-11-02', ?, ?, '2026-11-02', ?, 'single', 'weekly_match', 1, ?, ?, ?, ?)`, id, id, `Round ${n}`, holes, status, `SCORER${n}`, JSON.stringify(games), on, starts ? 1 : 0, JSON.stringify(bet));
+       VALUES (?, 'o1', 'c1', ?, ?, '2026-11-02', ?, ?, '2026-11-02', ?, ?, ?, 1, ?, ?, ?, ?)`, id, id, `Round ${n}`, holes, status, `SCORER${n}`, mode, mode === 'single' ? 'weekly_match' : 'tournament', JSON.stringify(games), on, starts ? 1 : 0, JSON.stringify(bet));
   for (let h = 1; h <= holes; h++) run('INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)', `${id}h${h}`, id, h, PARS[h - 1], si === 'full' ? SI[h - 1] : si === 'half' && h < 6 ? h : null);
   (groups ? [...new Set(groups)] : []).forEach((g, i) => run('INSERT INTO play_groups (id, event_id, label, sort, scorer_token, created_at) VALUES (?, ?, ?, ?, ?, ?)', `${id}${g}`, id, g, i, `GROUP${n}${g}`, 'x'));
   players.forEach((name, i) => run('INSERT INTO teams (id, event_id, team_name, players_json, handicap_strokes, starting_hole, play_group_id, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -80,6 +80,24 @@ const card = (token) => call(context.onRequestGet, { scorerToken: token });
 const lb = (e) => call(board.onRequestGet, { orgSlug: 'dozen', eventSlug: e.id });
 const say = (sections) => sections.map((s) => `${s.game}: ${s.parts.map((p) => `${p.label.replace(/^Press by .*?: /, 'press ')} ${p.rows.map((r) => `${r.place} ${r.team_name} ${r.text}`).sort().join(', ')}`).sort().join(' | ')}`);
 const only = (results) => gameSections(results);
+
+// Who has no place in a finished round of stroke play, worked out here from the
+// scores alone and in other words than the code: hole by hole, does the blank
+// cost the place? sides: [{ name, start, mates, scores: { hole: n } }]
+function outOf(sides, holes) {
+  const on = sides.filter((x) => Object.keys(x.scores).length);
+  if (on.length < 2) return [];
+  const step = (x, h) => (Number(h) - x.start + holes) % holes;
+  const far = (x) => Math.max(...Object.keys(x.scores).map((h) => step(x, h)));
+  const toTheEnd = on.some((x) => far(x) === holes - 1);
+  const costs = (x, h) => {
+    if (x.scores[h] != null) return false;
+    const beyond = on.filter((y) => far(y) > step(y, h)).length; // played past it
+    if (on.every((y) => y.scores[h] == null) && beyond !== 1) return false; // closed, or nobody got there
+    return toTheEnd || on.some((y) => y.mates === x.mates && far(y) > step(x, h));
+  };
+  return on.filter((x) => Array.from({ length: holes }, (_, i) => i + 1).some((h) => costs(x, h))).map((x) => x.name).sort();
+}
 
 await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s page, the season and the download agree', async () => {
   const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal'];
@@ -113,8 +131,8 @@ await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s pag
     const top = Object.fromEntries(theirs.teams.map((x) => [x.id, main === 'stableford' ? x.sf_points : main === 'match_play' ? x.mp_points : main === 'strokes' ? x.net_to_par ?? x.to_par : x.main_points]));
     for (const r of main === 'strokes' ? mine.results.stroke_play : gamePoints(main, mine.results)) assert.equal(top[r.team_id], main === 'strokes' ? r.net_to_par : r.value, `main table, ${what}`);
     // Who has no place, worked out here from the scores alone.
-    const on = ctx.teams.filter((x) => Object.keys(x.scores).length); const used = [...new Set(on.flatMap((x) => Object.keys(x.scores)))];
-    const out = ctx.event.status === 'completed' && main === 'strokes' && !(shot && !on.some((x) => Object.keys(x.scores).length === holes)) ? on.filter((x) => used.some((h) => x.scores[h] == null)).map((x) => x.team_name).sort() : null;
+    const on = ctx.teams.filter((x) => Object.keys(x.scores).length);
+    const out = ctx.event.status === 'completed' && main === 'strokes' ? outOf(ctx.teams.map((x) => ({ name: x.team_name, start: (shot && x.starting_hole) || 1, mates: shot ? x.starting_hole : 1, scores: x.scores })), holes) : null;
     if (out) {
       unplaced += out.length; nobody += out.length === on.length ? 1 : 0;
       const none = standings(theirs.teams, { holes, rankBy: theirs.event.rank_by }).filter((r) => r.team.holes_completed && r.place == null).map((r) => r.team.team_name).sort();
@@ -142,6 +160,58 @@ await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s pag
     run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
   }
   assert.ok(withStrokes > 80 && presses > 60 && blanks > 40 && sides > 50 && unplaced > 40 && nobody > 2, `${sides} ${withStrokes} ${presses} ${blanks} ${unplaced} ${nobody}`);
+});
+
+await t('400 random rounds of stroke play that end every way: one answer on every screen', async () => {
+  const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ida', 'Jon', 'Kay', 'Lou'];
+  const seen = { stopped: 0, out: 0, nobody: 0, whole: 0, split: 0, teams: 0, shotgun: 0 };
+  for (let k = 0; k < 400; k++) {
+    const mode = pick(['single', 'single', 'distributed']); const holes = pick([9, 18]); const shot = some(0.3);
+    const split = mode === 'single' && some(0.6); const count = split ? pick([4, 6, 8, 12]) : 2 + Math.floor(rnd() * 5); const size = split ? pick([2, 3, 4]) : count;
+    const groupNo = (i) => Math.floor(i / size); const begin = {};
+    // A group starts together. On one card in a shotgun some start elsewhere.
+    const starts = NAMES.slice(0, count).map((_, i) => (split ? begin[groupNo(i)] ||= 1 + Math.floor(rnd() * holes) : pick([1, 1 + Math.floor(rnd() * holes)])));
+    const e = make({ mode, holes, games: pick([['stroke_play'], ['stroke_play', 'skins']]), players: NAMES.slice(0, count), strokes: NAMES.slice(0, count).map(() => (some(0.5) ? Math.floor(rnd() * 20) : 0)), on: some(0.5) ? 1 : 0, starts: shot ? starts : null, groups: split ? NAMES.slice(0, count).map((_, i) => `G${groupNo(i)}`) : null });
+    const mates = (i) => `${split ? groupNo(i) : mode === 'distributed' ? i : ''}/${shot ? starts[i] : ''}`; const start = (i) => (shot ? starts[i] : 1);
+    const full = some(0.3); const end = {}; const gap = pick([0, 0, 0.03, 0.25]); const sides = [];
+    for (let i = 0; i < count; i++) {
+      end[mates(i)] ??= full && some(0.7) ? holes : 1 + Math.floor(rnd() * holes);
+      const last = end[mates(i)] - (some(0.25) ? 1 : 0) - (some(0.15) ? Math.floor(rnd() * 4) : 0); const scores = {};
+      for (let j = 0; j < last; j++) if (!some(gap)) { const h = (start(i) - 1 + j) % holes + 1; scores[h] = PARS[h - 1] + pick([-1, 0, 0, 1, 1, 2]); score(e, i, h, scores[h]); }
+      sides.push({ name: NAMES[i], start: start(i), mates: mates(i), scores });
+    }
+    const on = sides.filter((x) => Object.keys(x.scores).length); if (on.length < 2) { run('DELETE FROM teams WHERE event_id = ?', e.id); continue; }
+    const out = outOf(sides, holes); const what = `round ${k}: ${JSON.stringify({ mode, split, shot, holes, sides })}`;
+    const before = finishWords(cardRound(await card(e.token)));
+    assert.equal(/no place/.test(before.join(' ')), out.length > 0, `the finish question, ${what}`);
+    if (before.length && !/have holes without/.test(before[0]) && !/ more\b/.test(before.join(' '))) for (const x of sides) assert.equal(before.filter((s) => /no place/.test(s)).join(' ').includes(x.name), out.includes(x.name), `${x.name} in the finish question, ${what}`);
+    run("UPDATE events SET status = 'completed' WHERE id = ?", e.id);
+    const ctx = await card(e.token); const mine = cardRound(ctx), theirs = await lb(e), admin = await call(organizer.onRequestGet, { eventId: e.id });
+    assert.deepEqual(say(only(mine.results)), say(only(admin.results)), `card and organizer, ${what}`);
+    assert.deepEqual(say(only(mine.results)), say(only(theirs.game_results)), `card and board, ${what}`);
+    assert.deepEqual(admin.board.teams.map((x) => [x.id, x.missing]), theirs.teams.map((x) => [x.id, x.missing]), what);
+    const rows = standings(theirs.teams, { holes, rankBy: theirs.event.rank_by }).filter((r) => r.team.holes_completed);
+    assert.deepEqual(rows.filter((r) => r.place == null).map((r) => r.team.team_name).sort(), out, `no place, ${what}`);
+    // First: the best score to par on the holes they played, whoever got further.
+    const given = mine.ownStrokes; const par = (x) => Object.entries(x.scores).reduce((a, [h, v]) => a + v - PARS[h - 1] - (given[ctx.teams.find((y) => y.team_name === x.name).id]?.[h] || 0), 0);
+    const placed = on.filter((x) => !out.includes(x.name)); const top = placed.filter((x) => par(x) === Math.min(...placed.map(par))).map((x) => x.name).sort();
+    const bundle = (await loadCompletedRounds(DB, 'o1')).find((b) => b.event.id === e.id); const s = scoreRound(bundle, {});
+    assert.deepEqual(s.entries.filter((x) => x.pos === 1).map((x) => x.team_name).sort(), top, `season winner, ${what}`);
+    assert.deepEqual(s.entries.filter((x) => x.no_place).map((x) => x.team_name).sort(), out, `season, no place, ${what}`);
+    if (top.length) assert.ok(top.includes(rows[0].team.team_name), `board, ${what}`);
+    const line = resultLine({ results: mine.results, short: false });
+    assert.ok(!top.length ? /in the books/.test(line) : top.length > 1 ? top.every((x) => line.includes(x)) && /tied/.test(line) : line.startsWith(`${top[0]} won`), `${line}, ${what}`);
+    // A group's own card says the same about its players as the whole field's.
+    if (split) for (const g of new Set(sides.map((_, i) => groupNo(i)))) {
+      const own = cardRound(await card(`GROUP${n}G${g}`));
+      assert.deepEqual((own.results.stroke_play || []).filter((r) => r.missing).map((r) => r.team_name).sort(), out.filter((x) => groupNo(NAMES.indexOf(x)) === g), `group ${g}, ${what}`);
+    }
+    const whole = on.some((x) => x.scores[x.start === 1 ? holes : x.start - 1] != null);
+    const early = mine.results.stroke_play.some((r) => r.stopped); assert.equal(early, !whole, what); assert.equal(theirs.teams.some((r) => r.stopped), !whole, what);
+    seen.out += out.length; seen.nobody += !top.length; seen.whole += whole; seen.stopped += !whole; seen.split += split; seen.teams += mode === 'distributed'; seen.shotgun += shot;
+    run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
+  }
+  assert.ok(Object.values(seen).every((v) => v > 5) && seen.stopped > 100 && seen.whole > 20, JSON.stringify(seen)); console.log('  ', JSON.stringify(seen));
 });
 
 await t('2,000 random rounds: what the card says about skins during play is what the finish pays', () => {

@@ -15,7 +15,7 @@ import { GROUP_PLAN_IDS } from '../../../../../../_season.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
-async function computeBoard(db, event, { withHighlights = true, names = 'full' } = {}) {
+async function computeBoard(db, event, { withHighlights = true, names = 'full', scores = null } = {}) {
   const { results: eventHoles } = await db.prepare(
     'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
@@ -39,7 +39,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
 
   const teamIds = teams.map(t => t.id);
   const placeholders = teamIds.map(() => '?').join(',');
-  const { results: allScores } = await db.prepare(
+  const { results: allScores } = scores ? { results: scores } : await db.prepare(
     `SELECT team_id, hole_number, strokes, updated_at FROM hole_scores WHERE team_id IN (${placeholders}) ORDER BY updated_at DESC`
   ).bind(...teamIds).all();
 
@@ -54,7 +54,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
   // Stroke play needs a score on every hole. Once it's finished, a team with one
   // missing keeps its score and has no place (Rule 3.3c, FL-108).
   const main = mainBoard(game_results);
-  const noPlace = main === 'strokes' && event.status === 'completed' ? round.missing : {};
+  const end = main === 'strokes' && event.status === 'completed' ? round.end : { missing: {} };
 
   const leaderboard = teams.map(team => {
     const teamScores = allScores.filter(s => s.team_id === team.id);
@@ -91,7 +91,8 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
       holes_completed: holesCompleted,
       submitted: !!team.locked_at,
       last_updated: lastUpdated,
-      ...(noPlace[team.id] ? { missing: noPlace[team.id] } : {}),
+      ...(end.missing[team.id] ? { missing: end.missing[team.id] } : {}),
+      ...(end.stopped ? { stopped: true } : {}), // ended early: places by score to par
       _card_off: cardOff,
     };
   });
@@ -180,7 +181,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
     try { hole_stats = boardHoleStats(allScores, parMap); } catch { hole_stats = null; }
   }
 
-  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats, missing: round.missing };
+  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats, missing: round.end.missing };
 }
 
 // Birdie and eagle ticker (FL-9): from the scores already loaded. Hole
@@ -210,9 +211,10 @@ async function loadHighlights(db, event, teams, allScores, parMap) {
 // The same table for the organizer's own page, worked out now. The public
 // answer is kept for 5 seconds, so right after a finish or a fixed score it can
 // still be the one from before, with another winner (FL-108).
-// event: the whole row, with the group's plan as org_group_plan.
-export async function boardNow(db, event) {
-  const b = await computeBoard(db, event, { withHighlights: false, names: nameMode(event.org_group_plan, event.name_display) });
+// event: the whole row, with the group's plan as org_group_plan. scores: its
+// hole scores, newest first, so the organizer's page reads them once.
+export async function boardNow(db, event, scores = null) {
+  const b = await computeBoard(db, event, { withHighlights: false, scores, names: nameMode(event.org_group_plan, event.name_display) });
   return b.hidden ? { hidden: true, teams: [] } : { rank_by: b.rankBy || null, teams: b.teams };
 }
 

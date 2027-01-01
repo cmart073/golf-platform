@@ -29,12 +29,14 @@ export function missedNote(rows) {
   const day = rows.some((r) => r.missed), hole = rows.some((r) => r.short);
   return day || hole ? `No place: missed ${and([day && 'a day', hole && 'a score on a hole'].filter(Boolean))}. Total strokes need every ${hole ? 'hole' : 'round'}.` : '';
 }
-// The same for one round of stroke play. teams: the board's rows.
+// The same for one round of stroke play, and that it was stopped early. teams:
+// the board's rows.
 export function noPlaceNote(teams) {
   const played = (teams || []).filter((t) => t.holes_completed > 0), out = played.filter((t) => t.missing);
-  if (!out.length) return '';
+  const early = played.length > 1 && played.some((t) => t.stopped) ? 'The round stopped early. Places go by score to par on the holes played.' : '';
+  if (!out.length) return early;
   if (out.length === played.length) return 'Nobody has a score on every hole, so nobody has a place in stroke play.';
-  const why = 'Stroke play needs a score on every hole.';
+  const why = early || 'Stroke play needs a score on every hole.';
   if (out.length > 3) return `${out.length} have no place, because a hole has no score. ${why}`;
   return `${out.map((t) => `${t.team_name} has no place: no score on ${t.missing.length > 1 ? 'holes' : 'hole'} ${holesText(t.missing)}.`).join(' ')} ${why}`;
 }

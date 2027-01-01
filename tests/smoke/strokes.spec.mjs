@@ -290,3 +290,35 @@ test('ST14 eighteen teams in a shotgun, one hole each: no false lines on the car
     for (const b of await sheet.locator('.sc-sheet-actions button').all()) { const r = await b.boundingBox(); expect(r.y).toBeGreaterThan(0); expect(r.y + r.height).toBeLessThanOrEqual(height); }
   }
 });
+
+const EARLY = 'The round stopped early. Places go by score to par on the holes played.';
+test('ST15 an outing stopped by rain at different holes: the best score to par wins, whoever got further', async ({ page }) => {
+  const org = await seedOrg('st15', { plan: 'full' });
+  const ev = await round(org, { games: ['stroke_play'], teams: [['Reds'], ['Blues'], ['Greens']], hcp: false, holes: 18, mode: 'distributed' });
+  for (const [i, went, under] of [[0, 16, 0], [1, 13, 3], [2, 11, 5]]) for (let h = 1; h <= went; h++) await must('POST', `/api/score/${ev.teams[i].access_token}/hole`, { body: { hole_number: h, strokes: PARS[h - 1] - (h <= under ? 1 : 0) } });
+  await page.setViewportSize({ width: 320, height: 700 });
+  const as = `zz-smoke-st15-${RUN}@example.com`; await must('POST', '/owner/api/members', { body: { org_id: org.id, email: as } }); await siteHeader(page, 'x-dev-email', as);
+  await page.goto(`/manage/event/${ev.id}`); await page.getByRole('button', { name: 'Finish the event' }).click({ timeout: 15000 });
+  await expect(page.locator('.sc-sheet')).toBeVisible(); await expect(page.locator('.sc-sheet')).not.toContainText('no place');
+  await page.waitForTimeout(1100); await page.locator('.sc-sheet .ev-yes').click(); await expect(page.getByText('Pass it on')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.evp h2').first()).toHaveText('Greens wins'); await expect(page.getByText(EARLY)).toBeVisible();
+  await page.waitForTimeout(6000); // the public answer is kept for five seconds
+  await page.goto(ev.board); const rows = page.locator('.lb-row'); await expect(page.locator('.lb-missed')).toHaveText(EARLY, { timeout: 15000 });
+  for (const [i, name] of ['Greens', 'Blues', 'Reds'].entries()) await expect(rows.nth(i)).toContainText(name);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.goto(`${ev.board}/results`); await expect(page.locator('.rr-podium-spot')).toHaveCount(3); await expect(page.locator('.rr-podium-spot').first()).toContainText('Greens'); await expect(page.locator('.rr-page')).toContainText(EARLY);
+});
+
+test('ST16 dark on 8, and Cat went home after 5: the card says who has no place, before and after', async ({ page }) => {
+  const org = await seedOrg('st16', { plan: 'foursome' });
+  const ev = await round(org, { games: ['stroke_play'], teams: [['Ann'], ['Ben'], ['Cat']], hcp: false, holes: 9 });
+  for (let h = 1; h <= 8; h++) await save(ev, h, { ...(h < 8 ? { Ann: PARS[h - 1] } : {}), Ben: PARS[h - 1] + (h < 4 ? 1 : 0), ...(h < 6 ? { Cat: PARS[h - 1] - (h < 3 ? 1 : 0) } : {}) });
+  await page.goto(ev.card); await expect(page.locator('.sc-entry')).toBeVisible({ timeout: 15000 });
+  const asked = new Promise((done) => page.once('dialog', async (d) => { done(d.message()); await d.accept(); }));
+  await page.getByRole('button', { name: 'Finish round' }).click(); const q = await asked;
+  expect(q).toContain('Holes 6 and 7 have no score for Cat. Without them Cat gets no place in stroke play.'); expect(q).not.toContain('Ann');
+  await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 });
+  if (!(await page.locator('.ms-standings').count())) await page.locator('button.sc-strip').last().click();
+  const at = page.locator('.ms-standings'); await expect(at).toContainText(`Cat has no place: no score on holes 6 and 7. ${EARLY}`);
+  await expect(at.locator('.ms-standing-row').first()).toContainText('Ann'); await expect(at.locator('.ms-standing-row').last()).toContainText('–');
+});

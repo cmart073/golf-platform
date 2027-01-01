@@ -7,7 +7,7 @@
 //
 // roundResults() is pure and runs in the browser too. loadRound() reads one
 // event's rows from D1.
-import { computeGameResults, blankHoles, pickedUp, missingHoles, pastHoles, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
+import { computeGameResults, blankHoles, pickedUp, roundEnd, pastHoles, playOrders, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
 import { giveStrokes, strokePlan, strokeRank } from './_strokes.js';
 
 // Shotgun: every team plays every hole, in a different order. Skins are
@@ -21,6 +21,13 @@ export function shotgunOrder(event, teams) {
   return starts.length ? getHoleOrder(Math.min(...starts), holes) : null;
 }
 
+// Who plays together: a play group, each team with its own card, or everybody on
+// the one card. In a shotgun on one card, those who start on the same hole.
+function groupKey(event, startOf) {
+  const own = event.scoring_mode ? event.scoring_mode === 'distributed' : !!event.event_type && event.event_type !== 'weekly_match';
+  return (t) => `${t.play_group_id ? `group ${t.play_group_id}` : own ? `card ${t.id}` : ''} ${startOf[t.id] || ''}`;
+}
+
 // eventHoles: [{ hole_number, par, hcp_index }]. Returns
 //   results     what computeGameResults gives
 //   parByHole   { hole: par }
@@ -30,9 +37,9 @@ export function shotgunOrder(event, teams) {
 //   blanks      holes of a match that only one side has a score on. past: that
 //               side has played on, so the hole isn't still to come for it
 //   pickedUp    the same for skins, nine points and Wolf, with the games
-//   missing     { team: [holes] } holes it has no score on and somebody has.
-//               Once the round is finished that is no place in stroke play
-//   noPlace     the same as a list for the scorecard, when strokes matter
+//   end         roundEnd(): { missing: { team: [holes] }, stopped }. Once the
+//               round is finished a hole missing is no place in stroke play
+//   noPlace     those holes as a list for the scorecard, when strokes matter
 export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [] }) {
   const parByHole = {}, hcpByHole = {};
   for (const h of eventHoles) {
@@ -45,12 +52,12 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   const strokeOrder = on ? strokeRank(parByHole, hcpByHole, holeCount) : null;
   const holeOrder = shotgunOrder(event, teams);
   const startOf = holeOrder ? Object.fromEntries(teams.filter((t) => Number(t.starting_hole) >= 1 && Number(t.starting_hole) <= holeCount).map((t) => [t.id, Number(t.starting_hole)])) : {};
-  const orderOf = (id) => (startOf[id] ? getHoleOrder(startOf[id], holeCount) : holeOrder);
-  const missing = games.includes('jeff_martin') ? {} : event.missing || missingHoles(teams, scores, holeCount, { shotgun: !!holeOrder, orderOf }); // the family game never asks; a group's own card has the server's answer, from the whole field
+  const orderOf = playOrders(startOf, holeCount, holeOrder);
+  const end = games.includes('jeff_martin') ? { missing: {}, stopped: false } : event.round_end || roundEnd(teams, scores, holeCount, { orderOf, groupOf: groupKey(event, startOf) }); // the family game never asks; a group's own card has the server's answer, from the whole field
   const results = computeGameResults({
     event, teams, scores, manualPoints, presses, wolfPicks, yourHoles, parByHole, hcpByHole,
     multipliers: safeJsonObj(event.bet_config_json, {}).multipliers || {},
-    holeOrder, startOf, missing,
+    holeOrder, startOf, end,
   });
   const scoreOf = {};
   for (const s of scores) (scoreOf[s.team_id] ||= {})[s.hole_number] = s.strokes;
@@ -63,8 +70,8 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
     strokes: on ? strokePlan({ games, teams, rank: strokeOrder, holeCount, on, low: event.low_handicap ?? null }) : [],
     blanks: games.includes('match_play') || games.includes('nassau') ? withPast(blankHoles(teams, scores, holeCount)) : [],
     pickedUp: withPast(pickedUp(teams, scores, holeCount, { games, wolfPicks, orderOf })),
-    missing,
-    noPlace: byStrokes ? withPast(teams.flatMap((t) => (missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name })))) : [],
+    end,
+    noPlace: byStrokes ? withPast(teams.flatMap((t) => (end.missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name })))) : [],
   };
 }
 
