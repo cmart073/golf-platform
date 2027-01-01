@@ -3,7 +3,6 @@
 // page, the organizer's page and the printout (FL-108), so a part can't be on
 // one of them and missing on another. Plain JS, tested in Node.
 import { fmtToPar, matchPlayText, upText } from './format.js';
-import { matchWords, sideWords } from '../../functions/_partners.js';
 
 export const GAME_NAMES = {
   stroke_play: 'Stroke Play', match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins',
@@ -47,17 +46,13 @@ export function boardPoints(rankBy, t) {
   return t.main_points ?? 0;
 }
 export function boardText(rankBy, t) {
-  if (t.side_text) return t.side_text; // a match between sides
   if (rankBy === 'nassau') return t.main_up == null ? matchPlayText(t.main_points ?? 0) : upText(t.main_up);
   const v = boardPoints(rankBy, t);
   return gameText(rankBy, { points: v, skins_won: v });
 }
 export const boardHead = (rankBy) => (rankBy === 'match_play' || rankBy === 'nassau' ? 'Match' : rankBy === 'skins' || rankBy === 'net_skins' ? 'Skins' : 'Points');
-// Is the score words ("2 up") and not a number?
-export const inWords = (t) => t.main_up != null || !!t.side_text;
 // The line above the table.
-export function boardRule(rankBy, results) {
-  if (results?.partners && (rankBy === 'match_play' || rankBy === 'nassau')) return 'Best ball of each side. Everyone\u2019s own score is beside it.';
+export function boardRule(rankBy) {
   if (rankBy === 'match_play') return 'Ranked by holes won. A halved hole is half.';
   if (rankBy === 'nassau') return 'Ranked by the overall match of the Nassau.';
   if (rankBy === 'skins' || rankBy === 'net_skins') return `Ranked by ${rankBy === 'skins' ? '' : 'net '}skins won.`;
@@ -92,22 +87,6 @@ const pressPart = (game, p, anyScores) => ({
   rows: placed(game, p.results, anyScores),
 });
 
-// A match between sides (FAIR-79): one row for each side, the one ahead first.
-// The text says how it stands, the same words on every screen.
-function sidesPart(m, sides, anyScores) {
-  const rows = sides.map((s, i) => {
-    const ahead = m.points[i] - m.points[1 - i], played = anyScores && m.played > 0 && m.text !== 'not played';
-    return { team_id: s.ids.join('+'), team_name: s.name, points: m.points[i], side: i, score: played ? m.points[i] : null,
-      text: !anyScores ? 'No scores yet' : sideWords(m, i), place: !played ? '–' : ahead > 0 ? '1' : ahead < 0 ? '2' : 'T1' };
-  });
-  const label = m.press ? `Press by ${sides[m.pressed_by].name}: ${m.game === 'nassau' ? `${pressName(m.game_type)}, ` : ''}${holesText(m)}` : m.label;
-  return { key: m.key, label, press: m.press, sided: true, over: m.over, line: matchWords(m, sides), rows: rows.sort((a, b) => b.points - a.points) };
-}
-
-// The matches of one game between sides, for the top of a board: [{ key, label,
-// line, press }]. Empty without sides, and before anybody has a score.
-export const sideLines = (results, game) => (results?.partners?.matches || []).filter((m) => m.game === game).map((m) => sidesPart(m, results.partners.sides, true)).filter((p) => p.line);
-
 // [{ game, name, parts: [{ key, label, press, rows }] }] in one order on every
 // screen. label is '' for a game with one part.
 export function gameSections(results, { anyScores = true } = {}) {
@@ -117,9 +96,7 @@ export function gameSections(results, { anyScores = true } = {}) {
     const data = r[game];
     if (!data || !GAME_NAMES[game]) continue;
     const parts = [];
-    const sided = (r.partners?.matches || []).filter((m) => m.game === game);
-    if (sided.length) parts.push(...sided.map((m) => sidesPart(m, r.partners.sides, anyScores)));
-    else if (game === 'nassau') {
+    if (game === 'nassau') {
       for (const [k, label] of [['front', 'Front 9'], ['back', 'Back 9'], ['overall', 'Overall']]) {
         if (data[k]) parts.push({ key: k, label: data.front ? label : '', press: false, rows: placed(game, data[k], anyScores) });
       }

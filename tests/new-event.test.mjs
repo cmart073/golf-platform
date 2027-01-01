@@ -18,7 +18,6 @@ const outing = planInfo('outing'); const crew = planInfo('crew');
 await test('an outing starts with its four most common days, a golf group with its own', () => {
   assert.deepEqual(kinds(outing).few.map((p) => p.title), ['Scramble', 'Best ball', 'Everyone for themselves', 'Stableford']);
   assert.deepEqual(kinds(crew).few.map((p) => p.id), ['friends_match', 'skins_game', 'individual_stroke', 'stableford']);
-  assert.match(kinds(crew).few[0].note, /2 v 2/); assert.doesNotMatch(kinds(planInfo('group_free')).few[0].note, /2 v 2/, 'not on Free');
 });
 await test('every format is still there, except the private one', () => {
   for (const plan of [outing, crew]) {

@@ -27,9 +27,8 @@ import { isEventTokenExpired } from '../../../../_tokens.js';
 import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
-import { cleanValues, cleanUnit, tallyGames } from '../../../../_settle.js';
-import { sidesAsNames, sidesFromNames } from '../../../../_partners.js';
-import { planInfo, sidesDenyBody, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, eventFormat, largestTeam, rematchAllowed, checkEventLimit } from '../../../../_plan_limits.js';
+import { cleanValues, cleanUnit } from '../../../../_settle.js';
+import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, eventFormat, largestTeam, rematchAllowed, checkEventLimit } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound, holdUntil } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
@@ -40,10 +39,9 @@ import { startNextDay } from '../../../../_trip.js';
 import { hasGroups, justMade, HAS_SCORE } from '../../../../_group_home.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
-function tallyOf(source, games, sided) {
+function tallyOf(source, games) {
   const cfg = safeJsonObj(source.bet_config_json, {});
-  const kept = Object.entries(cfg.values || {}).filter(([k]) => k !== 'match_play' || tallyGames(games, sided).includes(k)); // a match has one only between sides
-  const v = cleanValues(Object.fromEntries(kept), games, sided);
+  const v = cleanValues(cfg.values || {}, games);
   const u = cleanUnit(cfg.unit);
   return v.ok && Object.keys(v.values).length ? { values: v.values, unit: u.ok ? u.unit : null } : null;
 }
@@ -180,7 +178,7 @@ export async function onRequestPost(context) {
   }
   if (source.status !== 'completed') return err('Finish this round first.', 409);
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, players_json, handicap_strokes FROM teams WHERE event_id = ? ORDER BY created_at, team_name'
+    'SELECT team_name, players_json, handicap_strokes FROM teams WHERE event_id = ? ORDER BY created_at, team_name'
   ).bind(source.id).all();
   const entries = rematchEntries(teams);
   if (entries.length < 1) return err('This round has no players to bring back.', 409);
@@ -206,11 +204,9 @@ export async function onRequestPost(context) {
   if (pars.length !== source.holes) return err('This round is missing its pars.', 409);
 
   const games = safeJsonArray(source.enabled_games_json, ['match_play']);
-  // FAIR-79: the same sides, when everybody is still there and the plan has them.
-  const sides = sidesDenyBody(plan, games) ? null : sidesFromNames(sidesAsNames(source, teams || []), entries.map((e) => e.team_name), games).sides || null;
   // A second press after a lost answer: the round just made is the one (FL-101).
   // Asked from that round's own card, nothing got lost: they want another.
-  const again = await justMade(db, event.org_id, { entries, games, courseId: source.course_id, pars, ties: readSkinsCarryover(source), split: await hasGroups(db, source.id), sides });
+  const again = await justMade(db, event.org_id, { entries, games, courseId: source.course_id, pars, ties: readSkinsCarryover(source), split: await hasGroups(db, source.id) });
   if (again && again.id !== event.id) return json({ ok: true, existing: true, ...roundLinks(event.org_slug, again.slug, again.scorer_token) });
 
   // A group plays a few rounds a day at most; this also stops a stuck
@@ -226,8 +222,7 @@ export async function onRequestPost(context) {
     orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
     hcpIndex: (holes || []).map((h) => h.hcp_index), // FL-107: strokes stay on the same holes
     skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
-    sides,
-    tally: tallyOf(source, games, !!sides), // FL-21: same values per point
+    tally: tallyOf(source, games), // FL-21: same values per point
   });
   await copyEventLeague(db, source, round.eventId); // FL-51: stays in its league
   await copyPlayGroups(db, source.id, round.eventId); // FL-50: same groups, new links

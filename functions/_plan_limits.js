@@ -58,20 +58,6 @@ export function rematchAllowed(plan, heldUntil) {
   return plan?.id === 'group_free' && !!heldUntil;
 }
 
-// FAIR-79: which games a plan can play between sides (2 v 2, 1 v 2). A plan that
-// isn't here can play them all. Chris picked "Paid only" on Jan 1, 2027: every
-// partner game starts at Foursome, and Free stays as it is, so its pages don't
-// show them.
-export const SIDE_GAMES = { group_free: [] };
-
-// The refusal when a plan doesn't have sides for one of these games, or null.
-export function sidesDenyBody(plan, games) {
-  const p = planOf(plan), has = SIDE_GAMES[p.id];
-  const not = has && ['match_play', 'nassau'].find((g) => games.includes(g) && !has.includes(g));
-  if (!not) return null;
-  return { error: `${not === 'nassau' ? 'A Nassau' : 'Match play'} between sides comes with the Foursome plan. You're on ${p.name}.`, plan_limit: true, upgrade: 'foursome', current_plan: p.id };
-}
-
 export function featureNote(planName, feature) {
   return `${FEATURE_LABEL[feature]} come with the ${FIRST_PLAN[feature]} plan. You're on ${planName}.`;
 }

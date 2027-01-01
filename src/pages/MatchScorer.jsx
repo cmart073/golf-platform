@@ -27,11 +27,7 @@ import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from
 import TripDays, { NextDayLink } from '../components/TripDays';
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
-import { tallyGames } from '../../functions/_settle.js';
-import SidesSheet from '../scorecard/SidesSheet.jsx';
-import SideResult from '../components/SideResult.jsx';
-import { aloneNow, aloneWords, canHaveSides, cardLines, overWords, sidesText } from '../lib/sides.js';
-import { setSides, sidesStay } from '../../functions/_partners.js';
+import { TALLY_GAMES } from '../../functions/_settle.js';
 import { FreeExpired, FreeKeptLine, FreeHeldLine, PlanHoldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
@@ -140,7 +136,6 @@ export default function MatchScorer() {
   const { scorerToken } = useParams();
   const [toast, setToast] = useState('');
   const [showStandings, setShowStandings] = useState(false);
-  const [siding, setSiding] = useState(false); // FAIR-79: changing who plays with whom
   const [pressing, setPressing] = useState(null); // the game a press is being asked about
   const [roundBusy, setRoundBusy] = useState(false);
   const [groupCode, setGroupCode] = useState(null); // FL-14
@@ -226,9 +221,6 @@ export default function MatchScorer() {
   const round = cardRound(ctx);
   const ownBy = round.ownStrokes;
   const plan = round.strokes;
-  // FAIR-79: a match between sides. Golfers stand under their side.
-  const between = round.results.partners || null;
-  const inOrder = between ? [...between.sides.flatMap((s, i) => s.ids.map((id) => ({ t: teams.find((t) => t.id === id), side: i }))).filter((x) => x.t), ...teams.filter((t) => !between.sides.some((s) => s.ids.includes(t.id))).map((t) => ({ t, side: null }))] : teams.map((t) => ({ t, side: null }));
 
   // Free groups run their own round from this link: start a draft round,
   // finish it so it counts in the season, then play the next one.
@@ -330,10 +322,7 @@ export default function MatchScorer() {
 
   // FL-93: who pressed comes from the question, never from the first name.
   const handlePress = async (gameType, teamId) => {
-    const side = gameType === 'skins' ? null : between?.sides.find((s) => s.ids.includes(teamId));
-    const name = side?.name || teams.find((t) => t.id === teamId)?.team_name || '';
-    // One press for a side, whoever of the two calls it (the server checks too).
-    if (side && presses.some((p) => p.game_type === gameType && Number(p.hole_number) === selectedHole && side.ids.includes(p.team_id))) { showToast('Your side already pressed this.'); return; }
+    const name = teams.find((t) => t.id === teamId)?.team_name || '';
     const answer = await card.addOne('press', { team_id: teamId, game_type: gameType, hole_number: selectedHole }, undefined, `${name}: ${pressName(gameType)} press`);
     if (answer.dropped) return;
     showToast(savedNote(answer, `${name} pressed ${pressName(gameType)} from hole ${selectedHole}`));
@@ -355,24 +344,6 @@ export default function MatchScorer() {
   const riding = skinsRiding(ctx, round.results);
   const left = riding ? null : skinsLeft(ctx, round.results);
   const orderOf = (id) => { const from = teams.find((t) => t.id === id)?.starting_hole; return from ? getHoleOrder(from, holes.length) : event.hole_order || null; };
-  const playing = orderOf(teams[0]?.id) || holes.map((h) => h.hole_number);
-  const placeOf = Object.fromEntries(playing.map((h, i) => [h, i]));
-  const matchLines = cardLines(between, selectedHole);
-  const sideNotes = !between ? [] : [
-    overWords(between, enabledGames, isLocked),
-    ...aloneNow(between, selectedHole, Object.fromEntries(teams.map((t) => [t.id, t.scores])), placeOf, isLocked),
-    !anyScore && ctx.settle_allowed && aloneWords(between.sides.map((s) => s.names), betConfig.values, betConfig.unit),
-  ].filter(Boolean);
-  // Who can change the sides: the main link, three or four single golfers, a
-  // plan that has them. Hidden once the server would say no anyway.
-  const maySide = !inGroup && !isLocked && ctx.sides_ok && canHaveSides(enabledGames, teams.length) && teams.every((t) => t.players.length <= 1)
-    && !sidesStay({ ...event, bet_config_json: JSON.stringify(betConfig) }, teams, presses);
-  const saveSides = async (sides) => {
-    await api.saveMatchSides(scorerToken, sides);
-    card.patch((c) => ({ ...c, bet_config: JSON.parse(setSides(JSON.stringify(c.bet_config || {}), sides)) }));
-    showToast(sides ? 'Saved. The match is counted with these sides.' : 'Saved. Everyone plays for themselves.');
-    load();
-  };
   const seeCard = () => document.getElementById('sc-full')?.scrollIntoView({ behavior: 'smooth' });
   const parOf = Object.fromEntries(holes.map((h) => [h.hole_number, h.par]));
   const toParOf = (t) => Object.entries(t.scores).reduce((n, [h, v]) => n + v - toNum(parOf[h] ?? 4), 0);
@@ -420,7 +391,6 @@ export default function MatchScorer() {
           {links.leaderboard_url && <><br /><a className="results-link" href={`${links.leaderboard_url}/results`}>See final results</a></>}
         </div>
       )}
-      {isLocked && between && ['match_play', 'nassau'].map((g) => <SideResult key={g} results={round.results} game={g} />)}
       {isNotLive && (
         <div className="locked-banner" style={{ background: 'var(--slate-100)', borderColor: 'var(--slate-200)' }}>
           {groupRound || trip ? (
@@ -457,14 +427,12 @@ export default function MatchScorer() {
         <section className="sc-entry" aria-label={`Hole ${selectedHole}`}>
           <HoleBar hole={selectedHole} par={currentHolePar} onStep={scoring.step}
             more={hasWolf && wolfOrder ? `${wolfOrder.team_name} is the wolf` : ''} />
-          {inOrder.map(({ t, side }, at) => {
+          {teams.map((t) => {
               const yourHoleIdx = (t.your_holes || {})[selectedHole];
               const teamMulligans = t.mulligans || {};
               const any = Object.keys(t.scores).length > 0;
               return (
-                <React.Fragment key={t.id}>
-                {side != null && inOrder[at - 1]?.side !== side && <h3 className="sc-side">{between.sides[side].ids.length > 1 ? between.sides[side].name : `${between.sides[side].name}, alone`}</h3>}
-                <div className="ms-score-row sc-player" data-team={t.id}>
+                <div key={t.id} className="ms-score-row sc-player" data-team={t.id}>
                   <div className="sc-player-name">
                     <span>{t.team_name}<StrokesHere plan={plan} id={t.id} hole={selectedHole} /></span>
                     {any && <span className="sc-soft">{formatToPar(toParOf(t))}</span>}
@@ -505,11 +473,8 @@ export default function MatchScorer() {
                     </div>
                   )}
                 </div>
-                </React.Fragment>
               );
           })}
-          {matchLines.length > 0 && <div className="sc-match" data-testid="match-line" aria-live="polite">{matchLines.map((l) => <p key={l.key}>{l.text}</p>)}</div>}
-          {between && sideNotes.map((l) => <p key={l} className="sc-soft sc-side-note">{l}</p>)}
           <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
             <span>{riding ? <><b>{riding} skins</b> on the {ridesOnLast(ctx, round.results) ? 'last' : 'next'} hole</> : left ? <><b>{left} {left === 1 ? 'skin' : 'skins'}</b> nobody won</> : <b>Standings</b>}</span>
             <span className="sc-soft">{showStandings ? 'Close' : riding ? 'Standings ›' : 'See ›'}</span>
@@ -526,11 +491,6 @@ export default function MatchScorer() {
         <Standings results={round.results} inGroup={inGroup} />
       )}
       <BlankHoles round={round} finished={event.status === 'completed'} />
-      {maySide && (
-        <p className="sc-sides"><span>{between ? sidesText(between.sides.map((s) => s.names)) : 'Everyone for themselves'}</span>
-          <button type="button" className="sc-link" onClick={() => setSiding(true)}>{between ? 'Change sides' : teams.length === 3 ? 'Play 1 v 2' : 'Play 2 v 2'}</button></p>
-      )}
-      {siding && <SidesSheet golfers={teams.map((t) => ({ id: t.id, name: t.team_name }))} sides={between?.sides.map((s) => s.ids) || null} games={enabledGames} started={anyScore} onSave={saveSides} onClose={() => setSiding(false)} />}
       <Strokes plan={plan} teams={teams} holes={holes} open={!anyScore} onSave={!inGroup && !isLocked ? saveOrder : null} />
       {showStandings && ctx.tally && (
         <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
@@ -612,13 +572,12 @@ export default function MatchScorer() {
             </>
           )}
           {pressing && (
-            <PressSheet game={pressing} hole={selectedHole} holes={holes.length} teams={between && pressing !== 'skins' ? between.sides.map((s) => ({ id: s.ids.find((id) => teams.some((t) => t.id === id)), team_name: s.name })).filter((s) => s.id) : teams} orderOf={orderOf} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
+            <PressSheet game={pressing} hole={selectedHole} holes={holes.length} teams={teams} orderOf={orderOf} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
           )}
           {presses.length > 0 && (
             <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--slate-500)' }}>
               <strong>Active presses:</strong>
-              {between && between.matches.filter((m) => m.press).map((m) => <div key={m.key}>{between.sides[m.pressed_by].name} pressed {pressName(m.game_type)} from hole {m.from_hole}</div>)}
-              {presses.filter((p) => !between || p.game_type === 'skins').map((p, i) => (
+              {presses.map((p, i) => (
                 <div key={i}>{teams.find(t => t.id === p.team_id)?.team_name || '?'} pressed {pressName(p.game_type)} from hole {p.hole_number}</div>
               ))}
             </div>
@@ -641,7 +600,7 @@ export default function MatchScorer() {
       </section>
 
       {/* FL-21: points tally (paid groups, FL-29 switch on); Free sees it locked */}
-      {!inGroup && tallyGames(enabledGames, !!between).length > 0 && (ctx.settle_allowed ? (
+      {!inGroup && TALLY_GAMES.some((g) => enabledGames.includes(g)) && (ctx.settle_allowed ? (
         <div className="pt-card" data-testid="tally-card">
           <h3>Points tally</h3>
           {ctx.tally ? <TallyView tally={ctx.tally} eventName={event.name} /> : (
@@ -654,7 +613,7 @@ export default function MatchScorer() {
           </div>
           {showStakes && (
             <StakesPanel
-              scorerToken={scorerToken} enabledGames={enabledGames} betConfig={betConfig} sides={between}
+              scorerToken={scorerToken} enabledGames={enabledGames} betConfig={betConfig}
               onSaved={() => { setShowStakes(false); load(); }}
             />
           )}
@@ -726,7 +685,7 @@ export default function MatchScorer() {
       )}
 
       <div className="ms-rules">
-        <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={betConfig.skins_carryover !== false} entries={between ? 2 : teams.length} sides={!!between} title="How to play" intro="Tap a game to read its rules." />
+        <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={betConfig.skins_carryover !== false} entries={teams.length} title="How to play" intro="Tap a game to read its rules." />
       </div>
 
       <HelpLine />

@@ -2,9 +2,6 @@
 // functions, so tests can run them beside the server's own rules
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
-import { CONTACT_EMAIL } from './contact.js';
-import { canHaveSides, keepSides, mustPick, pickWords } from './sides.js';
-import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 export const MAX_STROKES = 36;
@@ -15,9 +12,6 @@ export const BLANK = {
   // picked: the saved course they chose. pars: typed by hand. Both live in the
   // form, so whatever keeps the form keeps them too.
   picked: null, pars: null,
-  // FAIR-79. sides: who plays with whom, as two lists of name boxes (so a typo
-  // put right changes nothing). each: { box: strokes }, used with sides.
-  sides: null, each: {},
 };
 
 // What picking a saved course (or null: not that one) changes. Nine holes
@@ -38,7 +32,7 @@ export function startTrouble(ex, { offline = false, held = false } = {}) {
   if (ex?.status) return 'Something went wrong on our side. Give it a minute and try again.';
   if (ex?.name !== 'TypeError') return ex?.message || 'Something went wrong. Please try again.';
   if (offline) return 'No signal, so nothing was sent. Try again when you have a bar.';
-  return held ? `The signal dropped before we heard back, so your round may be started already. Try again when you have a bar. If it says the link was used, write to ${CONTACT_EMAIL} and I\u2019ll send your scorecard.`
+  return held ? 'The signal dropped before we heard back, so your round may be started already. Press start again when you have a bar. You get that same round, not a second one.'
     : 'The signal dropped before we heard back. Try again when you have a bar. If the first try did start a round, that spare one is deleted by itself.';
 }
 
@@ -48,6 +42,9 @@ const plain = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').re
 
 // The boxes with a name in them, as [{ box, name }].
 export const named = (players) => players.map((v, box) => ({ box, name: plain(v) })).filter((p) => p.name);
+
+// FL-102: does the round that was there already have other names than the form?
+export const otherNames = (typed, saved) => named(typed).map((p) => normalizeName(p.name)).join('|') !== (saved || []).map(normalizeName).join('|');
 
 // How the round will be scored, from what's picked so far. More than four
 // scorecards (players, or teams) play stroke play.
@@ -59,26 +56,9 @@ export function shapeOf(form, { isTrip = false } = {}) {
   return { count, teams, teamSize, matchOk, game: matchOk ? form.game : 'stroke_play' };
 }
 
-// Can this round be played between sides? Free has none (SIDE_GAMES), so the
-// form for a Free round is as it always was.
-export function sidesOffered(form, { isTrip = false, planId = 'group_free' } = {}) {
-  const { game, count } = shapeOf(form, { isTrip });
-  return canHaveSides([game], count) && !sidesDenyBody(planId, [game]);
-}
-
-// The sides of this round as it stands, or null: everyone for themselves.
-export function sidesOf(form, opts = {}) {
-  return sidesOffered(form, opts) ? keepSides(form.sides, named(form.players).map((p) => String(p.box))) : null;
-}
-
-// Did they ask for sides in a game that has them? Picked or not.
-export function sidesWanted(form, opts = {}) {
-  return !!form.sides && sidesOffered(form, opts);
-}
-
 // Everything wrong with the form, by box: p0, p1 ... for the names, then
 // strokes and teams. Empty when it can go.
-export function checkStart(form, { cap = 4, planName = 'Free', planId = 'group_free', isTrip = false } = {}) {
+export function checkStart(form, { cap = 4, planName = 'Free', isTrip = false } = {}) {
   const err = {};
   if (!plain(form.players[0])) err.p0 = 'Add your name.';
   if (!plain(form.players[1])) err.p1 = 'Add your buddy\u2019s name. Two names start a round.';
@@ -93,21 +73,17 @@ export function checkStart(form, { cap = 4, planName = 'Free', planId = 'group_f
   if (teams) {
     if (count < teamSize * 2) err.teams = `Teams of ${teamSize} need at least ${teamSize * 2} players.`;
     else if (count % teamSize === 1) err.teams = `With teams of ${teamSize}, the last team would have one player. Add a player or pick another team size.`;
-  } else if (!sidesWanted(form, { isTrip, planId }) && Number(form.strokes_count) > 0 && !named(form.players).some((p) => String(p.box) === form.strokes_to)) {
+  } else if (Number(form.strokes_count) > 0 && !named(form.players).some((p) => String(p.box) === form.strokes_to)) {
     err.strokes = 'Pick who gets the strokes.';
   }
-  // FAIR-79: sides were asked for, so they say which before it starts.
-  if (sidesWanted(form, { isTrip, planId }) && mustPick(form.sides, sidesOf(form, { isTrip, planId }))) err.sides = `${pickWords(count)}.`;
   return err;
 }
 
 // What goes to the server.
-export function startBody(form, { isTrip = false, heldToken = null, planId = 'group_free' } = {}) {
+export function startBody(form, { isTrip = false, heldToken = null } = {}) {
   const { teams, teamSize, game } = shapeOf(form, { isTrip });
   const holes = Number(form.holes) === 9 ? 9 : 18;
-  const sides = sidesOf(form, { isTrip, planId });
-  const strokes = teams || sides ? 0 : Number(form.strokes_count) || 0;
-  const nameIn = (box) => plain(form.players[box]);
+  const strokes = teams ? 0 : Number(form.strokes_count) || 0;
   return {
     ...(heldToken ? { held_token: heldToken } : {}),
     players: form.players.map((v) => v.slice(0, 40)),
@@ -116,7 +92,6 @@ export function startBody(form, { isTrip = false, heldToken = null, planId = 'gr
     ...(teams ? { team_size: teamSize } : {}),
     course: form.course, group: form.group, website: form.website,
     ...(form.picked ? { course_id: form.picked.id } : form.pars ? { pars: form.pars.slice(0, holes) } : {}),
-    ...(sides ? { sides: sides.map((s) => s.map(nameIn)), strokes: form.players.map((_, i) => Number(form.each?.[i]) || 0) } : {}),
     // Blank boxes are skipped on the server, so send the place among the names.
     ...(strokes ? { strokes_count: strokes, strokes_to: named(form.players).findIndex((p) => String(p.box) === form.strokes_to) + 1 } : {}),
   };

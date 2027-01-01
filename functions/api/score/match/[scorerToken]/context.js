@@ -3,7 +3,7 @@ import { settleAllowed, TALLY_TITLE, TALLY_DISCLAIMER } from '../../../../_settl
 import { loadGameResults } from '../../../../_event_results.js';
 import { buildTally } from '../../../../_settle.js';
 import { json, err } from '../../../../_shared.js';
-import { planInfo, sidesDenyBody } from '../../../../_plan_limits.js';
+import { planInfo } from '../../../../_plan_limits.js';
 import { dayOf } from '../../../../_dayof.js';
 import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { orgHold } from '../../../../_plan_hold.js';
@@ -262,7 +262,6 @@ export async function onRequestGet(context) {
     presses,
     bet_config: betConfig,
     settle_allowed: settleOn,
-    sides_ok: !sidesDenyBody(plan, enabledGames), // FAIR-79: this plan has sides for these games
     tally,
     jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
     day_of: dayOf(event, { course: courseName, people: teams.map((t) => t.team_name) }),

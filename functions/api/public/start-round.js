@@ -4,16 +4,19 @@
 // player cap: Foursome 4, Crew 16, Trip pass 24 (with scramble teams).
 // Answers with the scorer link (their key), the public leaderboard and the
 // season table. See _free_start.js.
-import { json, err } from '../../_shared.js';
+import { json, err, newToken } from '../../_shared.js';
 import { hit, clientIp, sameOrigin, readJson } from '../../_rate_limit.js';
 import { cleanStart, cleanText, createFreeGroup, roundLinks, savedCourseCard, applySavedCourse } from '../../_free_start.js';
-import { assignCode } from '../../_group_code.js';
+import { CODE_TRIES, startedWithKey } from '../../_start_again.js';
+import { codeForKey, hashCode } from '../../_group_code.js';
+import { cleanKey, idFor } from '../../_once.js';
 import { maybeSweep } from '../../_free_retention.js';
 import { leadForToken, holdUntilIso, tokenHash } from '../../_plan_hold.js';
 import { GROUP_PLANS, planFor } from '../../_season.js';
-import { formatCheck, sidesDenyBody } from '../../_plan_limits.js';
+import { formatCheck } from '../../_plan_limits.js';
 
 const HELD_GONE = 'That start link was already used or has run out. Your booking request is still in; Chris will reach out.';
+const START_GONE = 'That round isn\u2019t there anymore. Press start again for a new one.';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -23,6 +26,18 @@ export async function onRequestPost(context) {
 
   // Honeypot: real people never fill the hidden "website" field.
   if (body.website) return json({ ok: true });
+
+  // FL-102: pressed again because the answer got lost? Only for the long random
+  // key that phone made (functions/_once.js), before the one-time link is
+  // looked at: the first press used it up. A page without a key gets no second
+  // answer, as before.
+  const sent = cleanKey(body.once);
+  const key = sent || newToken(40);
+  const orgId = await idFor('org_', key);
+  if (sent) {
+    const there = await startedWithKey(env.DB, orgId, key);
+    if (there) return there.gone ? err(START_GONE, 409) : json(there);
+  }
 
   // FL-76: find the held lead first (the link is claimed later, once the
   // form is valid), so the player cap comes from the booked plan, never the
@@ -36,8 +51,6 @@ export async function onRequestPost(context) {
   let start = cleanStart(body, { maxPlayers: plan.players || 4, planName: heldLead ? plan.name : null, allowTeams: !!plan.trip });
   if (start.error) return err(start.error);
   if (formatCheck(plan, { team_size: start.teamSize })) return err('That team size isn\u2019t part of this plan.');
-  const noSides = start.sides && sidesDenyBody(plan, start.games);
-  if (noSides) return json(noSides, 403);
   // FL-72: a saved course from our own list sets the pars (and hole
   // handicaps for strokes). Our table only, never the course data services.
   if (start.courseId) {
@@ -56,26 +69,30 @@ export async function onRequestPost(context) {
   if (!site.allowed) return err('Lots of groups are starting right now. Please try again in a little while.', 429);
 
   // FL-70: a Foursome or Crew booking's one-time start link makes the group
-  // on its paid plan, held 14 days for Chris's approval. The link works once.
+  // on its paid plan, held 14 days for Chris's approval. The link works once:
+  // it is used up in the same step that makes the group (createFreeGroup).
   let held = null;
   if (heldLead) {
-    // Review (Dec 21): claim the one-time link before making the group, so
-    // two requests sent at once can't both start a held paid group.
-    const claim = await env.DB.prepare('UPDATE leads SET start_token_hash = NULL WHERE id = ? AND start_token_hash = ? AND org_id IS NULL')
-      .bind(heldLead.id, await tokenHash(body.held_token)).run();
-    if (!Number(claim?.meta?.changes)) return err(HELD_GONE, 410);
-    held = { plan: heldLead.plan, until: holdUntilIso() };
+    held = { plan: heldLead.plan, until: holdUntilIso(), leadId: heldLead.id, tokenHash: await tokenHash(body.held_token) };
     if (!cleanText(body.group, 60) && heldLead.organization) start = { ...start, group: cleanText(heldLead.organization, 60) };
   }
 
-  const made = await createFreeGroup(env.DB, start, held);
-  if (heldLead) {
-    // The link was claimed above; tie the lead to its group.
-    await env.DB.prepare('UPDATE leads SET org_id = ? WHERE id = ? AND org_id IS NULL')
-      .bind(made.orgId, heldLead.id).run();
+  // FL-14: the group code is shown here; only its hash is stored.
+  let made = null; let groupCode = null;
+  for (let n = 0; !made; n++) {
+    groupCode = await codeForKey(key, n);
+    try {
+      made = await createFreeGroup(env.DB, start, held, { orgId, codeHash: await hashCode(groupCode) });
+    } catch (e) {
+      // Another group has that code: take the next one.
+      if (/access_code_hash/.test(String(e?.message || e)) && n + 1 < CODE_TRIES) continue;
+      // The same press got here twice: this is the round the other one made.
+      const there = await startedWithKey(env.DB, orgId, key);
+      if (there) return there.gone ? err(START_GONE, 409) : json(there);
+      if (heldLead && !(await leadForToken(env.DB, body.held_token))) return err(HELD_GONE, 410);
+      throw e;
+    }
   }
-  // FL-14: the group code is shown once, here; only its hash is stored.
-  const groupCode = await assignCode(env.DB, made.orgId);
   maybeSweep(context);
 
   return json({

@@ -24,9 +24,6 @@ body:has(.evp) { background: #f6f1e7; }
 .ev-tabs .on { color: var(--deep); font-weight: 700; border-top-color: var(--deep); background: var(--pale); }
 .ev-dock { position: fixed; left: 0; right: 0; bottom: calc(59px + env(safe-area-inset-bottom)); z-index: 39; padding: 10px 16px; background: rgba(246, 241, 231, .96); border-top: 1px solid var(--line); }
 .ev-dock .sc-btn { max-width: 608px; margin: 0 auto; }
-/* Who plays together, in view beside the button that starts it. */
-.ev-dock p.ev-dock-sides { max-width: 608px; margin: 0 auto 8px; text-align: center; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.evp:has(.ev-dock-sides) { padding-bottom: 230px; }
 .evp .sc-btn { text-decoration: none; }
 .evp .sc-btn.out { background: transparent; color: var(--ink); }
 .evp .sc-btn:not(.out):not(:disabled):not(.ev-danger) { color: var(--cream); }

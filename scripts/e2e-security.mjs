@@ -467,13 +467,6 @@ async function main() {
     ok(uh.status === 200 && uh.data?.use_handicaps === on, `FL-107 set strokes ${on} -> ${uh.status}`);
   }
 
-  // FL-79: who plays together, org scoped like the rest.
-  const psPath = `~/events/${A.ev.id}/partners`;
-  const psCross = await call('PUT', psPath, { as: ORG_B_USER, body: { sides: null } });
-  ok([401, 403, 404].includes(psCross.status), `FL-79 org B changes org A sides -> ${psCross.status}`);
-  const psBad = await call('PUT', psPath, { as: ORG_A_USER, body: { sides: [['x', 'y'], ['z', 'w']] } });
-  ok(psBad.status === 400, `FL-79 sides of golfers who aren't in the event -> ${psBad.status}`);
-
   const ndPath = `~/events/${A.ev.id}/name-display`;
   const lbUrl = () => `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&nd=${Date.now()}${Math.random()}`;
   const ndFull = await call('GET', lbUrl());

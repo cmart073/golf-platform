@@ -9,6 +9,7 @@
 // newest round. Lookups are rate limited and every miss gets the same
 // answer, so codes can't be guessed or listed.
 import { GROUP_PLAN_IDS } from './_season.js';
+import { numbersFor } from './_once.js';
 
 // SQL for "is a group plan"; bind GROUP_PLAN_IDS after the other values.
 export const GROUP_PLAN_SQL = `group_plan IN (${GROUP_PLAN_IDS.map(() => '?').join(', ')})`;
@@ -31,6 +32,15 @@ export function makeCode() {
   const w = [0, 1, 2].map(() => WORDS[randomInt(WORDS.length)]);
   const n = String(randomInt(90) + 10);
   return [...w, n].join('-');
+}
+
+// FL-102: the first code of a group that started with a phone's own key. It
+// follows from that key, so the same phone can be told it again when the
+// answer got lost, though only its hash is stored. n: the next try when
+// another group has the code.
+export async function codeForKey(key, n = 0) {
+  const [a, b, c, d] = await numbersFor(key, n);
+  return [...[a, b, c].map((x) => WORDS[x % WORDS.length]), String((d % 90) + 10)].join('-');
 }
 
 // What people type: any case, spaces or underscores for dashes, extra

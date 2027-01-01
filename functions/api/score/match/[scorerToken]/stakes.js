@@ -12,8 +12,7 @@ import { hit, sameOrigin, readJson } from '../../../../_rate_limit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { safeJsonArray, safeJsonObj } from '../../../../_game_scoring.js';
 import { settleAllowed } from '../../../../_settle_policy.js';
-import { tallyGames, cleanValues, cleanUnit } from '../../../../_settle.js';
-import { hasSides } from '../../../../_sides.js';
+import { TALLY_GAMES, cleanValues, cleanUnit } from '../../../../_settle.js';
 import { planInfo } from '../../../../_plan_limits.js';
 import { logAudit } from '../../../../_audit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
@@ -29,8 +28,8 @@ async function loadEvent(db, token) {
       WHERE e.${col} = ?`);
 }
 
-function view(event, cfg, sided) {
-  const games = tallyGames(safeJsonArray(event.enabled_games_json, []), sided);
+function view(event, cfg) {
+  const games = TALLY_GAMES.filter((g) => safeJsonArray(event.enabled_games_json, []).includes(g));
   const allowed = settleAllowed(cfg, event.group_plan);
   const free = planInfo(event.group_plan).id === 'group_free';
   return {
@@ -50,7 +49,7 @@ export async function onRequestGet(context) {
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
   const freeGone = await freeExpiredReply(db, event);
   if (freeGone) return freeGone;
-  return json(view(event, safeJsonObj(event.bet_config_json, {}), await hasSides(db, event)), 200, { 'Cache-Control': 'no-store' });
+  return json(view(event, safeJsonObj(event.bet_config_json, {})), 200, { 'Cache-Control': 'no-store' });
 }
 
 export async function onRequestPut(context) {
@@ -84,8 +83,7 @@ export async function onRequestPut(context) {
   const body = await readJson(request, 2000);
   if (!body || typeof body !== 'object') return err('Invalid JSON');
   const enabled = safeJsonArray(event.enabled_games_json, []);
-  const sided = await hasSides(db, event);
-  const v = cleanValues(body.values, enabled, sided);
+  const v = cleanValues(body.values, enabled);
   if (!v.ok) return err(v.error, 400);
   const u = cleanUnit(body.unit);
   if (!u.ok) return err(u.error, 400);
@@ -100,5 +98,5 @@ export async function onRequestPut(context) {
     event_id: event.id, entity_type: 'event', entity_id: event.id,
     action: 'tally_values', actor: 'match_scorer', before, after: { values: v.values, unit: u.unit },
   });
-  return json(view(event, cfg, sided), 200, { 'Cache-Control': 'no-store' });
+  return json(view(event, cfg), 200, { 'Cache-Control': 'no-store' });
 }

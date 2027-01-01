@@ -45,7 +45,6 @@ export function embedRows(data) {
     name: String(r.team?.team_name || r.team?.name || 'Team'),
     score: embedScore(r.team, rankBy),
     thru: embedThru(r.team, ev.holes),
-    ...(r.team?.side_text ? { words: true } : {}), // "Won 1 up after 13 holes" may take two lines
   }));
 }
 
