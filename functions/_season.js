@@ -212,7 +212,7 @@ export function scoreRound(bundle, season) {
     .filter(v => scored.has(v.team_id) || v.value > 0);
   // A card with a hole missing has no place in stroke play (Rule 3.3c, FL-108):
   // below everyone who has one, no win and no points for the place.
-  const out = (v) => game === 'stroke_play' && !!bundle.missing?.[v.team_id]?.length;
+  const out = (v) => game === 'stroke_play' && !!bundle.end?.missing?.[v.team_id]?.length;
   const placed = rankValues(values.filter(v => !out(v)), meta.high);
   const ranked = placePoints([...placed, ...values.filter(out).map(v => ({ ...v, pos: Math.max(2, placed.length + 1), no_place: true }))], season);
   const weight = toNum(event.season_weight, 1) > 0 ? toNum(event.season_weight, 1) : 1;
@@ -361,7 +361,7 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
   return events.map(event => {
     const evTeams = T[event.id] || [];
     const evScores = S[event.id] || [];
-    let round = { results: {}, parByHole: {}, ownStrokes: {}, missing: {} };
+    let round = { results: {}, parByHole: {}, ownStrokes: {}, end: {} };
     try {
       round = roundResults({
         event, teams: evTeams, scores: evScores, manualPoints: P[event.id] || [],
@@ -369,7 +369,7 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
         eventHoles: H[event.id] || [],
       });
     } catch (e) { console.error('[season]', String(e?.message || e)); }
-    return { event, teams: evTeams, scores: evScores, results: round.results, parByHole: round.parByHole, ownStrokes: round.ownStrokes, missing: round.missing, aliases };
+    return { event, teams: evTeams, scores: evScores, results: round.results, parByHole: round.parByHole, ownStrokes: round.ownStrokes, end: round.end, aliases };
   });
 }
 

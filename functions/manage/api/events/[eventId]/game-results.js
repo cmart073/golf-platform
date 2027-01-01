@@ -14,7 +14,10 @@ export async function onRequestGet(context) {
   ).bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
-  const [{ results, betConfig, teams, blanks, pickedUp, noPlace }, board] = await Promise.all([loadGameResults(db, event), boardNow(db, event)]);
+  const { results: scores } = await db.prepare(
+    'SELECT team_id, hole_number, strokes, updated_at FROM hole_scores WHERE team_id IN (SELECT id FROM teams WHERE event_id = ?) ORDER BY updated_at DESC'
+  ).bind(eventId).all();
+  const [{ results, betConfig, teams, blanks, pickedUp, noPlace }, board] = await Promise.all([loadGameResults(db, event, { scores }), boardNow(db, event, scores)]);
 
   // FL-21: the organizer sees the same points tally the scorer sees, read-only.
   const tally = settleAllowed(betConfig, event.org_group_plan) ? buildTally(results, betConfig, teams) : null;

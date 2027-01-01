@@ -55,35 +55,63 @@ export function getHoleOrder(startingHole = 1, totalHoles = 18) {
   return order;
 }
 
+// playOrders()(team id): the holes in the order that side plays them, null = 1, 2, 3.
+// startOf: { team: first hole }, holeOrder: everybody else's. One list for each
+// starting hole, so a big field stays quick.
+export function playOrders(startOf, holeCount, holeOrder = null) {
+  const lists = {};
+  return (id) => (startOf[id] ? lists[startOf[id]] ||= getHoleOrder(startOf[id], holeCount) : holeOrder);
+}
+
 // past(team id, hole) says whether a side is done with a hole: it has a score
 // on one it plays later. A hole it has no score on then is a ball picked up or
 // a score nobody typed, not one still to come. by: { team: { hole: score } },
 // orderOf(team id): the holes in the order that side plays them, null = 1, 2, 3.
 export function pastHoles(by, orderOf = () => null) {
   const ends = {};
-  const order = (id) => orderOf(id) || null;
-  const at = (id, h) => (order(id) ? order(id).indexOf(Number(h)) : Number(h));
+  const places = new Map(); // one list of places for each order
+  const at = (id, h) => {
+    const order = orderOf(id);
+    if (!order) return Number(h);
+    if (!places.has(order)) places.set(order, Object.fromEntries(order.map((x, i) => [x, i])));
+    return places.get(order)[h] ?? -1;
+  };
   for (const id of Object.keys(by)) ends[id] = Math.max(-1, ...Object.keys(by[id]).filter(h => by[id][h] != null).map(h => at(id, h)));
   return (id, hole) => at(id, hole) < (ends[id] ?? -1);
 }
 
-// Stroke play needs a score on every hole (Rule 3.3c): { team: [holes it has
-// none on] }, of the holes anybody has a score on, for sides with a score. A
-// round cut short for everybody, or a hole nobody scored, misses nothing. In a
-// shotgun that no side got all the way round, the holes after a side's own last
-// one aren't missing either: rain stopped everybody somewhere else.
-export function missingHoles(teams, scores, holeCount, { shotgun = false, orderOf } = {}) {
+// How a round of stroke play ends (Rule 3.3c, FL-108). Returns
+//   missing  { team: [holes it has none on and needs] }: no place for it
+//   stopped  rain or dark: nobody has a score on the last hole they play
+// Somebody does, then the round was played to the end and everybody needs every
+// hole. Stopped, then a group's own last hole is the end of its round: the ones
+// before it are needed, and not that one itself, because some putt out in the
+// dark and some don't. So somebody who went home while the group played on has
+// no place, and a group that got less far than another one does.
+// A hole nobody has a score on was closed when two sides or more played past it.
+// With one side past it, that side picked up. Nobody to compare with: nothing is
+// missing. groupOf: who plays together. Every ending is a row in
+// tests/games-right.test.mjs.
+export function roundEnd(teams, scores, holeCount, { orderOf = () => null, groupOf = () => '' } = {}) {
   const by = buildScoreMaps(teams, scores);
   const inIt = playing(teams, by);
-  const used = span(1, holeCount).filter(h => inIt.some(t => by[t.id][h] != null));
+  if (inIt.length < 2) return { missing: {}, stopped: false };
+  const has = (t, h) => by[t.id][h] != null;
+  const card = span(1, holeCount);
   const past = pastHoles(by, orderOf);
-  const stopped = shotgun && !inIt.some(t => used.length === holeCount && used.every(h => by[t.id][h] != null));
-  const out = {};
+  const needed = new Set(card.filter(h => inIt.some(t => has(t, h)) || inIt.filter(t => past(t.id, h)).length === 1));
+  const order = {}, last = {}; // last: how many holes into the round each group got
   for (const t of inIt) {
-    const miss = used.filter(h => by[t.id][h] == null && (!stopped || past(t.id, h)));
-    if (miss.length) out[t.id] = miss;
+    const mine = order[t.id] = orderOf(t.id) || card;
+    last[groupOf(t)] = Math.max(last[groupOf(t)] ?? 0, ...mine.map((h, i) => (has(t, h) ? i : 0)));
   }
-  return out;
+  const stopped = !inIt.some(t => has(t, order[t.id][holeCount - 1]));
+  const missing = {};
+  for (const t of inIt) {
+    const miss = order[t.id].filter((h, i) => needed.has(h) && !has(t, h) && (!stopped || i < last[groupOf(t)]));
+    if (miss.length) missing[t.id] = miss.sort((x, y) => x - y);
+  }
+  return { missing, stopped };
 }
 
 // ── Stroke Play ───────────────────────────────────────────────
@@ -96,7 +124,8 @@ export function missingHoles(teams, scores, holeCount, { shotgun = false, orderO
 // handicaps off.
 // missing: once the round is finished, the holes a side has no score on. It has
 // no place then and goes below everyone who has one; its score still shows.
-function strokePlay(teams, byTeamHole, parByHole = null, given = null, missing = {}) {
+// stopped: it ended early, so the places go by score to par.
+function strokePlay(teams, byTeamHole, parByHole = null, given = null, { missing = {}, stopped = false } = {}) {
   return teams.map(t => {
     const holes = byTeamHole[t.id] || {};
     const played = Object.keys(holes);
@@ -110,6 +139,7 @@ function strokePlay(teams, byTeamHole, parByHole = null, given = null, missing =
       gross_to_par: gross - parPlayed,
       net_to_par: net - parPlayed,
       ...(missing[t.id] ? { missing: missing[t.id] } : {}),
+      ...(stopped ? { stopped } : {}),
     };
   }).sort((a, b) => {
     if (!a.holes_scored !== !b.holes_scored) return a.holes_scored ? -1 : 1;
@@ -599,14 +629,14 @@ export function handicapsOn(event, teams) {
 // ── Main compute function ─────────────────────────────────────
 // holeOrder: hole numbers in the order they're played (shotgun starts).
 // startOf: { team: first hole } in a shotgun, for the presses a side calls.
-// missing: what missingHoles() says, for stroke play of a finished round.
+// end: what roundEnd() says, for stroke play of a finished round.
 // hcpByHole: { hole: hole handicap }. Missing or incomplete, strokes fall by
 // the default order in _strokes.js. Always whole strokes on real holes.
 export function computeGameResults({
   event, teams, scores, manualPoints = [],
   presses = [], wolfPicks = [], multipliers = {},
   yourHoles = [], parByHole = null,
-  holeOrder = null, startOf = {}, hcpByHole = null, missing = {},
+  holeOrder = null, startOf = {}, hcpByHole = null, end = {},
 }) {
   const enabled = safeJsonArray(event.enabled_games_json, ['stroke_play']);
   const holeCount = toNum(event.holes, 18);
@@ -622,7 +652,7 @@ export function computeGameResults({
   const relNet = netOffLowest(teams, event.low_handicap ?? null);
   // FL-26: ties carry over unless the event turned it off.
   const skinsCarryover = readSkinsCarryover(event);
-  const orderOf = (id) => (startOf[id] ? getHoleOrder(startOf[id], holeCount) : holeOrder);
+  const orderOf = playOrders(startOf, holeCount, holeOrder);
   const skinsOpts = { carryover: skinsCarryover, finished, past: pastHoles(byTeamHole, orderOf) };
 
   // Build yourHoles lookup: { team_id: { hole_number: player_index } }
@@ -633,7 +663,7 @@ export function computeGameResults({
   });
 
   if (enabled.includes('stroke_play'))
-    out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole, parByHole, own, finished ? missing : {}), multipliers.stroke_play);
+    out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole, parByHole, own, finished ? end : {}), multipliers.stroke_play);
 
   if (enabled.includes('match_play')) {
     out.match_play = applyMultiplier(pointRows(teams, matchPlay(teams, byTeamHole, span(1, holeCount), relNet, finished)), multipliers.match_play);
