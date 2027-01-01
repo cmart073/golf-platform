@@ -145,6 +145,31 @@ export const GAME_GUIDE = {
       'The scorecard shows the holes where each side gets a stroke.',
     ],
   },
+  // FAIR-79: shown in a round where three or four golfers play as two sides.
+  sides: {
+    title: '2 v 2 and 1 v 2',
+    summary: 'Two partners play against two golfers, or against one. Each golfer plays their own ball.',
+    players: '4 golfers in two pairs, or 1 golfer against a pair',
+    steps: [
+      'Agree on the sides and the handicap strokes before you start.',
+      'Each golfer plays their own ball on each hole.',
+      'Write the score for each golfer.',
+      'If your partner has the better score, you can pick up your ball.',
+    ],
+    scoring: [
+      'The lower net score of a pair is the score of that side for the hole.',
+      'The side with the lower score wins the hole. The same score is a halved hole.',
+      'A side wins the match when it is up by more holes than there are left to play.',
+      'If rain stops the round, the side that is up on the holes played wins.',
+    ],
+    notes: [
+      'If one partner has no score on a hole, the score of the other partner counts.',
+      'If both partners have no score, that side loses the hole when the round is finished.',
+      'The golfer with the fewest strokes gets none. The others get the full difference.',
+      'If a partner goes home, the other partner plays alone for the side.',
+      'A press is for the side. Two partners cannot press the same game on the same hole twice.',
+    ],
+  },
   skins: {
     title: 'Skins',
     summary: 'Each hole has a prize, called a skin. One score must be lower than all others to get it.',

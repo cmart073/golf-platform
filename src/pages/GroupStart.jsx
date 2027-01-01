@@ -13,6 +13,8 @@ import { List, Row } from '../eventpage/ui.jsx';
 import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
 import { GAMES, FEW, canSplit, fours, sideNote, splitTitle, toggleGame } from '../group/helpers.js';
+import SidesPick from '../components/SidesPick.jsx';
+import { canHaveSides, keepSides, mustPick, NAMES_CHANGED, pickWords, sidesText, STROKES_LINE } from '../lib/sides.js';
 import { GroupTrouble } from './GroupHome.jsx';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
@@ -57,6 +59,7 @@ function Form({ first, group, plan, start, back, send }) {
   const [fresh, setFresh] = useState(''); const [pars, setPars] = useState(STANDARD_PARS);
   const [holes, setHoles] = useState(start.holes);
   const [split, setSplit] = useState(true);
+  const [sides, setSides] = useState(start.sides || null); // FAIR-79: who plays with whom, by name
   const [busy, setBusy] = useState(false); const [wrong, setWrong] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => guardDoubleTaps(), []); // the next page comes up under the thumb
@@ -79,6 +82,13 @@ function Form({ first, group, plan, start, back, send }) {
   const heads = new Set(picked.flatMap((p) => p.players.map((x) => x.toLowerCase()))).size;
   const over = start.max_players != null && heads > start.max_players;
   const long = names.length > 4;
+  // Sides for three or four golfers, one name each. Other names: pick again.
+  const single = picked.every((p) => p.players.length === 1);
+  // side_games: the games this group's plan plays between sides. Free has none.
+  const onPlan = !start.side_games || ['match_play', 'nassau'].every((g) => !games.includes(g) || start.side_games.includes(g));
+  const sidesOk = single && !typed && onPlan && canHaveSides(games, names.length);
+  const between = sidesOk ? keepSides(sides, names) : null;
+  const unpicked = sidesOk && mustPick(sides, between); // no start before they say who plays together
   const maySplit = long && start.groups && canSplit(games);
   const mine = start.courses.find((c) => c.id === course);
   const cardHoles = mine ? mine.holes : 18;
@@ -90,6 +100,7 @@ function Form({ first, group, plan, start, back, send }) {
   const isNew = course === 'new';
   const courseWords = isNew ? (fresh.trim() || (first ? 'Any course, par 72' : 'A new course')) : mine?.name;
 
+  const toPick = () => document.querySelector('[data-testid="sides-pick"]')?.scrollIntoView({ block: 'center' });
   const begin = async () => {
     // A name still in the box plays too. When it makes a fifth, they see the
     // new list and the fours first.
@@ -97,12 +108,15 @@ function Form({ first, group, plan, start, back, send }) {
     const order = w.in.filter((x) => w.all.some((p) => p.name === x));
     if (order.length < 2) { add(); return; } // the page says two are needed
     if (isNew && !fresh.trim() && !first) { setOpen(true); setWrong('Add the course name.'); return; }
-    if (add().n && order.length > Math.max(4, names.length)) { setNote(`${w.n} is on the list now. Tap Start again.`); return; }
+    // The same when it changes who can play together.
+    if (add().n && order.length !== names.length && (order.length > 4 || sides)) { setNote(`${w.n} is on the list now. ${sides ? 'Pick who plays together, then tap' : 'Tap'} Start again.`); return; }
+    const pair = single && onPlan && canHaveSides(games, order.length) ? keepSides(sides, order) : null;
+    if (single && onPlan && canHaveSides(games, order.length) && mustPick(sides, pair)) { toPick(); return; }
     setBusy(true); setWrong('');
     try {
       const r = await send({
         players: order.map((x) => { const p = w.all.find((q) => q.name === x); return { name: x, strokes: Number(strokes[x] ?? p.strokes) || 0 }; }),
-        games, skins_carryover: ties, holes: n, split: maySplit && split,
+        games, skins_carryover: ties, holes: n, split: maySplit && split, ...(pair ? { sides: pair } : {}),
         ...(isNew ? (fresh.trim() ? { course: { name: fresh.trim(), pars: pars.slice(0, holes) } } : {}) : { course_id: course }),
       });
       if (group.slug) keepRound(group.slug, r, order);
@@ -146,6 +160,9 @@ function Form({ first, group, plan, start, back, send }) {
         </div>
         {games.length === 0 && <p className="ev-err">Pick a game.</p>}
         {sideNote(games) && <p className="ev-soft">{sideNote(games)}</p>}
+        {sidesOk && <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={sides} onPick={setSides} games={games} />}
+        {unpicked && sides.length > 0 && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
+        {between && !open && <button type="button" className="gh-text" onClick={() => setOpen(true)}>{given.length ? `Strokes: ${strokesWords(given.map((p) => ({ name: p.name, strokes: strokes[p.name] ?? p.strokes })))}. Change them` : 'Nobody gets strokes. Add them'}</button>}
 
         <div className="gh-gap" />
         <List>
@@ -163,6 +180,7 @@ function Form({ first, group, plan, start, back, send }) {
                 <div className="gh-pars">{pars.slice(0, holes).map((p, i) => <label key={i}>{i + 1}<select aria-label={`Hole ${i + 1} par`} value={p} onChange={(e) => setPars(pars.map((x, j) => (j === i ? Number(e.target.value) : x)))}>{[3, 4, 5, 6].map((v) => <option key={v}>{v}</option>)}</select></label>)}</div></>
             )}
             {picked.length > 0 && <><div className="gh-label">Strokes they get</div>
+              {between && <p className="ev-soft">{STROKES_LINE}</p>}
               {picked.map((p) => <label key={p.name} className="gh-strokes">{p.name}<input inputMode="numeric" aria-label={`${p.name} strokes`} value={strokes[p.name] ?? (p.strokes || '')} placeholder="0" maxLength={3} onChange={(e) => setStrokes({ ...strokes, [p.name]: e.target.value.replace(/[^\d-]/g, '') })} /></label>)}</>}
             {(games.includes('skins') || games.includes('net_skins')) && <><div className="gh-label">Tied skins</div>
               <div className="sc-pick" role="group" aria-label="Tied skins">{[[true, 'Carry over'], [false, 'Nobody wins it']].map(([v, l]) => <button key={l} type="button" className={ties === v ? 'on' : ''} aria-pressed={ties === v} onClick={() => setTies(v)}>{l}{ties === v ? ' ✓' : ''}</button>)}</div></>}
@@ -178,7 +196,11 @@ function Form({ first, group, plan, start, back, send }) {
         {note && <p className="ev-soft" role="alert">{note}</p>}
         {wrong && <p className="ev-err" role="alert">{wrong}</p>}
       </main>
-      <div className="ev-dock"><button type="button" className="sc-btn" disabled={!ready || busy} onClick={begin}>{busy ? 'Starting…' : names.length > 4 ? `Start with ${names.length}` : 'Start our round'}</button></div>
+      <div className="ev-dock">
+        {between && <p className="ev-dock-sides" data-testid="dock-sides">{sidesText(between)}</p>}
+        {unpicked ? <button type="button" className="sc-btn out" onClick={toPick}>{pickWords(names.length)}</button>
+          : <button type="button" className="sc-btn" disabled={!ready || busy} onClick={begin}>{busy ? 'Starting…' : names.length > 4 ? `Start with ${names.length}` : 'Start our round'}</button>}
+      </div>
     </div>
   );
 }

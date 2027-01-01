@@ -11,6 +11,9 @@
 import { unitLabel } from './_settle_policy.js';
 
 export const TALLY_GAMES = ['skins', 'net_skins', 'nassau', 'wolf'];
+// The games a round can keep a tally for. A match gets a value of its own only
+// between sides (FAIR-79).
+export const tallyGames = (enabled, sided = false) => [...(sided ? ['match_play'] : []), ...TALLY_GAMES].filter((g) => enabled.includes(g));
 export const MAX_VALUE = 1000;
 
 export const TALLY_RULES = {
@@ -20,14 +23,22 @@ export const TALLY_RULES = {
   wolf: 'Wolf: the value times each player\'s points, measured against the group average so the tally balances.',
 };
 
+// The same for a round with sides. kind: '2v2' or '1v2'.
+const SIDE_RULES = {
+  match_play: 'Match: ', nassau: 'Nassau: front, back and overall are each a match of their own, and nine holes are one match. ',
+  '2v2': 'Each golfer on the side that wins gets the value, each on the other side gives it. A halved match pays nobody. Each press counts as one more.',
+  '1v2': 'The one alone plays each of the two for the value, so wins or loses it twice. A halved match pays nobody. Each press counts as one more.',
+};
+const ruleFor = (g, partners) => (partners && (g === 'match_play' || g === 'nassau') ? SIDE_RULES[g] + SIDE_RULES[partners.kind] : TALLY_RULES[g]);
+
 // Checks a values object from the scorer or organizer. Returns
 // { ok: true, values } with only real, non-zero numbers, or { ok: false, error }.
 // enabledGames limits the keys to games this round plays.
-export function cleanValues(input, enabledGames = TALLY_GAMES) {
+export function cleanValues(input, enabledGames = TALLY_GAMES, sided = false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { ok: false, error: 'values must be an object' };
   }
-  const allowed = new Set(TALLY_GAMES.filter((g) => enabledGames.includes(g)));
+  const allowed = new Set(tallyGames(enabledGames, sided));
   const out = {};
   for (const [k, v] of Object.entries(input)) {
     if (!allowed.has(k)) return { ok: false, error: `${k} isn't a tally game in this round` };
@@ -88,6 +99,19 @@ function segment(rows, amount, out) {
   }
 }
 
+// A match between sides: the side that is ahead takes the value, and the one
+// alone plays both of the others for it. Presses the same. Zero in total.
+function sidesMoney(partners, game, amount, pressAmount, out) {
+  for (const m of partners.matches) {
+    const first = m.over ? m.winner : m.up > 0 ? 0 : m.up < 0 ? 1 : null;
+    if (m.game !== game || first == null) continue;
+    const win = partners.sides[first].ids, lose = partners.sides[1 - first].ids;
+    const each = m.press ? pressAmount : amount;
+    for (const id of win) out[id] += each * (win.length === 1 ? lose.length : 1);
+    for (const id of lose) out[id] -= each * (lose.length === 1 ? win.length : 1);
+  }
+}
+
 // Per-game balances in hundredths: { game: { team_id: amount } }.
 // results is computeGameResults output; teams is [{ id }].
 export function moneyByGame(results, values, teams, multipliers = {}) {
@@ -110,7 +134,17 @@ export function moneyByGame(results, values, teams, multipliers = {}) {
     byGame[g] = balanceToZero(m);
   }
 
-  {
+  // Somebody taken off the round still wins and loses with their side.
+  const sides = results.partners;
+  for (const g of sides ? ['match_play', 'nassau'] : []) {
+    const v = hundredths(values?.[g]);
+    if (!v || !sides.matches.some((m) => m.game === g)) continue;
+    const m = { ...zero(), ...Object.fromEntries(sides.gone.map((x) => [x.id, 0])) };
+    sidesMoney(sides, g, Math.round(v * (Number(multipliers?.[g]) > 1 ? Number(multipliers[g]) : 1)), v, m);
+    byGame[g] = m;
+  }
+
+  if (!sides) {
     const v = hundredths(values?.nassau);
     const ns = results.nassau;
     if (v && ns) {
@@ -169,9 +203,11 @@ export function settle(balances) {
 // betConfig: parsed bet_config_json. teams: [{ id, team_name }].
 export function buildTally(results, betConfig, teams) {
   const values = betConfig?.values && typeof betConfig.values === 'object' ? betConfig.values : {};
-  const set = TALLY_GAMES.filter((g) => Number(values[g]) > 0);
+  const sides = results?.partners;
+  const set = (sides ? ['match_play', ...TALLY_GAMES] : TALLY_GAMES).filter((g) => Number(values[g]) > 0);
   if (!set.length || !teams || teams.length < 2) return null;
   const byGame = moneyByGame(results, values, teams, betConfig?.multipliers || {});
+  if (sides?.gone.length) teams = [...teams, ...sides.gone];
   const total = Object.fromEntries(teams.map((t) => [t.id, 0]));
   for (const g of Object.keys(byGame)) {
     for (const [id, a] of Object.entries(byGame[g])) total[id] += a;
@@ -180,7 +216,7 @@ export function buildTally(results, betConfig, teams) {
   return {
     unit: unitLabel(betConfig?.unit),
     values: Object.fromEntries(set.map((g) => [g, Number(values[g])])),
-    rules: set.map((g) => TALLY_RULES[g]),
+    rules: set.map((g) => ruleFor(g, sides)),
     balances: teams.map((t) => ({
       team_id: t.id, team_name: t.team_name, amount: total[t.id],
       by_game: Object.fromEntries(Object.keys(byGame).map((g) => [g, byGame[g][t.id] || 0])),

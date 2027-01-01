@@ -142,6 +142,13 @@ Check: on a made-up paid group with one round, pick Free: the question names the
 
 **Undo:** first look for groups in their 30 days: `SELECT slug, free_since FROM organizations WHERE group_plan = 'group_free' AND free_since IS NOT NULL`. Set each of them back to a paid plan, or wait: the code from before would delete their old rounds within the hour. Then `git revert` the commit, push, and deploy `fairways-ops` again. Leave the column.
 
+### Partner matches (FL-79): release and undo
+No migration, no setting, no package, no cost. Goes after the scoring release and the launch fixes above (FL-102, FL-106, FL-115). Rounds without sides score as before.
+
+Release the files as one new commit on main, never the test branch's own history: that holds throwaway commits and, in some of them, a stray link named `node_modules`. Check first with `git ls-tree $REL node_modules`, which must print nothing. `.gitignore` keeps such a link out now.
+
+**Undo:** `git revert --no-edit $REL && git push origin main`, `REL` being the release's commit on main. If partners who switch are on main too, that commit comes off first. No score is lost. A round that had sides then reads as each golfer for themselves, most holes won. The launch fixes (FL-102, FL-106, FL-115) can't come off while this is on: those reverts stop with conflicts, so this comes off first.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|

@@ -280,7 +280,8 @@ export function teamScoreFromPlayers(strokes, count) {
 //   pars: {1:4,...}, parsConfirmed, hcpIndex: {1:7,...},
 //   games: [...], scoringMode, teamSize, useHandicaps,
 //   startType: 'standard'|'shotgun'|'tee_times', firstTeeTime,
-//   roster: [{ team_name, players, handicap_strokes }]
+//   roster: [{ team_name, players, handicap_strokes }],
+//   between: three or four golfers play as two sides (FAIR-79)
 // }
 // Returns { errors: [{ step, message }], warnings: [{ step, message }] }.
 // Errors block launch. Warnings need a look but are allowed.
@@ -293,6 +294,7 @@ export function validateSetup(input = {}) {
   const holes = Number(input.holes) === 9 ? 9 : 18;
   const games = Array.isArray(input.games) ? input.games : [];
   const roster = Array.isArray(input.roster) ? input.roster : [];
+  const between = !!input.between;
   const sides = roster.length;
   const teamSize = Number(input.teamSize) || 1;
 
@@ -344,7 +346,7 @@ export function validateSetup(input = {}) {
     }
     if (sides < rule.min) err('roster', `${title} needs at least ${rule.min} ${sideWord} to score. You have ${sides}.`);
     else if (rule.max && sides > rule.max) warn('roster', `${title} is usually played with up to ${rule.max} ${sideWord}. You have ${sides}, which still scores.`);
-    else if (rule.ideal && sides !== rule.ideal) warn('roster', `${title} is usually played with ${rule.ideal} ${sideWord}. You have ${sides}, which still scores.`);
+    else if (rule.ideal && sides !== rule.ideal && !(between && ['match_play', 'nassau'].includes(g))) warn('roster', `${title} is usually played with ${rule.ideal} ${sideWord}. You have ${sides}, which still scores.`);
   }
 
   // Roster

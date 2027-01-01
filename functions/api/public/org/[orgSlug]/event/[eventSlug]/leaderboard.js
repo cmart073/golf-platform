@@ -8,6 +8,7 @@ import { buildHighlights } from '../../../../../../_highlights.js';
 import { boardHoleStats } from '../../../../../../_hole_stats.js';
 import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
+import { sideWords } from '../../../../../../_partners.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
 import { freeStatus, expiredReply, goneOrNotFound, maybeSweep } from '../../../../../../_free_retention.js';
 import { cachedGet } from '../../../../../../_edge_cache.js';
@@ -44,7 +45,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
   ).bind(...teamIds).all();
 
   // One way to work the round out, for every screen (functions/_round_results.js).
-  const round = roundResults(await loadRound(db, event, { teams, scores: allScores, eventHoles }));
+  const round = roundResults({ ...await loadRound(db, event, { teams, scores: allScores, eventHoles }), nameOf: (x) => applyName(names, x) });
   const game_results = round.results;
 
   // Net scoring: on when the organizer turned handicaps on and at least one
@@ -169,6 +170,16 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
       a.main_up = a.main_points - b.main_points; b.main_up = -a.main_up || 0;
     }
     leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.main_points - a.main_points);
+  }
+  // A match between sides (FAIR-79): partners share a place, the words say how
+  // their side stands, and when it's level partners still stand together.
+  const between = game_results.partners?.matches.find((m) => m.key === (main === 'match_play' ? 'match' : main === 'nassau' ? 'overall' : ''));
+  if (between) {
+    const sideOf = (row) => game_results.partners.sides.findIndex((s) => s.ids.includes(row.id));
+    leaderboard.forEach(row => { const side = sideOf(row); if (side >= 0) { row.side = side; row.side_text = sideWords(between, side); } });
+    const won = main === 'match_play' ? 'mp_points' : 'main_points';
+    // Somebody who never came has no place, so not between two who share one.
+    leaderboard.sort((a, b) => b[won] - a[won] || (b.holes_completed > 0) - (a.holes_completed > 0) || (a.side ?? 2) - (b.side ?? 2));
   }
   const rankBy = main === 'strokes' ? (useNet ? 'net' : 'gross') : main;
 
