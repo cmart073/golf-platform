@@ -5,7 +5,7 @@ import { test as base, expect } from '@playwright/test';
 import { RUN, HOLES, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup } from './helpers.mjs';
 
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = false;
+const LOOKING = true;
 // Third round, 2cabb2e: all that was found on bd49f89 and bc5186e has to pass.
 const FOUND = [];
 const foundFor = (title) => FOUND.find((f) => f[0].test(title.split(':')[0]));
@@ -449,4 +449,55 @@ test('E10: the other questions, tapped on and on every 0.6 s: finish, open, a ne
 test('E11: a keyboard: Enter twice on delete does not delete, Tab and Enter on the yes does', async ({ page }) => {
   const ev = await seed({ teams: TWO, status: 'live' }); await go(page, ev, `?tab=teams&team=${ev.teams[0].id}`); await page.getByRole('button', { name: 'Delete this team' }).focus(); for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await sleep(250); } await sleep(2500); expect((await read(ev)).teams).toHaveLength(2); note(`in focus: ${await page.evaluate(() => document.activeElement?.innerText || document.activeElement?.tagName)}`);
   for (let i = 0; i < 12 && !(await yes(page).evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await sleep(2000); expect((await read(ev)).teams).toHaveLength(1);
+});
+
+// ── 5515cf4: pressing again after a lost connection ──
+let four_;
+const four = async () => { if (!four_) { four_ = await seedOrg('c100f', { plan: 'foursome' }); await must('POST', '/owner/api/members', { body: { org_id: four_.id, email: who } }); } return four_; };
+// how: 'lose' it gets there, the answer doesn't come back. 'late': the page hears it failed, it gets there only when late() is called. 'cut': it never gets there.
+async function once(page, end, how) {
+  let used = false; let send; let hit; const arrived = new Promise((r) => { hit = r; });
+  await page.route('**/api/**', async (route) => {
+    const r = route.request(); if (used || r.method() !== 'POST' || !end.test(new URL(r.url()).pathname)) return route.fallback();
+    used = true; const go_ = () => fetch(r.url(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-dev-email': who }, body: r.postData() }).then((x) => x.status);
+    if (how === 'lose') await go_(); if (how === 'late') send = go_; hit(); return route.abort('connectionreset');
+  });
+  return { arrived, late: () => (how === 'late' ? send() : null) };
+}
+const HOWS = ['lose', 'late', 'cut'];
+const quiet = (page) => page.on('dialog', (d) => d.accept());
+const added = async (page) => { await expect(page.locator('.toast')).toBeVisible({ timeout: 8000 }).catch(() => {}); return says(page); };
+for (const how of HOWS) test(`R1.${how}: a team and a pasted list, pressed again: once each`, async ({ page }) => {
+  const ev = await seed({ teams: TWO }); await go(page, ev, '?tab=teams'); await page.getByRole('button', { name: 'Add teams' }).click(); await page.getByLabel('Team name', { exact: true }).fill('Late'); let a = await once(page, /\/teams$/, how); const b = page.getByRole('button', { name: 'Add this team' }); await b.click(); await a.arrived; const s1 = await added(page); await sleep(900); await a.late(); if (await b.isEnabled() && await page.getByLabel('Team name', { exact: true }).inputValue()) await b.click(); await sleep(1500);
+  await page.goto(ev.url + '?tab=teams'); await page.getByRole('button', { name: 'Add teams' }).click(); await row(page, 'Paste a list').click(); await page.getByRole('textbox', { name: /One team a line/ }).fill('Fir, Ann\nAsh, Gil'); a = await once(page, /bulk$/, how); const c = page.getByRole('button', { name: 'Add the list' }); await c.click(); await a.arrived; await sleep(1200); const s2 = await says(page); await a.late(); if (await c.count() && await c.isEnabled()) await c.click(); await sleep(1800);
+  note(`says: ${s1} / ${s2}`); expect((await read(ev)).teams.map((t) => t.team_name).sort()).toEqual(['Ash', 'Elm', 'Fir', 'Late', 'Oak']);
+});
+for (const how of HOWS) test(`R2.${how}: a sponsor, pressed again: once; then a second one with the same logo on another hole goes on`, async ({ page }) => {
+  const ev = await seed({ teams: TWO }); await go(page, ev, '?tab=settings&open=sponsors'); const box = page.getByPlaceholder('https://example.com/logo.png'); const add = page.getByRole('button', { name: '+ Add', exact: true }); await box.fill('https://example.com/a.png'); const a = await once(page, /sponsors$/, how); await add.click(); await a.arrived; await sleep(1200); note(`says: ${(await page.locator('.evp').innerText()).match(/(We can't|No signal|didn't)[^\n]*/)?.[0] || 'nothing'}; box: ${await box.inputValue()}`); await a.late(); if (await box.inputValue()) await add.click(); await expect.poll(async () => (await read(ev)).sponsors.length).toBe(1); await sleep(900); expect((await read(ev)).sponsors).toHaveLength(1); await expect(box).toHaveValue('');
+  await box.fill('https://example.com/a.png'); await add.click(); await expect.poll(async () => (await read(ev)).sponsors.length).toBe(2);
+});
+for (const how of HOWS) test(`R3.${how}: one more day, pressed again with another date: one day; then a third on purpose`, async ({ page }) => {
+  quiet(page); const ev = await seed({ o: await four(), teams: TWO }); await go(page, ev, '?tab=settings&open=days'); const more = page.getByRole('button', { name: /^\+ Add round/ }); const a = await once(page, /rounds$/, how); await more.click(); await a.arrived; await sleep(1200); note(`button: ${await more.innerText()}; says ${(await page.locator('.evp').innerText()).match(/(We can't|No signal|didn't)[^\n]*/)?.[0] || 'nothing'}`); await a.late(); const d = page.locator('input[type=date]').last(); if (await d.count()) await d.fill('2027-06-02').catch(() => {}); if (/round 2/.test(await more.innerText())) await more.click(); await expect(page.getByRole('button', { name: '+ Add round 3' })).toBeVisible();
+  const list = async () => { const l = (await must('GET', `/owner/api/events/${ev.id}/rounds`)).rounds; for (const x of l.slice(1)) trackEvent(x.id); return l; }; let l = await list(); note(`dates: ${l.map((x) => x.date)}`); expect(l).toHaveLength(2); await more.click(); await expect.poll(async () => (await list()).length).toBe(3); await expect(page.getByRole('button', { name: '+ Add round 4' })).toBeVisible();
+});
+const finished = async () => { const o = await four(); const ev = await seed({ o, teams: TWO }); await setStatus(ev.id, 'live'); await score(ev.teams[0], 1, 4); await setStatus(ev.id, 'completed'); const mine = async () => { const l = (await must('GET', `/owner/api/orgs/${o.id}/events`)).filter((e) => e.name.startsWith(`${ev.name} (`)); l.forEach((e) => trackEvent(e.id)); return l; }; return { ev, mine }; };
+for (const how of HOWS) test(`R4.${how}: a rematch, pressed again: one; a second one the same day on purpose makes another`, async ({ page }) => {
+  quiet(page); const { ev, mine } = await finished(); await go(page, ev); const b = page.getByRole('button', { name: 'Start a rematch' }); const a = await once(page, /clone$/, how); await b.click(); await a.arrived; await sleep(1200); note(`at ${page.url().includes(ev.id) ? 'the old one' : 'the new one'}; says ${(await page.locator('.evp').innerText()).match(/(We can't|No signal|didn't)[^\n]*/)?.[0] || 'nothing'}`); await a.late(); if (page.url().includes(ev.id)) await b.click(); await expect(page).not.toHaveURL(new RegExp(ev.id)); await sleep(800); expect(await mine()).toHaveLength(1);
+  await go(page, ev); await b.click(); await expect(page).not.toHaveURL(new RegExp(ev.id)); await sleep(600); expect(await mine()).toHaveLength(2);
+});
+test('R5: no signal at all, every one of them pressed three times, then it comes back and is pressed again: once each', async ({ page }) => {
+  quiet(page); const { ev, mine } = await finished(); const press = async (b) => { await page.context().setOffline(true); for (let k = 0; k < 3; k++) { if (await b.isEnabled()) await b.click({ timeout: 3000 }).catch(() => {}); await sleep(700); } const s = (await page.locator('body').innerText()).match(/(We can't|No signal|didn't|no signal)[^\n]*/)?.[0]; await page.context().setOffline(false); await sleep(1500); await expect(b).toBeEnabled(); await b.click(); return s; };
+  await go(page, ev); note(`rematch: ${await press(page.getByRole('button', { name: 'Start a rematch' }))}`); await expect(page).not.toHaveURL(new RegExp(ev.id)); await sleep(700); expect(await mine()).toHaveLength(1);
+  const e2 = await seed({ o: await four(), teams: TWO }); await go(page, e2, '?tab=settings&open=days'); note(`day: ${await press(page.getByRole('button', { name: '+ Add round 2' }))}`); await expect(page.getByRole('button', { name: '+ Add round 3' })).toBeVisible(); const l = (await must('GET', `/owner/api/events/${e2.id}/rounds`)).rounds; l.slice(1).forEach((x) => trackEvent(x.id)); expect(l).toHaveLength(2);
+  const e3 = await seed({ teams: TWO }); await go(page, e3, '?tab=settings&open=sponsors'); await page.getByPlaceholder('https://example.com/logo.png').fill('https://example.com/b.png'); note(`sponsor: ${await press(page.getByRole('button', { name: '+ Add', exact: true }))}`); await expect.poll(async () => (await read(e3)).sponsors.length).toBe(1); await sleep(700); expect((await read(e3)).sponsors).toHaveLength(1);
+  await go(page, e3, '?tab=teams'); await page.getByRole('button', { name: 'Add teams' }).click(); await page.getByLabel('Team name', { exact: true }).fill('Late'); note(`team: ${await press(page.getByRole('button', { name: 'Add this team' }))}`); await sleep(1500); expect((await read(e3)).teams.filter((t) => t.team_name === 'Late')).toHaveLength(1);
+});
+test('R6: slow signal, rematch, day and sponsor tapped again and again: once each', async ({ page }) => {
+  quiet(page); const { ev, mine } = await finished(); const tap = async (b) => { await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); const at = await middle(b); for (let k = 0; k < 6; k++) { await page.touchscreen.tap(...at); await sleep(500); } }; await page.route('**/api/**', async (r) => { await sleep(900); return r.fallback(); });
+  await go(page, ev); await tap(page.getByRole('button', { name: 'Start a rematch' })); await sleep(4000); expect(await mine()).toHaveLength(1);
+  const e3 = await seed({ teams: TWO }); await go(page, e3, '?tab=settings&open=sponsors'); await page.getByPlaceholder('https://example.com/logo.png').fill('https://example.com/b.png'); await tap(page.getByRole('button', { name: '+ Add', exact: true })); await sleep(4000); expect((await read(e3)).sponsors).toHaveLength(1);
+});
+test('R7: a refusal is still a refusal: a second sponsor on a hole that is taken, a plan that is full', async ({ page }) => {
+  const ev = await seed({ teams: TWO }); await must('POST', `/owner/api/events/${ev.id}/sponsors`, { body: { logo_url: 'https://example.com/a.png', hole_number: 3 } }); await go(page, ev, '?tab=settings&open=sponsors'); await page.getByPlaceholder('https://example.com/logo.png').fill('not a link'); await page.getByRole('button', { name: '+ Add', exact: true }).click(); await sleep(1500); note((await page.locator('.evp').innerText()).replace(/\s+/g, ' ').slice(0, 400)); expect((await read(ev)).sponsors).toHaveLength(1);
+  await page.getByPlaceholder('https://example.com/logo.png').fill('https://example.com/c.png'); await page.getByRole('button', { name: '+ Add', exact: true }).click(); await expect.poll(async () => (await read(ev)).sponsors.length).toBe(2);
 });

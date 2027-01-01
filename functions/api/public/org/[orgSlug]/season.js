@@ -1,12 +1,12 @@
 // Public season standings for a group: /api/public/org/:orgSlug/season?season=<id|all>
 // Only answers when the organizer has turned season tracking on.
 import {
-  loadCompletedRounds, seasonView, parseAliases, describeRule, planFor, countsIn, isLeague, entryPlayers,
+  loadCompletedRounds, seasonView, parseAliases, describeRule, planFor, countsIn, isLeague,
 } from '../../../../_season.js';
 import { orgLeagueIds } from '../../../../_leagues.js';
 import { seasonHoleStats } from '../../../../_hole_stats.js';
 import { replyWith } from '../../../../_shared.js';
-import { shortenSeasonView, shortName } from '../../../../_names.js';
+import { shortenSeasonView } from '../../../../_names.js';
 import { freeStatus, wasRemoved, holdUntil } from '../../../../_free_retention.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=30' });
@@ -66,22 +66,6 @@ export async function onRequestGet(context) {
     : view.standings.map(p => ({ ...p, rivals: [], partners: [], locked: true }));
   const playerCount = view.standings.length;
 
-  // FL-101: an empty table shows who will be on it. Only names already on a
-  // public leaderboard: a round that has started and isn't hidden.
-  let waiting = [];
-  if (!standings.length) {
-    const on = await db.prepare(
-      "SELECT id, name_display FROM events WHERE org_id = ? AND status != 'draft' AND leaderboard_visible = 1 ORDER BY created_at DESC LIMIT 1"
-    ).bind(org.id).first();
-    let gone = false;
-    if (on && org.group_plan === 'group_free') { const st = await freeStatus(db, { id: on.id, org_id: org.id }).catch(() => null); gone = !!(st?.free && st.expired); }
-    if (on && !gone) {
-      const { results: teams } = await db.prepare('SELECT team_name, players_json FROM teams WHERE event_id = ? ORDER BY team_name').bind(on.id).all();
-      const all = new Map((teams || []).flatMap((t) => entryPlayers(t, parseAliases(org.player_aliases_json))).map((p) => [p.key, p.name]));
-      waiting = [...all.values()].slice(0, 40).map((x) => (org.group_plan === 'group_free' || on.name_display === 'short' ? shortName(x) : x));
-    }
-  }
-
   // Course stats (FL-33): paid groups only, from the rounds this season counts.
   let course_stats = null;
   if (plan.extras) {
@@ -105,7 +89,6 @@ export async function onRequestGet(context) {
       ? { id: season.id, name: season.name, starts_on: season.starts_on, ends_on: season.ends_on, rule: describeRule(season), best_rounds: season.best_rounds, ...(isLeague(season) ? { league: true } : {}) }
       : { id: 'all', name: 'All time', rule: describeRule({}) },
     standings,
-    waiting,
     rounds: view.rounds,
     ...(plan.extras ? { course_stats: course_stats || [] } : { course_stats_locked: true }),
   });

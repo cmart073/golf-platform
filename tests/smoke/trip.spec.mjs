@@ -154,8 +154,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await siteHeader(phone2, 'CF-Connecting-IP', testIp());
   await phone2.goto('/login');
   await phone2.getByPlaceholder('maple-birdie-river-47').fill(code);
-  await phone2.getByRole('button', { name: 'Find my rounds' }).click();
-  await phone2.getByRole('link', { name: 'Keep scoring' }).click();
+  await phone2.getByRole('button', { name: 'Go to my round' }).click();
   await expect(onHole(phone2, 1)).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
   await expect(phone2.locator('.ms-group-code strong')).toHaveText(code);

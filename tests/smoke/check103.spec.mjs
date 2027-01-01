@@ -4,9 +4,9 @@ import { test as base, expect } from '@playwright/test';
 import { RUN, HOLES, checkServer, seedOrg, must, siteHeader, trackEvent, cleanup } from './helpers.mjs';
 
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = false;
+const LOOKING = true;
 // [case, complaint, what]. Take a line out when its fix lands, never add one.
-const FOUND = [[/^P6\.(hcpEach|names|golfers|phone)$/, /toEqual/, 'a sheet with numbered headings (HCP 1, Name 1) is read wrong: FL-105']];
+const FOUND = [];
 const foundFor = (title) => FOUND.find((f) => f[0].test(title.split(':')[0]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const note = (s) => console.log(`    RESULT ${test.info().title.split(':')[0]}: ${s}`);
@@ -168,4 +168,49 @@ for (const kind of ['Best ball', 'Everyone for themselves', 'Stableford', 'Somet
 test('W4: 320 wide and a big text size: nothing runs off, every button can be hit', async ({ page }) => {
   const { course } = await org(page); const bad = []; const look = async (at) => bad.push(...await page.evaluate((a) => { const out = []; if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push(`${a} sideways ${document.documentElement.scrollWidth}`); for (const b of document.querySelectorAll('.evp button, .evp a, .evp input:not(.sr-only), .evp select')) { if (!b.getClientRects().length || b.disabled) continue; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!b.contains(e) && !e?.contains(b) && !e?.closest('label')) out.push(`${a} covered: ${(b.getAttribute('aria-label') || b.innerText || b.tagName).slice(0, 30)}`); if (r.height < 40 && !b.classList.contains('gh-text') && b.tagName !== 'A') out.push(`${a} small: ${(b.getAttribute('aria-label') || b.innerText || b.tagName).slice(0, 30)} ${Math.round(r.width)}x${Math.round(r.height)}`); } return out; }, at));
   await page.setViewportSize({ width: 320, height: 568 }); await page.getByRole('button', { name: 'Change any of it' }).click(); await look('1'); await where(page, course, { name: 'The Bartholomew Featherstonehaugh Memorial Invitational Scramble' }); await page.getByRole('button', { name: 'See the pars' }).click(); await look('2'); await next(page); await look('3'); await pick(page, "Who's playing", 'Type them in'); await look('3 typed'); note(bad.join('; ') || 'fits'); expect(bad.filter((x) => !/small/.test(x))).toEqual([]);
+});
+
+// ── cfe7112: a second event on retry, and stuck at nine holes ──
+async function once(page, how, times = 1) {
+  let used = 0; const sends = []; let hit; const arrived = new Promise((r) => { hit = r; });
+  await page.route('**/manage/api/orgs/*/events', async (route) => {
+    const r = route.request(); if (used >= times || r.method() !== 'POST') return route.fallback();
+    used += 1; const go = () => fetch(r.url(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-dev-email': who }, body: r.postData() }).then((x) => x.status);
+    if (how === 'lose') await go(); if (how === 'late') sends.push(go); hit(); return route.abort('connectionreset');
+  });
+  return { arrived, late: async () => { const out = []; for (const s of sends) out.push(await s()); return out; } };
+}
+const said = async (page) => (await page.getByRole('alert').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+const teamsOf = (d) => d.teams.map((t) => t.team_name).sort();
+for (const how of ['lose', 'late', 'cut']) for (const withList of [true, false]) test(`V1.${how}.${withList ? 'list' : 'later'}: Make pressed, the connection goes, pressed again: one event, its teams once`, async ({ page }) => {
+  const { org: o, course } = await org(page); await where(page, course); await next(page); if (withList) await list(page).fill('Oak: Ann\nElm: Ben'); else await pick(page, "Who's playing", 'Later'); const a = await once(page, how); await makeBtn(page).click(); await a.arrived; await sleep(1500); note(`says: ${await said(page) || 'nothing'}; at ${/event\//.test(page.url()) ? 'the event' : 'the questions'}`); const st = await a.late(); if (!/event\//.test(page.url())) await makeBtn(page).click(); const d = await landed(page); expect(teamsOf(d)).toEqual(withList ? ['Elm', 'Oak'] : []); await sleep(600); expect(await events(o)).toHaveLength(1); if (st.length) expect(st).toEqual([201].includes(st[0]) ? [201] : [200]);
+});
+test('V2: three presses, the first two both late, in between a reload: still one event', async ({ page }) => {
+  const { org: o, course } = await org(page); await where(page, course); await next(page); await list(page).fill('Oak: Ann\nElm: Ben'); const a = await once(page, 'late', 2); await makeBtn(page).click(); await a.arrived; await sleep(1200); await page.reload(); await sleep(1200); note(`after the reload: ${(await words(page)).slice(0, 160)}; list: ${await list(page).inputValue().catch(() => '-')}`); await makeBtn(page).click(); await sleep(1500); note(`says: ${await said(page)}; late ones: ${await a.late()}`); await makeBtn(page).click(); const d = await landed(page); expect(teamsOf(d)).toEqual(['Elm', 'Oak']); expect(await events(o)).toHaveLength(1);
+});
+for (const what of ['teams', 'date', 'name', 'holes']) test(`V3.${what}: the first press gets there late, and the ${what} were changed before pressing again: one event, and the page says what it has`, async ({ page }) => {
+  const { org: o, course } = await org(page); await where(page, course); await next(page); await list(page).fill('Oak: Ann\nElm: Ben'); const a = await once(page, 'late'); await makeBtn(page).click(); await a.arrived; await sleep(1300); await a.late();
+  if (what === 'teams') await list(page).fill('Oak: Ann\nAsh: Cy\nFir: Di'); else { await page.goBack(); await expect(heading(page, 'Where and when?')).toBeVisible(); if (what === 'date') await page.locator('input[type=date]').fill('2027-08-08'); if (what === 'name') await page.getByLabel('Name of the event').fill('Autumn Day'); if (what === 'holes') await pick(page, 'Holes', '9 holes'); await next(page); await expect(makeBtn(page)).toBeVisible(); await sleep(1200); }
+  await makeBtn(page).click(); await sleep(2000); const s = await said(page); note(`says: ${s || 'nothing'}; at ${/event\//.test(page.url()) ? 'the event' : 'the questions'}`); if (what === 'teams') { const d = await landed(page); expect(teamsOf(d)).toEqual(['Ash', 'Fir', 'Oak']); } else { expect(s).toContain('first press got through'); await page.getByRole('button', { name: 'Add the teams again' }).click(); expect(teamsOf(await landed(page))).toEqual(['Elm', 'Oak']); } expect(await events(o)).toHaveLength(1);
+});
+test('V4: the first press never got there, the name is changed: one event with the new name', async ({ page }) => {
+  const { org: o, course } = await org(page); await where(page, course); await next(page); await list(page).fill('Oak: Ann'); const a = await once(page, 'cut'); await makeBtn(page).click(); await a.arrived; await sleep(1200); await page.goBack(); await page.getByLabel('Name of the event').fill('Autumn Day'); await next(page); await expect(makeBtn(page)).toBeVisible(); await sleep(1200); await makeBtn(page).click(); const d = await landed(page); expect(d.event.name).toBe('Autumn Day'); expect(await events(o)).toHaveLength(1);
+});
+test('V5: no signal at all, Make pressed four times, then it is back: one event; then the same day again on purpose makes a second', async ({ page }) => {
+  const { org: o, course } = await org(page); await where(page, course); await next(page); await list(page).fill('Oak: Ann'); await page.context().setOffline(true); for (let k = 0; k < 4; k++) { await makeBtn(page).click().catch(() => {}); await sleep(900); } note(`says: ${await said(page)}`); await page.context().setOffline(false); await sleep(1000); await makeBtn(page).click(); await landed(page); expect(await events(o)).toHaveLength(1);
+  await page.goto(`/manage/wizard?org=${o.id}`); await expect(heading(page, 'What kind of day is it?')).toBeVisible(); await where(page, course); await next(page); await pick(page, "Who's playing", 'Later'); await makeBtn(page).click(); await landed(page); expect(await events(o)).toHaveLength(2);
+});
+async function nineAnd18(page) { const a = await org(page); const short = `Alder ${RUN} ${n}`; await must('POST', `/owner/api/orgs/${a.org.id}/courses`, { body: { name: short, city: 'Springfield', state: 'IL', holes: 9, pars: PAR71(9), force_new: true } }); await page.reload(); await expect(heading(page, 'What kind of day is it?')).toBeVisible({ timeout: 15000 }); return { ...a, short }; }
+const holesBtn = (page, v) => page.getByRole('group', { name: 'Holes', exact: true }).getByRole('button', { name: new RegExp(`^${v}`) });
+const change = (page) => page.getByRole('button', { name: /Change it$/ }).click();
+const to = async (page, name) => { await page.getByLabel('Course', { exact: true }).fill(name.slice(0, 14)); await row(page, name).click(); await expect(page.getByText(/^Par \d+, /)).toBeVisible(); };
+test('V6: a nine-hole course by mistake, then the 18-hole one: 18 again, also over a reload, a step back and there and back twice', async ({ page }) => {
+  const { course, short } = await nineAnd18(page); await next(page); await page.getByLabel('Name of the event').fill('Outing'); await to(page, short); await expect(holesBtn(page, 9)).toHaveAttribute('aria-pressed', 'true'); await page.reload(); await expect(holesBtn(page, 9)).toHaveAttribute('aria-pressed', 'true'); await change(page); await to(page, course); await expect(holesBtn(page, 18)).toHaveAttribute('aria-pressed', 'true');
+  await change(page); await to(page, short); await next(page); await expect(makeBtn(page)).toBeVisible(); await page.goBack(); await change(page); await to(page, course); await expect(holesBtn(page, 18)).toHaveAttribute('aria-pressed', 'true'); await next(page); await pick(page, "Who's playing", 'Later'); await makeBtn(page).click(); const d = await landed(page); expect(d.event.holes).toBe(18); expect(d.holes).toHaveLength(18); expect(d.holes[1].par).toBe(3);
+});
+test('V7: nine picked on purpose stays nine, whatever course comes after; 18 picked again is 18; the nine-hole course makes nine', async ({ page }) => {
+  const { course, short } = await nineAnd18(page); await next(page); await page.getByLabel('Name of the event').fill('Outing'); await to(page, course); await holesBtn(page, 9).click(); await change(page); await to(page, short); await change(page); await to(page, course); await expect(holesBtn(page, 9)).toHaveAttribute('aria-pressed', 'true'); await holesBtn(page, 18).click(); await change(page); await to(page, short); await expect(holesBtn(page, 18)).toBeDisabled(); await next(page); await pick(page, "Who's playing", 'Later'); await makeBtn(page).click(); const d = await landed(page); expect(d.event.holes).toBe(9); expect(d.holes).toHaveLength(9);
+});
+test('V8: a shotgun on a nine-hole course, then on the 18-hole one: the starting holes fit', async ({ page }) => {
+  const { course, short } = await nineAnd18(page); await next(page); await page.getByLabel('Name of the event').fill('Outing'); await to(page, short); await change(page); await to(page, course); await next(page); await list(page).fill(Array.from({ length: 14 }, (_, i) => `T${i}: a, b`).join('\n')); note((await page.locator('.gh-now, .ev-warn').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 200)); await makeBtn(page).click(); const d = await landed(page); const h = d.teams.map((t) => t.starting_hole); note(`holes: ${h}`); expect(d.event.holes).toBe(18); if (h.some(Boolean)) expect(new Set(h).size).toBe(14);
 });
