@@ -15,6 +15,8 @@ import Outings from './pages/Outings.jsx';
 import Book from './pages/Book.jsx';
 import SeasonStandings from './pages/SeasonStandings';
 import Login from './pages/Login';
+import GroupHome from './pages/GroupHome';
+import GroupStart, { GroupFirst } from './pages/GroupStart';
 import ResultsRecap from './pages/ResultsRecap';
 import RosterFill from './pages/RosterFill';
 import EmbedLeaderboard from './pages/EmbedLeaderboard';
@@ -76,12 +78,15 @@ export default function App({ missing = false }) {
         {/* The customer area (FL-91). The owner area is an app of its own: src/owner */}
         {areaRoutes(<ManageHome />)}
 
-        {/* Log in: Free groups by code or saved round; organizers go on to the customer area */}
+        {/* The way in: groups by code or saved round; organizers go on to the customer area */}
         <Route path="/login" element={<><PublicBar home /><Login /></>} />
 
         {/* Public routes — clean public nav */}
         <Route path="/score/:accessToken" element={<><PublicBar /><ScoreEntry /></>} />
         <Route path="/match/:scorerToken" element={<><PublicBar /><MatchScorer /></>} />
+        <Route path="/group/new" element={<><PublicBar /><GroupFirst /></>} />
+        <Route path="/group/:token" element={<><PublicBar /><GroupHome /></>} />
+        <Route path="/group/:token/start" element={<><PublicBar /><GroupStart /></>} />
         <Route path="/roster/:token" element={<><PublicBar /><RosterFill /></>} />
         <Route path="/o/:orgSlug/season" element={<><PublicBar home /><SeasonStandings /></>} />
         <Route path="/o/:orgSlug/e/:eventSlug/results" element={<><PublicBar home /><ResultsRecap /></>} />

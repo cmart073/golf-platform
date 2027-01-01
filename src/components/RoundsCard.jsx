@@ -1,7 +1,8 @@
 import { AREA } from '../area.js';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { makeOnce } from '../lib/makeOnce.js';
 
 // Rounds of a multi-day event. Shown on every event page so an organizer can
 // turn a one-day event into a 2-, 3- or 4-day event.
@@ -10,6 +11,7 @@ export default function RoundsCard({ eventId, onToast }) {
   const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const memo = useRef({});
 
   const load = useCallback(() => {
     api.getRounds(eventId).then(setData).catch((e) => setError(e.message));
@@ -21,7 +23,8 @@ export default function RoundsCard({ eventId, onToast }) {
     if (!confirm(`Add round ${next}? It copies the games, holes and teams of round 1. Each team gets a new scoring link. Scores do not copy.`)) return;
     setBusy(true); setError('');
     try {
-      const r = await api.addRound(eventId, { date: date || null });
+      const rounds = async () => (await api.getRounds(eventId)).rounds;
+      const r = await makeOnce(memo.current, 'round', { before: rounds, list: rounds, make: () => api.addRound(eventId, { date: date || null }) });
       setDate('');
       load();
       onToast?.(`Round ${r.round_number} added as a draft`);

@@ -24,7 +24,7 @@ export default function ManageHome() {
     <div className="page-shell">
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>Your organizations</h1>
-        {orgs?.length > 0 && <Link to={`${AREA}/wizard`} className="btn btn-primary btn-sm">+ New Event (Wizard)</Link>}
+        {orgs?.length > 0 && <Link to={`${AREA}/wizard`} className="btn btn-primary btn-sm">+ New event</Link>}
       </div>
       {me?.email && (
         <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)', marginBottom: '0.75rem' }}>Signed in as {me.email}</div>
