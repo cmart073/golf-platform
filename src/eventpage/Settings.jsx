@@ -53,7 +53,7 @@ export default function Settings(p) {
   // FAIR-79: who plays with whom, for three or four single golfers.
   const now = readPartners(event, teams);
   const single = teams.every((t) => (t.players || []).length <= 1) && Number(event.team_size || 1) === 1;
-  const sidesRow = (now || (single && canHaveSides(savedGames, teams.length))) && (
+  const sidesRow = (now || (single && canHaveSides(savedGames, teams.length) && !(plan && sidesDenyBody(plan, savedGames)))) && (
     <Row title="Who plays together" note={now ? (now.turns ? 'Partners switch. First: ' : '') + sidesText(now.sides.map((s) => s.map((id) => now.golfers.find((g) => g.id === id).team_name))) : 'Everyone for themselves'} {...row('sides')}>
       <EventSides key={JSON.stringify(now?.turns || now?.sides || null)} maySwitch={!plan || !sidesDenyBody(plan, savedGames, true)} holes={holes.length || event.holes} event={event} teams={teams} games={savedGames} now={now} scoresIn={scoresIn} ask={ask} load={load} showToast={showToast} sure={sure} />
     </Row>

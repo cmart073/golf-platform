@@ -24,7 +24,7 @@ import { fitHoles, pickHoles } from '../newevent/courseHoles.js';
 import { CALM_LONG_MS, List, Row, useCalm } from '../eventpage/ui.jsx';
 import { count, listNames } from '../eventpage/helpers.js';
 import SidesPick from '../components/SidesPick.jsx';
-import { canHaveSides, canSwitch, keepSides, mustPick, NAMES_CHANGED, NASSAU_LINE, pickWords, startWords } from '../lib/sides.js';
+import { canHaveSides, canSwitch, keepSides, mustPick, NAMES_CHANGED, pickWords, startWords } from '../lib/sides.js';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
 import '../eventpage/eventpage.css';
@@ -101,14 +101,13 @@ export default function NewEvent() {
   const who = solo ? 'player' : 'team';
   const { rows, bad } = useMemo(() => rosterRows(data), [data]);
   const roster = useMemo(() => placeStarts(rows, { ...data, first_tee_time: data.start_time }), [rows, data]);
-  // FAIR-79: three or four golfers in a match or a Nassau can play as sides.
+  // FAIR-79: three or four golfers in a match or a Nassau can play as sides, not on Free.
   const golfers = roster.map((r) => r.team_name);
-  const sidesOk = solo && canHaveSides(data.enabled_games, golfers.length);
-  const noSides = sidesOk && sidesDenyBody(plan, data.enabled_games);
-  const sides = sidesOk && !noSides ? keepSides(data.sides, golfers) : null;
+  const sidesOk = solo && canHaveSides(data.enabled_games, golfers.length) && !sidesDenyBody(plan, data.enabled_games);
+  const sides = sidesOk ? keepSides(data.sides, golfers) : null;
   const maySwitch = !sidesDenyBody(plan, data.enabled_games, true);
   const turns = data.switching && maySwitch && canSwitch(data.enabled_games, golfers.length);
-  const unpicked = sidesOk && !noSides && mustPick(data.sides, sides);
+  const unpicked = sidesOk && mustPick(data.sides, sides);
   const heads = countPlayers(roster.map((r) => ({ team_name: r.team_name, players_json: r.players.length ? JSON.stringify(r.players) : null })));
   const checks = useMemo(() => validateSetup({
     name: data.name, slug: slugOf(data.name), date: data.date, today: today(), holes: data.holes,
@@ -290,8 +289,8 @@ export default function NewEvent() {
           </>
         )}
 
-        {step === 3 && sidesOk && (noSides ? <p className="ev-soft">{NASSAU_LINE}</p> : <SidesPick golfers={golfers.map((x) => ({ id: x, name: x }))} sides={data.sides} switching={data.switching} holes={data.holes} maySwitch={maySwitch} onPick={(s, t) => set({ sides: s, switching: !!t })} games={data.enabled_games} />)}
-        {step === 3 && sidesOk && !noSides && data.sides && !sides && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
+        {step === 3 && sidesOk && <SidesPick golfers={golfers.map((x) => ({ id: x, name: x }))} sides={data.sides} switching={data.switching} holes={data.holes} maySwitch={maySwitch} onPick={(s, t) => set({ sides: s, switching: !!t })} games={data.enabled_games} />}
+        {step === 3 && sidesOk && data.sides && !sides && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
 
         {notes.map((m) => <div key={m} className="ev-warn"><p>{m}</p></div>)}
         {showErrors && step !== 2 && errors.length > 0 && <div role="alert">{errors.map((m) => <p key={m} className="ev-err">{m}</p>)}</div>}

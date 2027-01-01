@@ -48,7 +48,6 @@ export const NAMES_CHANGED = 'The names changed, so pick who plays together agai
 export const STROKES_LINE = 'Type the strokes you agreed. We count the full difference from the lowest.';
 export const ALONE_LINE = 'Two balls beat one most days. Agree strokes first.';
 export const SKINS_LINE = 'Skins are each golfer for themselves, not for the side.';
-export const NASSAU_LINE = 'A Nassau between sides comes with Foursome. Match play between sides is free.';
 
 // What the one alone plays for: "Mike plays each of them for 5, so Mike can win
 // or lose 10." '' for two against two, or with no value set. values: the tally's.

@@ -59,9 +59,10 @@ export function rematchAllowed(plan, heldUntil) {
 }
 
 // FAIR-79: which games a plan can play between sides (2 v 2, 1 v 2). A plan that
-// isn't here can play them all. 'switching' is 2 v 2 with partners who switch. THIS LINE IS CHRIS'S CHOICE AND ISN'T ANSWERED
-// YET: what stands here is our suggestion.
-export const SIDE_GAMES = { group_free: ['match_play'] };
+// isn't here can play them all, also with partners who switch. Chris picked "Paid only" on Jan 1, 2027: every
+// partner game starts at Foursome, and Free stays as it is, so its pages don't
+// show them.
+export const SIDE_GAMES = { group_free: [] };
 
 // The refusal when a plan doesn't have sides for one of these games, or null.
 export function sidesDenyBody(plan, games, switching = false) {

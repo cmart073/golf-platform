@@ -194,7 +194,7 @@ export async function groupHome(db, org, mine = null) {
     start = {
       people, games: games.some(isPrivateGame) ? ['stroke_play'] : games,
       skins_carryover: last ? readSkinsCarryover(last) : true,
-      sides: last && !games.some(isPrivateGame) ? sidesAsNames(last, lastTeams || []) : null, // FAIR-79: who played with whom last time
+      sides: last && !games.some(isPrivateGame) && !sidesDenyBody(plan, games) ? sidesAsNames(last, lastTeams || []) : null, // FAIR-79: who played with whom last time
       switching: !!last && isSwitching(last), may_switch: !sidesDenyBody(plan, ['match_play'], true),
       side_games: ['match_play', 'nassau'].filter((g) => !sidesDenyBody(plan, [g])),
       course_id: courses.has(last?.course_id) ? last.course_id : null, holes: last?.holes === 9 ? 9 : 18,

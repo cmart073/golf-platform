@@ -11,13 +11,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 import { clearHeldStart } from '../lib/heldStart';
-import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, sidesOf, sidesWanted, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
+import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, sidesOf, sidesOffered, sidesWanted, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
 import { keepDraft, readDraft } from '../lib/startDraft.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
 import CourseBox from './CourseBox.jsx';
 import { Err, Pick } from './FormBits.jsx';
-import { ALONE_LINE, canHaveSides, NAMES_CHANGED, sideChoices, SKINS_LINE, startWords, STROKES_LINE, switchLabel, switchNote, turnLines } from '../lib/sides.js';
+import { ALONE_LINE, NAMES_CHANGED, sideChoices, SKINS_LINE, startWords, STROKES_LINE, switchLabel, switchNote, turnLines } from '../lib/sides.js';
 import { samePairing } from '../../functions/_partners.js';
 import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
@@ -63,6 +63,7 @@ function firstForm() {
 export default function FreeStart({ heldToken = null, planName = null, heldPlan = null, onReady, onFree }) {
   const cap = heldToken ? (GROUP_PLANS[heldPlan]?.players || 4) : GROUP_PLANS.group_free.players;
   const isTrip = !!heldToken && heldPlan === 'trip';
+  const planId = heldToken ? heldPlan : 'group_free';
   const plan = heldToken ? `Your ${planName || 'plan'}` : 'Free';
   const [form, setForm] = useState(firstForm);
   const [custom, setCustom] = useState(false); // "Other" strokes
@@ -105,11 +106,11 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
 
   // FAIR-79: two against two, or one against two. Strokes for one golfer picked
   // before come along into that golfer's box.
-  const sidesOk = canHaveSides([shape.game], shape.count);
-  const sides = sidesOf(form, { isTrip }); // as picked, or null
-  const wanted = sidesWanted(form, { isTrip }); // asked for, maybe not picked yet
+  const sidesOk = sidesOffered(form, { isTrip, planId }); // not on Free
+  const sides = sidesOf(form, { isTrip, planId }); // as picked, or null
+  const wanted = sidesWanted(form, { isTrip, planId }); // asked for, maybe not picked yet
   const boxName = (b) => names.find((p) => String(p.box) === b).name;
-  const maySwitch = !sidesDenyBody(heldToken ? heldPlan : 'group_free', [shape.game], true);
+  const maySwitch = !sidesDenyBody(planId, [shape.game], true);
   const turns = wanted && form.switching && maySwitch && shape.count === 4;
   const splits = sidesOk ? sideChoices(names.map((p) => String(p.box)), boxName) : [];
   const pickSides = (next) => put({ sides: next, ...(next && !form.sides && strokes && form.strokes_to !== '' ? { each: { ...form.each, [form.strokes_to]: String(strokes) } } : {}) }, 'strokes', 'sides');
@@ -130,14 +131,14 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     e.preventDefault();
     if (busy.current) return;
     setTrouble(null);
-    const found = checkStart(form, { cap, planName: plan, isTrip });
+    const found = checkStart(form, { cap, planName: plan, planId, isTrip });
     if (Object.keys(found).length) { show(found); return; }
     setErrors({});
     busy.current = true;
     setSending(true);
     const offline = navigator.onLine === false;
     try {
-      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken }));
+      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken, planId }));
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       clearHeldStart();
       saveFreeRound(r);

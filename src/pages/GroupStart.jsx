@@ -14,7 +14,7 @@ import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
 import { GAMES, FEW, canSplit, fours, sideNote, splitTitle, toggleGame } from '../group/helpers.js';
 import SidesPick from '../components/SidesPick.jsx';
-import { canHaveSides, canSwitch, keepSides, mustPick, NAMES_CHANGED, NASSAU_LINE, pickWords, startWords, STROKES_LINE } from '../lib/sides.js';
+import { canHaveSides, canSwitch, keepSides, mustPick, NAMES_CHANGED, pickWords, startWords, STROKES_LINE } from '../lib/sides.js';
 import { GroupTrouble } from './GroupHome.jsx';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
@@ -85,11 +85,12 @@ function Form({ first, group, plan, start, back, send }) {
   const long = names.length > 4;
   // Sides for three or four golfers, one name each. Other names: pick again.
   const single = picked.every((p) => p.players.length === 1);
-  const sidesOk = single && !typed && canHaveSides(games, names.length);
+  // side_games: the games this group's plan plays between sides. Free has none.
+  const onPlan = !start.side_games || ['match_play', 'nassau'].every((g) => !games.includes(g) || start.side_games.includes(g));
+  const sidesOk = single && !typed && onPlan && canHaveSides(games, names.length);
   const between = sidesOk ? keepSides(sides, names) : null;
-  const noNassau = games.includes('nassau') && start.side_games && !start.side_games.includes('nassau');
   const turns = switching && !!start.may_switch && canSwitch(games, names.length);
-  const unpicked = sidesOk && !noNassau && mustPick(sides, between); // no start before they say who plays together
+  const unpicked = sidesOk && mustPick(sides, between); // no start before they say who plays together
   const maySplit = long && start.groups && canSplit(games);
   const mine = start.courses.find((c) => c.id === course);
   const cardHoles = mine ? mine.holes : 18;
@@ -111,8 +112,8 @@ function Form({ first, group, plan, start, back, send }) {
     if (isNew && !fresh.trim() && !first) { setOpen(true); setWrong('Add the course name.'); return; }
     // The same when it changes who can play together.
     if (add().n && order.length !== names.length && (order.length > 4 || sides)) { setNote(`${w.n} is on the list now. ${sides ? 'Pick who plays together, then tap' : 'Tap'} Start again.`); return; }
-    const pair = single && !noNassau && canHaveSides(games, order.length) ? keepSides(sides, order) : null;
-    if (single && !noNassau && canHaveSides(games, order.length) && mustPick(sides, pair)) { toPick(); return; }
+    const pair = single && onPlan && canHaveSides(games, order.length) ? keepSides(sides, order) : null;
+    if (single && onPlan && canHaveSides(games, order.length) && mustPick(sides, pair)) { toPick(); return; }
     setBusy(true); setWrong('');
     try {
       const r = await send({
@@ -161,7 +162,7 @@ function Form({ first, group, plan, start, back, send }) {
         </div>
         {games.length === 0 && <p className="ev-err">Pick a game.</p>}
         {sideNote(games) && <p className="ev-soft">{sideNote(games)}</p>}
-        {sidesOk && (noNassau ? <p className="ev-soft">{NASSAU_LINE}</p> : <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={sides} switching={switching} holes={n} maySwitch={!!start.may_switch} onPick={(s, t) => { setSides(s); setSwitching(!!t); }} games={games} />)}
+        {sidesOk && <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={sides} switching={switching} holes={n} maySwitch={!!start.may_switch} onPick={(s, t) => { setSides(s); setSwitching(!!t); }} games={games} />}
         {unpicked && sides.length > 0 && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
         {between && !open && <button type="button" className="gh-text" onClick={() => setOpen(true)}>{given.length ? `Strokes: ${strokesWords(given.map((p) => ({ name: p.name, strokes: strokes[p.name] ?? p.strokes })))}. Change them` : 'Nobody gets strokes. Add them'}</button>}
 
@@ -198,7 +199,7 @@ function Form({ first, group, plan, start, back, send }) {
         {wrong && <p className="ev-err" role="alert">{wrong}</p>}
       </main>
       <div className="ev-dock">
-        {between && !noNassau && <p className="ev-dock-sides" data-testid="dock-sides">{startWords(between, turns)}</p>}
+        {between && <p className="ev-dock-sides" data-testid="dock-sides">{startWords(between, turns)}</p>}
         {unpicked ? <button type="button" className="sc-btn out" onClick={toPick}>{pickWords(names.length, turns)}</button>
           : <button type="button" className="sc-btn" disabled={!ready || busy} onClick={begin}>{busy ? 'Starting…' : names.length > 4 ? `Start with ${names.length}` : 'Start our round'}</button>}
       </div>

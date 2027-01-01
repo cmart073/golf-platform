@@ -15,10 +15,12 @@ import { embedRows } from '../src/lib/embed.js';
 import { finishWords } from '../src/lib/blankWords.js';
 import { wonLine } from '../src/group/helpers.js';
 import { aloneNow, aloneWords, canHaveSides, cardLines, keepSides, mustPick, pickWords, startWords, overWords, sideChoices, switchNote, turnAt, turnLines } from '../src/lib/sides.js';
-import { BLANK, checkStart, sidesOf, startBody } from '../src/lib/startCheck.js';
+import { BLANK, checkStart, sidesOf, sidesOffered, startBody } from '../src/lib/startCheck.js';
 import { loadCompletedRounds, scoreRound, seasonView } from '../functions/_season.js';
 import { cleanStart, createFreeGroup, createGroupRound } from '../functions/_free_start.js';
 import { dayWords, turnsOf } from '../functions/_partners.js';
+import { tokenHash } from '../functions/_plan_hold.js';
+import * as startRound from '../functions/api/public/start-round.js';
 import { SIDE_GAMES, sidesDenyBody } from '../functions/_plan_limits.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -191,21 +193,35 @@ await t('rain: the card asks before finishing, and who is up on the holes played
   const s = scoreRound((await loadCompletedRounds(DB, 'crew')).find((x) => x.event.id === h.id), {}); assert.deepEqual(s.entries.map((x) => x.points), [0.5, 0.5]); off(h);
 });
 
-await t('Free start: sides and strokes by name, and what the form sends', async () => {
+const PAID = { planId: 'foursome' }; // a booked plan's first round, on the same form
+await t('the start form of a booked plan: sides and strokes by name, and what the form sends', async () => {
   const form = { ...BLANK, players: ['Mike', '', 'Dave', 'Tom', 'Joe'], game: 'match_play', sides: [['0', '3'], ['2', '4']], each: { 0: '4', 2: '12', 3: '8', 4: '18' }, strokes_count: 3, strokes_to: '2' };
-  const body = startBody(form); assert.deepEqual(body.sides, [['Mike', 'Tom'], ['Dave', 'Joe']]); assert.deepEqual(body.strokes, [4, 0, 12, 8, 18]); assert.equal(body.strokes_count, undefined);
+  const body = startBody(form, PAID); assert.deepEqual(body.sides, [['Mike', 'Tom'], ['Dave', 'Joe']]); assert.deepEqual(body.strokes, [4, 0, 12, 8, 18]); assert.equal(body.strokes_count, undefined);
   const s = cleanStart({ ...body, players: ['Mike', 'Dave', '', 'Tom', 'Joe'], strokes: [4, 12, 0, 8, 18] }); assert.equal(s.error, undefined); assert.deepEqual(s.sides, [[0, 2], [1, 3]]); assert.deepEqual(s.handicaps, [4, 12, 8, 18]);
-  const made = await createFreeGroup(DB, { ...s, pars: PARS, hcpIndex: SI }); const r = cardRound(await card(made.scorerToken)).results.partners;
+  const made = await createFreeGroup(DB, { ...s, pars: PARS, hcpIndex: SI }, { plan: 'foursome', until: '2099-01-01' }); const r = cardRound(await card(made.scorerToken)).results.partners;
   assert.deepEqual(r.sides.map((x) => x.name), ['Mike & Tom', 'Dave & Joe']); assert.equal((await card(made.scorerToken)).sides_ok, true);
-  assert.equal(sidesOf({ ...form, game: 'stroke_play' }), null); assert.equal(sidesOf({ ...form, players: ['Mike', '', 'Dave', 'Tom', ''] }), null, 'a golfer less: pick again'); assert.ok(sidesOf({ ...form, players: ['Mikey', '', 'Dave', 'Tom', 'Joe'] }), 'a typo put right changes nothing');
+  assert.equal(sidesOf({ ...form, game: 'stroke_play' }, PAID), null); assert.equal(sidesOf({ ...form, players: ['Mike', '', 'Dave', 'Tom', ''] }, PAID), null, 'a golfer less: pick again'); assert.ok(sidesOf({ ...form, players: ['Mikey', '', 'Dave', 'Tom', 'Joe'] }, PAID), 'a typo put right changes nothing');
   for (const [more, words] of [[{ sides: [['Mike', 'Nobody'], ['Dave', 'Joe']] }, /names changed/], [{ game: 'stroke_play' }, /match play and Nassau/], [{ strokes: [4, 0, 99, 8, 18] }, /0 to 36/], [{ sides: 7 }, /again/]]) assert.match(cleanStart({ ...body, players: ['Mike', 'Dave', 'Tom', 'Joe'], strokes: [], ...more }, {}).error || '', words);
   assert.deepEqual(cleanStart({ players: ['Mike', 'Dave', 'Tom', 'Joe'], strokes_count: 3, strokes_to: 2 }).handicaps, [0, 3, 0, 0], 'the form without sides as before'); assert.equal(cleanStart({ players: ['Mike', 'Dave'] }).sides, null);
 });
 
-await t('the plans: one line decides, and it is a suggestion until Chris picks', () => {
-  assert.deepEqual(SIDE_GAMES, { group_free: ['match_play'] }); // change this line with his answer
-  assert.equal(sidesDenyBody('group_free', ['match_play', 'skins']), null); assert.equal(sidesDenyBody('group_free', ['match_play', 'nassau']).upgrade, 'foursome');
-  for (const p of ['foursome', 'crew', 'league', 'trip', 'full', 'outing']) assert.equal(sidesDenyBody(p, ['match_play', 'nassau']), null, p);
+await t('the plans: every partner game starts at Foursome, and Free stays as it was', async () => {
+  assert.deepEqual(SIDE_GAMES, { group_free: [] }); // Chris, Jan 1, 2027: "Paid only"
+  for (const g of ['match_play', 'nassau']) { const no = sidesDenyBody('group_free', [g, 'skins']); assert.equal(no.upgrade, 'foursome'); assert.match(no.error, /between sides comes with the Foursome plan. You're on Group Free/); }
+  for (const p of ['foursome', 'crew', 'league', 'trip', 'full', 'outing', null]) for (const g of ['match_play', 'nassau']) assert.equal(sidesDenyBody(p, [g]), null, p); assert.equal(sidesDenyBody('crew', ['match_play'], true), null);
+  // The form for a Free round: no question, nothing to pick, nothing sent, and the strokes for one golfer stay.
+  const form = { ...BLANK, players: ['Mike', 'Dave', 'Tom', 'Joe'], game: 'match_play', sides: [['0', '1'], ['2', '3']], each: { 1: '9' }, strokes_count: 3, strokes_to: '2' };
+  for (const sides of [form.sides, [], null]) { const f = { ...form, sides }; assert.equal(sidesOffered(f), false); assert.equal(sidesOf(f), null); assert.deepEqual(checkStart(f), {}); const b = startBody(f); assert.equal(b.sides, undefined); assert.equal(b.strokes, undefined); assert.deepEqual([b.strokes_count, b.strokes_to], [3, 3]); }
+  assert.equal(sidesOffered(form, PAID), true); assert.equal(sidesOffered(form, { planId: null }), true, 'a booked plan the page has no name for: the server knows it');
+  // The server: a Free round with sides is refused, a booked one starts with them.
+  const ask = (body) => call(startRound.onRequestPost, {}, { players: ['Mike', 'Dave', 'Tom', 'Joe'], game: 'match_play', holes: 9, ...body }, 'POST', false); const groups = () => get('SELECT COUNT(*) AS n FROM organizations').n; const was = groups(); const sides = [['Mike', 'Tom'], ['Dave', 'Joe']];
+  for (const more of [{ sides }, { sides, switching: true }, { sides: [['Mike'], ['Dave', 'Tom']], players: ['Mike', 'Dave', 'Tom'] }]) { const no = await ask(more); assert.deepEqual([no.status, no.upgrade], [403, 'foursome'], JSON.stringify(no)); }
+  assert.equal(groups(), was, 'nothing was made');
+  const plain = await ask({}); assert.equal(plain.status, 201, JSON.stringify(plain)); const pk = plain.scorer_url.split('/').pop(); assert.equal((await card(pk)).sides_ok, false); assert.equal(cardRound(await card(pk)).results.partners, undefined);
+  assert.equal((await call(group.onRequestGet, { scorerToken: pk })).start, null, 'no next round on Free, as before');
+  const again = await call(group.onRequestPost, { scorerToken: pk }, { players: ['Mike', 'Dave', 'Tom', 'Joe'].map((name) => ({ name })), games: ['match_play'], sides }, 'POST', false); assert.equal(again.status, 403, JSON.stringify(again));
+  const token = 'bookedfoursome'.padEnd(32, 'x'); run("INSERT INTO leads (id, name, email, package, organization, created_at, start_token_hash) VALUES ('l1', 'Mike', 'mike@example.com', 'Group: Foursome', 'Booked four', ?, ?)", new Date().toISOString(), await tokenHash(token));
+  const paid = await ask(startBody({ ...form, sides: [['0', '2'], ['1', '3']] }, { ...PAID, heldToken: token })); assert.equal(paid.status, 201, JSON.stringify(paid)); const pc = await card(paid.scorer_url.split('/').pop()); assert.equal(pc.sides_ok, true); assert.deepEqual(cardRound(pc).results.partners.sides.map((x) => x.name), ['Mike & Tom', 'Dave & Joe']); assert.equal(pc.teams.find((x) => x.team_name === 'Dave').handicap_strokes, 9);
 });
 
 await t('a partner went home and it is level on the last hole; a partner never came and it ends level', async () => {
@@ -217,12 +233,12 @@ await t('a partner went home and it is level on the last hole; a partner never c
 
 await t('sides asked for and not picked: nothing starts, and nobody is picked for them', async () => {
   const form = { ...BLANK, players: ['Mike', 'Dave', 'Tom', 'Joe'], game: 'match_play' };
-  assert.deepEqual(checkStart({ ...form, sides: [] }), { sides: 'Pick who plays together.' }); assert.equal(startBody({ ...form, sides: [] }).sides, undefined);
-  assert.deepEqual(checkStart({ ...form, players: ['Mike', 'Dave', 'Tom', ''], sides: [] }), { sides: 'Pick who plays alone.' });
-  assert.deepEqual(checkStart({ ...form, players: ['Mike', 'Dave', 'Tom', ''], sides: [['0', '1'], ['2', '3']] }), { sides: 'Pick who plays alone.' }, 'a golfer less: pick again');
-  for (const sides of [null, [['0', '1'], ['2', '3']]]) assert.deepEqual(checkStart({ ...form, sides }), {});
-  assert.deepEqual(checkStart({ ...form, sides: [], switching: true }), { sides: 'Pick who starts together.' }); assert.equal(startWords([['Mike', 'Dave'], ['Tom', 'Joe']], true), 'Mike & Dave v Tom & Joe, then they switch');
-  assert.deepEqual(checkStart({ ...form, game: 'stroke_play', sides: [] }), {}, 'no sides in this game'); assert.deepEqual(checkStart({ ...form, players: ['Mike', 'Dave', '', ''], sides: [] }), {});
+  assert.deepEqual(checkStart({ ...form, sides: [] }, PAID), { sides: 'Pick who plays together.' }); assert.equal(startBody({ ...form, sides: [] }, PAID).sides, undefined);
+  assert.deepEqual(checkStart({ ...form, players: ['Mike', 'Dave', 'Tom', ''], sides: [] }, PAID), { sides: 'Pick who plays alone.' });
+  assert.deepEqual(checkStart({ ...form, players: ['Mike', 'Dave', 'Tom', ''], sides: [['0', '1'], ['2', '3']] }, PAID), { sides: 'Pick who plays alone.' }, 'a golfer less: pick again');
+  for (const sides of [null, [['0', '1'], ['2', '3']]]) assert.deepEqual(checkStart({ ...form, sides }, PAID), {});
+  assert.deepEqual(checkStart({ ...form, sides: [], switching: true }, PAID), { sides: 'Pick who starts together.' }); assert.equal(startWords([['Mike', 'Dave'], ['Tom', 'Joe']], true), 'Mike & Dave v Tom & Joe, then they switch');
+  assert.deepEqual(checkStart({ ...form, game: 'stroke_play', sides: [] }, PAID), {}, 'no sides in this game'); assert.deepEqual(checkStart({ ...form, players: ['Mike', 'Dave', '', ''], sides: [] }, PAID), {});
   assert.deepEqual([mustPick(null, null), mustPick([], null), mustPick([['a'], ['b', 'c']], [['a'], ['b', 'c']])], [false, true, false]); assert.equal(pickWords(4), 'Pick who plays together');
   const e = await make({ sides: null }); const r = await change(e.key, []); assert.equal(r.status, 400, 'the server says no too'); off(e);
 });
@@ -337,10 +353,10 @@ await t('switching: changing it, and every no', async () => {
   play(e, { from: 6, to: 6 }); for (const [s, sw] of [[AC, true], [AB, false], [null, false]]) { const r = await put(e.key, s, sw); assert.equal(r.status, 409); assert.equal(r.error, 'The first six holes are done, so the partners stay as they are.'); } assert.equal((await put(e.key, AB, true)).ok, true, 'the same again is fine');
   const nine = await make({ holes: 9 }); assert.equal((await put(nine.key, [[nine.ids[MIKE], nine.ids[TOM]], [nine.ids[DAVE], nine.ids[JOE]]], true)).ok, true); typed(nine, TOM, 4, 4); assert.match((await put(nine.key, null, false)).error, /first three holes/);
   const nassau = await make({ games: ['match_play', 'nassau'] }); assert.match((await put(nassau.key, [[nassau.ids[MIKE], nassau.ids[TOM]], [nassau.ids[DAVE], nassau.ids[JOE]]], true)).error, /Take the Nassau off/);
-  const free = await make({ org: 'free', sides: null }); const no = await put(free.key, [[free.ids[MIKE], free.ids[TOM]], [free.ids[DAVE], free.ids[JOE]]], true); assert.deepEqual([no.status, no.upgrade], [403, 'foursome']); assert.match(no.error, /Switching partners comes with the Foursome plan/); assert.equal((await card(free.key)).switch_ok, false); assert.equal((await card(e.key)).switch_ok, true);
+  const free = await make({ org: 'free', sides: null }); const no = await put(free.key, [[free.ids[MIKE], free.ids[TOM]], [free.ids[DAVE], free.ids[JOE]]], true); assert.deepEqual([no.status, no.upgrade], [403, 'foursome']); assert.match(no.error, /Match play between sides comes with the Foursome plan/); assert.equal((await card(free.key)).switch_ok, false); assert.equal((await card(e.key)).switch_ok, true);
   const s = cleanStart({ players: ['A', 'B', 'C', 'D'], sides: [['A', 'C'], ['B', 'D']], switching: true }); assert.equal(s.switching, true); assert.match(cleanStart({ players: ['A', 'B', 'C'], sides: [['A'], ['B', 'C']], switching: true }).error, /four golfers/); assert.equal(sidesDenyBody('foursome', ['match_play'], true), null); assert.equal(sidesDenyBody('group_free', ['match_play'], true).upgrade, 'foursome');
-  const made = await createFreeGroup(DB, { ...s, pars: PARS, hcpIndex: SI }); assert.deepEqual(cardRound(await card(made.scorerToken)).results.partners.turns.map((x) => x.sides.map((y) => y.name).join(' v ')), ['A & C v B & D', 'A & B v C & D', 'A & D v C & B']);
-  const body = startBody({ ...BLANK, players: ['A', 'B', 'C', 'D'], game: 'match_play', sides: [['0', '1'], ['2', '3']], switching: true }); assert.equal(body.switching, true); assert.equal(startBody({ ...BLANK, players: ['A', 'B', 'C'], game: 'match_play', sides: [['0'], ['1', '2']], switching: true }).switching, undefined);
+  const made = await createFreeGroup(DB, { ...s, pars: PARS, hcpIndex: SI }, { plan: 'foursome', until: '2099-01-01' }); assert.deepEqual(cardRound(await card(made.scorerToken)).results.partners.turns.map((x) => x.sides.map((y) => y.name).join(' v ')), ['A & C v B & D', 'A & B v C & D', 'A & D v C & B']);
+  const body = startBody({ ...BLANK, players: ['A', 'B', 'C', 'D'], game: 'match_play', sides: [['0', '1'], ['2', '3']], switching: true }, PAID); assert.equal(body.switching, true); assert.equal(startBody({ ...BLANK, players: ['A', 'B', 'C'], game: 'match_play', sides: [['0'], ['1', '2']], switching: true }, PAID).switching, undefined);
   for (const x of [e, nine, nassau, free]) off(x);
 });
 await t('switching: the group\'s page offers it again, and a trip day of it is added up in strokes', async () => {

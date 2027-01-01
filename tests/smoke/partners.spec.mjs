@@ -54,14 +54,35 @@ async function names(page, list) {
   for (let i = 2; i < list.length; i++) await page.getByRole('button', { name: 'Add a player' }).click();
   for (const [i, p] of list.entries()) await page.getByLabel(['You', 'Your buddy'][i] || `Player ${i + 1} (optional)`, { exact: true }).fill(p);
 }
+// The start page as a group with a booked plan has it. Nothing is booked: the
+// test server takes only so many, and partners-screens.test.mjs starts a booked
+// round on the real route. What the page sends becomes a round here.
+async function booked(page, plan = 'foursome') {
+  const sent = [];
+  await page.addInitScript((p) => { if (location.pathname === '/start') sessionStorage.setItem('fl-held-start', JSON.stringify({ token: 'zz'.repeat(16), plan: p, until: Date.now() + 3600000 })); }, plan);
+  await page.route('**/api/public/start-round', async (r) => {
+    const b = r.request().postDataJSON(); sent.push(b); const players = b.players.filter(Boolean);
+    const g = await round({ plan, names: players, sides: b.sides || null, games: [b.game], holes: b.holes, strokes: Object.fromEntries(b.players.map((x, i) => [x, b.strokes?.[i] || 0])) });
+    await r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ok: true, group: 'zz booked', plan, held_until: new Date(Date.now() + 86400000).toISOString(), players, group_code: 'ZZTEST', scorer_url: g.card, leaderboard_url: g.board }) });
+  });
+  return sent;
+}
 async function begin(page) {
   await page.getByRole('button', { name: 'Start our round' }).click(); await expect(page.getByRole('heading', { name: /on the tee/ })).toBeVisible();
   await page.getByRole('link', { name: 'Open the scorecard' }).click(); await expect(onHole(page, 1)).toBeVisible();
   const c = await context(tokenOf(page)); trackEvent(c.event.id); return c;
 }
 
-test('PM1 a Free round, 2 v 2: pick the pairs and each golfer\'s strokes, then the card keeps the match', async ({ page }) => {
-  await names(page, FOUR); await chip(page, 'Who plays whom?', '2 v 2');
+test('PM0 a Free round stays as it was: no sides on the start page or the card, and the server says no', async ({ page }) => {
+  const none = async () => { await expect(page.getByLabel('Match play')).toBeChecked(); await expect(page.getByText('match play counts who wins the most holes outright')).toBeVisible(); await expect(page.getByText(/Who plays whom|2 v 2|1 v 2|Who plays together|Foursome/)).toHaveCount(0); };
+  await names(page, ['Mike', 'Dave', 'Tom']); await none(); await page.getByRole('button', { name: 'Add a player' }).click(); await page.getByLabel('Player 4 (optional)', { exact: true }).fill('Joe'); await none();
+  const c = await begin(page); expect(c.teams).toHaveLength(4); expect(c.sides_ok).toBe(false); await expect(page.getByRole('button', { name: /Play [12] v 2|Change sides/ })).toHaveCount(0);
+  const id = (i) => c.teams[i].id; const no = await call('PUT', `/api/score/match/${tokenOf(page)}/partners`, { body: { sides: [[id(0), id(1)], [id(2), id(3)]] } }); expect(no.status).toBe(403);
+  await tapScores(page, 1, { Mike: 4, Dave: 5, Tom: 5, Joe: 5 }); await expect(line(page)).toHaveCount(0); expect(sidesOn(await context(tokenOf(page)))).toBeUndefined();
+});
+
+test('PM1 a booked Foursome, 2 v 2: pick the pairs and each golfer\'s strokes, then the card keeps the match', async ({ page }) => {
+  const sent = await booked(page); await names(page, FOUR); await chip(page, 'Who plays whom?', '2 v 2');
   await expect(page.getByText('Everyone plays their own ball. The better score of each side counts.')).toBeVisible();
   // Nobody picks for them: no pair is on yet, and Start asks for it.
   const pairs = page.getByRole('group', { name: 'Who plays together?' }); await expect(pairs.getByRole('radio', { checked: true })).toHaveCount(0); await expect(page.getByTestId('dock-sides')).toHaveCount(0);
@@ -72,14 +93,14 @@ test('PM1 a Free round, 2 v 2: pick the pairs and each golfer\'s strokes, then t
   // A typo put right keeps the pairs. A golfer less asks again.
   await page.getByLabel('Player 4 (optional)', { exact: true }).fill(''); await expect(page.getByRole('alert')).toContainText('The names changed, so pick who plays together again.');
   await page.getByLabel('Player 4 (optional)', { exact: true }).fill('Joey'); await expect(page.getByRole('group', { name: 'Who plays together?' }).getByText('Mike & Tom v Dave & Joey')).toBeVisible();
-  const c = await begin(page);
+  const c = await begin(page); expect(sent).toHaveLength(1); expect([sent[0].held_token, sent[0].sides, sent[0].strokes]).toEqual(['zz'.repeat(16), [['Mike', 'Tom'], ['Dave', 'Joey']], [0, 1, 0, 0]]);
   expect(sidesOn(c)).toEqual([['Mike', 'Tom'], ['Dave', 'Joey']]); expect(Object.fromEntries(c.teams.map((t) => [t.team_name, t.handicap_strokes]))).toEqual({ Mike: 0, Tom: 0, Dave: 1, Joey: 0 });
   await expect(page.locator('.sc-side')).toHaveText(['Mike & Tom', 'Dave & Joey']);
   await tapScores(page, 1, { Mike: 5, Tom: 4, Dave: 6, Joey: 5 }); await expect(line(page)).toHaveText('Mike & Tom 1 up, 17 to play');
 });
 
-test('PM2 a Free round, 1 v 2: who plays alone, and what to agree first', async ({ page }) => {
-  await names(page, ['Mike', 'Dave', 'Tom']); await chip(page, 'Who plays whom?', '1 v 2'); await chip(page, 'Who plays alone?', 'Dave');
+test('PM2 a booked Foursome, 1 v 2: who plays alone, and what to agree first', async ({ page }) => {
+  await booked(page); await names(page, ['Mike', 'Dave', 'Tom']); await chip(page, 'Who plays whom?', '1 v 2'); await chip(page, 'Who plays alone?', 'Dave');
   await expect(page.getByText('Two balls beat one most days. Agree strokes first.')).toBeVisible(); await expect(page.getByText('Type the strokes you agreed. We count the full difference from the lowest.')).toBeVisible();
   const c = await begin(page); expect(sidesOn(c)).toEqual([['Dave'], ['Mike', 'Tom']]);
   await expect(page.locator('.sc-side')).toHaveText(['Dave, alone', 'Mike & Tom']);
@@ -196,7 +217,7 @@ test('PM9 a rematch keeps the sides, and the group\'s page offers them', async (
 for (const width of [320, 375]) {
   test(`PM10 ${width} wide: long names fit, and every word can be read`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 }); const long = ['Christopher Vandenberg', 'Bartholomew Montgomery', 'Maximilian Featherstone', 'Alexander Worthington'];
-    await names(page, long); await chip(page, 'Who plays whom?', '2 v 2'); expect(await fits(page), 'the start page').toBe(0); expect(await unreadable(page)).toEqual([]);
+    await booked(page); await names(page, long); await chip(page, 'Who plays whom?', '2 v 2'); expect(await fits(page), 'the start page').toBe(0); expect(await unreadable(page)).toEqual([]);
     const g = await round({ names: long, sides: [[long[0], long[1]], [long[2], long[3]]], games: ['nassau', 'skins'] }); await g.save(1, Object.fromEntries(long.map((p, i) => [p, 4 + i])));
     await must('POST', `/api/score/match/${g.token}/press`, { body: { team_id: g.ids[long[3]], game_type: 'nassau_overall', hole_number: 2, op_id: `pm10-${width}-${RUN}` } });
     for (const path of [g.card, `/group/${g.token}`, g.board]) { await page.goto(path); await expect(page.getByText(path.startsWith('/group') ? 'On now' : /Christopher Vandenberg/).first()).toBeVisible(); await page.waitForTimeout(400); expect(await fits(page), path).toBe(0); if (!path.startsWith('/o/')) expect((await unreadable(page)).filter((x) => !OLD.test(x)), path).toEqual([]); }

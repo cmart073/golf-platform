@@ -2,6 +2,7 @@
 // the screen, so tests can load it.
 import { PUBLIC_PRESETS, GAME_GUIDE, guideKeyForGame } from '../../functions/_game_guide.js';
 import { parseRoster } from '../../functions/_setup_checks.js';
+import { sidesDenyBody } from '../../functions/_plan_limits.js';
 import { readList } from '../eventpage/helpers.js';
 
 export const nextSaturday = (now = new Date()) => {
@@ -25,7 +26,7 @@ const WORDS = {
   custom: ['Something else', 'Pick the games yourself'],
 };
 export function kinds(plan) {
-  const all = PUBLIC_PRESETS.map((p) => ({ ...p, title: WORDS[p.id]?.[0] || p.label, note: WORDS[p.id]?.[1] || p.blurb }));
+  const all = PUBLIC_PRESETS.map((p) => ({ ...p, title: WORDS[p.id]?.[0] || p.label, note: (p.id === 'friends_match' && sidesDenyBody(plan, p.games) ? '' : WORDS[p.id]?.[1]) || p.blurb }));
   const ids = plan?.group ? FEW_GROUP : FEW;
   return { few: ids.map((id) => all.find((p) => p.id === id)), more: all.filter((p) => !ids.includes(p.id)) };
 }
