@@ -59,14 +59,15 @@ export function rematchAllowed(plan, heldUntil) {
 }
 
 // FAIR-79: which games a plan can play between sides (2 v 2, 1 v 2). A plan that
-// isn't here can play them all. THIS LINE IS CHRIS'S CHOICE AND ISN'T ANSWERED
+// isn't here can play them all. 'switching' is 2 v 2 with partners who switch. THIS LINE IS CHRIS'S CHOICE AND ISN'T ANSWERED
 // YET: what stands here is our suggestion.
 export const SIDE_GAMES = { group_free: ['match_play'] };
 
 // The refusal when a plan doesn't have sides for one of these games, or null.
-export function sidesDenyBody(plan, games) {
+export function sidesDenyBody(plan, games, switching = false) {
   const p = planOf(plan), has = SIDE_GAMES[p.id];
   const not = has && ['match_play', 'nassau'].find((g) => games.includes(g) && !has.includes(g));
+  if (!not && switching && has && !has.includes('switching')) return { error: `Switching partners comes with the Foursome plan. You're on ${p.name}.`, plan_limit: true, upgrade: 'foursome', current_plan: p.id };
   if (!not) return null;
   return { error: `${not === 'nassau' ? 'A Nassau' : 'Match play'} between sides comes with the Foursome plan. You're on ${p.name}.`, plan_limit: true, upgrade: 'foursome', current_plan: p.id };
 }
