@@ -1,8 +1,8 @@
 import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
-import { json, err, now } from '../../../_shared.js';
+import { json, err } from '../../../_shared.js';
 import { holeCell } from '../../../_cells.js';
-import { writeTyped, upsertHoleScore, savedHole } from '../../../_typed.js';
+import { writeScores, holeBox, boxSave, isScore } from '../../../_typed.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
@@ -18,11 +18,13 @@ export async function onRequestPost(context) {
   if (!body) return err(BAD_BODY);
   const { hole_number, strokes } = body;
 
-  if (!hole_number || strokes == null || strokes === '') return err('hole_number and strokes required');
+  // FL-93: null with a typed time beside it clears the hole.
+  const clears = strokes === null && body.typed_at != null;
+  if (!hole_number || (!clears && (strokes == null || strokes === ''))) return err('hole_number and strokes required');
   const holeNum = parseInt(hole_number);
   if (isNaN(holeNum)) return err('Invalid numbers');
-  const strokesNum = parseStrokes(strokes);
-  if (strokesNum == null) return err('Strokes must be 1-20');
+  const strokesNum = clears ? null : parseStrokes(strokes);
+  if (!clears && strokesNum == null) return err('Strokes must be 1-20');
 
   const team = await db.prepare(
     'SELECT id, event_id, locked_at FROM teams WHERE access_token = ?'
@@ -69,29 +71,24 @@ export async function onRequestPost(context) {
   ).bind(event.id, holeNum).first();
   if (!eventHole) return err('Hole not configured for this event');
 
-  const timestamp = now();
-
   const existing = await db.prepare(
-    'SELECT id, strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?'
+    'SELECT id FROM hole_scores WHERE team_id = ? AND hole_number = ?'
   ).bind(team.id, holeNum).first();
 
-  // FL-84: typed last wins (functions/_typed.js).
+  // FL-84: typed last wins. FL-93: Undo (functions/_typed.js).
   const cell = holeCell(team.id, holeNum);
   // FL-86: a trip's day takes the date it's played.
-  await datePlayedDay(db, event, [body.typed_at], !existing);
-  const { won, stamps } = await writeTyped(db, event.id, [{
-    cell, typed_at: body.typed_at, since: savedHole(team.id, holeNum),
-    write: (g) => [upsertHoleScore(db, g, team.id, holeNum, strokesNum, timestamp, 'team')],
-  }]);
-  if (won.has(cell) && existing?.strokes !== strokesNum) {
+  await datePlayedDay(db, event, [body.typed_at], !existing && !clears && isScore(body));
+  const { cells, changes } = await writeScores(db, event.id, [boxSave(holeBox(team.id, holeNum, 'team'), strokesNum, body)]);
+  for (const c of changes) {
     await logScoreChange(db, {
       event_id: event.id,
       team_id: team.id,
       hole_number: holeNum,
-      ...(existing ? { before_strokes: existing.strokes } : {}),
-      after_strokes: strokesNum,
+      ...(c.before === null ? {} : { before_strokes: c.before }),
+      ...(c.after === null ? {} : { after_strokes: c.after }),
       actor: 'team',
-      action: existing ? 'update' : 'create',
+      action: c.after === null ? 'delete' : c.before === null ? 'create' : 'update',
     });
   }
 
@@ -108,6 +105,6 @@ export async function onRequestPost(context) {
   return json({
     success: true,
     scores: scoresMap,
-    cells: { [cell]: { v: scoresMap[holeNum]?.strokes ?? null, t: stamps[cell] ?? null } },
+    cells: { [cell]: cells[cell] },
   });
 }

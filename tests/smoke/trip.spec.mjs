@@ -2,7 +2,7 @@
 // uses it: everything from the scorecard link, no organizer sign-in. Phone
 // size. Checks what the screen shows and what the server saved.
 import { test, expect } from '@playwright/test';
-import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader, bookPlan } from './helpers.mjs';
+import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, call, cleanup, trackEvent, watchErrors, siteHeader, bookPlan, onHole, tapScores } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -43,18 +43,15 @@ async function bookTrip(page, tag, names, { teams = true } = {}) {
 
 async function openCard(page) {
   await page.getByRole('link', { name: 'Open the scorecard' }).click();
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
   const c = await context(tokenOf(page));
   trackEvent(c.event.id);
   return c;
 }
 
-// Types hole 1 for every team, saves, and taps Finish round.
+// Taps a score for every team on hole 1, then Finish round.
 async function playAndFinish(page, strokes) {
-  const names = Object.keys(strokes);
-  for (const n of names) await page.getByLabel(`${n} strokes`, { exact: true }).fill(String(strokes[n]));
-  await page.getByRole('button', { name: 'Save Hole 1' }).click();
-  await expect(page.getByText('Hole 1 saved')).toBeVisible({ timeout: 15000 });
+  await tapScores(page, 1, strokes);
   await noWrongWords(page);
   let asked = '';
   page.once('dialog', (d) => { asked = d.message(); d.accept(); });
@@ -88,7 +85,7 @@ test('a trip plays all four days from its own scorecard link', async ({ page }) 
     expect(cards[d - 1]['Team 1']).toEqual({ 1: plays[d - 1]['Team 1'] });
     if (d === 4) break;
     await page.getByRole('button', { name: `Start Day ${d + 1}`, exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+    await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
     expect(tokenOf(page)).not.toBe(tok);
     const c = await context(tokenOf(page));
     trackEvent(c.event.id);
@@ -138,8 +135,8 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await expect(start2).toBeVisible({ timeout: 15000 });
   // Both tap at the same moment.
   await Promise.all([page.getByRole('button', { name: 'Start Day 2', exact: true }).click(), start2.click()]);
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
-  await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
+  await expect(onHole(phone2, 1)).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
   expect(tokenOf(page)).not.toBe(tok);
   const c = await context(tokenOf(page));
@@ -150,7 +147,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await phone2.goto(`/match/${tok}`);
   await expect(phone2.getByRole('button', { name: /^Start Day/ })).toHaveCount(0);
   await phone2.getByRole('link', { name: 'Open Day 2' }).click();
-  await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(phone2, 1)).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
   // The group code typed on a phone that has never been here opens today's card.
   const code = await page.locator('.ms-group-code strong').innerText();
@@ -158,7 +155,7 @@ test('a second phone still on Day 1 lands on the same Day 2', async ({ page, bro
   await phone2.goto('/login');
   await phone2.getByPlaceholder('maple-birdie-river-47').fill(code);
   await phone2.getByRole('button', { name: 'Go to my round' }).click();
-  await expect(phone2.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(phone2, 1)).toBeVisible({ timeout: 15000 });
   expect(tokenOf(phone2)).toBe(tokenOf(page));
   await expect(phone2.locator('.ms-group-code strong')).toHaveText(code);
   await other.close();
@@ -189,7 +186,7 @@ test('another course on Day 2, picked date, no signal first', async ({ page, con
   await expect(page.getByRole('alert')).toContainText('No signal');
   await phone.setOffline(false);
   await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
-  await expect(page.locator('.ms-par-label', { hasText: 'Par 5' })).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.sc-hole', { hasText: 'Par 5' })).toBeVisible({ timeout: 15000 });
   const c2 = await context(tokenOf(page));
   trackEvent(c2.event.id);
   expect(c2.event.date).toBe(addDays(c1.event.date, 3));
@@ -220,15 +217,12 @@ test('a hole tried when booking does not use up the trip', async ({ page }) => {
   const c1 = await openCard(page);
   const today = c1.event.date;
   const fill = async (hole) => {
-    for (const n of NAMES.slice(0, 4)) await page.getByLabel(`${n} strokes`, { exact: true }).fill('4');
-    await page.getByRole('button', { name: `Save Hole ${hole}` }).click();
-    await expect(page.getByText(`Hole ${hole} saved`)).toBeVisible({ timeout: 15000 });
+    await tapScores(page, hole, par(NAMES.slice(0, 4)));
   };
   await fill(1);
   await must('PATCH', `/owner/api/events/${c1.event.id}`, { body: { date: addDays(today, -35) } });
   await page.reload();
-  await page.locator('.hole-selector .hole-btn').nth(1).click();
-  await fill(2);
+  await fill(2); // it opens on hole 2, the next one to play
   await expect(page.locator('.ms-event-meta')).toContainText(today, { timeout: 15000 });
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish round' }).click();
@@ -253,7 +247,7 @@ for (const days of [9, 31]) {
     await expect(page.getByLabel('Day 2 date')).toHaveValue(addDays(today, 1));
     await expect(page.getByLabel('Day 2 date')).toHaveAttribute('max', addDays(today, 6));
     await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+    await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
     const c2 = await context(tokenOf(page));
     trackEvent(c2.event.id);
     expect(c2.trip.day).toBe(2);
@@ -276,7 +270,7 @@ test('a look back at Day 1 keeps Day 2 as the card to go back to', async ({ page
   await page.getByLabel('Playing a different course').uncheck();
 
   await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
   const day2 = tokenOf(page);
   trackEvent((await context(day2)).event.id);
   await page.goBack();
@@ -286,7 +280,7 @@ test('a look back at Day 1 keeps Day 2 as the card to go back to', async ({ page
   expect(kept).toBe(`/match/${day2}`);
   await page.goto('/login');
   await page.locator(`a[href="/match/${day2}"]`).first().click();
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
   expect(tokenOf(page)).toBe(day2);
 });
 
@@ -301,7 +295,7 @@ test('a Day 2 the organizer added opens and starts from the scorecard', async ({
   await playAndFinish(page, par(['zz Al', 'zz Bo']));
   await page.getByRole('link', { name: 'Open Day 2' }).click();
   await page.getByRole('button', { name: 'Start the round' }).click();
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+  await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
   const { rounds } = await must('GET', `/owner/api/events/${ev.id}/rounds`);
   expect(rounds.map((r) => r.status)).toEqual(['completed', 'live']);
 });
@@ -324,7 +318,7 @@ for (const plan of ['foursome', 'crew', 'league']) {
     expect(no.status).toBeGreaterThanOrEqual(400);
     expect(no.data.scorer_url).toBeUndefined();
     await page.getByRole('button', { name: 'Rematch', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible({ timeout: 15000 });
+    await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
     const n = await context(tokenOf(page));
     trackEvent(n.event.id);
     expect(n.trip).toBeUndefined();

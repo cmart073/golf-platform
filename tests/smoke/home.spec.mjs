@@ -11,6 +11,8 @@ const card = (page) => page.getByRole('region', { name: 'Practice hole' });
 const board = (page) => card(page).locator('.s-lb > li');
 const said = (page) => card(page).locator('p[role="status"]');
 const match = (page) => card(page).locator('.s-facts');
+const pad = (page, name, v) => card(page).getByRole('button', { name: `${name}, ${v}`, exact: true });
+const onPractice = (page, h) => card(page).getByRole('heading', { name: new RegExp(`^Hole ${h}, par`) });
 
 test('P1 the practice hole keeps score, the match and the skins, and sends nothing', async ({ page }) => {
   const errs = watchErrors(page);
@@ -24,19 +26,19 @@ test('P1 the practice hole keeps score, the match and the skins, and sends nothi
   page.on('request', (r) => sent.push(r.url()));
   // Hole 7, par 4: Mike 3, Dave 4. Mike takes it, and the skin that was riding.
   await expect(match(page)).toContainText('Mike 1 UP thru 6');
-  await page.getByRole('button', { name: 'One less for Mike' }).click();
-  await page.getByRole('button', { name: 'Save hole 7' }).click();
+  await expect(card(page).getByRole('button', { name: /save/i }), 'no Save button, like the real card').toHaveCount(0);
+  await pad(page, 'Mike', 3).click(); await expect(pad(page, 'Mike', 3)).toHaveAttribute('aria-pressed', 'true'); await expect(said(page)).toHaveText('Mike, hole 7: 3. Now Dave.');
+  await pad(page, 'Dave', 4).click(); await expect(onPractice(page, 8)).toBeVisible();
   await expect(said(page)).toHaveText('Mike takes hole 7 and 2 skins.');
   await expect(match(page)).toContainText('Mike 2 UP thru 7');
   await expect(match(page)).toContainText('Mike 5, Dave 2');
   await expect(board(page).nth(0)).toContainText(/Mike.*\+1/);
   await expect(board(page).nth(1)).toContainText(/Dave.*\+3/);
   // Hole 8, par 3: tied, the skin rides.
-  await page.getByRole('button', { name: 'Save hole 8' }).click();
+  await pad(page, 'Mike', 3).click(); await pad(page, 'Dave', 3).click();
   await expect(said(page)).toHaveText('Hole 8 is halved. The skin rides on the next one.');
   // Hole 9, par 5: Dave birdies, two skins.
-  await page.getByRole('button', { name: 'One less for Dave' }).click();
-  await page.getByRole('button', { name: 'Save hole 9' }).click();
+  await pad(page, 'Dave', 4).click(); await pad(page, 'Mike', 5).click();
   await expect(said(page)).toHaveText('Dave takes hole 9 and 2 skins.');
   await expect(match(page)).toContainText('Mike 1 UP thru 9');
   await expect(card(page)).toContainText('That’s the whole job');
@@ -52,8 +54,7 @@ test('P2 names typed here are already on the start page', async ({ page }) => {
   await card(page).getByLabel('First player’s name').fill('zz Al');
   await card(page).getByLabel('Second player’s name').fill('zz Bo');
   await expect(board(page).nth(0)).toContainText('zz Al');
-  await expect(page.getByRole('button', { name: 'One more for zz Bo' })).toBeVisible();
-  for (const h of [7, 8, 9]) await page.getByRole('button', { name: `Save hole ${h}` }).click();
+  for (const par of [4, 3, 5]) { await pad(page, 'zz Al', par).click(); await pad(page, 'zz Bo', par).click(); }
   await card(page).getByRole('link', { name: 'Start our round' }).click();
   await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Al');
   await expect(page.getByLabel('Your buddy', { exact: true })).toHaveValue('zz Bo');
@@ -61,7 +62,7 @@ test('P2 names typed here are already on the start page', async ({ page }) => {
 
 test('P3 the made-up names never turn up in a real round', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Save hole 7' }).click();
+  await pad(page, 'Mike', 4).click(); await pad(page, 'Dave', 4).click();
   await page.locator('.s-bar').getByRole('link', { name: 'Start a free round' }).click();
   await expect(page.getByLabel('You', { exact: true })).toHaveValue('');
   await expect(page.getByLabel('Your buddy', { exact: true })).toHaveValue('');
@@ -117,9 +118,9 @@ for (const [w, h] of [[360, 740], [412, 839], [1440, 900]]) {
     const small = await page.evaluate(() => [...document.querySelectorAll('.s-play button, .s-play input, .s-play a')].filter((e) => { const r = e.getBoundingClientRect(); return e.offsetParent && (r.height < 44 || r.width < 44); }).map((e) => e.outerHTML.slice(0, 80)));
     expect(small).toEqual([]);
     // The hole itself is on the first screen, above the bottom bar.
-    const save = await page.getByRole('button', { name: 'Save hole 7' }).boundingBox();
+    const last = await pad(page, 'Dave', 6).boundingBox();
     const bar = w < 900 ? (await page.locator('.s-bar').boundingBox()).y : h;
-    expect(save.y + save.height).toBeLessThanOrEqual(bar);
+    expect(last.y + last.height).toBeLessThanOrEqual(bar);
   });
 }
 
@@ -134,13 +135,10 @@ test('P7 the prices on the doors are the prices on the plans', async ({ page }) 
 
 test('P8 keyboard only: score a hole and start', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'One less for Mike' }).focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await expect(card(page).locator('output').first()).toHaveText('2');
-  await page.getByRole('button', { name: 'Save hole 7' }).focus();
-  await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: 'Save hole 8' })).toBeFocused();
+  await pad(page, 'Mike', 3).focus(); await page.keyboard.press('Enter'); await expect(pad(page, 'Mike', 3)).toHaveAttribute('aria-pressed', 'true');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab'); // past 4, 5, 6 and Dave's name, to his 3
+  await expect(pad(page, 'Dave', 3)).toBeFocused(); await page.keyboard.press('Space');
+  await expect(onPractice(page, 8)).toBeVisible(); await expect(pad(page, 'Dave', 2)).toBeFocused();
 });
 
 test('P9 every word can be read against what is behind it', async ({ page }) => {
@@ -199,14 +197,15 @@ test('P11 back home, other names typed: the newest names count', async ({ page }
   await expect(page.getByLabel('You', { exact: true })).toHaveValue('zz Ed');
 });
 
-test('P12 a double tap saves one hole', async ({ page }) => {
+test('P12 a double tap is one score, and never the next hole or the way out', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Save hole 7' }).dblclick();
-  await page.waitForTimeout(600);
-  await expect(page.getByRole('button', { name: 'Save hole 8' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save hole 8' }).tap();
-  await page.getByRole('button', { name: 'Save hole 9' }).tap();
-  await expect(page.getByRole('button', { name: 'Save hole 9' })).toBeVisible();
+  const twice = async (b, ms) => { const r = await b.boundingBox(); const at = [r.x + r.width / 2, r.y + r.height / 2]; await page.touchscreen.tap(...at); await page.waitForTimeout(ms); await page.touchscreen.tap(...at); await page.waitForTimeout(500); };
+  await twice(pad(page, 'Mike', 4), 150); await twice(pad(page, 'Dave', 5), 150);
+  await expect(onPractice(page, 8)).toBeVisible(); await expect(card(page).locator('[aria-pressed=true]')).toHaveCount(0);
+  await pad(page, 'Mike', 3).tap(); await twice(pad(page, 'Dave', 3), 250); await expect(onPractice(page, 9)).toBeVisible(); await expect(card(page).locator('[aria-pressed=true]')).toHaveCount(0);
+  await pad(page, 'Mike', 5).tap(); await twice(pad(page, 'Dave', 5), 200); await expect(card(page)).toContainText('That\u2019s the whole job'); await expect(page).toHaveURL(/\/$/);
+  // Two players right after each other are two scores.
+  await card(page).getByRole('button', { name: 'Play the practice holes again' }).tap(); await pad(page, 'Mike', 4).tap(); await pad(page, 'Dave', 5).tap(); await expect(onPractice(page, 8)).toBeVisible();
 });
 
 test('P13 a saved round the page can\u2019t read never stops it from drawing', async ({ page }) => {

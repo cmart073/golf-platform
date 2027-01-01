@@ -165,3 +165,17 @@ export async function bookPlan(page, plan, tag, link = `/book?plan=${plan}`, { b
     await page.getByRole('heading', { name: 'Where do I reach you?' }).waitFor();
   }
 }
+
+// FL-93: the group's card is open on this hole, ready for a score.
+export const onHole = (page, h) => page.locator(`.sc-entry .sc-hole[data-hole="${h}"]`);
+
+// Taps a score for each name on a hole of the group's card, and waits until
+// the server has them. scores: { name: strokes }.
+export async function tapScores(page, hole, scores) {
+  await expect(onHole(page, hole)).toBeVisible({ timeout: 15000 });
+  for (const [name, v] of Object.entries(scores)) {
+    await page.locator('.sc-entry').getByRole('button', { name: `${name}, ${v}`, exact: true }).click();
+    await expect(page.locator('.sc-note')).toContainText(`${name}, hole ${hole}: ${v}`);
+  }
+  await expect(page.locator('.sc-note')).toHaveAttribute('data-state', 'saved', { timeout: 15000 });
+}

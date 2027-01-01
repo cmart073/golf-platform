@@ -3,7 +3,7 @@ import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { START_PATH } from '../lib/startLinks.js';
 import { carryNames } from '../lib/startDraft.js';
-import { PRACTICE_HOLES, PRACTICE_NAMES, freshPractice, matchText, saveHole, skinsText, step, thru, toParText } from '../lib/practice.js';
+import { PRACTICE_HOLES, PRACTICE_NAMES, freshPractice, matchText, numbers, skinsText, tapScore, thru, toParText } from '../lib/practice.js';
 
 export default function PracticeHole() {
   const [p, setP] = useState(freshPractice);
@@ -12,14 +12,16 @@ export default function PracticeHole() {
   const { hole, par } = PRACTICE_HOLES[p.at];
   // Kept as they type, so any "start" button on the page takes the names along.
   const type = (i, v) => { const next = typed.map((x, j) => (j === i ? v : x)); setTyped(next); carryNames(next); };
-  // A double tap saves one hole. The browser counts taps itself (detail); a
-  // phone that doesn't is timed. A mouse or the keyboard is never held back.
-  const tapped = useRef(0);
-  const save = (e) => {
-    const soon = Date.now() - tapped.current < 400;
-    tapped.current = Date.now();
-    if (e.detail > 1 || (soon && e.detail && e.nativeEvent.pointerType !== 'mouse')) return;
-    setP(saveHole(p, names));
+  // Like the real card: the second tap of a double tap is no score on the next
+  // hole, which has just come up in the same place. The keyboard isn't held
+  // back, and a mouse only when the browser calls it a double click.
+  const turned = useRef(0);
+  const again = (e) => !!e.detail && Date.now() - turned.current < 400 && (e.detail > 1 || e.nativeEvent.pointerType !== 'mouse');
+  const tap = (e, i, v) => {
+    if (again(e)) return;
+    const next = tapScore(p, i, v, names);
+    if (next.at !== p.at || next.done) turned.current = Date.now();
+    setP(next);
   };
   const rows = [0, 1].map((i) => ({ name: names[i], toPar: p.toPar[i] })).sort((a, b) => a.toPar - b.toPar);
   const tied = rows[0].toPar === rows[1].toPar;
@@ -29,23 +31,22 @@ export default function PracticeHole() {
       {p.done ? (
         <>
           <p>You kept score, the match and the skins. Your buddies would have seen it on their phones.</p>
-          <Link className="s-b" to={START_PATH}>Start our round</Link>
-          <button type="button" className="s-t" onClick={() => setP(freshPractice())}>Play the practice holes again</button>
+          <Link className="s-b" to={START_PATH} onClick={(e) => { if (again(e)) e.preventDefault(); }}>Start our round</Link>
+          <button type="button" className="s-t" onClick={(e) => { if (!again(e)) setP(freshPractice()); }}>Play the practice holes again</button>
         </>
       ) : (
         <>
           {[0, 1].map((i) => (
             <div key={i} className="s-pl">
               <input value={typed[i]} onChange={(e) => type(i, e.target.value)} maxLength={14} placeholder={PRACTICE_NAMES[i]} autoComplete="off" aria-label={`${i ? 'Second' : 'First'} player\u2019s name`} />
-              <button type="button" aria-label={`One less for ${names[i]}`} onClick={() => setP(step(p, i, -1))}>{'\u2212'}</button>
-              <output>{p.scores[i]}</output>
-              <button type="button" aria-label={`One more for ${names[i]}`} onClick={() => setP(step(p, i, 1))}>+</button>
+              {numbers(p).map((v, k) => (
+                <button key={k} type="button" aria-label={`${names[i]}, ${v}`} aria-pressed={p.scores[i] === v} onClick={(e) => tap(e, i, v)}>{v}</button>
+              ))}
             </div>
           ))}
-          <button type="button" className="s-b" onClick={save}>Save hole {hole}</button>
         </>
       )}
-      <p className={p.said ? 's-msg' : 's-quiet'} role="status">{p.said}</p>
+      <p className={p.said ? 's-msg' : 's-fine'} role="status">{p.said || 'Tap a score for each of you. That\u2019s it.'}</p>
       <div>
         <strong className="s-live">Live leaderboard</strong>
         <ol className="s-lb">

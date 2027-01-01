@@ -1,16 +1,24 @@
 // FL-95: the practice hole on the home page. Three made-up holes at the end
-// of a nine, scored the way a real match with skins is. Plain functions: the
-// page keeps the result in memory, and nothing is saved or sent.
+// of a nine, scored the way a real match with skins is, with the real card's
+// numbers: a tap is a score, and the hole that's full makes way for the next.
+// Plain functions: the page keeps the result in memory, nothing is sent.
+import { padNumbers } from '../scorecard/holes.js';
 export const PRACTICE_HOLES = [{ hole: 7, par: 4 }, { hole: 8, par: 3 }, { hole: 9, par: 5 }];
 export const PRACTICE_NAMES = ['Mike', 'Dave'];
 
 // up: holes the first player leads by. carry: skins riding on the next hole.
 export function freshPractice() {
-  return { at: 0, scores: [4, 4], toPar: [2, 3], up: 1, carry: 1, skins: [3, 2], said: '', done: false };
+  return { at: 0, scores: [null, null], toPar: [2, 3], up: 1, carry: 1, skins: [3, 2], said: '', done: false };
 }
 
-export function step(p, who, by) {
-  return { ...p, scores: p.scores.map((s, i) => (i === who ? Math.min(12, Math.max(1, s + by)) : s)) };
+export const numbers = (p) => padNumbers(PRACTICE_HOLES[p.at].par);
+
+// One tap: that player's score on this hole. The second one finishes it.
+export function tapScore(p, who, v, names) {
+  if (p.done || !numbers(p).includes(v)) return p;
+  const scores = p.scores.map((s, i) => (i === who ? v : s));
+  if (scores.every((s) => s != null)) return saveHole({ ...p, scores }, names);
+  return { ...p, scores, said: `${names[who]}, hole ${PRACTICE_HOLES[p.at].hole}: ${v}. Now ${names[1 - who]}.` };
 }
 
 const count = (n) => (n === 1 ? 'a skin' : `${n} skins`);
@@ -31,7 +39,7 @@ export function saveHole(p, names) {
     next.said = `${names[who]} takes hole ${hole} and ${count(pot)}.`;
   }
   if (p.at + 1 === PRACTICE_HOLES.length) next.done = true;
-  else { next.at = p.at + 1; const q = PRACTICE_HOLES[next.at].par; next.scores = [q, q]; }
+  else { next.at = p.at + 1; next.scores = [null, null]; }
   return next;
 }
 

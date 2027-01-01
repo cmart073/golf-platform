@@ -2,10 +2,16 @@ import { resultLine, shareText } from '../lib/shareResult';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { useCard, useDrafts, useSaving, onTyped, savedNote, holdsNote, overruledNote, NEWS_MS } from '../offline/useCard';
+import { useCard, savedNote, holdsNote, overruledNote, NEWS_MS } from '../offline/useCard';
 import { holeCell, yourHoleCell, gameCell, wolfCell } from '../offline/card.js';
 import { NoSignal, KeptOnPhone, StaleNote, WaitingLegend } from '../components/CardStates';
 import SyncStatusPill from '../components/SyncStatusPill';
+import { useScoring } from '../scorecard/useScoring.js';
+import { playOrder } from '../scorecard/holes.js';
+import ScorePad from '../scorecard/ScorePad';
+import PressSheet, { PRESS_NAMES, pressName } from '../scorecard/PressSheet';
+import { HoleBar, CardTable, Dock } from '../scorecard/parts';
+import '../scorecard/scorecard.css';
 import { EventRules } from '../components/GameGuide';
 import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
 import { START_AGAIN } from '../lib/startLinks.js';
@@ -103,6 +109,37 @@ function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}, sk
   }
 
   return { strokePlay, skins, matchPlay };
+}
+
+// What this card needs from its holes. ctx: from useCard.
+function rulesFor(ctx) {
+  const teams = ctx?.teams || [];
+  const games = ctx?.event?.enabled_games || [];
+  const bbb = ['bingo', 'bango', 'bongo'].filter((g) => games.includes(g));
+  return {
+    order: playOrder(1, ctx?.holes?.length || 18),
+    isFull: (h) => teams.every((t) => t.scores[h] != null),
+    hasAny: (h) => teams.some((t) => t.scores[h] != null),
+    // Stay on a hole that still wants a pick after its scores.
+    turns: (h) => !games.includes('jeff_martin')
+      && bbb.every((g) => ctx.bbb?.[h]?.[g])
+      && (!games.includes('wolf') || (ctx.wolf_picks || []).some((w) => w.hole_number === h)),
+  };
+}
+
+// Skins a tie has carried to the next hole, for the line under the scores.
+// null when skins isn't on or nothing is riding.
+function skinsRiding(teams, holeCount, carryover) {
+  if (!carryover) return null;
+  const minHcp = Math.min(...teams.map((t) => toNum(t.handicap_strokes)));
+  let pot = 1;
+  for (let h = 1; h <= holeCount; h++) {
+    if (teams.some((t) => t.scores[h] == null)) continue;
+    const nets = teams.map((t) => t.scores[h] - (toNum(t.handicap_strokes) - minHcp) / holeCount);
+    const best = Math.min(...nets);
+    pot = nets.filter((n) => n === best).length === 1 ? 1 : pot + 1;
+  }
+  return pot > 1 ? pot : null;
 }
 
 // ── Standings sidebar ─────────────────────────────────────────────────────────
@@ -322,10 +359,9 @@ function GroupLinks({ groups, showToast }) {
 export default function MatchScorer() {
   usePageTitle('Scorecard');
   const { scorerToken } = useParams();
-  const [selectedHole, setSelectedHole] = useState(1);
-  const [holeErrors, setHoleErrors] = useState({}); // { team_id: message } for boxes that need fixing
   const [toast, setToast] = useState('');
   const [showStandings, setShowStandings] = useState(false);
+  const [pressing, setPressing] = useState(null); // the game a press is being asked about
   const [roundBusy, setRoundBusy] = useState(false);
   const [groupCode, setGroupCode] = useState(null); // FL-14
   const [upgrading, setUpgrading] = useState(false); // FL-18 locked Rematch
@@ -352,13 +388,8 @@ export default function MatchScorer() {
   const load = card.refresh;
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
-  const holeRef = useRef(selectedHole);
-  holeRef.current = selectedHole;
-  const drafts = useDrafts(scorerToken);
-  const saving = useSaving(drafts);
-
-  // FL-86: another round's card (the trip's next day) opens on hole 1.
-  useEffect(() => { setSelectedHole(1); }, [scorerToken]);
+  const scoring = useScoring({ card, token: scorerToken, rules: rulesFor });
+  const { hole: selectedHole, goTo } = scoring;
 
   // FL-18: a paid group's phone remembers its scorecard so the season
   // page can offer Rematch on earlier rounds.
@@ -378,7 +409,7 @@ export default function MatchScorer() {
     saveFreeRound({ scorer_url: `/match/${scorerToken}`, ...(boardUrl ? { leaderboard_url: boardUrl } : {}) });
   }, [newestDay, seasonOrg, boardUrl, scorerToken]);
 
-  useEffect(() => { setHoleErrors({}); drafts.dropBlanks(selectedHole); }, [selectedHole]); // eslint-disable-line
+  useEffect(() => { setPressing(null); }, [selectedHole]);
 
   if (card.state === 'loading') return <div className="score-page"><div className="loading">Loading...</div></div>;
   if (card.state === 'nosignal') return <NoSignal onRetry={card.refresh} waiting={card.rows.length} />;
@@ -393,7 +424,7 @@ export default function MatchScorer() {
       </div>
     </div>
   );
-  if (!ctx) return null;
+  if (!ctx || selectedHole === null) return null;
 
   const { event, holes, teams, bbb: bbbByHole, wolf_picks: wolfPicks = [], presses = [], bet_config: betConfig = {}, jm_show_mulligans: jmShowMulligans = true } = ctx;
   const enabledGames = event.enabled_games || ['stroke_play'];
@@ -462,14 +493,6 @@ export default function MatchScorer() {
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
     if (action === 'finish' && !window.confirm(selfServe || isTrip ? 'Finish the round? Scores lock.' : 'Finish the round? Scores lock and the round goes into your season table.')) return;
-    if (action === 'finish') {
-      const unsaved = unsavedHoles();
-      if (unsaved.length) {
-        setSelectedHole(unsaved[0]);
-        showToast(`Hole ${unsaved[0]} has a score you typed but didn't save.`);
-        return;
-      }
-    }
     setRoundBusy(true);
     try {
       // Everything on this phone goes in before the round locks (FL-84).
@@ -483,7 +506,6 @@ export default function MatchScorer() {
       if (action === 'rematch' && r.scorer_url) {
         if (selfServe) saveFreeRound({ ...r, players: teams.map((t) => t.team_name) });
         else saveGroupScorer(orgSlugFromLinks(r), r.scorer_url);
-        setSelectedHole(1);
         navigate(r.scorer_url);
         return;
       }
@@ -518,76 +540,30 @@ export default function MatchScorer() {
     showToast(savedNote(answer, partnerId ? `Wolf picked partner` : `🐺 LONE WOLF!`));
   };
 
-  // Press handler
-  const handlePress = async (gameType) => {
-    const pressTeam = teams[0]; // first team presses by default — could be expanded
-    const answer = await card.addOne('press', { team_id: pressTeam.id, game_type: gameType, hole_number: selectedHole });
+  // FL-93: who pressed comes from the question, never from the first name.
+  const handlePress = async (gameType, teamId) => {
+    const name = teams.find((t) => t.id === teamId)?.team_name || '';
+    const answer = await card.addOne('press', { team_id: teamId, game_type: gameType, hole_number: selectedHole }, undefined, `${name}: ${pressName(gameType)} press`);
     if (answer.dropped) return;
-    showToast(savedNote(answer, `🔥 PRESS on ${gameType.replace('_', ' ')}!`));
+    showToast(savedNote(answer, `${name} pressed ${pressName(gameType)} from hole ${selectedHole}`));
   };
+  const pressGames = [
+    ...(hasNassau ? ['nassau_front', ...(holes.length > 9 ? ['nassau_back'] : []), 'nassau_overall'] : []),
+    ...['match_play', 'skins'].filter((g) => enabledGames.includes(g)),
+  ];
 
   // Count holes with all scores entered
   const holesComplete = holes.filter(h =>
     teams.every(t => t.scores[h.hole_number] != null)
   ).length;
 
-  // What each box shows: what's typed and not saved yet, else the score.
-  const savedText = (t, h) => (t.scores[h] != null ? String(t.scores[h]) : '');
-  const textOf = (t) => drafts.get(selectedHole, t.id) ?? savedText(t, selectedHole);
-  const unsavedHoles = () => drafts.holes().filter((h) => teams.some((t) => {
-    const text = drafts.latest(h)[t.id];
-    return text != null && text !== '' && text !== savedText(t, h);
-  }));
-  const isSaving = saving.on(selectedHole);
-  const notSaved = !isSaving && unsavedHoles().includes(selectedHole);
   const anyWaiting = teams.some((t) => Object.keys(t.waiting || {}).length > 0);
-
-  // After a save, move on, unless the scorer already did or is still typing.
-  const moveOn = (hole) => {
-    if (holeRef.current !== hole || Object.keys(drafts.latest(hole)).length) return;
-    setSelectedHole((hole % holes.length) + 1);
-  };
-
-  const handleSaveHole = async () => {
-    // Check every box before saving. A blank box is fine (partial hole); a
-    // 0, 21 or typo is shown on its box and nothing is saved.
-    // Only boxes this phone changed are saved: several carts share one
-    // scorer link (Crew, Trip), and resending a value loaded earlier would
-    // undo another cart's newer correction on this hole. The number already
-    // there, typed again, does count: another phone may hold an older one.
-    const hole = selectedHole;
-    const texts = drafts.latest(hole);
-    const boxes = {};
-    const errors = {};
-    let filled = 0;
-    for (const t of teams) {
-      const raw = String(texts[t.id] ?? savedText(t, hole)).trim();
-      if (raw === '') continue;
-      filled++;
-      if (texts[t.id] == null) continue;
-      const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
-      if (!(n >= 1 && n <= 20)) { errors[t.id] = 'Enter 1 to 20'; continue; }
-      boxes[holeCell(t.id, hole)] = n;
-    }
-    if (Object.keys(errors).length > 0) {
-      setHoleErrors(errors);
-      const first = teams.find(t => errors[t.id]);
-      showToast(`Fix ${first ? first.team_name + "'s" : 'the'} score (1 to 20)`);
-      return;
-    }
-    setHoleErrors({});
-    if (Object.keys(boxes).length === 0) {
-      if (filled === 0) { showToast('Enter at least one score'); return; }
-      drafts.saved(hole, texts);
-      showToast(`Hole ${hole} has no changes`);
-      moveOn(hole);
-      return;
-    }
-    const answer = await saving.run(hole, () => card.saveBoxes('hole', hole, boxes));
-    drafts.saved(hole, texts);
-    showToast(savedNote(answer, `Hole ${hole} saved ✓`));
-    if (!answer.refused) moveOn(hole);
-  };
+  const canScore = !isLocked && !isNotLive;
+  const tapScore = (teamId, v) => scoring.tap('hole', holeCell(teamId, selectedHole), v);
+  const riding = enabledGames.includes('skins') ? skinsRiding(teams, holes.length, betConfig.skins_carryover !== false) : null;
+  const seeCard = () => document.getElementById('sc-full')?.scrollIntoView({ behavior: 'smooth' });
+  const parOf = Object.fromEntries(holes.map((h) => [h.hole_number, h.par]));
+  const toParOf = (t) => Object.entries(t.scores).reduce((n, [h, v]) => n + v - toNum(parOf[h] ?? 4), 0);
 
   const handleBBBAssign = async (gameType, teamId) => {
     const answer = await card.saveBoxes('bbb', selectedHole, { [gameCell(selectedHole, gameType)]: teamId });
@@ -595,43 +571,17 @@ export default function MatchScorer() {
   };
 
   return (
-    <div className="ms-page">
-      <SyncStatusPill card={card} />
-      <StaleNote show={card.stale} />
-      {/* Header */}
-      <div className="ms-header">
-        <div className="ms-header-left">
-          <div className="ms-event-name">{event.name}</div>
-          <div className="ms-event-meta">
-            {trip && <span>Day {trip.day}</span>}
-            {event.date && <span>{event.date}</span>}
-            <span>{holesComplete}/{holes.length} holes complete</span>
-            {event.status === 'live' && <span className="badge badge-live" style={{ fontSize: '0.65rem' }}>● LIVE</span>}
-            {event.status === 'completed' && <span className="badge badge-completed">FINAL</span>}
-            {inGroup && <span>{ctx.group.label} · {ctx.group.count} {ctx.group.count === 1 ? 'player' : 'players'}</span>}
-          </div>
+    <div className="ms-page sc-page">
+      <header className="sc-top">
+        <div className="sc-top-t">
+          <h1 className="ms-event-name">{event.name}</h1>
+          <small className="ms-event-meta">
+            {[trip && `Day ${trip.day}`, event.date, inGroup && `${ctx.group.label}, ${ctx.group.count} ${ctx.group.count === 1 ? 'player' : 'players'}`, `${holesComplete} of ${holes.length} holes in`].filter(Boolean).join(' · ')}
+          </small>
         </div>
-        <button
-          className={`ms-standings-toggle ${showStandings ? 'active' : ''}`}
-          onClick={() => setShowStandings(s => !s)}
-        >
-          {showStandings ? '✕ Close' : '📊 Standings'}
-        </button>
-      </div>
-
-      {/* Standings panel */}
-      {showStandings && (
-        <Standings
-          teams={teams}
-          holes={holes}
-          enabledGames={enabledGames}
-          bbbByHole={bbbByHole}
-          skinsCarryover={betConfig.skins_carryover !== false}
-        />
-      )}
-      {showStandings && ctx.tally && (
-        <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
-      )}
+        <SyncStatusPill card={card} />
+      </header>
+      <StaleNote show={card.stale} />
 
       {/* FL-50: group link note, or the group links on the main link */}
       {inGroup && (
@@ -682,73 +632,23 @@ export default function MatchScorer() {
         />
       ))}
 
-      {/* Hole selector */}
-      <div className="hole-selector">
-        {holes.map(h => {
-          const complete = teams.every(t => t.scores[h.hole_number] != null);
-          return (
-            <button
-              key={h.hole_number}
-              className={`hole-btn ${selectedHole === h.hole_number ? 'active' : ''} ${complete ? 'has-score' : ''}`}
-              onClick={() => setSelectedHole(h.hole_number)}
-            >
-              {h.hole_number}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Score entry card */}
-      {!isLocked && !isNotLive && (
-        <div className="ms-score-card">
-          <div className="ms-hole-header">
-            <span className="ms-hole-label">Hole {selectedHole}</span>
-            <span className="ms-par-label">Par {currentHolePar}</span>
-          </div>
-
-          <div className="ms-score-grid">
-            {teams.map(t => {
-              const val = textOf(t);
-              const strokes = parseInt(val);
-              const diff = !isNaN(strokes) && strokes > 0 ? strokes - currentHolePar : null;
+      {/* Score entry: one tap, one saved score (FL-93) */}
+      {canScore && (
+        <section className="sc-entry" aria-label={`Hole ${selectedHole}`}>
+          <HoleBar hole={selectedHole} par={currentHolePar} onStep={scoring.step}
+            more={hasWolf && wolfOrder ? `${wolfOrder.team_name} is the wolf` : ''} />
+          {teams.map((t) => {
               const yourHoleIdx = (t.your_holes || {})[selectedHole];
               const teamMulligans = t.mulligans || {};
+              const any = Object.keys(t.scores).length > 0;
               return (
-                <div key={t.id} className="ms-score-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <div className="ms-player-name">{t.team_name}</div>
-                    {t.handicap_strokes > 0 && (
-                      <div className="ms-hcp-badge">HCP {t.handicap_strokes}</div>
-                    )}
-                    <div className="ms-input-wrap" style={{ marginLeft: 'auto' }}>
-                      <input
-                        type="number"
-                        min="1"
-                        max="20"
-                        inputMode="numeric"
-                        aria-label={`${t.team_name} strokes`}
-                        aria-invalid={holeErrors[t.id] ? 'true' : undefined}
-                        aria-describedby={holeErrors[t.id] ? `ms-err-${t.id}` : undefined}
-                        value={val}
-                        {...onTyped((v) => {
-                          drafts.set(selectedHole, t.id, v);
-                          if (holeErrors[t.id]) setHoleErrors(prev => { const n = { ...prev }; delete n[t.id]; return n; });
-                        })}
-                        onKeyDown={e => e.key === 'Enter' && handleSaveHole()}
-                        className={`ms-score-input${holeErrors[t.id] ? ' ms-score-input-error' : ''}`}
-                        placeholder="—"
-                      />
-                      {diff !== null && (
-                        <span className={`ms-score-diff ${diff < 0 ? 'under' : diff > 0 ? 'over' : 'even'}`}>
-                          {diff === 0 ? 'E' : diff > 0 ? `+${diff}` : diff}
-                        </span>
-                      )}
-                    </div>
+                <div key={t.id} className="ms-score-row sc-player" data-team={t.id}>
+                  <div className="sc-player-name">
+                    <span>{t.team_name}{t.handicap_strokes > 0 && <small> gets {t.handicap_strokes}</small>}</span>
+                    {any && <span className="sc-soft">{formatToPar(toParOf(t))}</span>}
                   </div>
-
-                  {holeErrors[t.id] && (
-                    <div id={`ms-err-${t.id}`} className="ms-score-error" role="alert">{holeErrors[t.id]}</div>
-                  )}
+                  <ScorePad name={t.team_name} hole={selectedHole} par={currentHolePar} value={t.scores[selectedHole] ?? null}
+                    waiting={!!t.waiting?.[selectedHole]} onPick={(v) => tapScore(t.id, v)} />
 
                   {hasJM && t.players && t.players.length > 0 && (
                     <div style={{ marginTop: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.85rem' }}>
@@ -784,48 +684,30 @@ export default function MatchScorer() {
                   )}
                 </div>
               );
-            })}
-          </div>
-
-          <button
-            className="btn btn-primary"
-            style={{ width: '100%', marginTop: '0.75rem', padding: '0.7rem', fontSize: '1rem' }}
-            onClick={handleSaveHole}
-            disabled={isSaving}
-          >
-            {isSaving ? 'Saving...' : `Save Hole ${selectedHole}`}
+          })}
+          <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
+            <span>{riding ? <><b>{riding} skins</b> on the next hole</> : <b>Standings</b>}</span>
+            <span className="sc-soft">{showStandings ? 'Close' : riding ? 'Standings ›' : 'See ›'}</span>
           </button>
-          {notSaved && <div className="unsaved-note">Not saved yet. Tap Save Hole {selectedHole}.</div>}
-        </div>
+        </section>
       )}
-
-      {/* Locked view — show entered scores read-only */}
-      {(isLocked || isNotLive) && (
-        <div className="ms-score-card">
-          <div className="ms-hole-header">
-            <span className="ms-hole-label">Hole {selectedHole}</span>
-            <span className="ms-par-label">Par {currentHolePar}</span>
-          </div>
-          <div className="ms-score-grid">
-            {teams.map(t => {
-              const s = t.scores[selectedHole];
-              const diff = s != null ? s - currentHolePar : null;
-              return (
-                <div key={t.id} className="ms-score-row">
-                  <div className="ms-player-name">{t.team_name}</div>
-                  <div className="ms-input-wrap">
-                    <span className="ms-score-readonly">{s ?? '—'}</span>
-                    {diff !== null && (
-                      <span className={`ms-score-diff ${diff < 0 ? 'under' : diff > 0 ? 'over' : 'even'}`}>
-                        {diff === 0 ? 'E' : diff > 0 ? `+${diff}` : diff}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      {!canScore && (
+        <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
+          <span><b>Standings</b></span><span className="sc-soft">{showStandings ? 'Close' : 'See ›'}</span>
+        </button>
+      )}
+      {/* Standings panel */}
+      {showStandings && (
+        <Standings
+          teams={teams}
+          holes={holes}
+          enabledGames={enabledGames}
+          bbbByHole={bbbByHole}
+          skinsCarryover={betConfig.skins_carryover !== false}
+        />
+      )}
+      {showStandings && ctx.tally && (
+        <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
       )}
 
       {/* BBB assignment */}
@@ -891,123 +773,44 @@ export default function MatchScorer() {
         </div>
       )}
 
-      {/* Press Buttons */}
-      {!isLocked && !isNotLive && (hasNassau || enabledGames.includes('match_play') || enabledGames.includes('skins')) && (
-        <div className="ms-bbb-card" style={{ borderLeft: '3px solid #ef4444' }}>
-          <div className="ms-bbb-header">🔥 Press</div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: '0.75rem' }}>
-            Double down from hole {selectedHole} forward. No take-backs.
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-            {hasNassau && (
-              <>
-                <button className="btn btn-sm" style={{ background: '#dc2626', color: 'white', border: 'none' }}
-                  onClick={() => handlePress('nassau_front')}>
-                  Press Front 9
-                </button>
-                {holes.length > 9 && (
-                  <button className="btn btn-sm" style={{ background: '#dc2626', color: 'white', border: 'none' }}
-                    onClick={() => handlePress('nassau_back')}>
-                    Press Back 9
-                  </button>
-                )}
-                <button className="btn btn-sm" style={{ background: '#dc2626', color: 'white', border: 'none' }}
-                  onClick={() => handlePress('nassau_overall')}>
-                  Press Overall
-                </button>
-              </>
-            )}
-            {enabledGames.includes('match_play') && (
-              <button className="btn btn-sm" style={{ background: '#dc2626', color: 'white', border: 'none' }}
-                onClick={() => handlePress('match_play')}>
-                Press Match Play
-              </button>
-            )}
-            {enabledGames.includes('skins') && (
-              <button className="btn btn-sm" style={{ background: '#dc2626', color: 'white', border: 'none' }}
-                onClick={() => handlePress('skins')}>
-                Press Skins
-              </button>
-            )}
-          </div>
+      {/* Press: asks who, then confirms (FL-93) */}
+      {canScore && pressGames.length > 0 && (!inGroup || presses.length > 0) && (
+        <div className="ms-bbb-card">
+          <div className="ms-bbb-header">Press</div>
+          {!inGroup && ( // the server takes a press from the main link only
+            <>
+              <p className="sc-soft">Start a second game from hole {selectedHole}. It can't be taken back.</p>
+              <div className="sc-pick">
+                {pressGames.map((g) => <button key={g} type="button" onClick={() => setPressing(g)}>Press {PRESS_NAMES[g]}</button>)}
+              </div>
+            </>
+          )}
+          {pressing && (
+            <PressSheet game={pressing} hole={selectedHole} teams={teams} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
+          )}
           {presses.length > 0 && (
             <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--slate-500)' }}>
               <strong>Active presses:</strong>
               {presses.map((p, i) => (
-                <div key={i}>🔥 {teams.find(t => t.id === p.team_id)?.team_name || '?'} pressed {p.game_type.replace(/_/g, ' ')} from hole {p.hole_number}</div>
+                <div key={i}>{teams.find(t => t.id === p.team_id)?.team_name || '?'} pressed {pressName(p.game_type)} from hole {p.hole_number}</div>
               ))}
             </div>
           )}
         </div>
       )}
 
-      {/* Scorecard summary */}
-      <div className="ms-summary-card">
-        <div className="ms-summary-title">Scorecard</div>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="ms-scorecard-table">
-            <thead>
-              <tr>
-                <th>Hole</th>
-                {holes.map(h => (
-                  <th
-                    key={h.hole_number}
-                    className={selectedHole === h.hole_number ? 'ms-sc-active-hole' : ''}
-                    onClick={() => setSelectedHole(h.hole_number)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    {h.hole_number}
-                  </th>
-                ))}
-                <th>TOT</th>
-              </tr>
-              <tr className="ms-sc-par-row">
-                <td>Par</td>
-                {holes.map(h => <td key={h.hole_number}>{h.par}</td>)}
-                <td>{holes.reduce((s, h) => s + h.par, 0)}</td>
-              </tr>
-            </thead>
-            <tbody>
-              {teams.map(t => {
-                const gross = Object.values(t.scores).reduce((a, b) => a + b, 0);
-                const net = gross - toNum(t.handicap_strokes);
-                return (
-                  <tr key={t.id}>
-                    <td className="ms-sc-player">{t.team_name}</td>
-                    {holes.map(h => {
-                      const s = t.scores[h.hole_number];
-                      const diff = s != null ? s - h.par : null;
-                      return (
-                        <td
-                          key={h.hole_number}
-                          className={`ms-sc-cell ${selectedHole === h.hole_number ? 'ms-sc-active-hole' : ''} ${diff !== null ? (diff < 0 ? 'birdie' : diff > 0 ? 'bogey' : '') : ''}`}
-                          onClick={() => setSelectedHole(h.hole_number)}
-                          style={{ cursor: 'pointer' }}
-                        >
-                          {t.waiting?.[h.hole_number] ? <span className="score-waiting">{s}</span> : (s ?? '—')}
-                        </td>
-                      );
-                    })}
-                    <td className="ms-sc-total">
-                      {gross > 0 ? (
-                        <>
-                          <span>{gross}</span>
-                          {t.handicap_strokes > 0 && (
-                            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', display: 'block' }}>
-                              net {net}
-                            </span>
-                          )}
-                        </>
-                      ) : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {/* The card, nine holes at a time. Tap a hole to fix it. */}
+      <section className="sc-full" id="sc-full" aria-label="Full card">
+        <h2>Full card</h2>
+        {canScore && <p className="sc-soft">Tap a hole to fix it.</p>}
+        <CardTable holes={holes} hole={canScore ? selectedHole : null} onPick={canScore ? goTo : null}
+          rows={teams.map((t) => ({ id: t.id, name: t.team_name, scores: t.scores, waiting: t.waiting }))} />
+        <p className="sc-totals">{teams.filter((t) => Object.keys(t.scores).length).map((t) => {
+          const gross = Object.values(t.scores).reduce((x, y) => x + y, 0);
+          return <span key={t.id}><b>{t.team_name}</b> {gross}{t.handicap_strokes > 0 ? `, net ${gross - toNum(t.handicap_strokes)}` : ''}</span>;
+        })}</p>
         <WaitingLegend show={anyWaiting} loose={card.rows.some((r) => r.loose)} />
-      </div>
+      </section>
 
       {/* FL-21: points tally (paid groups, FL-29 switch on); Free sees it locked */}
       {!inGroup && TALLY_GAMES.some((g) => enabledGames.includes(g)) && (ctx.settle_allowed ? (
@@ -1097,9 +900,21 @@ export default function MatchScorer() {
         <EventRules enabledGames={enabledGames} presetId={event.format_preset} skinsCarryover={betConfig.skins_carryover !== false} entries={teams.length} title="How to play" intro="Tap a game to read its rules." />
       </div>
 
-      {toast && <div className="toast">{toast}</div>}
       <HelpLine />
       <LegalLinks />
+      {(toast || canScore) && (
+        <Dock toast={toast} card={card} onUndo={canScore ? scoring.undo : null}
+          who={(l) => teams.find((t) => t.id === l.cell.split(':')[1])?.team_name || ''}>
+          {canScore && (
+            <>
+              {groupRound && holesComplete > 0 && <button type="button" className={`sc-btn${holesComplete === holes.length ? '' : ' out'}`} disabled={roundBusy} onClick={() => handleRound('finish')}>Finish</button>}
+              {scoring.next != null
+                ? <button type="button" className="sc-btn" onClick={() => goTo(scoring.next)}>Go to hole {scoring.next}</button>
+                : <button type="button" className="sc-btn out" onClick={seeCard}>Full card</button>}
+            </>
+          )}
+        </Dock>
+      )}
     </div>
   );
 }

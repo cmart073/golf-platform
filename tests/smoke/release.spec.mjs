@@ -10,7 +10,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUN, HOLES, checkServer, seedOrg, must, setStatus, trackEvent, cleanup } from './helpers.mjs';
-import { Phone } from './weak-signal.mjs';
+import { Phone, CARD } from './weak-signal.mjs';
 
 const TODAY = fileURLToPath(new URL('./live-31ceb92', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,8 +69,8 @@ function asBeforeRelease(g) {
   }
 }
 
-// Tap Save without waiting for the page to answer.
-async function quick(p, h, v, who = 0) { await p.type(h, v, who); await p.card.saveBtn(p.page).click(); await sleep(120); }
+// Give a score without waiting for the page to answer.
+async function quick(p, h, v, who = 0) { await p.tap(h, v, who); await sleep(120); }
 
 async function end(p) {
   if (p.g.kind === 'group') { await p.page.getByRole('button', { name: 'Finish round' }).click(); return; }
@@ -228,7 +228,7 @@ for (const kind of ALL) {
       expect([await p.shown(1), await p.shown(2), await p.shown(4)]).toEqual(['6', '3', '4']);
       expect(await p.waiting()).toHaveLength(0);
       // and straight away with no signal on the new version
-      await p.page.reload(); await expect(p.page.locator('.hole-selector')).toBeVisible(); await sleep(1500);
+      await p.page.reload(); await expect(p.page.locator(CARD)).toBeVisible(); await sleep(1500);
       await p.noSignal(); await p.save(3, 7); await p.page.close(); await p.open(); await sleep(800);
       expect([await p.shown(1), await p.shown(2), await p.shown(3)]).toEqual(['6', '3', '7']);
       await p.signalBack(); await p.settle();
@@ -242,7 +242,7 @@ for (const kind of ALL) {
       await p.save(1, 4); expect(await p.server(1)).toBe(4);
       await p.noSignal(); await p.save(2, 6); await p.signalBack(); await p.settle();
       expect(await p.server(2)).toBe(6);
-      await p.page.reload(); await expect(p.page.locator('.hole-selector')).toBeVisible(); await sleep(800);
+      await p.page.reload(); await expect(p.page.locator(CARD)).toBeVisible(); await sleep(800);
       expect([await p.shown(1), await p.shown(2)]).toEqual(['4', '6']);
     });
 
@@ -252,7 +252,7 @@ for (const kind of ALL) {
       await setStatus(g.eventId, 'completed');
       await p.signalBack(); await untilRefused(p);
       await setStatus(g.eventId, 'live');
-      await p.page.reload(); await expect(p.page.locator('.hole-selector')).toBeVisible();
+      await p.page.reload(); await expect(p.page.locator(CARD)).toBeVisible();
       await p.save(1, 6); expect(await p.server(1), 'fixed by hand').toBe(6);
       asBeforeRelease(g);
       await p.page.close(); p.air.site(null);
@@ -411,15 +411,15 @@ for (const kind of ALL) for (let i = 1; i <= 2; i++) {
     p.page.on('requestfailed', (r) => seen.push(`failed: ${r.url().slice(-60)} ${r.failure()?.errorText}`));
     const from = p.air.log.length; const t = Date.now();
     await p.page.reload(); const loaded = Date.now() - t;
-    const ok = await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 4000 }).then(() => true, () => false);
+    const ok = await expect(p.page.locator(CARD)).toBeVisible({ timeout: 4000 }).then(() => true, () => false);
     if (ok) note(`loaded ${loaded}ms, card ${Date.now() - t}ms`);
     else {
       await shot(p, `blank-${kind}-${i}`);
       const what = await p.page.evaluate(() => ({ html: document.documentElement.outerHTML.length, root: document.getElementById('root')?.innerHTML.length, state: document.readyState, js: [...document.scripts].map((x) => x.src), sw: navigator.serviceWorker.controller?.state, res: performance.getEntriesByType('resource').map((r) => `${r.name.slice(-45)} ${Math.round(r.startTime)}+${Math.round(r.duration)} ${r.transferSize}`) })).catch((e) => e.message);
       note(`BLANK loaded ${loaded}ms ${JSON.stringify(what)}`); note(`SAID ${JSON.stringify(seen)}`);
       note(`AIR ${JSON.stringify(p.air.log.slice(from).map((l) => [l[0] - t, ...l.slice(1)]))}`);
-      note(`the card came after: ${await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 25000 }).then(() => Date.now() - t, () => 'never')}`);
-      await p.page.reload(); note(`one more reload: ${await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 }).then(() => 'card', () => 'still blank')}`);
+      note(`the card came after: ${await expect(p.page.locator(CARD)).toBeVisible({ timeout: 25000 }).then(() => Date.now() - t, () => 'never')}`);
+      await p.page.reload(); note(`one more reload: ${await expect(p.page.locator(CARD)).toBeVisible({ timeout: 15000 }).then(() => 'card', () => 'still blank')}`);
     }
     expect(ok, 'the card opens').toBe(true);
   });
@@ -471,13 +471,13 @@ test.describe('one card only', () => {
   test('N2 group: the list of what did not sync names each thing', async ({ phones }) => {
     const g = await seedCard('group', { games: ['bingo', 'bango', 'bongo', 'wolf', 'match_play'] }); const p = await phones(g);
     await p.open(); await p.noSignal();
-    await p.type(1, 5, 0); await p.card.boxOf(p.page, 1, 1).fill('6'); await p.card.saveBtn(p.page).click(); await sleep(400);
+    await p.tap(1, 5, 0); await p.tapHere(6, 1); await sleep(400);
     await p.pick(1); await p.page.locator('.ms-bbb-row').first().getByRole('button', { name: 'Bob' }).click(); await sleep(300);
     await p.page.getByRole('button', { name: /LONE WOLF/ }).click(); await sleep(300);
-    await p.page.getByRole('button', { name: 'Press Match Play' }).click(); await sleep(300);
+    await p.press('Match Play', 'Ann'); await sleep(300);
     await setStatus(g.eventId, 'completed'); await p.signalBack(); await untilRefused(p); await sleep(1500);
     await p.page.locator('.sync-pill').click();
-    const sheet = p.page.getByRole('dialog', { name: /didn't sync/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
+    const sheet = p.page.getByRole('dialog', { name: /didn't go in/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
     note((await sheet.innerText()).replace(/\s+/g, ' ')); await shot(p, 'n2-list');
     for (const say of ['Hole 1, Ann: 5', 'Hole 1, Bob: 6', 'Bingo: Bob', 'Wolf: Ann alone']) await expect(sheet).toContainText(say);
   });
@@ -486,7 +486,7 @@ test.describe('one card only', () => {
     const g = await seedCard('group', { plan: true, games: ['match_play'], teams: ['Ann', 'Bob', 'Cat'].map((x) => ({ team_name: x, players: [x] })) });
     for (let h = 1; h <= 9; h++) await already(g, h, 4);
     const p = await phones(g); await p.open(); await p.noSignal();
-    await p.type(1, 5, 0); await p.card.boxOf(p.page, 1, 2).fill('6'); await p.card.saveBtn(p.page).click(); await sleep(500);
+    await p.tap(1, 5, 0); await p.tapHere(6, 2); await sleep(500);
     await must('DELETE', `/owner/api/events/${g.eventId}/teams/${g.teamIds[2]}/delete`);
     await p.signalBack(); await untilRefused(p); await sleep(1500);
     expect(await p.server(1), 'Ann\'s score got in').toBe(5);
@@ -500,11 +500,11 @@ test.describe('one card only', () => {
   test('E6 group: the way out of E5: remove it from the list, then finish', async ({ phones }) => {
     const g = await seedCard('group', { plan: true, games: ['match_play'], teams: ['Ann', 'Bob', 'Cat'].map((x) => ({ team_name: x, players: [x] })) });
     for (let h = 1; h <= 9; h++) await already(g, h, 4);
-    const p = await phones(g); await p.open(); await p.noSignal(); await p.card.boxOf(p.page, 1, 2).fill('6'); await p.card.saveBtn(p.page).click(); await sleep(500);
+    const p = await phones(g); await p.open(); await p.noSignal(); await p.tap(1, 6, 2); await sleep(500);
     await must('DELETE', `/owner/api/events/${g.eventId}/teams/${g.teamIds[2]}/delete`);
     await p.signalBack(); await untilRefused(p); await sleep(1500);
     await p.page.locator('.sync-pill').click();
-    const sheet = p.page.getByRole('dialog', { name: /didn't sync/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
+    const sheet = p.page.getByRole('dialog', { name: /didn't go in/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
     note(`the list says: ${(await sheet.innerText()).replace(/\s+/g, ' ')}`);
     await sheet.getByRole('button', { name: 'Remove' }).click(); await expect(sheet).toHaveCount(0);
     await end(p); await expect(ended(p)).toBeVisible({ timeout: 8000 });
@@ -543,7 +543,7 @@ test.describe('one card only', () => {
     const g = await seedCard('group', { games: ['jeff_martin'], teams: [{ team_name: 'Reds', players: ['Ann', 'Bob'] }, { team_name: 'Blues', players: ['Cat', 'Dan'] }] });
     const p = await phones(g); await p.openSeenBefore(); await p.noSignal();
     const reds = p.page.locator('.ms-score-row', { hasText: 'Reds' });
-    await p.pick(1); await reds.locator('input').fill('4'); await p.card.saveBtn(p.page).click(); await sleep(500); await p.pick(1);
+    await p.pick(1); await reds.locator('button[data-score="4"]').click(); await sleep(500); await p.pick(1);
     await reds.getByRole('button', { name: 'Bob' }).click(); await sleep(300);
     await reds.locator('summary').click();
     await reds.locator('details[open] button', { hasText: '+' }).first().click(); await sleep(300);
@@ -559,7 +559,7 @@ test.describe('one card only', () => {
     await a.signalBack(); await a.settle(); await b.signalBack(); await b.settle();
     let c = await context(g); expect([c.player_scores[1], c.scores[1].strokes]).toEqual([{ 0: 5, 1: 4 }, 4]);
     await a.lookAgain(); await expect.poll(() => a.shown(1)).toBe('4');
-    await b.noSignal(); await b.type(1, '', 1); await b.card.saveBtn(b.page).click(); await sleep(500);
+    await b.noSignal(); await b.tap(1, null, 1); await sleep(500);
     note(`blanked offline, the card shows ${await b.shown(1)}`);
     await b.signalBack(); await b.settle(); c = await context(g);
     expect([c.player_scores[1], c.scores[1].strokes], 'Bob out, Ann\'s 5 counts').toEqual([{ 0: 5 }, 5]);
@@ -577,7 +577,7 @@ test.describe('one card only', () => {
   test('T3 group: a press in one of two tabs counts once', async ({ phones }) => {
     const p = await phones(await seedCard('group', { games: ['match_play'] }));
     const one = await p.open(); await p.open(); await p.noSignal(); p.page = one;
-    await p.page.getByRole('button', { name: 'Press Match Play' }).click(); await sleep(300);
+    await p.press('Match Play', 'Ann'); await sleep(300);
     await p.signalBack(); await p.settle(); await sleep(1000);
     expect((await context(p.g)).presses).toHaveLength(1);
   });
@@ -600,7 +600,7 @@ test.describe('one card only', () => {
     const p = await phones(g);
     const cut = p.air.rule((r) => /\/context$/.test(r.path), 'cut');
     await p.open({ wait: false }); await sleep(1500); await shot(p, 't1-no-signal-open'); cut.off();
-    await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 });
+    await expect(p.page.locator(CARD)).toBeVisible({ timeout: 15000 });
     await p.noSignal(); await p.save(1, 5); await p.save(2, 6); await shot(p, 't2-saved'); await sleep(2700); await shot(p, 't3-waiting');
     await end(p); await sleep(700); await shot(p, 't4-submit-no-signal');
     await p.signalBack(); await p.settle(); await end(p); await expect(ended(p)).toBeVisible(); await sleep(500); await shot(p, 't5-submitted');
@@ -660,12 +660,12 @@ for (const kind of ALL) {
       await late.arrived(); lock.release(); await sleep(1200); late.release(); await sleep(1500);
       note(`note on screen: ${await p.page.locator('.toast').innerText({ timeout: 500 }).catch(() => 'none')}; bar: ${await bar(p)}; hole 1 shows ${await p.shown(1)}, server ${await p.server(1)}`);
       await shot(p, `y1-${kind}`);
-      await expect(p.page.locator('.sync-pill'), 'the scorer sees that it did not go in').toContainText("1 didn't sync");
+      await expect(p.page.locator('.sync-pill'), 'the scorer sees that it did not go in').toContainText("1 didn't go in");
       await p.page.locator('.sync-pill').click();
-      const sheet = p.page.getByRole('dialog', { name: /didn't sync/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
+      const sheet = p.page.getByRole('dialog', { name: /didn't go in/ }); await expect(sheet).toBeVisible({ timeout: 25000 });
       note(`list: ${(await sheet.innerText()).replace(/\s+/g, ' ')}`); await shot(p, `y1-list-${kind}`);
       await expect(sheet).toContainText('7');
-      await p.page.reload(); await expect(p.page.locator('.sync-pill'), 'also after a reload').toContainText("1 didn't sync", { timeout: 15000 });
+      await p.page.reload(); await expect(p.page.locator('.sync-pill'), 'also after a reload').toContainText("1 didn't go in", { timeout: 15000 });
       if (kind === 'group') await setStatus(g.eventId, 'live');
       else await must('POST', `/owner/api/events/${g.eventId}/teams/${g.teamIds[0]}/unlock`, { body: {} });
       await expect.poll(() => p.server(1), { message: 'goes in once opened again', timeout: 25000 }).toBe(7);
@@ -691,7 +691,7 @@ for (const kind of ALL) {
     test(`X1 ${kind}: the page goes blank with no signal: waiting scores are still there`, async ({ phones }) => {
       const p = await phones(await seedCard(kind)); await p.openSeenBefore(); await p.noSignal();
       await p.save(1, 5); await p.save(2, 6); await crash(p);
-      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 }); await sleep(800);
+      await expect(p.page.locator(CARD)).toBeVisible({ timeout: 15000 }); await sleep(800);
       expect([await p.shown(1), await p.shown(2)]).toEqual(['5', '6']);
       await p.save(3, 7); await p.signalBack(); await p.settle();
       expect([await p.server(1), await p.server(2), await p.server(3)]).toEqual([5, 6, 7]);
@@ -703,7 +703,7 @@ for (const kind of ALL) {
       let n = 0; p.page.on('domcontentloaded', () => { n++; });
       let broken = true;
       await p.page.exposeFunction('stillBroken', () => broken);
-      await p.page.addInitScript(() => { const t = setInterval(async () => { const r = document.getElementById('root'); if (r?.querySelector('.hole-selector')) { clearInterval(t); if (await window.stillBroken()) r.replaceChildren(); } }, 100); });
+      await p.page.addInitScript(() => { const t = setInterval(async () => { const r = document.getElementById('root'); if (r?.querySelector('.sc-hole')) { clearInterval(t); if (await window.stillBroken()) r.replaceChildren(); } }, 100); });
       await crash(p);
       const again = p.page.getByRole('button', { name: 'Try again' });
       await expect(again).toBeVisible({ timeout: 40000 }); const at = n; await shot(p, `x2-${kind}`);
@@ -711,7 +711,7 @@ for (const kind of ALL) {
       expect(at, 'three tries').toBeLessThanOrEqual(3); expect(n, 'then it stays put').toBe(at);
       expect((await p.waiting()).length, 'the score is still on the phone').toBe(1);
       broken = false; await again.click();
-      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 }); await sleep(800);
+      await expect(p.page.locator(CARD)).toBeVisible({ timeout: 15000 }); await sleep(800);
       expect(await p.shown(1)).toBe('5');
       await p.signalBack(); await p.settle(); expect(await p.server(1)).toBe(5);
     });
@@ -736,7 +736,7 @@ test.describe('recheck, one card only', () => {
     p.air.rule((r) => /^\/assets\/index-.*\.js/.test(r.path), 'slow'); // four seconds
     const said = []; const t = Date.now();
     await p.open({ wait: false });
-    while (Date.now() - t < 40000 && !(await p.page.locator('.hole-selector').isVisible().catch(() => false))) {
+    while (Date.now() - t < 40000 && !(await p.page.locator(CARD).isVisible().catch(() => false))) {
       if (await p.page.getByText("Your scorecard didn't open").isVisible().catch(() => false)) said.push(Date.now() - t);
       await sleep(200);
     }
@@ -752,11 +752,11 @@ test.describe('recheck, one card only', () => {
     note(`on screen: ${(await p.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}; asked ${loads(p)} times`); await shot(p, 'x5');
   });
 
-  test('X6 team: a page that is fine never opens itself again, not even with a typed score left alone', async ({ phones }) => {
+  test('X6 team: a page that is fine never opens itself again', async ({ phones }) => {
     const p = await phones(await seedCard('team')); await p.openSeenBefore(); await p.noSignal();
     let n = 0; p.page.on('domcontentloaded', () => { n++; });
-    await p.type(1, 7); await sleep(16000); await p.signalBack(); await sleep(9000);
-    expect(n).toBe(0); expect(await p.box(1), 'the typed score is still in its box').toBe('7');
+    await p.save(1, 7); await sleep(16000); await p.signalBack(); await sleep(9000);
+    expect(n).toBe(0); expect(await p.server(1)).toBe(7);
   });
 
   test('V6 team: today\'s version on a phone with a clock three hours fast, the other phone typed later', async ({ phones }) => {

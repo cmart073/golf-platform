@@ -1,6 +1,6 @@
 // FL-99: courses, pricing, the sample board, the legal pages and not found.
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, call, watchErrors, siteHeader, unreadable } from './helpers.mjs';
+import { RUN, testIp, checkServer, call, watchErrors, siteHeader, unreadable, onHole } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -133,7 +133,7 @@ test('E11 the buttons work too where the server itself says there is nothing', a
   await page.goto(nowhere);
   await page.getByLabel('Have a group code?').fill(data.scorer_url);
   await page.getByRole('button', { name: 'Go to our round' }).click();
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+  await expect(onHole(page, 1)).toBeVisible();
   // Back to the bad address: still not found.
   await page.goBack();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('That one\u2019s out of bounds');

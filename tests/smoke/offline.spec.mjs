@@ -7,7 +7,7 @@
 // player, "group" the shared card for the whole group.
 import { test as base, expect } from '@playwright/test';
 import { RUN, checkServer, seedOrg, HOLES, must, setStatus, trackEvent, cleanup } from './helpers.mjs';
-import { Phone } from './weak-signal.mjs';
+import { Phone, CARD } from './weak-signal.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['team', 'bestball', 'group'];
@@ -215,26 +215,26 @@ for (const kind of ALL) {
       expect(got, 'hole 2 after 45 seconds of good signal').toBe(6);
     });
 
-    test(`4e ${kind}: number changed while the button says Saving`, async ({ phones }) => {
+    test(`4e ${kind}: number changed while the first one is on its way`, async ({ phones }) => {
       const p = await phones(await seedCard(kind));
       await p.open();
       const air = p.air.rule(p.sends(1, 4), 'hold');
-      await p.save(1, 4, { wait: false }); await air.arrived();
-      await p.card.boxOf(p.page, 1).fill('5');
-      air.release(); await sleep(2500);
-      const box = await p.box(1);
-      note(`server ${await p.server(1)}, box shows ${box}`);
-      expect(box, 'the 5 the scorer typed is still in the box').toBe('5');
+      await p.tapHere(4); await air.arrived();
+      await p.tap(1, 5);
+      expect(await p.shown(1), 'the 5 shows at once').toBe('5');
+      air.release(); await p.settle();
+      expect([await p.server(1), await p.shown(1)]).toEqual([5, '5']);
     });
 
-    test(`4f ${kind}: next hole typed while the button says Saving`, async ({ phones }) => {
+    test(`4f ${kind}: next hole scored while the one before is on its way`, async ({ phones }) => {
       const p = await phones(await seedCard(kind));
       await p.open();
       const air = p.air.rule(p.sends(1, 4), 'hold');
-      await p.save(1, 4, { wait: false }); await air.arrived();
-      await p.type(2, 3);
-      air.release(); await sleep(2500);
-      expect(await p.box(2), 'hole 2 is still typed in').toBe('3');
+      await p.tapHere(4); await air.arrived();
+      await p.tap(2, 3);
+      air.release(); await p.settle();
+      expect([await p.shown(1), await p.shown(2)]).toEqual(['4', '3']);
+      expect([await p.server(1), await p.server(2)]).toEqual([4, 3]);
     });
 
     // ── 5. Two phones on one card ──
@@ -350,7 +350,7 @@ for (const kind of ALL) {
       await p.noSignal(); await p.save(1, 5); await p.page.close();
       await p.open({ wait: false }); await sleep(3000);
       const text = (await p.page.locator('body').innerText().catch(() => '')).trim().slice(0, 120);
-      const opened = await p.page.locator('.hole-selector').isVisible();
+      const opened = await p.page.locator(CARD).isVisible();
       note(`screen text with no signal: "${text}"${p.openError ? ` (${p.openError.split('\n')[0]})` : ''}`);
       await p.page.close(); await p.signalBack(); await p.open(); await p.settle();
       expect.soft(await p.server(1), 'the score arrives once the page opens with signal').toBe(5);
@@ -475,11 +475,11 @@ for (const kind of ALL) {
       await p.open(); await p.noSignal(); await p.save(1, 5);
       await setStatus(g.eventId, 'completed');
       await p.signalBack(); await p.settle();
-      const pill = p.page.getByRole('button', { name: /didn't sync/ });
+      const pill = p.page.getByRole('button', { name: /didn't go in/ });
       await expect(pill).toBeVisible({ timeout: 10000 });
       await setStatus(g.eventId, 'live');
       await pill.click(); await sleep(1500);
-      const says = await p.page.locator('button[title="Tap for details"]').innerText().catch(() => 'nothing');
+      const says = await p.page.locator('.sync-pill').innerText({ timeout: 1500 }).catch(() => 'nothing');
       await p.settle();
       note(`after the tap the phone says "${says}", waiting on the phone: ${(await p.waiting()).length}`);
       expect(await p.server(1), 'after "tap to retry"').toBe(5);
@@ -502,7 +502,7 @@ for (const kind of ALL) {
       await p.open(); await p.noSignal(); await p.save(1, 5);
       await setStatus(g.eventId, 'completed');
       await p.signalBack(); await p.settle();
-      await expect(p.card.saveBtn(p.page), 'the card says the round is over').toHaveCount(0, { timeout: 10000 });
+      await expect(p.page.locator('.sc-pad'), 'the card says the round is over').toHaveCount(0, { timeout: 10000 });
       await setStatus(g.eventId, 'live');
       await expect.poll(() => p.server(1), { message: 'it goes in by itself', timeout: 25000 }).toBe(5);
       await p.save(2, 4);
@@ -516,7 +516,7 @@ for (const kind of ALL) {
       await p.signalBack(); await p.settle();
       await setStatus(g.eventId, 'live');
       await p.save(1, 6); await p.settle();
-      const pill = p.page.getByRole('button', { name: /didn't sync/ });
+      const pill = p.page.getByRole('button', { name: /didn't go in/ });
       if (await pill.isVisible()) await pill.click();
       await p.settle();
       expect(await p.server(1), 'the newer 6 stays').toBe(6);
@@ -543,8 +543,8 @@ for (const kind of ALL) {
       await p.open(); await p.noSignal(); await p.save(1, 5);
       await setStatus(g.eventId, 'completed');
       await p.signalBack(); await p.settle();
-      await p.page.getByRole('button', { name: /didn't sync/ }).click();
-      const sheet = p.page.getByRole('dialog', { name: /didn't sync/ });
+      await p.page.getByRole('button', { name: /didn't go in/ }).click();
+      const sheet = p.page.getByRole('dialog', { name: /didn't go in/ });
       await expect(sheet).toContainText('locked');
       await expect(sheet, 'which score it is').toContainText(kind === 'team' ? 'Hole 1: 5' : 'Hole 1, Ann: 5');
       expect(await p.waiting(), 'nothing is thrown away').toHaveLength(1);
@@ -598,7 +598,7 @@ for (const kind of ALL) {
       await p.open({ wait: false });
       await expect.poll(() => p.air.log.filter((l) => /\/assets\/index-.*\.js/.test(l[2])).length, { timeout: 10000 }).toBeGreaterThan(0);
       lost.off();
-      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 10000 });
+      await expect(p.page.locator(CARD)).toBeVisible({ timeout: 10000 });
       await p.save(1, 5); expect(await p.server(1)).toBe(5);
     });
 
@@ -609,7 +609,7 @@ for (const kind of ALL) {
       const again = p.page.getByRole('button', { name: 'Try again' });
       await expect(again).toBeVisible({ timeout: 25000 });
       lost.off(); await again.click();
-      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 10000 });
+      await expect(p.page.locator(CARD)).toBeVisible({ timeout: 10000 });
     });
 
     // ── 9. Waiting scores stay on screen ──
@@ -639,7 +639,7 @@ for (const kind of ALL) {
       const cut = p.air.rule((r) => /\/context$/.test(r.path), 'cut');
       await p.open({ wait: false }); await expect(p.page.getByText('No signal yet')).toBeVisible({ timeout: 10000 });
       cut.off();
-      await expect(p.page.locator('.hole-selector')).toBeVisible({ timeout: 15000 });
+      await expect(p.page.locator(CARD)).toBeVisible({ timeout: 15000 });
     });
 
     // ── 11. The same card open twice on one phone ──
@@ -701,7 +701,7 @@ test.describe('group card only', () => {
     const p = await phones(g);
     await p.openSeenBefore(); await p.noSignal();
     await p.page.getByRole('button', { name: /LONE WOLF/ }).click();
-    await p.page.getByRole('button', { name: 'Press Match Play' }).click();
+    await p.press('Match Play', 'Bob');
     await expect(p.page.getByText('Active presses')).toBeVisible();
     await p.page.close(); await p.open();
     await expect(p.page.getByText('Active presses'), 'still there after a reopen').toBeVisible();
@@ -712,6 +712,7 @@ test.describe('group card only', () => {
     expect(c.wolf_picks).toHaveLength(1);
     expect(c.wolf_picks[0].partner_team_id).toBe(null);
     expect(c.presses, 'a press whose answer got lost counts once').toHaveLength(1);
+    expect(c.presses[0].team_id, 'and it is Bob who pressed').toBe(g.teamIds[1]);
   });
 });
 

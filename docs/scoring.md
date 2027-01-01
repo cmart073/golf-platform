@@ -25,7 +25,12 @@ Side-game points (presses, multipliers) are kept per event (`bet_config_json`, `
 
 ## Entering scores
 - Strokes per hole must be 1 to 20.
-- Scores save straight away when there is signal. Without signal they wait in a queue on the phone and send when it comes back; the pill at the top shows what is waiting.
+- Tap a number and it's saved (FL-93). There is no box to type in and no Save button. The pad offers the likely numbers for the hole's par; "Other" has 1 to 20 and "Clear this score".
+- **Undo** takes back the last tap, for a minute, also back to blank. It goes away once that score has changed in some other way or the card is locked.
+- When the tap fills the hole, the page goes on to the next hole that still needs a score. It stays when an older hole was fixed, when a pick is still missing (Bingo Bango Bongo, Wolf) and with Jeff Martin; a "Go to hole N" button is there then. A tap in the moment after the page turned by itself is ignored, so it can't land on the wrong hole.
+- A card opens on the hole after the last one played, in play order, or on that hole if someone is still missing there. A hole left out on purpose (a pick-up) doesn't pull it back.
+- **Press** asks who pressed, says what it does, then confirms.
+- Without signal scores wait on the phone and send when it comes back; the chip at the top shows what is waiting.
 - A team can submit its card, which locks it.
 - Hole score changes are written to the audit log.
 
@@ -53,18 +58,17 @@ From `functions/_season.js`. Any completed round of any game can count toward a 
 Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `functions/_typed.js` on the server.
 
 **On the phone**
-- Every tap (scores, Bingo Bango Bongo, Wolf, Press, your hole, mulligans) is stored on the phone first (IndexedDB) and then sent. Closing the page, a dead spot or a slow server doesn't lose it. The screen says "Saved" once the server has it, or "Saved on this phone" after 3 seconds without an answer.
+- Every tap (scores, Bingo Bango Bongo, Wolf, Press, your hole, mulligans) is stored on the phone first (IndexedDB) and then sent. Closing the page, a dead spot or a slow server doesn't lose it. The line at the bottom says "saved" once the server has it, or "saved on this phone" after 3 seconds without an answer.
 - One waiting entry per card and hole, with one value per box. Changing a box again replaces that value only. Only boxes this phone changed are sent, never blank or unchanged ones, so two phones can each enter a player on the same hole.
 - Up to four holes send at the same time, each with a time limit (15 to 45 seconds), so a stuck one doesn't hold up the rest. A box changed while it's being sent goes again with the new number.
 - No signal, 5xx, 408, 425, 429 and a wifi sign-in page are tried again for as long as it takes: when signal comes back, when the page is looked at again, after any save that gets through, and on a timer (2 to 30 seconds).
-- A refusal from the server (round closed, link replaced) stays on the phone with its reason and is tried again now and then; while the page is open it looks every 15 seconds if the round is open again. The bar says "N didn't sync. Tap to retry". The list that opens names the hole, the player, the score and the reason. Only "Remove" there takes a score off the phone.
+- A refusal from the server (round closed, link replaced) stays on the phone with its reason and is tried again now and then; while the page is open it looks every 15 seconds if the round is open again. The chip says "N didn't go in". The list that opens names the hole, the player, the score and the reason. Only "Remove" there takes a score off the phone.
 - If the organizer makes a new link, opening it on the same phone shows what still waits for the old one, and moves it over once the old link has refused it.
 - If the phone can't store a score (no room left, some private windows), it still sends, but only while that page stays open. The page says "Keep this page open", asks before it closes, and stores the score as soon as there is room.
 - Scores only send while a page of the site is open. What's left goes out the next time any page of the site is opened on that phone.
 
 **On screen**
 - The card is the server's card plus what still waits on the phone (dotted underline). The phone keeps its own copy of the last card, so it opens with no signal and shows every saved score.
-- A number typed but not saved stays in its box, also after a look at another hole.
 - "Invalid link" only appears when the server says so. With no signal the page says that, and opens by itself later.
 - Submit final and Finish round first send everything on that phone for that card, from an older link too, and don't lock the round while something waits. Only a score for a player the organizer took off the card doesn't hold them up, because it can never count. They can't know about scores waiting on another phone.
 - A scorecard that stays blank (its script didn't load, or stopped with an error) opens itself again, three times at most, then shows a "Try again" button. That small script sits in `index.html`; its hash is in `public/_headers`, and `tests/blank-page.test.mjs` fails if the two don't match.
@@ -79,3 +83,25 @@ Rebuilt as one piece in FL-84 (Dec 2026). Code: `src/offline/` on the phone, `fu
 - An organizer's fix in the admin counts as typed at that moment, so an older score from a phone can't undo it.
 - A save without a time (a page loaded before FL-84, a script) counts as typed when it arrives.
 - Presses and mulligans are added, not replaced, so each tap has its own id and a resend counts once.
+
+**Undo** (FL-93, no database change)
+- A box holds **the newest score nobody took back**, whoever typed it and in whatever order things reached the server.
+- To know that, the server keeps each score of a box as a row of its own in `score_stamps`: `cell` is `op:b:<box>#<tap id>`, `typed_at` when it was typed, `claim` the strokes, `-` for cleared or `x` once taken back. A save adds a row, an Undo marks one `x`, then the box is set to the newest row that is left (`writeScores` in `functions/_typed.js`). A score from before FL-93, or one the organizer typed, gets its row from the box just before something is put over it.
+- So an Undo takes back its own tap and nothing else. It can come before its tap, after it or twice. A score another phone typed earlier but sent later still goes in.
+- A score typed over one that hasn't been sent takes that one along (`before`), with its own time and id, so Undo can give it back.
+- An Undo is no score. Its time is the tap's with a minus, and it carries the tap's id. The page from before FL-93 sends only the time; the server then takes back the tap of that time and nothing else.
+- The same number tapped twice is one score, and one Undo.
+- Best ball: the team score is worked out again after every save. A team score the organizer typed after the newest player score stands. With too few players left to count, the organizer's comes back, and one that only the players made goes away. A team score can be 20 at most: if an Undo makes the players' own come to more (12 and 12, best 2), the team score stays as it was.
+
+| What happened | An Undo of the last tap leaves |
+|---|---|
+| 8, then 5, on one phone, with or without signal, before or after they are sent | 8 |
+| Another phone or the organizer typed a score before the tap, seen here or not, arrived or still on its way | that score |
+| Another phone or the organizer typed a score after the tap | that score |
+| The tap got in but its answer was lost | what was there before it |
+| 5 waits here, another phone types 7, then 6 here | 7 |
+| Nothing else was ever typed | blank |
+
+`tests/undo-phone.test.mjs` runs the phone's own code against the routes through all of these, on all three cards, and then at random.
+
+**Double taps.** A second tap on the same spot within half a second counts only if it lands on the same button (`src/scorecard/doubleTap.js`); with a mouse, a double click. If the first tap closed a panel or moved the page, what is under the thumb now belongs to someone else.

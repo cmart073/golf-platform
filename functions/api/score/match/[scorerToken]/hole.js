@@ -1,8 +1,8 @@
 import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
-import { json, err, now } from '../../../../_shared.js';
+import { json, err } from '../../../../_shared.js';
 import { holeCell } from '../../../../_cells.js';
-import { writeTyped, upsertHoleScore, savedHole } from '../../../../_typed.js';
+import { writeScores, holeBox, boxSave, isScore } from '../../../../_typed.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
@@ -76,50 +76,32 @@ export async function onRequestPost(context) {
   const checked = validateHoleScores(scores, allowedTeams);
   if (!checked.ok) return err(checked.error);
 
-  const timestamp = now();
-  // When each box was typed (FL-84).
+  // When each box was typed (FL-84), and which tap it was (FL-93).
   const typed = new Map(scores.map((s) => [s.team_id, s]));
   const ids = checked.scores.map((s) => s.team_id);
-  const readHole = async () => {
-    const { results } = await db.prepare(
-      `SELECT team_id, strokes FROM hole_scores WHERE hole_number = ? AND team_id IN (${ids.map(() => '?').join(',')})`
-    ).bind(holeNum, ...ids).all();
-    return new Map((results || []).map((r) => [r.team_id, r.strokes]));
-  };
-  const before = await readHole();
+  const { results: had } = await db.prepare(
+    `SELECT team_id FROM hole_scores WHERE hole_number = ? AND team_id IN (${ids.map(() => '?').join(',')})`
+  ).bind(holeNum, ...ids).all();
+  const before = new Set((had || []).map((r) => r.team_id));
 
   // FL-86: a trip's day takes the date it's played.
-  await datePlayedDay(db, event, ids.map((id) => typed.get(id)?.typed_at), ids.some((id) => !before.has(id)));
-  const { won, stamps } = await writeTyped(db, event.id, checked.scores.map((s) => ({
-    cell: holeCell(s.team_id, holeNum),
-    typed_at: typed.get(s.team_id)?.typed_at,
-    since: savedHole(s.team_id, holeNum),
-    write: (g) => [upsertHoleScore(db, g, s.team_id, holeNum, s.strokes, timestamp, 'match_scorer')],
-  })));
+  await datePlayedDay(db, event, ids.map((id) => typed.get(id).typed_at), checked.scores.some((s) => s.strokes !== null && !before.has(s.team_id) && isScore(typed.get(s.team_id))));
+  const { cells, changes } = await writeScores(db, event.id, checked.scores.map((s) => boxSave(holeBox(s.team_id, holeNum, 'match_scorer'), s.strokes, typed.get(s.team_id))));
+
 
   // Log after the batch lands, so a failed write leaves no history.
-  let saved = 0;
-  for (const s of checked.scores) {
-    const was = before.get(s.team_id);
-    if (!won.has(holeCell(s.team_id, holeNum)) || was === s.strokes) continue;
-    saved += 1;
+  for (const c of changes) {
     await logScoreChange(db, {
       event_id: event.id,
-      team_id: s.team_id,
+      team_id: ids.find((id) => holeCell(id, holeNum) === c.cell),
       hole_number: holeNum,
-      ...(was !== undefined ? { before_strokes: was } : {}),
-      after_strokes: s.strokes,
+      ...(c.before === null ? {} : { before_strokes: c.before }),
+      ...(c.after === null ? {} : { after_strokes: c.after }),
       actor: 'match_scorer',
-      action: was !== undefined ? 'update' : 'create',
+      action: c.after === null ? 'delete' : c.before === null ? 'create' : 'update',
     });
   }
 
   // cells: what the server holds now for each box in this save.
-  const after = await readHole();
-  const cells = {};
-  for (const id of ids) {
-    const c = holeCell(id, holeNum);
-    cells[c] = { v: after.get(id) ?? null, t: stamps[c] ?? null };
-  }
-  return json({ success: true, hole_number: holeNum, saved, cells });
+  return json({ success: true, hole_number: holeNum, saved: changes.length, cells });
 }

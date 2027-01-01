@@ -203,12 +203,11 @@
 /* the practice hole and small leaderboards */
 .s-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .s-play { align-self: start; }
-.s-pl { display: grid; grid-template-columns: minmax(0, 1fr) 48px 40px 48px; gap: 4px; align-items: center; }
+.s-pl { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 48px); gap: 6px; align-items: center; }
 .s-pl input { width: 100%; height: 48px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--s-edge); border-radius: 6px 6px 0 0; background: transparent; font: 600 18px var(--font-body); color: var(--s-ink); }
 .s-pl input::placeholder { color: var(--s-ink); opacity: 1; }
-.s-pl button { width: 48px; height: 48px; border: 1.5px solid var(--s-ink); border-radius: 50%; background: #fff; color: var(--s-ink); font: 400 24px/1 var(--font-body); cursor: pointer; }
-.s-pl output { text-align: center; font-size: 28px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.s-quiet { margin-top: -14px; }
+.s-pl button { width: 48px; height: 52px; border: 1.5px solid var(--s-ink); border-radius: 12px; background: #fff; color: var(--s-ink); font: 600 20px/1 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+.s-pl button[aria-pressed=true] { background: var(--s-ink); color: #fff; }
 .s-live { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--s-green); }
 .s-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--s-gold); }
 .s-lb { list-style: none; }

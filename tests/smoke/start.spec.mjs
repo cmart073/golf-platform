@@ -3,7 +3,7 @@
 // test does what a golfer does, then looks at the screen or at what the
 // server saved.
 import { test, expect } from '@playwright/test';
-import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, cleanup, trackEvent, watchErrors, siteHeader, bookPlan } from './helpers.mjs';
+import { RUN, HOLES, testIp, checkServer, seedOrg, seedEvent, setStatus, must, cleanup, trackEvent, watchErrors, siteHeader, bookPlan, onHole } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -48,7 +48,7 @@ test('N1 two names and one button start a round, with the code in the open', asy
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await code.innerText());
   await expect(page.locator('main')).toContainText('72 hours after the last score');
   await page.getByRole('link', { name: 'Open the scorecard' }).click();
-  await expect(page.getByRole('button', { name: 'Save Hole 1' })).toBeVisible();
+  await expect(onHole(page, 1)).toBeVisible();
   errs.check();
 });
 

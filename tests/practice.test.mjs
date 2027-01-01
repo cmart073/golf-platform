@@ -1,7 +1,7 @@
 // FL-95: the practice hole's sums. Run: node tests/practice.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PRACTICE_HOLES, freshPractice, matchText, saveHole, skinsText, step, thru, toParText } from '../src/lib/practice.js';
+import { PRACTICE_HOLES, freshPractice, matchText, numbers, saveHole, skinsText, tapScore, thru, toParText } from '../src/lib/practice.js';
 
 const t = (name, fn) => { fn(); console.log('PASS', name); };
 const N = ['Mike', 'Dave'];
@@ -31,12 +31,14 @@ t('words', () => {
   assert.deepEqual([-2, 0, 3].map(toParText), ['\u22122', 'E', '+3']);
 });
 
-t('scores stay between 1 and 12', () => {
-  let p = freshPractice();
-  for (let i = 0; i < 20; i++) p = step(p, 0, -1);
-  for (let i = 0; i < 20; i++) p = step(p, 1, 1);
-  assert.deepEqual(p.scores, [1, 12]);
-  assert.equal(PRACTICE_HOLES.length, 3);
+t('a tap is a score; the second one finishes the hole and brings the next', () => {
+  let p = freshPractice(); assert.deepEqual(numbers(p), [3, 4, 5, 6]);
+  p = tapScore(p, 1, 5, N); assert.deepEqual(p.scores, [null, 5]); assert.equal(p.said, 'Dave, hole 7: 5. Now Mike.'); assert.equal(p.at, 0);
+  p = tapScore(p, 1, 4, N); assert.deepEqual(p.scores, [null, 4], 'put right'); assert.deepEqual(p.toPar, [2, 3], 'nothing counted yet');
+  p = tapScore(p, 0, 3, N); assert.equal(p.said, 'Mike takes hole 7 and 2 skins.'); assert.equal(p.at, 1); assert.deepEqual(p.scores, [null, null]); assert.deepEqual(numbers(p), [2, 3, 4, 5]);
+  assert.equal(tapScore(p, 0, 9, N), p, 'not on the pad');
+  for (const [i, v] of [[0, 3], [1, 3], [0, 5], [1, 4]]) p = tapScore(p, i, v, N);
+  assert.equal(p.done, true); assert.equal(tapScore(p, 0, 5, N), p); assert.equal(PRACTICE_HOLES.length, 3);
 });
 
 t('it never touches the network or the phone\u2019s storage', () => {

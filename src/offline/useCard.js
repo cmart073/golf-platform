@@ -11,14 +11,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { getCard, putCard, dropCard } from './store.js';
-import { listen, rowsFor, isFor, save, add, adopt, drain, flush } from './outbox.js';
-import { withWaiting, withAnswer, overruled, isOver, offCard, boxInWords } from './card.js';
+import { listen, rowsFor, isFor, save, takeBack, newId, add, adopt, drain, flush } from './outbox.js';
+import { withWaiting, withAnswer, overruled, isOver, offCard, boxInWords, getCell } from './card.js';
 
 const SAVED_AFTER_MS = 1500; // slow signal: show the phone's copy meanwhile
 const RETRY_MS = 5000;
 const REOPENED_MS = 15_000;
 const CATCH_UP_MS = 120_000; // see what other phones entered
 export const NEWS_MS = 6000; // how long news from other phones stays on screen
+const UNDO_MS = 60_000; // Undo is for a slip, not for a hole played long ago
 
 export function useCard({ kind, token, onNews }) {
   const [base, setBase] = useState(null);
@@ -32,10 +33,20 @@ export function useCard({ kind, token, onNews }) {
   const go = useRef(null); // refresh() for the link on screen
   const change = useRef(null);
   const send = useRef(null);
+  const reread = useRef(async () => {});
+  // FL-93: the card right now, also between two draws, so a quick second tap
+  // sees the first. quick: taps on their way to the phone's storage.
+  const now = useRef({ base: null, rows: null });
+  const quick = useRef([]);
+  const [, redraw] = useState(0);
+  const [last, setLastDrawn] = useState(null); // the tap Undo takes back
+  const lastNow = useRef(null);
+  const setLast = (l) => { lastNow.current = l; setLastDrawn(l); };
 
   useEffect(() => {
     let alive = true;
     let have = null; // the card as last known, without waiting taps
+    const put = (ctx) => { now.current = { ...now.current, base: ctx }; setBase(ctx); };
     let asked = 0; // requests started
     let shown = 0; // newest request whose answer is on screen
     const answers = []; // sends answered lately, with how many requests had started
@@ -46,7 +57,7 @@ export function useCard({ kind, token, onNews }) {
       if (have && isOver(have) && !isOver(ctx)) drain({ refused: true });
       have = ctx;
       readRows(); // now it's known which other links lead to this card
-      setBase(ctx); setOf(token); setState('ready'); setError(null); setStale(isStale);
+      put(ctx); setOf(token); setState('ready'); setError(null); setStale(isStale);
       if (!isStale) putCard(token, ctx).catch(() => {});
     };
     const showSaved = async (other) => {
@@ -68,7 +79,7 @@ export function useCard({ kind, token, onNews }) {
         if (e.fromServer && e.status >= 400 && e.status < 500 && ![408, 425, 429].includes(e.status)) {
           shown = n; have = null;
           dropCard(token).catch(() => {});
-          setBase(null); setError(e); setState('gone');
+          put(null); setError(e); setState('gone');
         } else await showSaved(null);
         return;
       }
@@ -86,11 +97,13 @@ export function useCard({ kind, token, onNews }) {
     let soon = null;
     const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 300); };
     const me = () => ({ token, group, ctx: have });
-    const readRows = async () => { const r = await rowsFor(me()); if (alive) setRows(r); };
+    const readRows = async () => { const r = await rowsFor(me()); if (alive) { now.current = { ...now.current, rows: r }; setRows(r); } };
+    reread.current = readRows;
     // Everything on this phone for this card goes in before a round is
     // locked. holds: what should stop that. A score for a player who was
     // taken off the card can never count, so it doesn't.
     send.current = async () => {
+      await Promise.all(quick.current.map((q) => q.stored)); // tapped a moment ago
       const { left } = await flush(me());
       const now = left.some((r) => r.status === 'failed') ? await refresh() : have;
       const off = left.filter((r) => offCard(now, r));
@@ -104,7 +117,7 @@ export function useCard({ kind, token, onNews }) {
       if (m.type === 'sent') {
         answers.push({ asked, row: m.row, cells: m.cells, res: m.res });
         if (answers.length > 60) answers.shift();
-        if (have) { have = withAnswer(have, m); setBase(have); putCard(token, have).catch(() => {}); }
+        if (have) { have = withAnswer(have, m); put(have); putCard(token, have).catch(() => {}); }
         const lost = overruled(m);
         if (lost.length) {
           const at = Date.now();
@@ -124,6 +137,7 @@ export function useCard({ kind, token, onNews }) {
       readRows();
     });
 
+    now.current = { base: null, rows: null }; quick.current = []; setLast(null);
     setBase(null); setRows(null); setState('loading'); setError(null); setStale(false);
     readRows();
     refresh();
@@ -153,7 +167,11 @@ export function useCard({ kind, token, onNews }) {
 
   const refresh = useCallback(() => go.current?.(), []);
   const patch = useCallback((f) => change.current?.(f), []); // something the server just told the page
-  const ctx = useMemo(() => withWaiting(base, rows), [base, rows]);
+  const view = useCallback(() => {
+    const c = withWaiting(now.current.base, now.current.rows);
+    return quick.current.length ? withWaiting(c, quick.current.map((q) => q.row)) : c;
+  }, []);
+  const ctx = useMemo(() => view(), [base, rows, quick.current]); // eslint-disable-line
 
   const card = base && {
     token, group: kind === 'group', event_id: base.event.id, team_id: base.team?.id || null,
@@ -163,11 +181,71 @@ export function useCard({ kind, token, onNews }) {
     card, api: route, hole, size,
     cells: Object.fromEntries(Object.entries(boxes).map(([cell, v]) => [cell, { v, seen: base.typed?.[cell], say: boxInWords(base, cell, v) }])),
   });
+
+  // Show a tap at once, and let go of it when the phone has it.
+  const showNow = (route, hole, cell, v) => {
+    let done;
+    const q = {
+      stored: new Promise((ok) => { done = ok; }),
+      row: { api: route, hole, updated_at: Date.now(), cells: { [cell]: { v, t: Date.now() + 1e11 } } }, // over anything typed before
+    };
+    quick.current = [...quick.current, q];
+    redraw((n) => n + 1);
+    q.done = async () => {
+      await reread.current().catch(() => {});
+      quick.current = quick.current.filter((x) => x !== q);
+      redraw((n) => n + 1);
+      done();
+    };
+    return q;
+  };
+
+  // FL-93: one score, saved on the tap. Answers like saveBoxes.
+  const tap = (route, hole, cell, v, size) => {
+    const id = newId();
+    // The same number twice (a double tap) is one score, so one Undo.
+    const l0 = lastNow.current;
+    const again = l0 && !l0.undone && l0.cell === cell && l0.v === v && getCell(view(), cell) === v ? l0 : null;
+    const was = again ? again.was : getCell(view(), cell);
+    const q = showNow(route, hole, cell, v);
+    const l = { ids: [...(again?.ids || []), id], id, route, hole, cell, v, was, size, at: Date.now(), state: 'going', stored: q.stored };
+    setLast(l);
+    const seen = now.current.base?.typed?.[cell];
+    const answer = save({
+      card, api: route, hole, size, cells: { [cell]: { v, seen, id, again: again?.ids, say: boxInWords(now.current.base, cell, v) } },
+      onStored: q.done,
+    }).catch((e) => { q.done(); throw e; });
+    answer.then((a) => { if (lastNow.current?.id === id) setLast({ ...lastNow.current, state: stateOf(a), answer: a }); });
+    return answer;
+  };
+  const canUndo = !!last && !last.undone && Date.now() - last.at < UNDO_MS && getCell(ctx, last.cell) === last.v && last.was !== last.v;
+  useEffect(() => {
+    if (!last) return undefined;
+    const t = setTimeout(() => { if (lastNow.current?.id === last.id) setLast(null); }, Math.max(0, UNDO_MS - (Date.now() - last.at)));
+    return () => clearTimeout(t);
+  }, [last?.id]); // eslint-disable-line
+  // Take the last tap back. Answers the tap, or null if there is none.
+  const undo = () => {
+    const l = lastNow.current;
+    if (!l || l.undone || getCell(view(), l.cell) !== l.v) return null;
+    const q = showNow(l.route, l.hole, l.cell, l.was);
+    const mark = { ...l, id: newId(), undone: true, at: Date.now(), state: 'going' };
+    setLast(mark);
+    // Not before the tap itself is on the phone.
+    const go = l.stored.then(() => takeBack({
+      card, api: l.route, hole: l.hole, cell: l.cell, ids: l.ids, was: l.was, size: l.size,
+      say: boxInWords(now.current.base, l.cell, l.was), onStored: q.done,
+    })).catch((e) => { q.done(); throw e; });
+    go.then((a) => { if (lastNow.current?.id === mark.id) setLast({ ...lastNow.current, state: stateOf(a), answer: a }); });
+    return l;
+  };
   const addOne = (route, body, lane, say) => add({ card, api: route, body, lane, say });
   const sendAll = useCallback(() => send.current(), []);
 
-  return { ctx, of, rows: rows || [], state: state === 'ready' && rows === null ? 'loading' : state, error, stale, refresh, patch, saveBoxes, addOne, sendAll };
+  return { ctx, of, rows: rows || [], state: state === 'ready' && rows === null ? 'loading' : state, error, stale, refresh, patch, saveBoxes, addOne, sendAll, view, tap, undo, last, canUndo };
 }
+
+const stateOf = (a) => (a.loose ? 'loose' : a.refused ? 'refused' : a.sent ? 'saved' : 'waiting');
 
 // What a Save tells the scorer.
 export function savedNote(answer, done) {
@@ -199,55 +277,8 @@ export function overruledNote(boxes, nameOf) {
   }
   if ((b.kind === 'hole' || b.kind === 'player') && b.now != null) {
     const who = nameOf?.(b);
+    if (b.undo) return `Hole ${b.hole}: ${who ? `${who} is at` : 'the score is'} ${b.now}, entered on another phone.`;
     return `Hole ${b.hole}: ${who ? `${who} stays at` : 'stays at'} ${b.now}. Someone entered that after you.`;
   }
   return `Hole ${b.hole}: someone changed this after you, so theirs stays.`;
-}
-
-// For a score box. React says nothing when the same number is typed over
-// itself, but that is a choice too (onInput does say so).
-export const onTyped = (f) => { const h = (e) => f(e.target.value); return { onChange: h, onInput: h }; };
-
-// Text typed in a box but not saved yet, kept per hole, so an answer from
-// the server or a look at another hole never wipes it.
-export function useDrafts(resetKey) {
-  const [drafts, setDrafts] = useState({});
-  const now = useRef(drafts); // always the newest, also before the next draw
-  const change = useCallback((f) => { now.current = f(now.current); setDrafts(now.current); }, []);
-  useEffect(() => { change(() => ({})); }, [resetKey, change]);
-  return {
-    get: (hole, box) => drafts[hole]?.[box],
-    // The newest, also from inside a handler that started before a keypress.
-    latest: (hole) => now.current[hole] || {},
-    holes: () => Object.entries(now.current).filter(([, d]) => Object.values(d).some((v) => v !== '')).map(([h]) => Number(h)),
-    set: (hole, box, text) => change((d) => ({ ...d, [hole]: { ...(d[hole] || {}), [box]: text } })),
-    // A box emptied but not saved goes back to its score once the hole is left.
-    dropBlanks: (stay) => change((d) => Object.fromEntries(Object.entries(d)
-      .map(([h, b]) => [h, Number(h) === stay ? b : Object.fromEntries(Object.entries(b).filter(([, v]) => v !== ''))])
-      .filter(([, b]) => Object.keys(b).length))),
-    // The box was saved with this text. If it was changed again since, keep it.
-    saved: (hole, texts) => change((d) => {
-      const left = Object.fromEntries(Object.entries(d[hole] || {}).filter(([box, text]) => !(box in texts) || texts[box] !== text));
-      const next = { ...d };
-      if (Object.keys(left).length) next[hole] = left; else delete next[hole];
-      return next;
-    }),
-  };
-}
-
-// Which hole's Save is waiting for an answer. If the scorer changes the box
-// meanwhile, the button comes back so the new number can be saved too.
-export function useSaving(drafts) {
-  const [busy, setBusy] = useState({});
-  const text = (hole) => JSON.stringify(drafts.latest(hole));
-  return {
-    on: (hole) => busy[hole] !== undefined && busy[hole] === text(hole),
-    run: async (hole, work) => {
-      const mine = text(hole);
-      setBusy((b) => ({ ...b, [hole]: mine }));
-      try { return await work(); } finally {
-        setBusy((b) => { if (b[hole] !== mine) return b; const n = { ...b }; delete n[hole]; return n; });
-      }
-    },
-  };
 }

@@ -36,6 +36,20 @@ npm test && npm run build
 ```
 Commit that with its own message and push. (If other work has gone live since, undo only the FL-84 files by hand.) Keep `functions/` and the table: this server takes saves from the old and the new page. Scores still waiting on a phone stay there but can't be sent by the old page, and its "tap to retry" deletes refused ones. So while a round is live, fix forward instead.
 
+### Tap to save (FL-93): release and undo
+No database change, no new setting, no cost. Release it when no round is live, after FL-91, as one commit on `main` with its own message (without the test branch's `[CF-Pages-Skip]`). Phones that still have the page from before keep working with the new server.
+
+Check: the Cloudflare build and the browser test on `main` are green, then on one made-up round: tap a score, see it on the leaderboard, Undo it, see it gone.
+
+**To undo it, put back the phone part only, never the server part.** A phone that still has the new page would send an Undo the server from before doesn't know.
+```
+REL=<the release commit>
+git checkout $REL^ -- src tests package.json playwright.config.mjs
+git diff --name-only --diff-filter=A $REL^ $REL -- src tests | xargs git rm -f
+npm test && npm run build
+```
+Commit that with its own message and push. If other work has gone live since, undo only the FL-93 files by hand. Scores still waiting on a phone are sent by the old page too, and so is an Undo: it takes back its own tap and nobody else's score. One gap: 8, then 5, both sent or on their way, then an Undo that was still waiting when the page changed can leave the 5. So put the page back when no round is live, and fix forward during one.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
