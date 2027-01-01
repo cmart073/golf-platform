@@ -145,6 +145,52 @@ export const GAME_GUIDE = {
       'The scorecard shows the holes where each side gets a stroke.',
     ],
   },
+  // FAIR-79: shown in a round where three or four golfers play as two sides.
+  sides: {
+    title: '2 v 2 and 1 v 2',
+    summary: 'Two partners play against two golfers, or against one. Each golfer plays their own ball.',
+    players: '4 golfers in two pairs, or 1 golfer against a pair',
+    steps: [
+      'Agree on the sides and the handicap strokes before you start.',
+      'Each golfer plays their own ball on each hole.',
+      'Write the score for each golfer.',
+      'If your partner has the better score, you can pick up your ball.',
+    ],
+    scoring: [
+      'The lower net score of a pair is the score of that side for the hole.',
+      'The side with the lower score wins the hole. The same score is a halved hole.',
+      'A side wins the match when it is up by more holes than there are left to play.',
+      'If rain stops the round, the side that is up on the holes played wins.',
+    ],
+    notes: [
+      'If one partner has no score on a hole, the score of the other partner counts.',
+      'If both partners have no score, that side loses the hole when the round is finished.',
+      'The golfer with the fewest strokes gets none. The others get the full difference.',
+      'If a partner goes home, the other partner plays alone for the side.',
+      'A press is for the side. Two partners cannot press the same game on the same hole twice.',
+    ],
+  },
+  switching: {
+    title: 'Switching partners',
+    summary: 'Four golfers play three short matches. Each golfer plays with each other golfer one time. Some groups call it Sixes, Round Robin or Hollywood.',
+    players: '4 golfers',
+    steps: [
+      'Agree on who starts together and on the handicap strokes.',
+      'Play the first 6 holes as 2 v 2. In a round of 9 holes, play 3.',
+      'Change partners and play the next 6 holes as a new match.',
+      'Change again for the last 6 holes.',
+    ],
+    scoring: [
+      'Each match has its own winner. Nothing moves to the next match.',
+      'The golfer who wins the most matches wins the day. A halved match counts half.',
+      'Golfers with the same number of matches share the place.',
+    ],
+    notes: [
+      'A press ends with the match that it starts in.',
+      'If rain stops the round, a match that started counts. A match that did not start counts for nobody.',
+      'The handicap strokes stay on the holes on the card.',
+    ],
+  },
   skins: {
     title: 'Skins',
     summary: 'Each hole has a prize, called a skin. One score must be lower than all others to get it.',
