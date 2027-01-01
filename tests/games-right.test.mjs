@@ -24,10 +24,10 @@ const t = (name, fn) => { n += 1; try { fn(); console.log('PASS', name); } catch
 const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 4, 16, 2, 12, 6, 18, 10, 14];
 // cards: { Ann: [scores, null = blank] }, strokes: { Ben: 2 }
-function play(games, cards, { strokes = {}, hcp = false, on, holes, status = 'live', presses = [], wolfPicks = [], groups = {}, starts = null, bet = {}, mode = 'single' } = {}) {
+function play(games, cards, { strokes = {}, hcp = false, on, holes, status = 'live', presses = [], wolfPicks = [], groups = {}, starts = null, bet = {}, mode = 'single', size = 1 } = {}) {
   const names = Object.keys(cards);
   const count = holes || (Math.max(...names.map((x) => cards[x].length)) <= 9 ? 9 : 18);
-  const teams = names.map((x, i) => ({ id: x, team_name: x, handicap_strokes: strokes[x] || 0, play_group_id: groups[x] || null, starting_hole: starts?.[i] ?? null }));
+  const teams = names.map((x, i) => ({ id: x, team_name: x, handicap_strokes: strokes[x] || 0, players_json: JSON.stringify(Array.from({ length: size }, (_, k) => `${x} ${k + 1}`)), play_group_id: groups[x] || null, starting_hole: starts?.[i] ?? null }));
   return roundResults({
     event: { holes: count, status, scoring_mode: mode, enabled_games_json: JSON.stringify(games), use_handicaps: (on ?? Object.keys(strokes).length > 0) ? 1 : 0, shotgun_start: starts ? 1 : 0, bet_config_json: JSON.stringify(bet) },
     teams, presses, wolfPicks,
@@ -384,17 +384,18 @@ t('the card and the finish question say who gets no place in stroke play', () =>
 // played to the end and everybody needs every hole. Nobody has: it was stopped,
 // and a group's own last hole is the end of its round; that hole itself isn't
 // needed. A hole nobody has was closed if two sides or more played past it. A
-// group is the players on one card, in a shotgun those who started together.
+// group is the players on one card, in a shotgun those who started together. But
+// more than four golfers on one card are several groups, and nobody said which.
 // side: [to par, holes played, { off: starting hole, gaps: [hole], late: first
 // hole they have, group }]
-function ending(count, sides, { mode, strokes, shotgun = false } = {}) {
+function ending(count, sides, { mode, strokes, size, shotgun = false } = {}) {
   const cards = {}, groups = {}, starts = [];
   for (const [name, [vs, went, o = {}]] of Object.entries(sides)) {
     const off = o.off || 1; const mine = Array.from({ length: went }, (_, i) => (off - 1 + i) % count + 1).slice((o.late || 1) - 1).filter((h) => !(o.gaps || []).includes(h));
     const card = Array(count).fill(null); mine.forEach((h, i) => { card[h - 1] = PARS[h - 1] + (i < Math.abs(vs) ? Math.sign(vs) : 0); });
     cards[name] = card; if (o.group) groups[name] = o.group; starts.push(off);
   }
-  return [cards, { holes: count, mode, strokes, groups, starts: shotgun ? starts : null, status: 'completed' }];
+  return [cards, { holes: count, mode, size, strokes, groups, starts: shotgun ? starts : null, status: 'completed' }];
 }
 const rain = { shotgun: true };
 const ENDINGS = (L) => [
@@ -446,8 +447,28 @@ const ENDINGS = (L) => [
   ['X7 team cards, Reds reach the end with a hole left out, Blues never got there', { Reds: [0, L, { gaps: [7] }], Blues: [-3, 6] }, '', 'Reds, Blues', { mode: 'distributed' }],
   ['X8 the last hole closed, both groups play up to it', { Ann: [3, L - 1, { group: 'a' }], Bea: [1, L - 1, { group: 'b' }] }, 'Bea, Ann'],
   ['X9 single golfers, stopped, only Ann got past 6 and has nothing there', { Ann: [-1, 7, { gaps: [6] }], Ben: [2, 5] }, 'Ben', 'Ann', { mode: 'distributed' }],
+  ['L1 one card, two teams of four, rain', { One: [3, 7], Two: [-3, 5] }, 'Two, One', '', { size: 4 }],
+  ['L2 one card, eight golfers, rain', { Al: [3, 7], Bo: [5, 7], Cy: [5, 7], Di: [5, 7], Ed: [-3, 5], Flo: [4, 5], Gus: [4, 5], Hal: [4, 5] }, 'Ed, Al, Flo = Gus = Hal, Bo = Cy = Di', '', {}],
+  ['L3 one card, three pairs, rain', { One: [3, 7], Two: [-3, 5], Six: [1, 6] }, 'Two, Six, One', '', { size: 2 }],
+  ['L4 one card, two pairs are one group: a pair goes home', { One: [3, 7], Two: [-3, 5] }, 'One', 'Two', { size: 2 }],
+  ['L5 one card, eight golfers, Hal goes home and the rest play to the end', { Al: [3, L], Bo: [5, L], Cy: [6, L], Di: [7, L], Ed: [-3, L], Flo: [4, L], Gus: [8, L], Hal: [-4, 5] }, 'Ed, Al, Flo, Bo, Cy, Di, Gus', 'Hal'],
+  ['L6 Trip pass card, five golfers, Eve goes home and the rest stop in the rain', { Ann: [1, 7], Ben: [2, 7], Cat: [3, 7], Dan: [4, 7], Eve: [0, 4] }, 'Eve, Ann, Ben, Cat, Dan'],
+  ['L7 one card, eight golfers, rain, and Ed picked up on the way', { Al: [3, 7], Bo: [4, 7], Cy: [5, 7], Di: [6, 7], Ed: [-3, 5, { gaps: [3] }], Flo: [-1, 5] }, 'Flo, Al, Bo, Cy, Di', 'Ed'],
+  ['L8 shotgun on one card, two teams of four off the same hole', { One: [3, 7, { off: 4 }], Two: [-3, 5, { off: 4 }], Six: [1, 6] }, 'Two, Six, One', '', { size: 4, shotgun: true }],
+  ['L9 five on the card and one never came: four are one group, Dave goes home', { Ann: [1, 7], Ben: [2, 7], Cat: [3, 7], Dave: [-1, 4], Nora: [0, 0] }, 'Ann, Ben, Cat', 'Dave', {}, 'Nora'],
   ['X11 dark on the last hole, Ann has them all', { Ann: [3, L], Ben: [1, L - 1] }, 'Ann', 'Ben'],
 ];
+// On a card of more than four the finish question names who stopped well before
+// the others, because they may have gone home.
+const keep = 'Nobody played to the end, so they keep their places in stroke play.', one = (n) => `Nobody played to the end, so ${n} keeps a place in stroke play.`;
+const SOONER = {
+  'L1 one card, two teams of four, rain': [`Stopped before the others: Two after hole 5. ${one('Two')}`],
+  'L2 one card, eight golfers, rain': [`Stopped before the others: Ed, Flo, Gus and Hal after hole 5. ${keep}`],
+  'L3 one card, three pairs, rain': [`Stopped before the others: Two after hole 5. ${one('Two')}`],
+  'L6 Trip pass card, five golfers, Eve goes home and the rest stop in the rain': [`Stopped before the others: Eve after hole 4. ${one('Eve')}`],
+  'L7 one card, eight golfers, rain, and Ed picked up on the way': [`Stopped before the others: Flo after hole 5. ${one('Flo')}`],
+  'L8 shotgun on one card, two teams of four off the same hole': [`Stopped before the others: Two after hole 8. ${one('Two')}`],
+};
 // "Ann, Ben = Cat": places 1, 2 and 2.
 const wanted = (text) => { let n = 0; return text.split(', ').filter(Boolean).flatMap((lot) => { const place = n + 1; return lot.split(' = ').map((name) => { n += 1; return [name, place]; }); }); };
 for (const L of [9, 18]) for (const [what, sides, order, gone = '', opts = {}, never = ''] of ENDINGS(L)) t(`${what} (${L} holes)`, () => {
@@ -463,6 +484,7 @@ for (const L of [9, 18]) for (const [what, sides, order, gone = '', opts = {}, n
   const s = scoreRound({ ...r, event: { id: 'e', name: 'R', date: '2027-01-02' }, teams: Object.keys(cards).map((id) => ({ id, team_name: id })), scores: Object.keys(cards).flatMap((id) => cards[id].map((v, i) => ({ team_id: id, hole_number: i + 1, strokes: v })).filter((x) => x.strokes != null)) }, {});
   assert.deepEqual(s.entries.filter((x) => !x.no_place).map((x) => [x.team_name, x.pos]).sort(), [...placed].sort(), 'season');
   assert.deepEqual(s.entries.filter((x) => x.no_place).map((x) => x.team_name).sort(), out, 'season, no place');
+  const before = play(['stroke_play'], cards, { ...o, status: 'live' }); assert.deepEqual(finishWords(before).filter((l) => /^Stopped before/.test(l)), SOONER[what] || [], 'who stopped sooner');
   const asks = blankWords(play(['stroke_play'], cards, { ...o, status: 'live' }), { finished: true }).join(' '); // with four lines or more they become one
   assert.deepEqual(Object.keys(cards).filter((x) => asks.includes(x)).sort(), out, `the finish question: ${asks}`);
 });
@@ -523,6 +545,13 @@ t('skins: a ball picked up counts once that player has a later hole, so the card
   assert.deepEqual(say({ Ann: [4, 5, 3], Ben: [4, null, 3] }), ['Hole 2 has no score for Ben. It counts as the worst score in Skins, and as the worst score in Nine Points when the round is finished.']);
 });
 
+t('the finish question on a big card: three holes at most, then how many more, and nothing when somebody got to the end', () => {
+  const went = { A: 9, B: 9, C: 7, D: 6, E: 5, F: 4, G: 4, H: 2 }; const ask = (more = {}) => { const [cards, o] = ending(18, Object.fromEntries(Object.entries({ ...went, ...more }).map(([x, k]) => [x, [0, k]]))); return finishWords(play(['stroke_play'], cards, { ...o, status: 'live' })); };
+  assert.deepEqual(ask(), [`Stopped before the others: H after hole 2, F and G after hole 4, E after hole 5 and 2 more. ${keep}`]);
+  assert.deepEqual(ask({ A: 18 }).filter((l) => /^Stopped/.test(l)), []);
+  const [cards, o] = ending(18, { Ann: [0, 9], Ben: [0, 4] }); assert.deepEqual(finishWords(play(['stroke_play'], cards, { ...o, status: 'live' })), ['Holes 5 to 8 have no score for Ben. Without them Ben gets no place in stroke play.'], 'up to four: one group');
+});
+
 // ── Trip totals (H1, H3, H4) ─────────────────────────────────
 t('trip total: level in points, holes or skins share the place, and the numbers are short', () => {
   const day = (k, rows, more = {}) => ({ round_number: k, done: true, rankBy: 'skins', teams: Object.entries(rows).map(([id, [v, holes]]) => ({ id, team_name: id, holes_completed: holes, main_points: v, sf_points: v, mp_points: v, to_par: v, net_to_par: v })), ...more });
@@ -535,6 +564,10 @@ t('trip total in strokes: a day with a hole missing is a day without a place', (
   const day = (k, rows, missing = {}, done = true) => ({ round_number: k, done, missing, rankBy: 'gross', teams: Object.entries(rows).map(([id, [v, holes]]) => ({ id, team_name: id, holes_completed: holes, to_par: v })) });
   const d = [day(1, { Ann: [2, 18], Ben: [2, 18] }), day(2, { Ann: [2, 18], Ben: [1, 9] }, { Ben: [10, 11] })];
   assert.deepEqual(combineDays(d, 'gross').rows.map((r) => [r.team_name, r.position, r.total]), [['Ann', 1, 4], ['Ben', null, 3]]);
+  const level = [day(1, { Ann: [2, 9], Ben: [2, 9] }), day(2, { Ann: [2, 6], Ben: [2, 7] })];
+  for (const by of ['gross', 'net']) assert.deepEqual(combineRounds(level.map((x) => ({ ...x, teams: x.teams.map((r) => ({ ...r, net_to_par: r.to_par })) })), by).map((r) => r.position), [1, 1], `${by}: level is level, one more putt in the dark or not`);
+  assert.deepEqual(combineRounds([level[0], { ...level[1], done: false }], 'gross').map((r) => [r.team_name, r.position]), [['Ben', 1], ['Ann', 2]], 'day 2 is still on: Ben is further');
+  assert.deepEqual(combineRounds(level.map((x) => ({ ...x, teams: x.teams.map((r) => ({ ...r, jm_points: 5 })) })), 'jeff_martin').map((r) => r.position), [1, 2], 'the family\'s total as it was');
   d[1].done = false;
   assert.deepEqual(combineDays(d, 'gross').rows.map((r) => [r.team_name, r.position]), [['Ben', 1], ['Ann', 2]], 'still playing day 2');
 });

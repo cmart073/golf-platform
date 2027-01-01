@@ -170,7 +170,9 @@ export function combineRounds(rounds, rankBy = 'gross') {
     if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
     return a.team_name.localeCompare(b.team_name);
   });
-  const shared = !strokes && rankBy !== 'jeff_martin'; // the family's total stays as it was
+  // Level is level. In strokes only once every day is over: until then somebody
+  // further round stands first. The family's total stays as it was.
+  const shared = rankBy !== 'jeff_martin' && (!strokes || scored.every((r) => r.done !== false));
   let pos = 0;
   rows.forEach((row, i) => {
     const prev = rows[i - 1];

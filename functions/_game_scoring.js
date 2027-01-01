@@ -83,6 +83,7 @@ export function pastHoles(by, orderOf = () => null) {
 // How a round of stroke play ends (Rule 3.3c, FL-108). Returns
 //   missing  { team: [holes it has none on and needs] }: no place for it
 //   stopped  rain or dark: nobody has a score on the last hole they play
+//   got      { team: [how many holes it got, the last one] }
 // Somebody does, then the round was played to the end and everybody needs every
 // hole. Stopped, then a group's own last hole is the end of its round: the ones
 // before it are needed, and not that one itself, because some putt out in the
@@ -95,15 +96,17 @@ export function pastHoles(by, orderOf = () => null) {
 export function roundEnd(teams, scores, holeCount, { orderOf = () => null, groupOf = () => '' } = {}) {
   const by = buildScoreMaps(teams, scores);
   const inIt = playing(teams, by);
-  if (inIt.length < 2) return { missing: {}, stopped: false };
+  if (inIt.length < 2) return { missing: {}, stopped: false, got: {} };
   const has = (t, h) => by[t.id][h] != null;
   const card = span(1, holeCount);
   const past = pastHoles(by, orderOf);
   const needed = new Set(card.filter(h => inIt.some(t => has(t, h)) || inIt.filter(t => past(t.id, h)).length === 1));
-  const order = {}, last = {}; // last: how many holes into the round each group got
+  const order = {}, got = {}, last = {}; // last: how many holes into the round each group got
   for (const t of inIt) {
     const mine = order[t.id] = orderOf(t.id) || card;
-    last[groupOf(t)] = Math.max(last[groupOf(t)] ?? 0, ...mine.map((h, i) => (has(t, h) ? i : 0)));
+    const end = Math.max(...mine.map((h, i) => (has(t, h) ? i : 0)));
+    got[t.id] = [end + 1, mine[end]];
+    last[groupOf(t)] = Math.max(last[groupOf(t)] ?? 0, end);
   }
   const stopped = !inIt.some(t => has(t, order[t.id][holeCount - 1]));
   const missing = {};
@@ -111,7 +114,7 @@ export function roundEnd(teams, scores, holeCount, { orderOf = () => null, group
     const miss = order[t.id].filter((h, i) => needed.has(h) && !has(t, h) && (!stopped || i < last[groupOf(t)]));
     if (miss.length) missing[t.id] = miss.sort((x, y) => x - y);
   }
-  return { missing, stopped };
+  return { missing, stopped, got };
 }
 
 // ── Stroke Play ───────────────────────────────────────────────

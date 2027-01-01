@@ -34,11 +34,12 @@ function gather(round, finished) {
   return Object.values(holes);
 }
 
-// What the finish question says: at most three lines, or one for them all, so
+// What the finish question says: at most three lines, or one for them all, and
+// one for those who stopped before the others, so
 // the buttons stay on a phone's screen. who: 'player' or 'team'.
 export function finishWords(round, who = 'player') {
-  const lines = blankWords(round, { finished: true });
-  if (lines.length < 4) return lines;
+  const lines = blankWords(round, { finished: true }), more = soonerWords(round.sooner || []);
+  if (lines.length < 4) return [...lines, ...more];
   const list = gather(round, true);
   const people = new Set(list.map((x) => x.name)).size;
   const worst = [...new Set(list.flatMap((x) => x.worst))];
@@ -47,7 +48,18 @@ export function finishWords(round, who = 'player') {
     `${people} ${who}${people === 1 ? '' : 's'} ${people === 1 ? 'has' : 'have'} holes without a score.`,
     counts.length && `They count ${counts.join(' and ')}.`,
     list.some((x) => x.place) && 'Stroke play gives no place without every score.',
-  ].filter(Boolean).join(' ')];
+  ].filter(Boolean).join(' '), ...more];
+}
+
+// More than four golfers on one card and nobody got to the end: who stopped
+// well before the others, and after which hole. Whoever taps Finish knows if
+// they went home; the app can't.
+function soonerWords(list) {
+  if (!list.length) return [];
+  const after = [...new Set(list.map((x) => x.hole))].map((hole) => [hole, list.filter((x) => x.hole === hole).map((x) => x.team_name)]);
+  const rest = after.slice(3).reduce((n, [, names]) => n + names.length, 0);
+  const said = after.slice(0, 3).map(([hole, names]) => `${some(names)} after hole ${hole}`);
+  return [`Stopped before the others: ${said.join(', ')}${rest ? ` and ${rest} more` : ''}. Nobody played to the end, so ${list.length === 1 ? `${list[0].team_name} keeps a place` : 'they keep their places'} in stroke play.`];
 }
 
 export function blankWords(round, { finished = false } = {}) {
