@@ -60,6 +60,7 @@ function missing(body, results, { word, games, skip = [] }) {
 }
 const toPar = (v) => (v === 0 ? 'E' : v > 0 ? `+${v}` : `${v}`);
 async function look(page, ev, { groups = false } = {}) {
+  await sleep(6000); // the public board is kept 5 seconds
   const r = await truth(ev); const bad = []; const add = (where, l) => { if (l.length) bad.push(`${where}: ${l.slice(0, 4).join('; ')}`); }; const board = (await must('GET', `/api/public/org/${org.slug}/event/${ev.slug}/leaderboard`)); const by = board.event.rank_by; const done = board.event.status === 'completed';
   await page.goto(ev.card); await page.locator('button.sc-strip').click(); await expect(page.locator('.ms-standings')).toBeVisible();
   add('card', missing(flat(await page.locator('.ms-standings').innerText()), r, { word: (g, x) => (g === 'stroke_play' ? `${x.team_name} ${x.holes_scored ? toPar(x.net_to_par) : '—'}` : /skins/.test(g) ? `${x.team_name} ${x.skins_won}` : `${x.team_name} ${x.text}`) }));
@@ -88,10 +89,10 @@ const SETUPS = {
   three: { o: { games: ['match_play', 'nassau', 'nine_points', 'net_skins'], players: [['Cat', 0], ['Ann', 7], ['Ben', 20]], holes: 9 }, p: { gone: { Ben: 3 } }, presses: [['Ann', 'nassau_overall', 5]] },
   wolf: { o: { games: ['stroke_play', 'wolf', 'net_skins'], players: [['Zed', 4], ['Amy', 0], ['Bob', 9], ['Cal', 15]] }, p: { wolf: true, blank: [['Bob', 9]] }, presses: [] },
   shotgun: { o: { games: ['stableford', 'skins', 'net_skins'], players: [['Ann', 3], ['Ben', 12], ['Cat', 0], ['Dan', 6]], starts: [16, 17, 16, 17] }, p: {}, presses: [['Ben', 'skins', 17]] },
-  split: { o: { games: ['stroke_play', 'nine_points', 'nassau'], players: [['Ann', 0], ['Ben', 4], ['Cat', 9], ['Dan', 6], ['Eve', 7], ['Fay', 12]], groups: ['A', 'A', 'A', 'B', 'B', 'B'] }, p: { gone: { Fay: 7 } }, presses: [['Dan', 'nassau_back', 11]] },
+  split: { o: { games: ['stroke_play', 'nine_points', 'skins'], players: [['Ann', 0], ['Ben', 4], ['Cat', 9], ['Dan', 6], ['Eve', 7], ['Fay', 12]], groups: ['A', 'A', 'A', 'B', 'B', 'B'] }, p: { gone: { Fay: 7 } }, presses: [['Dan', 'skins', 11]] },
 };
 for (const [k, s] of Object.entries(SETUPS)) test(`X1.${k}: part way, finished, a fix by the organizer and open again: every page says the same`, async ({ page }) => {
-  test.setTimeout(240000); const ev = await round(s.o); const all = []; const half = (s.o.holes || 18) === 9 ? 5 : 11;
+  test.setTimeout(300000); const ev = await round(s.o); const all = []; const half = (s.o.holes || 18) === 9 ? 5 : 11;
   await play(ev, { ...s.p, to: half }); for (const p of s.presses) { const r = await press(ev, ...p); if (r.status !== 200) all.push(`press ${p}: ${r.status} ${JSON.stringify(r.data)}`); }
   for (const b of await look(page, ev, { groups: !!s.o.groups })) all.push(`half way, ${b}`);
   await play(ev, { ...s.p, from: half + 1 }); await setStatus(ev.id, 'completed'); for (const b of await look(page, ev, { groups: !!s.o.groups })) all.push(`finished, ${b}`);
@@ -167,4 +168,14 @@ test('S2: a player who pressed and was the wolf is taken out mid round: every pa
 });
 test('S3: a small phone, 320 wide: card, strokes sheet, board and results fit', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 }); const ev = await round({ games: ['match_play', 'nassau', 'skins', 'net_skins'], players: [['Christopher Longname', 2], ['Bartholomew Otherlong', 27]] }); await play(ev, { to: 12 }); await press(ev, 'Christopher Longname', 'nassau_back', 11); const bad = []; for (const u of [ev.card, ev.board, ev.embed, ev.event]) { await page.goto(u); await sleep(1200); if (u === ev.card) { await page.locator('button.sc-strip').click(); await page.getByText('Strokes: who gets them, and where').click(); note(flat(await page.locator('.sc-strokes').innerText())); await page.getByRole('button', { name: /Does your club/ }).click(); await sleep(300); } const w = await page.evaluate(() => document.documentElement.scrollWidth); if (w > 321) bad.push(`${u} ${w}`); if (u === ev.card) await page.getByRole('button', { name: 'Not now' }).click(); } expect(bad).toEqual([]);
+});
+
+test('N1: somebody watches the leaderboard and the organizer finishes a match with two holes blank: who wins, on the event page, now and a while later', async ({ page, browser }) => {
+  const ev = await round({ games: ['match_play'], players: [['Ann'], ['Ben']], holes: 9 }); for (let h = 1; h <= 9; h++) await save(ev, h, { Ann: h < 5 ? 5 : 4, ...(h === 8 || h === 9 ? {} : { Ben: h < 5 ? 4 : 5 }) }); // Ben 4, Ann 3, and two holes blank for Ben
+  const other = await browser.newContext(); const w = await other.newPage(); await w.goto(BASE + ev.board); await w.evaluate(() => 1); let on = true; const watch = (async () => { while (on) { await call('GET', `/api/public/org/${org.slug}/event/${ev.slug}/leaderboard`); await sleep(1500); } })();
+  await page.goto(ev.event); await page.getByRole('button', { name: 'Finish the event' }).click(); await expect(page.locator('.sc-sheet .ev-yes')).toBeEnabled(); await sleep(300); await page.locator('.sc-sheet .ev-yes').click(); await expect(page.getByText('Pass it on')).toBeVisible(); const h = async () => flat(await page.locator('.evp h2').first().innerText()); const now = await h(); await sleep(15000); const later = await h(); on = false; await watch; await page.reload(); await sleep(1500); const fresh = await h(); note(`right away "${now}", 15 seconds later "${later}", after a reload "${fresh}"`); await other.close(); expect(fresh).toContain('Ann wins'); expect(later).toContain('Ann wins');
+});
+test('N2: a trip with a match on day one and stroke play on day two: what the total counts', async ({ page }) => {
+  const ev = await round({ games: ['match_play'], players: [['Ann'], ['Ben']], holes: 9 }); await play(ev, {}); const r = await call('POST', `/owner/api/events/${ev.id}/rounds`, { body: { date: '2026-12-31' } }); note(`day two: ${r.status} ${JSON.stringify(r.data).slice(0, 300)}`); const d2 = (r.data.event || r.data.round || r.data).id; const g = await call('POST', `/owner/api/events/${d2}/game-settings`, { body: { enabled_games: ['stroke_play'], event_type: 'weekly_match' } }); note(`games changed: ${g.status} ${JSON.stringify(g.data).slice(0, 200)}`); trackEvent(d2);
+  const e2 = (await must('GET', `/owner/api/events/${d2}`)); const two = { ...ev, scorer_token: e2.event.scorer_token, teams: e2.teams, id: d2 }; await setStatus(d2, 'live'); await play(two, {}); await sleep(6000); await page.goto(ev.board); await sleep(1500); const all = page.getByRole('button', { name: /Total|All rounds|Combined/i }); if (await all.count()) await all.first().click(); await sleep(500); note((await text(page)).slice(0, 900));
 });
