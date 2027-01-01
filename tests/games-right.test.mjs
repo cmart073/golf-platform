@@ -324,6 +324,8 @@ t('after the last hole there is no next hole for the skins', () => {
   assert.deepEqual(at({ Ann: all(4, 8), Ben: all(4, 8) }), [9, null]);
   assert.deepEqual(at({ Ann: all(4, 9), Ben: [...all(4, 8), 3] }), [null, null]);
   assert.deepEqual(at({ Ann: all(4, 9), Ben: all(4, 9), Cat: all(4, 8) })[1], null, 'Cat still has the last one to play');
+  const last = (rows) => { const c = ctx(rows); return onCard.ridesOnLast(c, cardRound(c).results); };
+  assert.deepEqual([last({ Ann: all(4, 7), Ben: all(4, 7) }), last({ Ann: all(4, 8), Ben: all(4, 8) }), last({ Ann: all(4, 9), Ben: all(4, 8) })], [false, true, true], 'they ride on hole 9, the last hole');
 });
 t('a Nassau between two says who is up', () => {
   const r = play(['nassau'], { Ann: less(PARS, 1, 2, 3, 10), Ben: less(PARS, 4, 12) }).results;

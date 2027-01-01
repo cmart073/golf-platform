@@ -14,7 +14,7 @@ import Standings from '../scorecard/Standings';
 import Strokes, { BlankHoles } from '../scorecard/Strokes';
 import { PRESS_NAMES, pressName, gameName } from '../lib/gameView.js';
 import { blankWords } from '../lib/blankWords.js';
-import { cardRound, skinsRiding, skinsLeft } from '../lib/cardRound.js';
+import { cardRound, skinsRiding, ridesOnLast, skinsLeft } from '../lib/cardRound.js';
 import { getHoleOrder, pressesOn } from '../../functions/_game_scoring.js';
 import { strokeTotal } from '../../functions/_strokes.js';
 import { HoleBar, CardTable, Dock } from '../scorecard/parts';
@@ -476,7 +476,7 @@ export default function MatchScorer() {
               );
           })}
           <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
-            <span>{riding ? <><b>{riding} skins</b> on the next hole</> : left ? <><b>{left} {left === 1 ? 'skin' : 'skins'}</b> nobody won</> : <b>Standings</b>}</span>
+            <span>{riding ? <><b>{riding} skins</b> on the {ridesOnLast(ctx, round.results) ? 'last' : 'next'} hole</> : left ? <><b>{left} {left === 1 ? 'skin' : 'skins'}</b> nobody won</> : <b>Standings</b>}</span>
             <span className="sc-soft">{showStandings ? 'Close' : riding ? 'Standings ›' : 'See ›'}</span>
           </button>
         </section>
