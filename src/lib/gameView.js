@@ -28,6 +28,7 @@ export function gameText(game, row) {
     if (!row.holes_scored) return 'No scores yet';
     // Older results without to-par fields fall back to the stroke total.
     if (row.net_to_par == null) return `${row.net_strokes} strokes`;
+    if (row.missing) return `${gameText(game, { ...row, missing: null })}, ${row.holes_scored} of ${row.holes_scored + row.missing.length} holes`;
     return row.net_to_par !== row.gross_to_par ? `${fmtToPar(row.net_to_par)} net (${fmtToPar(row.gross_to_par)} gross)` : fmtToPar(row.net_to_par);
   }
   if (game === 'match_play' || game === 'nassau') return matchPlayText(row.points);
@@ -58,14 +59,15 @@ export function boardRule(rankBy) {
   return `Ranked by ${gameName(rankBy)} points.`;
 }
 
-// Places: level sides share one and show a T. No place before anyone scores.
+// Places: level sides share one and show a T. No place before anyone scores,
+// and none in stroke play with a hole missing once the round is finished.
 function placed(game, list, anyScores) {
   const rows = (Array.isArray(list) ? list : []).filter((r) => r && r.team_id);
-  const scores = rows.map((r) => gameScore(game, r));
+  const scores = rows.map((r) => (r.missing ? null : gameScore(game, r)));
   return rows.map((r, i) => {
     const same = scores.filter((s) => s === scores[i]).length > 1;
     const none = !anyScores || scores[i] == null;
-    return { ...r, score: scores[i], text: !anyScores ? 'No scores yet' : game === 'nassau' && rows.length === 2 ? upText(r.points - rows[1 - i].points) : gameText(game, r), place: none ? '–' : `${same ? 'T' : ''}${scores.indexOf(scores[i]) + 1}` };
+    return { ...r, score: gameScore(game, r), text: !anyScores ? 'No scores yet' : game === 'nassau' && rows.length === 2 ? upText(r.points - rows[1 - i].points) : gameText(game, r), place: none ? '–' : `${same ? 'T' : ''}${scores.indexOf(scores[i]) + 1}` };
   });
 }
 

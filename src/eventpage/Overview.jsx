@@ -10,9 +10,9 @@ import RematchCard from '../components/RematchCard.jsx';
 import { notSent } from '../components/event/useEvent.js';
 import GameStandings from '../components/event/GameStandings.jsx';
 import { TallyView } from '../components/PointsTally.jsx';
-import { byPoints, resultsPath, standings } from '../lib/recap.js';
+import { byPoints, noPlaceNote, resultsPath, standings } from '../lib/recap.js';
 import { boardText } from '../lib/gameView.js';
-import { blankWords } from '../lib/blankWords.js';
+import { finishWords } from '../lib/blankWords.js';
 import { List, Row, Sheet, copy } from './ui.jsx';
 import { count, isShotgun, listNames, needs, parText, progress } from './helpers.js';
 
@@ -104,14 +104,14 @@ function Playing(p) {
 
   const finish = async () => {
     const still = [...out, ...none];
-    const lost = blankWords(blanks || {}, teams, { finished: true }); // what finishing decides
+    const lost = finishWords(blanks || {}, who); const few = still.length > 4 ? 3 : 4; // what finishing decides
     const ok = await ask({
       title: still.length ? `${count(still.length, `${who} is`, `${who}s are`)} still out` : 'Finish the event?',
       yes: still.length ? 'Finish anyway' : 'Finish the event', no: still.length ? 'Wait for them' : 'Not yet', danger: still.length > 0,
       body: (
         <>
-          {still.length > 0 && <List>{still.slice(0, 8).map((x) => <Row key={x.team.id} title={x.team.team_name} note={far(x)} />)}{still.length > 8 && <Row title={`${still.length - 8} more`} />}</List>}
-          {lost.slice(0, 4).map((l) => <p key={l}>{l}</p>)}{lost.length > 4 && <p>And {lost.length - 4} more like these.</p>}
+          {still.length > 0 && <List>{still.slice(0, few).map((x) => <Row key={x.team.id} title={x.team.team_name} note={far(x)} />)}{still.length > few && <Row title={`${still.length - few} more`} />}</List>}
+          {lost.map((l) => <p key={l}>{l}</p>)}
           <p>{still.length ? "If you finish now, they can't add their last holes." : 'Scores lock and the results go up.'} You can open it again.</p>
         </>
       ),
@@ -217,7 +217,8 @@ function Leaders({ event, board, title, win }) {
       {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}
       {hidden ? <p className="ev-soft">The leaderboard is hidden, so the order isn't shown here either.</p>
         : rows.length ? <List>{rows.map((r) => <Row key={r.team.id || r.team.team_id || r.team.team_name} title={`${r.label}. ${r.team.team_name}`} end={<b className={points ? undefined : `ev-par ${score(r.team)[0] === '-' ? 'under' : ''}`}>{score(r.team)}</b>} />)}</List>
-          : <p className="ev-soft">No scores yet.</p>}
+          : !noPlaceNote(board?.teams) && <p className="ev-soft">No scores yet.</p>}
+      {!hidden && noPlaceNote(board?.teams) && <p className="ev-soft">{noPlaceNote(board.teams)}</p>}
     </>
   );
 }

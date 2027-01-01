@@ -11,8 +11,9 @@ export function positionLabels(teams, { holes, scoreOf, cardOff = true }) {
   let place = 0;
   for (let i = 0; i < teams.length; i++) {
     const t = teams[i];
-    // A team that hasn't posted a hole has no place yet.
-    if (t.holes_completed === 0) { labels.push({ place: null, tied: false, none: true }); continue; }
+    // A team that hasn't posted a hole has no place yet, and one with a hole
+    // missing in a finished round of stroke play has none at all.
+    if (t.holes_completed === 0 || t.missing) { labels.push({ place: null, tied: false, none: true }); continue; }
     const prev = teams[i - 1];
     const sameAsPrev = prev && isTied(prev, t, holes, scoreOf, cardOff);
     if (!sameAsPrev) place = i + 1;

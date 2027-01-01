@@ -185,6 +185,7 @@ export function placePoints(ranked, season) {
   const rule = normalizeSeason(season);
   const placeValue = (p) => (p >= n ? 0 : (rule.points_table[p - 1] ?? 0));
   return ranked.map(e => {
+    if (e.no_place) return { ...e, place_points: 0 };
     const tied = ranked.filter(o => o.pos === e.pos).length;
     let pts;
     if (rule.points_mode === 'place_table') {
@@ -209,7 +210,11 @@ export function scoreRound(bundle, season) {
   let values = (gameValues(game, results, ctx) || [])
     // No-shows (no scores and nothing earned) are left out of the field.
     .filter(v => scored.has(v.team_id) || v.value > 0);
-  const ranked = placePoints(rankValues(values, meta.high), season);
+  // A card with a hole missing has no place in stroke play (Rule 3.3c, FL-108):
+  // below everyone who has one, no win and no points for the place.
+  const out = (v) => game === 'stroke_play' && !!bundle.missing?.[v.team_id]?.length;
+  const placed = rankValues(values.filter(v => !out(v)), meta.high);
+  const ranked = placePoints([...placed, ...values.filter(out).map(v => ({ ...v, pos: Math.max(2, placed.length + 1), no_place: true }))], season);
   const weight = toNum(event.season_weight, 1) > 0 ? toNum(event.season_weight, 1) : 1;
   const rule = normalizeSeason(season);
   const teamById = Object.fromEntries(teams.map(t => [t.id, t]));
@@ -219,7 +224,8 @@ export function scoreRound(bundle, season) {
       team_id: e.team_id,
       team_name: t.team_name || 'Team',
       pos: e.pos,
-      tied: ranked.filter(o => o.pos === e.pos).length > 1,
+      tied: !e.no_place && ranked.filter(o => o.pos === e.pos).length > 1,
+      ...(e.no_place ? { no_place: true } : {}),
       value: e.value,
       points: round2((e.place_points + rule.show_up_points) * weight),
       players: entryPlayers(t, bundle.aliases),
@@ -261,7 +267,7 @@ export function buildStandings(rounds, season) {
         if (pct != null) { row.beat_pct_sum += pct; row.beat_pct_n = (row.beat_pct_n || 0) + 1; }
         row.history.push({
           event_id: r.event_id, slug: r.slug, name: r.name, date: r.date, game_label: r.game_label,
-          team_name: e.team_name, pos: e.pos, tied: e.tied, field: r.field, points: e.points,
+          team_name: e.team_name, pos: e.pos, tied: e.tied, ...(e.no_place ? { no_place: true } : {}), field: r.field, points: e.points,
           weight: r.weight, partners: e.players.filter(o => o.key !== p.key).map(o => o.name),
         });
         for (const mate of e.players) {
@@ -271,7 +277,7 @@ export function buildStandings(rounds, season) {
           if (e.pos === 1 && r.field > 1) pr.wins += 1;
         }
         for (const other of r.entries) {
-          if (other === e) continue;
+          if (other === e || (e.no_place && other.no_place)) continue;
           for (const op of other.players) {
             if (op.key === p.key) continue;
             const h = (row.h2h[op.key] ||= { name: op.name, w: 0, l: 0, t: 0 });
@@ -300,7 +306,7 @@ export function buildStandings(rounds, season) {
       points_all: round2(p.points_all),
       counted_rounds: counted.length,
       beat_pct: p.beat_pct_n ? Math.round((p.beat_pct_sum / p.beat_pct_n) * 100) : null,
-      form: p.history.slice(-5).map(h => ({ pos: h.pos, field: h.field, tied: h.tied })),
+      form: p.history.slice(-5).map(h => ({ pos: h.pos, field: h.field, tied: h.tied, ...(h.no_place ? { no_place: true } : {}) })),
       history: [...p.history].reverse(),
       rivals,
       partners,
@@ -355,7 +361,7 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
   return events.map(event => {
     const evTeams = T[event.id] || [];
     const evScores = S[event.id] || [];
-    let round = { results: {}, parByHole: {}, ownStrokes: {} };
+    let round = { results: {}, parByHole: {}, ownStrokes: {}, missing: {} };
     try {
       round = roundResults({
         event, teams: evTeams, scores: evScores, manualPoints: P[event.id] || [],
@@ -363,7 +369,7 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
         eventHoles: H[event.id] || [],
       });
     } catch (e) { console.error('[season]', String(e?.message || e)); }
-    return { event, teams: evTeams, scores: evScores, results: round.results, parByHole: round.parByHole, ownStrokes: round.ownStrokes, aliases };
+    return { event, teams: evTeams, scores: evScores, results: round.results, parByHole: round.parByHole, ownStrokes: round.ownStrokes, missing: round.missing, aliases };
   });
 }
 

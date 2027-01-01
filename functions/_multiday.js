@@ -117,7 +117,7 @@ function roundValue(row, rankBy) {
 // The total of every day, by what day 1 ranks by. Points, holes won and skins
 // add up only when every day played so far has that same game; otherwise total
 // strokes do, which every day has. (The family game keeps its own.)
-// days: [{ round_number, teams, rankBy, useNet, done }]
+// days: [{ round_number, teams, rankBy, useNet, done, missing }]
 export function combineDays(days, rankBy) {
   const played = days.filter((d) => (d.teams || []).some((t) => Number(t.holes_completed) > 0));
   const own = ['gross', 'net', 'jeff_martin'].includes(rankBy);
@@ -125,12 +125,14 @@ export function combineDays(days, rankBy) {
   return { rank_by: by, rows: combineRounds(days, by) };
 }
 
-// rounds: [{ round_number, teams: [leaderboard rows], done }]
+// rounds: [{ round_number, teams: [leaderboard rows], done, missing }], missing
+// as roundResults has it: { team: [holes without a score] }.
 // Returns rows sorted best first, with a shared position for ties. Total
-// strokes need every day (Rule 3.3): whoever missed one goes below everyone who
-// played them all, without a place, and the row says how many days are
-// missing. A day that is still on isn't missed yet. Points, holes won and
-// skins just add up: a missed day adds nothing.
+// strokes need every hole of every day (Rule 3.3): whoever missed a day, or a
+// hole of one (short), goes below everyone who played them all, without a
+// place, and the row says so. A day that is still on isn't missed yet. Points,
+// holes won and skins just add up: a missed day adds nothing, and level is
+// level however many holes each has a score on.
 export function combineRounds(rounds, rankBy = 'gross') {
   const strokes = rankBy === 'gross' || rankBy === 'net';
   const scored = rounds.filter((r) => (r.teams || []).some((t) => Number(t.holes_completed) > 0));
@@ -148,7 +150,8 @@ export function combineRounds(rounds, rankBy = 'gross') {
       if (holes === 0) continue;
       const v = roundValue(t, rankBy);
       row.by_round[r.round_number] = v;
-      row.total += v;
+      row.total = Math.round((row.total + v) * 100) / 100; // nine points has decimals
+      if (strokes && over.includes(r) && r.missing?.[t.id]?.length) row.short = true;
       row.holes_completed += holes;
       row.rounds_played += 1;
     }
@@ -161,18 +164,20 @@ export function combineRounds(rounds, rankBy = 'gross') {
   rows.sort((a, b) => {
     // Teams with no score go last, teams that missed a day before them.
     if (!a.holes_completed !== !b.holes_completed) return a.holes_completed ? -1 : 1;
-    if ((a.missed || 0) !== (b.missed || 0)) return (a.missed || 0) - (b.missed || 0);
+    const gone = (x) => (x.missed || 0) + (x.short ? 0.5 : 0);
+    if (gone(a) !== gone(b)) return gone(a) - gone(b);
     if (a.total !== b.total) return strokes ? a.total - b.total : b.total - a.total;
     if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
     return a.team_name.localeCompare(b.team_name);
   });
+  const shared = !strokes && rankBy !== 'jeff_martin'; // the family's total stays as it was
   let pos = 0;
   rows.forEach((row, i) => {
     const prev = rows[i - 1];
     const tied = prev && prev.holes_completed && row.holes_completed &&
-      prev.total === row.total && prev.holes_completed === row.holes_completed;
+      prev.total === row.total && (shared || prev.holes_completed === row.holes_completed);
     pos = tied ? pos : i + 1;
-    row.position = row.holes_completed && !row.missed ? pos : null;
+    row.position = row.holes_completed && !row.missed && !row.short ? pos : null;
   });
   return rows;
 }

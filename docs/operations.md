@@ -117,7 +117,7 @@ git revert --no-edit $REL && git push origin main
 ```
 What stays behind is harmless: hole handicaps a group copied in and an event whose strokes were turned on are read by the older version too.
 
-**Only the Wolf points:** change the four lines of `WOLF_POINTS` in `functions/_game_scoring.js`; the old ones stand in the comment above it. Then the same lines in `functions/_game_guide.js`, `src/lib/samples.js` and scoring.md, and the numbers in the Wolf tests.
+**Only the Wolf points:** change the four lines of `WOLF_POINTS` in `functions/_game_scoring.js`; the old ones stand in the comment above it. One case needs more than the table: when a lone wolf loses, the old version paid its 4 only to the opponents with the best ball, and the table pays every opponent. To get that back too, give `theirs` in `wolf()` only to those whose net score is `b` when `lone && a > b`. Then the same lines in `functions/_game_guide.js`, `src/lib/samples.js` and scoring.md, and the numbers in the Wolf tests.
 
 Rounds started with only side games have no stroke play in their list. The older version shows them too, ranked by strokes.
 

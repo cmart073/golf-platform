@@ -9,7 +9,7 @@ import { fmtToPar } from '../lib/format';
 const ICONS = { stroke_play: '⛳', match_play: '🥊', skins: '🏆', net_skins: '🏆', stableford: '⭐', nassau: '💰', wolf: '🐺', nine_points: '🎯', bingo_bango_bongo: '🎲' };
 
 function value(game, r) {
-  if (game === 'stroke_play') return r.score == null ? '—' : fmtToPar(r.score);
+  if (game === 'stroke_play') return r.score == null ? '—' : `${fmtToPar(r.score)}${r.missing ? `, ${r.holes_scored} of ${r.holes_scored + r.missing.length} holes` : ''}`;
   if (game === 'skins' || game === 'net_skins') return `${r.skins_won} 🏆`;
   return r.text;
 }

@@ -12,7 +12,7 @@ import { saveFreeRound } from '../lib/freeRound';
 import { List, Row } from '../eventpage/ui.jsx';
 import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
-import { GAMES, FEW, canSplit, fours, splitTitle, toggleGame } from '../group/helpers.js';
+import { GAMES, FEW, canSplit, fours, sideNote, splitTitle, toggleGame } from '../group/helpers.js';
 import { GroupTrouble } from './GroupHome.jsx';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
@@ -145,6 +145,7 @@ function Form({ first, group, plan, start, back, send }) {
           {!all && <button type="button" onClick={() => setAll(true)}>More games</button>}
         </div>
         {games.length === 0 && <p className="ev-err">Pick a game.</p>}
+        {sideNote(games) && <p className="ev-soft">{sideNote(games)}</p>}
 
         <div className="gh-gap" />
         <List>

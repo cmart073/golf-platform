@@ -93,7 +93,7 @@ export function useEvent(eventId) {
       setData(d); setLoading(false);
       setError(''); setStale(null); seen.current = Date.now();
       setGameResults(g.results || {});
-      setBoard(g.board || null); setBlanks({ blanks: g.blanks, pickedUp: g.picked_up });
+      setBoard(g.board || null); setBlanks({ blanks: g.blanks, pickedUp: g.picked_up, noPlace: g.no_place });
       setTally(g.tally || null);
       if (edited.current) return d;
       setSkinsCarryover(g.bet_config?.skins_carryover !== false);

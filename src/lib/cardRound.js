@@ -1,7 +1,8 @@
 // The scorecard's own round, worked out on the phone with the same code the
 // server uses, so the card and the leaderboard can't disagree (FL-107). Works
 // with no signal. Plain JS, tested in Node.
-import { roundResults } from '../../functions/_round_results.js';
+import { roundResults, shotgunOrder } from '../../functions/_round_results.js';
+import { getHoleOrder, pastHoles } from '../../functions/_game_scoring.js';
 
 // ctx: what api/score/match/<token>/context sends, with this phone's own
 // unsent scores already in it. Returns roundResults' answer.
@@ -36,7 +37,8 @@ export function cardRound(ctx) {
 // null when skins isn't on or nothing is riding. While somebody who scored
 // the hole before is still missing on the newest hole, that hole isn't over:
 // the pot before it is what rides. Somebody who stopped playing doesn't hold
-// it up (FL-108).
+// it up, and neither does a ball picked up once that player has played on
+// (FL-108).
 export function skinsRiding(ctx, results) {
   return ride(ctx, results)?.skins ?? null;
 }
@@ -50,13 +52,17 @@ export function ridesOnLast(ctx, results) {
 function ride(ctx, results) {
   const detail = results?.skins_detail;
   if (!detail || ctx.bet_config?.skins_carryover === false) return null;
-  const on = (h) => (ctx.teams || []).filter((t) => t.scores?.[h] != null).map((t) => t.id);
+  const teams = ctx.teams || [];
+  const order = shotgunOrder(ctx.event || {}, teams);
+  const start = (id) => order && teams.find((t) => t.id === id)?.starting_hole;
+  const past = pastHoles(Object.fromEntries(teams.map((t) => [t.id, t.scores || {}])), (id) => (start(id) ? getHoleOrder(start(id), detail.length) : order));
+  const on = (h) => teams.filter((t) => t.scores?.[h] != null || past(t.id, h)).map((t) => t.id);
   const played = detail.filter((d) => d.status !== 'pending');
   const last = played[played.length - 1];
   if (!last) return null;
   const before = played[played.length - 2];
   const open = before ? on(before.hole_number).some((id) => !on(last.hole_number).includes(id))
-    : on(last.hole_number).length < (ctx.teams || []).length;
+    : on(last.hole_number).length < teams.length;
   const newest = open ? before : last;
   const at = detail.indexOf(newest);
   return newest?.status === 'tied' && at < detail.length - 1 ? { skins: newest.carry_pot + 1, last: at === detail.length - 2 } : null;

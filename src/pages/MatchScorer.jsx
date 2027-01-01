@@ -13,7 +13,7 @@ import PressSheet from '../scorecard/PressSheet';
 import Standings from '../scorecard/Standings';
 import Strokes, { BlankHoles } from '../scorecard/Strokes';
 import { PRESS_NAMES, pressName, gameName } from '../lib/gameView.js';
-import { blankWords } from '../lib/blankWords.js';
+import { finishWords } from '../lib/blankWords.js';
 import { cardRound, skinsRiding, ridesOnLast, skinsLeft } from '../lib/cardRound.js';
 import { getHoleOrder, pressesOn } from '../../functions/_game_scoring.js';
 import { strokeTotal } from '../../functions/_strokes.js';
@@ -271,7 +271,7 @@ export default function MatchScorer() {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
     const short = holesComplete < holes.length ? ` ${holesComplete} of ${holes.length} holes have everyone's score.` : '';
     // A hole left blank is decided by the finish, the last one too: say so.
-    const lost = blankWords(round, teams, { finished: true }); const blank = lost.length ? ` ${lost.slice(0, 4).join(' ')}${lost.length > 4 ? ` And ${lost.length - 4} more like these.` : ''}` : '';
+    const blank = finishWords(round).map((l) => ` ${l}`).join('');
     if (action === 'finish' && !window.confirm(`Finish the round?${short}${blank} ${selfServe || isTrip ? 'Scores lock.' : 'Scores lock and the round goes into your season table.'}`)) return;
     setRoundBusy(true);
     try {
@@ -490,7 +490,7 @@ export default function MatchScorer() {
       {showStandings && (
         <Standings results={round.results} inGroup={inGroup} />
       )}
-      <BlankHoles round={round} teams={teams} finished={event.status === 'completed'} order={event.hole_order || null} />
+      <BlankHoles round={round} finished={event.status === 'completed'} />
       <Strokes plan={plan} teams={teams} holes={holes} open={!anyScore} onSave={!inGroup && !isLocked ? saveOrder : null} />
       {showStandings && ctx.tally && (
         <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>

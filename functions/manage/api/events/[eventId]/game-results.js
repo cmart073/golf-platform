@@ -14,14 +14,14 @@ export async function onRequestGet(context) {
   ).bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
-  const [{ results, betConfig, teams, blanks, pickedUp }, board] = await Promise.all([loadGameResults(db, event), boardNow(db, event)]);
+  const [{ results, betConfig, teams, blanks, pickedUp, noPlace }, board] = await Promise.all([loadGameResults(db, event), boardNow(db, event)]);
 
   // FL-21: the organizer sees the same points tally the scorer sees, read-only.
   const tally = settleAllowed(betConfig, event.org_group_plan) ? buildTally(results, betConfig, teams) : null;
 
   return json({
     event_type: event.event_type || 'tournament', results, bet_config: betConfig, board,
-    blanks, picked_up: pickedUp, // what finishing now decides
+    blanks, picked_up: pickedUp, no_place: noPlace, // what finishing now decides
     tally: tally ? { ...tally, title: TALLY_TITLE, disclaimer: TALLY_DISCLAIMER } : null,
   });
 }
