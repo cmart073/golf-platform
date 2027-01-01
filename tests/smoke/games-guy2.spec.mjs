@@ -41,7 +41,7 @@ test('G201 front door, Nassau with strokes: strokes said, and the one who won th
   await page.reload(); await page.locator('button.sc-strip').click(); say('STANDINGS', await flat(page.locator('.ms-standings')));
   await finish(page); await page.goto(g.home); say('GROUP PAGE', await flat(page.locator('.ev-body')));
   const c = await ctx(t); await page.goto(`${c.links.leaderboard_url}/results`); await expect(page.locator('.rr-podium-spot').first()).toBeVisible(); say('RESULTS', await flat(page.locator('.rr-page')));
-  await page.goto(g.home); await expect(page.getByText('Dave won')).toBeVisible();
+  await page.goto(g.home); await expect(page.getByText('Dave won').first()).toBeVisible();
 });
 test('G202 front door, Wolf with strokes: a wolf who picks up', async ({ page }) => {
   await front(page, ['Amy', 'Bob', 'Cal', 'Dee']); const t = await begin(page, { add: ['Wolf'], drop: ['Stroke play'], strokes: { Cal: 9 } });
@@ -68,5 +68,5 @@ test('G205 control: front door match play with strokes is right everywhere', asy
   const g = await front(page, ['Mike', 'Dave']); const t = await begin(page, { add: ['Match play'], strokes: { Dave: 1 } });
   for (let h = 1; h <= 9; h++) await save(t, h, { Mike: P[h - 1], Dave: P[h - 1] });
   await page.reload(); await page.locator('button.sc-strip').click(); await expect(page.locator('.ms-standings')).toContainText('5 holes won'); await finish(page);
-  await page.goto(g.home); await expect(page.getByText('Dave won')).toBeVisible(); const c = await ctx(t); await page.goto(`${c.links.leaderboard_url}/results`); await expect(page.locator('.rr-podium-spot').first()).toContainText('Dave');
+  await page.goto(g.home); await expect(page.getByText('Dave won').first()).toBeVisible(); const c = await ctx(t); await page.goto(`${c.links.leaderboard_url}/results`); await expect(page.locator('.rr-podium-spot').first()).toContainText('Dave');
 });
