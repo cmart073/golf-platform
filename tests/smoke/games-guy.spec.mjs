@@ -26,6 +26,9 @@ const save = (tok, teams, h, row) => must('POST', `/api/score/match/${tok}/hole`
 const strip = (page) => page.locator('button.sc-strip');
 async function standings(page) { await strip(page).click(); const t = (await page.locator('.ms-standings').innerText()).replace(/\s+/g, ' '); say('card:', t); return t; }
 
+// A tap in the 0.4 s after the card turns by itself is ignored on purpose, so wait like a person would.
+async function tapHole(page, h, scores) { await expect(onHole(page, h)).toBeVisible(); await page.waitForTimeout(600); await tapScores(page, h, scores); }
+
 async function startFree(page, names, { strokes, skins } = {}) {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto('/start');
@@ -42,7 +45,7 @@ test('GG01 Free, one stroke to Dave, both par all 18: Dave wins one hole, 17 hal
   const link = await page.getByRole('link', { name: 'Open the scorecard' }).getAttribute('href');
   await page.goto(link);
   for (let h = 1; h <= 18; h++) {
-    await tapScores(page, h, { Mike: PARS[h - 1], Dave: PARS[h - 1] });
+    await tapHole(page, h, { Mike: PARS[h - 1], Dave: PARS[h - 1] });
     if (h < 18) await expect(onHole(page, h + 1)).toBeVisible();
   }
   const card = await standings(page);
@@ -75,8 +78,8 @@ test('GG03 Wolf: points show on the scorecard and the leaderboard', async ({ pag
   const org = await seedOrg('gg3', { plan: 'foursome' });
   const ev = await event(org, { games: ['stroke_play', 'wolf'], teams: [['Zed'], ['Amy'], ['Bob'], ['Cal']] });
   await page.goto(`/match/${ev.scorer_token}`);
-  await expect(page.getByText(/is the wolf/)).toBeVisible();
-  say('hole 1 wolf (Zed was typed first):', await page.getByText(/is the wolf/).innerText());
+  await expect(page.locator('.sc-entry').getByText(/is the wolf$/).first()).toBeVisible();
+  say('hole 1 wolf (Zed was typed first):', await page.locator('.sc-entry').getByText(/is the wolf$/).first().innerText());
   await tapScores(page, 1, { Amy: 3, Bob: 4, Cal: 4, Zed: 4 });
   await page.locator('.ms-bbb-card').filter({ hasText: 'Wolf' }).getByRole('button', { name: 'Bob' }).click();
   await expect.poll(async () => (await must('GET', `/api/score/match/${ev.scorer_token}/context`)).wolf_picks.length).toBe(1);
@@ -202,14 +205,18 @@ test('GG12 CONTROL no strokes, three players: match play and skins right everywh
   await page.getByRole('button', { name: 'Start our round' }).click();
   const link = await page.getByRole('link', { name: 'Open the scorecard' }).getAttribute('href');
   await page.goto(link);
-  await tapScores(page, 1, { Ann: 3, Ben: 4, Cat: 4 });
-  await tapScores(page, 2, { Ann: 4, Ben: 4, Cat: 5 });
-  await tapScores(page, 3, { Ann: 3, Ben: 2, Cat: 3 });
+  await tapHole(page, 1, { Ann: 3, Ben: 4, Cat: 4 });
+  await tapHole(page, 2, { Ann: 4, Ben: 4, Cat: 5 });
+  await tapHole(page, 3, { Ann: 3, Ben: 2, Cat: 3 });
   const card = await standings(page);
   expect(card).toContain('Ann 1.5 holes won'); expect(card).toContain('Ben 1.5 holes won');
   expect(card).toMatch(/Ben 2 🏆.*Ann 1 🏆/);
-  // Fix hole 1, then take it back.
-  await page.locator('#sc-full').getByRole('button', { name: /^(Hole )?1\b/ }).first().click().catch(() => {});
-  const ctx = await must('GET', `/api/score/match/${link.split('/').pop()}/context`);
-  expect(Object.keys(ctx.teams[0].scores)).toHaveLength(3);
+  // Ann's 1 was really a 4: fix it, and the board follows. Then Undo.
+  await page.locator('#sc-full').getByText('1', { exact: true }).first().click();
+  await tapHole(page, 1, { Ann: 4 });
+  const fixed = (await page.locator('.ms-standings').innerText()).replace(/\s+/g, ' ');
+  say('after the fix:', fixed);
+  expect(fixed).toMatch(/Ben 3 🏆/); // 1 and 2 tied, then Ben takes three
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.ms-standings')).toContainText(/Ann\s*1 🏆/);
 });
