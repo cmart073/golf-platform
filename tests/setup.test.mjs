@@ -121,6 +121,47 @@ test('trailing number is a handicap when handicaps are on', () => {
   assert.equal(rows[0].starting_hole, null);
 });
 
+test('a team or player called by a number is not a row of headings', () => {
+  for (const [word, size] of [['Team', 4], ['Group', 4], ['Player', 1], ['Team', 1], ['Division', 4], ['Flight', 2]]) {
+    for (const rest of [', Ann, Ben', '', '\tAnn\tBen', ', Ann, Ben, 7']) {
+      const raw = [1, 2, 3].map((n) => `${word} ${n}${rest}`).join('\n'); const { rows, hasHeader } = parseRoster(raw, { teamSize: size });
+      assert.equal(hasHeader, false, raw); assert.deepEqual(rows.map((r) => r.team_name), [1, 2, 3].map((n) => `${word} ${n}`), raw);
+    }
+  }
+  assert.equal(parseRoster('Team1, Ann\nTeam2, Ben').rows.length, 2); assert.equal(parseRoster('Team #1, Ann\nTeam #2, Ben').rows.length, 2);
+  assert.equal(parseRoster('Team 1, Player 1, Player 2\nTeam 2, Player 3, Player 4').rows.length, 2, 'names still to come');
+  assert.equal(parseRoster('Player 1, Player 2\nPlayer 3, Player 4', { teamSize: 2 }).rows.length, 2);
+});
+
+test('headings with numbered player columns are still headings', () => {
+  for (const [head, line] of [['Team, Player 1, Player 2', 'Oak, Ann, Ben'], ['Player 1, Player 2', 'Ann, Ben'], ['Team name\tP1\tP2\tHcp', 'Oak\tAnn\tBen\t3'], ['Player 1, Player 2, Handicap', 'Ann, Ben, 4']]) {
+    const { rows, hasHeader } = parseRoster(`${head}\n${line}`, { teamSize: 2 }); assert.equal(hasHeader, true, head); assert.equal(rows.length, 1); assert.deepEqual(rows[0].players, ['Ann', 'Ben'], head);
+  }
+});
+
+// Sheets people really paste (Test Guy's find): a number in a heading says which
+// player it's about, never that the line is a team.
+test('every kind of numbered heading keeps its column, whatever the first one is', () => {
+  const cols = [['Player 1', 'Player 2'], ['Player 1', 'HCP 1', 'Player 2', 'HCP 2'], ['Name 1', 'Hdcp 1', 'Name 2', 'Hdcp 2'], ['Golfer 1', 'Golfer 2'], ['P1', 'HCP1', 'P2', 'HCP2'], ['Player #1', 'Player #2'],
+    ['Player1', 'Player2'], ['Name', 'Handicap', 'Name', 'Handicap'], ['Player 1 Name', 'Player 2 Name'], ['Player 1', 'Player 2', 'Hole #1'], ['Player 1', 'Player 2', 'Tee time 1'], ['Player 1', 'Player 2', 'Flight 1'], ['Player 1', 'Index 1', 'Player 2', 'Index 2', 'Tee time']];
+  const value = (h, who) => (/hc|hdcp|handi|index/i.test(h) ? '12' : /hole/i.test(h) ? '4' : /time/i.test(h) ? '8:10 AM' : /flight/i.test(h) ? 'A' : /team|group/i.test(h) ? 'Oak' : who.shift());
+  let n = 0;
+  for (const first of ['Team', 'Team Name', 'Group', 'Team 1', 'Team #1', null]) for (const c of cols) for (const sep of [',', '\t', ', ']) for (const useHandicaps of [true, false]) {
+    const head = first ? [first, ...c] : c; const lines = [['Ann', 'Ben'], ['Cal', 'Dee']].map((who) => { const w = [...who]; return head.map((h) => value(h, w)); });
+    const raw = [head, ...lines].map((l) => l.join(sep)).join('\n'); const { rows } = parseRoster(raw, { teamSize: 2, useHandicaps });
+    assert.deepEqual(rows.map((r) => r.players), [['Ann', 'Ben'], ['Cal', 'Dee']], raw); assert.equal(rows[0].team_name, first ? 'Oak' : 'Ann', raw);
+    if (head.some((h) => /hole/i.test(h))) assert.equal(rows[0].starting_hole, 4); if (head.some((h) => /time/i.test(h))) assert.equal(rows[0].tee_time, '08:10'); if (head.some((h) => /hc|hdcp|handi|index/i.test(h))) assert.equal(rows[0].handicap_strokes, 12); n += 1;
+  }
+  assert.equal(n, 468);
+  for (const x of ['Phone', 'Email', 'Entry fee', 'Notes']) assert.deepEqual(parseRoster(`Player 1, Player 2, ${x}\nAnn, Ben, x`, { teamSize: 2 }).rows.map((r) => r.team_name), ['Ann'], x); // read as before: what the column is isn't known
+});
+
+test('a first line that is a team is never lost, with names or without', () => {
+  for (const [raw, first, n = 2] of [['Team 1, Ann, Ben\nOak, Cal, Dee', 'Team 1'], ['Hole 1, Ann, Ben\nHole 2, Cal, Dee', 'Hole 1'], ['Team 1, Player 1, Player 2\nTeam 2, Player 1, Player 2', 'Team 1'], ['Team 1, Player 1, Player 2', 'Team 1', 1], ['Player 1, A\nPlayer 2, B', 'Player 1'], ['Name 1\nName 2', 'Name 1'], ['Golfer 1, Golfer 2\nGolfer 3, Golfer 4', 'Golfer 1'], ['Team 1\nTeam 2', 'Team 1']]) {
+    const { rows } = parseRoster(raw, { teamSize: 2 }); assert.equal(rows.length, n, raw); assert.equal(rows[0].team_name, first, raw);
+  }
+});
+
 test('header row maps columns, tabs work, tee time parsed', () => {
   const raw = 'Team\tPlayer 1\tPlayer 2\tHandicap\tFlight\tTee time\nEagles\tAnn\tBo\t6\tA\t8:10';
   const { rows, hasHeader } = parseRoster(raw, { teamSize: 2 });
