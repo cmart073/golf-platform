@@ -1,7 +1,8 @@
-// FL-102, FL-106 in a real browser. The request reaches the server, the answer
-// never reaches the phone, and the golfer presses again.
+// FL-102, FL-106, FL-115 in a real browser. The request reaches the server, the
+// answer never reaches the phone, and the golfer presses again. And the owner
+// sets a paid group to Free.
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, cleanup, must, onHole, seedOrg, siteHeader, trackEvent, watchErrors, bookPlan } from './helpers.mjs';
+import { RUN, testIp, checkServer, call, cleanup, must, onHole, seedEvent, seedOrg, setStatus, siteHeader, trackEvent, watchErrors, bookPlan } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -120,4 +121,33 @@ test('O4 a season: lost answer, the name put right, saved again: one season', as
   await page.getByRole('button', { name: 'Save season' }).click();
   await expect(page.getByText('Season saved.')).toBeVisible();
   const now = await names(); expect(now).toHaveLength(before + 1); expect(now).toContain('zz Spring'); expect(now).not.toContain('zz Sprnig');
+});
+
+test('O5 a paid group set to Free: the owner is asked, a no changes nothing, and back on Crew nothing is lost', async ({ page }) => {
+  const org = await seedOrg('tofree', { plan: 'crew' });
+  const { ev } = await seedEvent(org, 'tofree', { teams: [{ team_name: 'zz Oak', players: ['zz Ann'] }] });
+  await setStatus(ev.id, 'live');
+  const board = () => call('GET', `/api/public/org/${org.slug}/event/${ev.slug}/leaderboard`);
+  const plan = async () => (await must('GET', `/owner/api/orgs/${org.id}/summary`)).plan.id;
+  let asked = ''; let yes = false;
+  page.on('dialog', (d) => { asked = d.message(); return yes ? d.accept() : d.dismiss(); });
+  for (const tab of ['plan', 'season']) {
+    await page.goto(`/owner/org/${org.id}?tab=${tab}`);
+    const pick = tab === 'plan' ? page.getByLabel('Change plan') : page.locator('.season-plan select');
+    asked = ''; yes = false;
+    await pick.selectOption('group_free');
+    await expect.poll(() => asked).toContain('1 saved round. It stays until');
+    expect(asked).toContain('deleted for good'); expect(asked).toContain(org.name);
+    await expect(pick).toBeEnabled(); await expect(pick).toHaveValue('crew'); expect(await plan()).toBe('crew');
+    yes = true;
+    await pick.selectOption('group_free');
+    await expect(pick).toHaveValue('group_free'); expect(await plan()).toBe('group_free');
+    expect((await board()).status).toBe(200);
+    await page.goto(`/owner/org/${org.id}?tab=plan`);
+    await expect(page.getByText(/One round from before the move to Free: kept until \w+ \d+, \d{4}/)).toBeVisible();
+    asked = '';
+    await page.getByLabel('Change plan').selectOption('crew');
+    await expect(page.getByText('from before the move to Free')).toHaveCount(0); expect(asked).toBe(''); expect(await plan()).toBe('crew');
+  }
+  expect((await board()).status).toBe(200);
 });

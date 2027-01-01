@@ -3,7 +3,7 @@
 //                             the standings for the chosen season.
 //   PATCH { season_tracking, aliases }  → turn tracking on/off, merge names.
 //   POST  { name, starts_on, ends_on, ... } → add a season.
-import { newId, replyWith } from '../../../../_shared.js';
+import { newId, now, replyWith } from '../../../../_shared.js';
 import { cleanKey, idFor, isTaken } from '../../../../_once.js';
 import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
@@ -12,6 +12,7 @@ import {
 } from '../../../../_season.js';
 import { leaguesReady, leagueFlagStatements, LEAGUES_OFF } from '../../../../_leagues.js';
 import { orgPlan, planInfo, seasonPlanCheck, loadPlanTerms, isOwner } from '../../../../_plan_limits.js';
+import { FREE_PLAN, freeWouldTake, keepSupported } from '../../../../_free_retention.js';
 import { cleanDate, defaultSeasonEnd, seasonState } from '../../../../_pricing.js';
 
 const { json, err } = replyWith({ 'Cache-Control': 'no-store' });
@@ -87,6 +88,15 @@ export async function onRequestPatch(context) {
   if (!org) return err('Organization not found', 404);
   const body = await context.request.json().catch(() => ({}));
 
+  // FL-115: from a paid plan to Free, its saved rounds go in the end. The owner
+  // is told what, and says yes to it, before anything here is saved.
+  const toFree = body.group_plan === FREE_PLAN && org.group_plan !== FREE_PLAN && isOwner(context);
+  if (toFree) {
+    if (!(await keepSupported(db))) return err('A group can\u2019t be set to Free yet. Nothing was changed.', 503);
+    const goes = await freeWouldTake(db, orgId);
+    if (goes && body.confirm_free !== true) return json({ error: 'On Free, this group\u2019s saved rounds are deleted in the end. Nothing was changed. Reload the page and pick Free again to see what goes.', free_check: { name: org.name, ...goes } }, 409);
+  }
+
   if (body.aliases !== undefined) {
     // Accept { from: to } or "from = to" lines.
     let map = {};
@@ -126,7 +136,10 @@ export async function onRequestPatch(context) {
       const terms = await loadPlanTerms(db, orgId);
       if (terms.ready && !terms.plan_ends_on) endsOn = defaultSeasonEnd();
     }
-    await db.prepare('UPDATE organizations SET group_plan = ? WHERE id = ?').bind(body.group_plan, orgId).run();
+    // FL-115: the day it moved to Free; saving Free again doesn't move it, and a
+    // paid plan empties it.
+    const since = await keepSupported(db) ? `, free_since = CASE WHEN ?1 != '${FREE_PLAN}' THEN NULL WHEN group_plan = '${FREE_PLAN}' THEN free_since ELSE ?3 END` : '';
+    await db.prepare(`UPDATE organizations SET group_plan = ?1${since} WHERE id = ?2`).bind(body.group_plan, orgId, ...(since ? [now()] : [])).run();
   }
 
   if (endsOn !== undefined || body.plan_founding !== undefined) {
