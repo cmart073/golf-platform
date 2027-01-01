@@ -276,7 +276,7 @@ test('ST13 the start page says which game decides when a main game and a side ga
 });
 
 test('ST14 eighteen teams in a shotgun, one hole each: no false lines on the card, and both answers of the finish question are on the screen', async ({ page }) => {
-  const org = await seedOrg('st14', { plan: 'full' }); const names = Array.from({ length: 18 }, (_, i) => [`The Long Name Team ${i + 1}`]);
+  const org = await seedOrg('st14', { plan: 'trip' }); const names = Array.from({ length: 18 }, (_, i) => [`The Long Name Team ${i + 1}`]);
   const ev = await round(org, { games: ['stroke_play', 'skins'], teams: names, hcp: false, starts: names.map((_, i) => i + 1) });
   for (const [i, [name]] of names.entries()) await save(ev, i + 1, { [name]: 4 });
   await page.goto(ev.card); await expect(page.locator('.sc-entry')).toBeVisible({ timeout: 15000 }); await expect(page.locator('.sc-blank')).toHaveCount(0);
