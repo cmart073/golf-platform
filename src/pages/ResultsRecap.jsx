@@ -8,7 +8,8 @@ import { api } from '../api';
 import { formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
 import { standings, podium, gameWinners, byPoints, totalText, missedNote, noPlaceNote } from '../lib/recap';
-import { gameName, boardText, boardHead } from '../lib/gameView.js';
+import SideResult from '../components/SideResult.jsx';
+import { gameName, boardText, boardHead, sideLines } from '../lib/gameView.js';
 import { useLivePoll } from '../hooks/useLivePoll';
 import StartFreeLine from '../components/StartFreeLine.jsx';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
@@ -144,7 +145,8 @@ export default function ResultsRecap() {
         </section>
       )}
 
-      {top.length > 0 && (
+      <SideResult results={game_results} game={rankBy} className="rr-side" />
+      {top.length > 0 && !sideLines(game_results, rankBy).length && (
         <section className="rr-podium" aria-label="Top finishers">
           {top.map(({ team, label, place }) => (
             <div key={team.id} className={`rr-podium-spot rr-place-${place}`}>
@@ -180,7 +182,7 @@ export default function ResultsRecap() {
           <h2>Side game winners</h2>
           <ul className="rr-winners">
             {winners.map((w) => (
-              <li key={`${w.game}${w.part || ''}`}><strong>{gameName(w.game)}{w.part ? `, ${w.part}` : ''}:</strong> {w.text === 'halved' ? 'halved' : `${w.winners.join(', ')} (${w.text})`}</li>
+              <li key={`${w.game}${w.part || ''}`}><strong>{gameName(w.game)}{w.part ? `, ${w.part}` : ''}:</strong> {w.line || (w.text === 'halved' ? 'halved' : `${w.winners.join(', ')} (${w.text})`)}</li>
             ))}
           </ul>
         </section>

@@ -93,12 +93,15 @@ export const OWN_STROKE_GAMES = ['stroke_play', 'stableford', 'net_skins'];
 // What a scorecard says about strokes: [{ games, by }], empty when nobody
 // gets any. Two entries only when this round's games give them differently
 // (everyone has strokes, and a match is played next to net skins).
-export function strokePlan({ games, teams, rank, holeCount, on, low = null }) {
+// match: what each golfer gets in a match between sides (_partners.js).
+export function strokePlan({ games, teams, rank, holeCount, on, low = null, match = null }) {
   if (!on) return [];
   const sets = [];
   const off = OFF_LOWEST_GAMES.filter((g) => games.includes(g));
   const own = OWN_STROKE_GAMES.filter((g) => games.includes(g));
-  const whole = off.filter((g) => g !== 'nine_points');
+  const sided = match ? off.filter((g) => g === 'match_play' || g === 'nassau') : [];
+  if (sided.length) sets.push({ games: sided, by: Object.fromEntries(teams.map((t) => [t.id, match[t.id] || {}])) });
+  const whole = off.filter((g) => g !== 'nine_points' && !sided.includes(g));
   if (whole.length) sets.push({ games: whole, by: giveStrokes(teams, rank, holeCount, { offLowest: true, low }) });
   if (off.includes('nine_points')) sets.push({ games: ['nine_points'], by: Object.assign({}, ...playingGroups(teams).map((g) => giveStrokes(g, rank, holeCount, { offLowest: true }))) });
   if (own.length) sets.push({ games: own, by: giveStrokes(teams, rank, holeCount) });

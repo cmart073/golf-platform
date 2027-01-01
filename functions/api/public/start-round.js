@@ -11,7 +11,7 @@ import { assignCode } from '../../_group_code.js';
 import { maybeSweep } from '../../_free_retention.js';
 import { leadForToken, holdUntilIso, tokenHash } from '../../_plan_hold.js';
 import { GROUP_PLANS, planFor } from '../../_season.js';
-import { formatCheck } from '../../_plan_limits.js';
+import { formatCheck, sidesDenyBody } from '../../_plan_limits.js';
 
 const HELD_GONE = 'That start link was already used or has run out. Your booking request is still in; Chris will reach out.';
 
@@ -36,6 +36,8 @@ export async function onRequestPost(context) {
   let start = cleanStart(body, { maxPlayers: plan.players || 4, planName: heldLead ? plan.name : null, allowTeams: !!plan.trip });
   if (start.error) return err(start.error);
   if (formatCheck(plan, { team_size: start.teamSize })) return err('That team size isn\u2019t part of this plan.');
+  const noSides = start.sides && sidesDenyBody(plan, start.games);
+  if (noSides) return json(noSides, 403);
   // FL-72: a saved course from our own list sets the pars (and hole
   // handicaps for strokes). Our table only, never the course data services.
   if (start.courseId) {

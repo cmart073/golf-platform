@@ -11,6 +11,9 @@ import HoleSetupCard from '../components/event/HoleSetupCard.jsx';
 import JeffMartinAdminPanel from '../components/event/JeffMartinAdminPanel.jsx';
 import SponsorSection from '../components/event/SponsorSection.jsx';
 import SponsorExposureCard from '../components/event/SponsorExposureCard.jsx';
+import SidesPick from '../components/SidesPick.jsx';
+import { canHaveSides, sidesText } from '../lib/sides.js';
+import { partnersConfig, readPartners, samePairing, sidesStay } from '../../functions/_partners.js';
 import { notSent } from '../components/event/useEvent.js';
 import { gameLabel } from '../components/event/format.jsx';
 import { formatEventDate } from '../lib/leaderboard.js';
@@ -46,6 +49,14 @@ export default function Settings(p) {
     ask(null);
   };
 
+  // FAIR-79: who plays with whom, for three or four single golfers.
+  const now = readPartners(event, teams);
+  const single = teams.every((t) => (t.players || []).length <= 1) && Number(event.team_size || 1) === 1;
+  const sidesRow = (now || (single && canHaveSides(savedGames, teams.length))) && (
+    <Row title="Who plays together" note={now ? sidesText(now.sides.map((s) => s.map((id) => now.golfers.find((g) => g.id === id).team_name))) : 'Everyone for themselves'} {...row('sides')}>
+      <EventSides key={JSON.stringify(now?.sides || null)} event={event} teams={teams} games={savedGames} now={now} scoresIn={scoresIn} ask={ask} load={load} showToast={showToast} sure={sure} />
+    </Row>
+  );
   const games = [...new Set(savedGames.map((g) => (['bingo', 'bango', 'bongo'].includes(g) ? 'Bingo Bango Bongo' : gameLabel(g).replace(/^[^A-Za-z0-9]+/, ''))))];
   const start = [isShotgun(event) ? 'Shotgun' : null, event.start_time ? formatTeeTime(event.start_time) : null].filter(Boolean).join(', ');
   const logos = sponsors || [];
@@ -75,8 +86,9 @@ export default function Settings(p) {
             <Row title="Games and scoring" note={games.join(', ')} {...row('games')}>
               <GameSettingsCard standings={false} eventId={event.id} event={event} teams={teams} gameResults={gameResults} tally={tally} onUpdate={load} showToast={showToast} {...settings} saveGameSettings={saveGames} />
             </Row>
+            {sidesRow}
             <Row title="Rules players see" note="On their card and on the leaderboard" {...row('rules')}>
-              <EventRules enabledGames={savedGames} presetId={event.format_preset} skinsCarryover={settings.skinsCarryover} title="Rules for this event" />
+              <EventRules enabledGames={savedGames} presetId={event.format_preset} skinsCarryover={settings.skinsCarryover} sides={!!now} title="Rules for this event" />
             </Row>
             {savedGames.includes('jeff_martin') && <Row title="Jeff Martin scores" {...row('jm')}><JeffMartinAdminPanel eventId={event.id} holes={holes} showToast={showToast} /></Row>}
           </List>
@@ -112,6 +124,25 @@ function NameDate({ event, onSave }) {
       <label className="ev-field">Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <p className="ev-soft">Links and printed signs keep working.</p>
       <button type="button" className="sc-btn ev-small" disabled={same || !name.trim()} onClick={() => onSave({ name: name.trim(), date: date || null })}>Save</button>
+    </>
+  );
+}
+
+// Changing the sides counts the match again from hole 1, so ask once there are
+// scores. The server says no to a press that is on, and so does this.
+function EventSides({ event, teams, games, now, scoresIn, ask, load, showToast, sure }) {
+  const [sides, setSides] = useState(now?.sides || null);
+  const stay = sidesStay(event, teams, []);
+  const save = async () => {
+    if (scoresIn && !(await ask({ title: 'Change the sides?', yes: 'Change them', body: <p>This counts the whole round again from hole 1 with the new sides.</p> }))) return;
+    try { await sure(() => api.setEventSides(event.id, sides), (d) => samePairing(partnersConfig(d.event)?.sides?.[0] || null, sides)); showToast('Saved'); await load(); } catch (e) { showToast(notSent(e)); }
+    ask(null);
+  };
+  if (stay) return <p className="ev-soft">{stay}</p>;
+  return (
+    <>
+      <SidesPick golfers={teams.map((t) => ({ id: t.id, name: t.team_name }))} sides={sides} onPick={setSides} games={games} />
+      <button type="button" className="sc-btn ev-small" disabled={samePairing(now?.sides || null, sides)} onClick={save}>Save</button>
     </>
   );
 }

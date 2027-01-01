@@ -7,8 +7,9 @@ import { hit } from './_rate_limit.js';
 import { logAudit } from './_audit.js';
 import { cleanText, createGroupRound, rematchEntries, roundLinks, todayCT, STANDARD_PARS, MAX_STROKES } from './_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from './_game_scoring.js';
-import { TALLY_GAMES, cleanValues, cleanUnit } from './_settle.js';
-import { planInfo, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, rematchAllowed } from './_plan_limits.js';
+import { tallyGames, cleanValues, cleanUnit } from './_settle.js';
+import { sidesAsNames, sidesFromNames } from './_partners.js';
+import { planInfo, sidesDenyBody, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, rematchAllowed } from './_plan_limits.js';
 import { normalizeGames } from './_format_registry.js';
 import { GAME_GUIDE, GAME_SIDES, guideKeyForGame, isPrivateGame } from './_game_guide.js';
 import { loadCompletedRounds, seasonView, parseAliases, normalizeName } from './_season.js';
@@ -189,9 +190,12 @@ export async function groupHome(db, org, mine = null) {
     const people = await groupPeople(db, rounds);
     const last = latest(rounds)[0] || null;
     const games = last ? safeJsonArray(last.enabled_games_json, ['stroke_play']) : ['stroke_play'];
+    const { results: lastTeams } = last ? await db.prepare('SELECT id, team_name FROM teams WHERE event_id = ?').bind(last.id).all() : { results: [] };
     start = {
       people, games: games.some(isPrivateGame) ? ['stroke_play'] : games,
       skins_carryover: last ? readSkinsCarryover(last) : true,
+      sides: last && !games.some(isPrivateGame) ? sidesAsNames(last, lastTeams || []) : null, // FAIR-79: who played with whom last time
+      side_games: ['match_play', 'nassau'].filter((g) => !sidesDenyBody(plan, [g])),
       course_id: courses.has(last?.course_id) ? last.course_id : null, holes: last?.holes === 9 ? 9 : 18,
       courses: [...courses.values()].filter((c) => validCard(c.holes)).map((c) => ({ id: c.id, name: c.name, holes: c.holes.length, par: c.holes.reduce((n, h) => n + h.par, 0) })),
       max_players: plan.players, groups: !!plan.features.play_groups,
@@ -243,10 +247,10 @@ export function cleanGames(input, n) {
   return { games: g.games };
 }
 
-function tallyFor(source, games) {
+function tallyFor(source, games, sided) {
   const cfg = safeJsonObj(source?.bet_config_json, {});
-  const kept = Object.fromEntries(Object.entries(cfg.values || {}).filter(([k]) => TALLY_GAMES.includes(k) && games.includes(k)));
-  const v = cleanValues(kept, games); const u = cleanUnit(cfg.unit);
+  const kept = Object.fromEntries(Object.entries(cfg.values || {}).filter(([k]) => tallyGames(games, sided).includes(k)));
+  const v = cleanValues(kept, games, sided); const u = cleanUnit(cfg.unit);
   return v.ok && Object.keys(v.values).length ? { values: v.values, unit: u.ok ? u.unit : null } : null;
 }
 
@@ -255,24 +259,26 @@ export const hasGroups = async (db, eventId) => await playGroupsReady(db) && !!(
 // Tapped twice, or the answer never reached the phone on the first tee: the
 // round just made just like this is the one they want. Something put right
 // (another game, nine holes, a name) is a new round. A rematch asks it too.
-export async function justMade(db, orgId, { entries, games, courseId, pars, ties, split }) {
+export async function justMade(db, orgId, { entries, games, courseId, pars, ties, split, sides = null }) {
   const newest = await db.prepare('SELECT * FROM events WHERE org_id = ? AND scorer_token IS NOT NULL ORDER BY created_at DESC LIMIT 1').bind(orgId).first();
   if (newest?.status !== 'live' || !opens(newest) || !(Date.now() - Date.parse(newest.created_at) < 180000)) return null;
   const [{ results: there }, { results: card }, four] = await Promise.all([
-    db.prepare('SELECT team_name, handicap_strokes FROM teams WHERE event_id = ?').bind(newest.id).all(),
+    db.prepare('SELECT id, team_name, handicap_strokes FROM teams WHERE event_id = ?').bind(newest.id).all(),
     db.prepare('SELECT par FROM event_holes WHERE event_id = ? ORDER BY hole_number').bind(newest.id).all(),
     hasGroups(db, newest.id),
   ]);
   const all = (list) => list.map((t) => `${normalizeName(t.team_name)} ${Number(t.handicap_strokes) || 0}`).sort().join('|');
+  const pairs = (list) => (list || []).map((s) => s.map(normalizeName).sort().join(' & ')).sort().join(' v ');
   const same = all(there || []) === all(entries)
     && [...safeJsonArray(newest.enabled_games_json, [])].sort().join() === [...games].sort().join()
     && newest.course_id === courseId && (card || []).map((h) => h.par).join() === pars.join()
-    && readSkinsCarryover(newest) === ties && four === split;
+    && readSkinsCarryover(newest) === ties && four === split
+    && pairs(sidesAsNames(newest, there || [])) === pairs(sides?.map((s) => s.map((i) => entries[i].team_name)));
   return same ? newest : null;
 }
 
 // Starts a round for the group with the people, games and course they picked.
-// body: { players: [{ name, strokes }], games, skins_carryover, course_id | course: { name, pars }, holes, split }
+// body: { players: [{ name, strokes }], sides: [[name, name], [name, name]], games, skins_carryover, course_id | course: { name, pars }, holes, split }
 export async function startGroupRound(db, org, body, ip) {
   const plan = planInfo(org.group_plan);
   if (plan.trip) return err('On a Trip pass, finish the day, then start the next day from your scorecard.', 403);
@@ -287,6 +293,12 @@ export async function startGroupRound(db, org, body, ip) {
   const picked = cleanGames(body.games, entries.length);
   if (picked.error) return err(picked.error);
   const { games } = picked;
+  // FAIR-79: who plays with whom, by name.
+  const between = sidesFromNames(body.sides, entries.map((e) => e.team_name), games, { same: (a, b) => normalizeName(a) === normalizeName(b), sizes: entries.map((e) => e.players.length) });
+  if (between.error) return err(between.error);
+  const { sides } = between;
+  const noSides = sides && sidesDenyBody(plan, games);
+  if (noSides) return json(noSides, 403);
   const largest = Math.max(...entries.map((e) => e.players.length));
   const fmt = { format_preset: null, team_size: largest, start_type: 'standard', games };
   const refused = checkFormat({ data: NOT_OWNER }, plan, fmt) || await checkPrivateGames({ data: NOT_OWNER }, db, org.id, fmt);
@@ -342,7 +354,7 @@ export async function startGroupRound(db, org, body, ip) {
   // plan and the games allow it. The main link still sees everyone.
   const split = body.split !== false && entries.length > 4 && !!plan.features.play_groups && games.every((g) => FIELD_GAMES.includes(g)) && await playGroupsReady(db);
 
-  const again = await justMade(db, org.id, { entries, games, courseId, pars: pars.slice(0, holes), ties, split });
+  const again = await justMade(db, org.id, { entries, games, courseId, pars: pars.slice(0, holes), ties, split, sides });
   if (again) return json({ ok: true, existing: true, ...roundLinks(org.slug, again.slug, again.scorer_token) });
 
   // The same brakes as a rematch: a stuck button can't make a pile of rounds.
@@ -355,7 +367,7 @@ export async function startGroupRound(db, org, body, ip) {
   const round = await createGroupRound(db, {
     orgId: org.id, courseId, entries, holes, pars: pars.slice(0, holes), games, hcpIndex: hcp,
     skinsCarryover: ties,
-    tally: tallyFor(last, games), teamSize: largest,
+    tally: tallyFor(last, games, !!sides), teamSize: largest, sides,
   });
   if (last) await copyEventLeague(db, last, round.eventId);
 

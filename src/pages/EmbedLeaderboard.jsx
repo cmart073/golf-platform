@@ -8,6 +8,7 @@ import { api } from '../api';
 import { useLivePoll } from '../hooks/useLivePoll';
 import { embedRows, embedPollMs } from '../lib/embed';
 import { referralHref } from '../lib/referral';
+import SideResult from '../components/SideResult.jsx';
 import '../styles/embed.css';
 import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeRetention';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -43,6 +44,7 @@ export default function EmbedLeaderboard() {
           {data.event.status === 'live' && <span className="emb-badge emb-live">Live</span>}
           {data.event.status === 'completed' && <span className="emb-badge">Final</span>}
         </div>
+        <SideResult results={data.game_results} game={data.event.rank_by} className="emb-side" />
         {rows.length === 0 ? <p className="emb-note">No scores yet.</p> : (
           <table className="emb-table">
             <thead><tr><th>Pos</th><th>Team</th><th>Score</th><th>Thru</th></tr></thead>

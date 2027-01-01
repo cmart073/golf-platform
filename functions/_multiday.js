@@ -6,6 +6,8 @@
 // scoring code needs no change. The leaderboard adds the rounds together by
 // team name.
 
+import { copySides } from './_partners.js';
+
 // Event columns that describe one round and never copy to the next one.
 const EVENT_SKIP = new Set([
   'id', 'slug', 'name', 'date', 'status', 'locked_at', 'created_at',
@@ -195,10 +197,13 @@ export async function addRoundStatements(db, { source, rootId, id, slug, name, d
     'SELECT * FROM sponsors WHERE event_id = ?',
     'SELECT * FROM teams WHERE event_id = ? ORDER BY created_at, rowid',
   ].map(async (sql) => (await db.prepare(sql).bind(source.id).all()).results || []));
+  // Who plays with whom comes along under the new round's own ids (FAIR-79).
+  const ids = Object.fromEntries(teams.map((t) => [t.id, newId('tm_')]));
   const eventRow = {
     ...eventRowForRound(source, { id, slug, name, date, round, scorerToken: newToken(32), createdAt }),
     parent_event_id: rootId, status, ...event,
   };
+  if (/"partners"/.test(eventRow.bet_config_json || '')) eventRow.bet_config_json = copySides(eventRow.bet_config_json, ids);
   const put = (table, row) => { const q = insertSql(table, row); return db.prepare(q.sql).bind(...q.values); };
   const start = Date.parse(createdAt);
   return {
@@ -211,7 +216,7 @@ export async function addRoundStatements(db, { source, rootId, id, slug, name, d
       // Keep the team order of the round it copies. A starting hole the new
       // card doesn't have goes back to the first tee.
       ...teams.map((t, i) => {
-        const row = teamRowForRound(t, { id: newId('tm_'), eventId: id, token: newToken(32), createdAt: new Date(start + i).toISOString() });
+        const row = teamRowForRound(t, { id: ids[t.id], eventId: id, token: newToken(32), createdAt: new Date(start + i).toISOString() });
         if (holes && Number(row.starting_hole) > holes.length) row.starting_hole = null;
         if (Object.hasOwn(strokes, t.id)) row.handicap_strokes = strokes[t.id];
         return put('teams', row);

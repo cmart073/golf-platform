@@ -244,6 +244,8 @@ export const api = {
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
   matchRound: (scorerToken, action, extra = {}) => scoreRequest(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }).then((r) => r.data),
   // FL-21: points tally values (paid groups)
+  saveMatchSides: (scorerToken, sides) => request(`/api/score/match/${scorerToken}/partners`, { method: 'PUT', body: JSON.stringify({ sides }) }),
+  setEventSides: (eventId, sides) => request(`${AREA_API}/events/${eventId}/partners`, { method: 'PUT', body: JSON.stringify({ sides }) }),
   saveStrokeOrder: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stroke-order`, { method: 'PUT', body: JSON.stringify(body) }),
   getMatchStakes: (scorerToken) => request(`/api/score/match/${scorerToken}/stakes`),
   saveMatchStakes: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stakes`, { method: 'PUT', body: JSON.stringify(body) }),

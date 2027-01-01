@@ -61,6 +61,10 @@ export function gameWinners(gameResults, { showSideGames = true, rankBy } = {}) 
   for (const { game, parts } of gameSections(gameResults)) {
     if (game === 'stroke_play') continue;
     for (const p of parts) {
+      if (p.sided) { // between sides: the main one is at the top of the page
+        if (game !== rankBy && p.line) out.push({ game, ...(p.label ? { part: p.label } : {}), line: p.line, winners: p.over ? p.rows.filter((r) => r.place === '1').map((r) => r.team_name) : [], text: p.line });
+        continue;
+      }
       if (game === rankBy && !p.press && (game !== 'nassau' || p.key === 'overall')) continue;
       const top = p.rows[0].score;
       if (top == null || top === 0) continue;

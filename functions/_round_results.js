@@ -7,8 +7,9 @@
 //
 // roundResults() is pure and runs in the browser too. loadRound() reads one
 // event's rows from D1.
-import { computeGameResults, blankHoles, pickedUp, roundEnd, pastHoles, playOrders, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
+import { computeGameResults, pressRange, blankHoles, pickedUp, roundEnd, pastHoles, playOrders, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
 import { giveStrokes, strokePlan, strokeRank } from './_strokes.js';
+import { partnerResults, partnerRows } from './_partners.js';
 
 // Shotgun: every team plays every hole, in a different order. Skins are
 // settled across the field from the lowest hole a team starts on. null =
@@ -46,12 +47,15 @@ function stoppedSooner(teams, end, { card, crowd }) {
     .map((t) => ({ team_name: t.team_name, holes: end.got[t.id][0], hole: end.got[t.id][1] })).sort((x, y) => x.holes - y.holes);
 }
 
-// eventHoles: [{ hole_number, par, hcp_index }]. Returns
+// eventHoles: [{ hole_number, par, hcp_index }]. nameOf: how a public page writes
+// the name of somebody taken off the round. Returns
 //   results     what computeGameResults gives
 //   parByHole   { hole: par }
 //   strokeOrder { hole: 1.. } the order strokes fall in, null with handicaps off
 //   ownStrokes  { team: { hole: strokes } } everyone's full handicap
 //   strokes     [{ games, by }] what a scorecard says about strokes
+//   results.partners  who plays with whom and how each match stands, only in a
+//               round with sides (_partners.js)
 //   blanks      holes of a match that only one side has a score on. past: that
 //               side has played on, so the hole isn't still to come for it
 //   pickedUp    the same for skins, nine points and Wolf, with the games
@@ -59,7 +63,7 @@ function stoppedSooner(teams, end, { card, crowd }) {
 //               round is finished a hole missing is no place in stroke play
 //   noPlace     those holes as a list for the scorecard, when strokes matter
 //   sooner      stoppedSooner(), for the finish question
-export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [] }) {
+export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [], nameOf }) {
   const parByHole = {}, hcpByHole = {};
   for (const h of eventHoles) {
     parByHole[h.hole_number] = h.par;
@@ -79,6 +83,16 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
     multipliers: safeJsonObj(event.bet_config_json, {}).multipliers || {},
     holeOrder, startOf, end,
   });
+  // FAIR-79: a round with sides. Match play and Nassau are between them, best
+  // ball; every other game stays each golfer for themselves.
+  const first = teams.length ? orderOf(teams[0].id) : null;
+  const order = teams.every((t) => orderOf(t.id) === first) ? first : holeOrder;
+  const partners = partnerResults({ event, teams, scores, presses, rank: strokeOrder, holeCount, order, games, finished: event.status === 'completed', pressRange, nameOf });
+  if (partners) {
+    if (results.match_play) { results.match_play = partnerRows(partners, teams, 'match'); delete results.match_play_presses; }
+    if (results.nassau) results.nassau = Object.fromEntries(['front', 'overall', 'back'].map((k) => [k, partnerRows(partners, teams, k)]).filter(([, v]) => v));
+    results.partners = { kind: partners.kind, sides: partners.sides, matches: partners.matches, gone: partners.gone };
+  }
   const scoreOf = {};
   for (const s of scores) (scoreOf[s.team_id] ||= {})[s.hole_number] = s.strokes;
   const past = pastHoles(scoreOf, orderOf);
@@ -87,8 +101,8 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   return {
     results, parByHole, strokeOrder,
     ownStrokes: on ? giveStrokes(teams, strokeOrder, holeCount) : {},
-    strokes: on ? strokePlan({ games, teams, rank: strokeOrder, holeCount, on, low: event.low_handicap ?? null }) : [],
-    blanks: games.includes('match_play') || games.includes('nassau') ? withPast(blankHoles(teams, scores, holeCount)) : [],
+    strokes: on ? strokePlan({ games, teams, rank: strokeOrder, holeCount, on, low: event.low_handicap ?? null, match: partners?.strokes }) : [],
+    blanks: partners ? partners.blanks : games.includes('match_play') || games.includes('nassau') ? withPast(blankHoles(teams, scores, holeCount)) : [],
     pickedUp: withPast(pickedUp(teams, scores, holeCount, { games, wolfPicks, orderOf })),
     end,
     noPlace: byStrokes ? withPast(teams.flatMap((t) => (end.missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name })))) : [],

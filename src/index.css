@@ -1126,3 +1126,14 @@ html {
 .stale-note { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 0.5rem 0.75rem; margin: 0 0 0.75rem; font-size: 0.85rem; text-align: center; }
 .unsaved-note { font-size: 0.8rem; color: #b45309; margin-top: 0.4rem; }
 .kept-note { margin-top: 0.75rem; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 0.6rem 0.75rem; font-size: 0.9rem; }
+
+/* FAIR-79: a match between sides, above the table. */
+.side-result { display: grid; gap: 2px; margin: 0.6rem 0; padding: 0.75rem 1rem; border-radius: 12px; background: #e7efe8; color: #14532d; font-size: 0.95rem; line-height: 1.4; overflow-wrap: anywhere; }
+.side-result b { font-size: 1.15rem; }
+.lb-table-wrap .side-result { margin: 0.6rem; }
+.rr-side { margin: 1rem 0; text-align: center; }
+.rr-side b { font-size: 1.5rem; }
+.tv-side { margin: 0 0 1rem; padding: 1rem 1.5rem; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 1.2rem; }
+.tv-side b { font-size: 2rem; }
+.emb-side { margin: 0.4rem 0; }
+@media print { .side-result { background: none; border: 1px solid #ccc; color: #000; } }
