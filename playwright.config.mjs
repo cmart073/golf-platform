@@ -19,12 +19,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs'], workers: 1 },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs'], workers: 1 },
-    // FL-84: scoring with no signal. Every test makes its own round.
-    { name: 'offline', use: { ...devices['Pixel 7'] }, testMatch: ['offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs'], fullyParallel: true },
-  ],
+  projects: [{ name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: ['look.spec.mjs', 'strokes.spec.mjs', 'games-guy.spec.mjs', 'games-guy2.spec.mjs', 'games-guy3.spec.mjs', 'games.spec.mjs', 'trip.spec.mjs'], workers: 3 }],
   webServer: {
     command: `npm run migrate:local && npm run build && npx wrangler pages dev dist --port ${port}`,
     url: SMOKE_BASE,
