@@ -372,7 +372,7 @@ export default function Leaderboard() {
                             borderBottom: i < p.rows.length - 1 ? '1px solid var(--slate-100)' : 'none',
                           }}>
                             <span>
-                              <span style={{ display: 'inline-block', minWidth: '1.9rem', fontWeight: 600, color: 'var(--slate-500)' }}>{r.place === '–' ? r.place : `${r.place}.`}</span>
+                              <span style={{ display: 'inline-block', minWidth: '1.7rem', fontWeight: 600, color: 'var(--slate-500)' }}>{r.place === '–' ? r.place : `${r.place}.`}</span>{' '}
                               {r.team_name}
                             </span>
                             <span style={{ fontWeight: 600, color: 'var(--green-800)' }}>{r.text}</span>
