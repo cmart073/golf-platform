@@ -7,7 +7,7 @@ import { api } from '../api';
 import { STANDARD_PARS } from '../../functions/_free_start.js';
 import { shortDate } from '../../functions/_pricing.js';
 
-export default function TripDays({ trip, scorerToken, holes, teams = [], locked, refresh }) {
+export default function TripDays({ trip, scorerToken, holes, locked, refresh }) {
   const { day, days, next } = trip;
   // The server's date until they pick one: the panel can open a moment before
   // the newest answer is in.
@@ -17,7 +17,6 @@ export default function TripDays({ trip, scorerToken, holes, teams = [], locked,
   const [course, setCourse] = useState('');
   const [count, setCount] = useState(holes === 9 ? 9 : 18);
   const [pars, setPars] = useState(STANDARD_PARS);
-  const [strokes, setStrokes] = useState({}); // { team id: typed }, only what they changed
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -26,17 +25,12 @@ export default function TripDays({ trip, scorerToken, holes, teams = [], locked,
   if (!next || next.problem) return <p>{next?.message}</p>;
   if (locked) return null; // the invoice line above says why
 
-  // 18 holes yesterday and nine today, or the other way round: the same strokes
-  // fall on another number of holes. Say it and let them change it.
-  const given = other && count !== holes ? teams.filter((t) => Number(t.handicap_strokes)) : [];
-
   const start = async () => {
     if (other && !course.trim()) { setError('Add the course name'); return; }
     setBusy(true); setError('');
     try {
       const r = await api.matchRound(scorerToken, 'next_day', {
         date, ...(other ? { course: { name: course, pars: pars.slice(0, count) } } : {}),
-        ...(given.some((t) => strokes[t.id] != null) ? { strokes: Object.fromEntries(given.filter((t) => strokes[t.id] != null).map((t) => [t.id, Number(strokes[t.id]) || 0])) } : {}),
       });
       window.scrollTo(0, 0);
       navigate(r.scorer_url);
@@ -76,16 +70,6 @@ export default function TripDays({ trip, scorerToken, holes, teams = [], locked,
               </label>
             ))}
           </div>
-          {given.length > 0 && (
-            <>
-              <p><strong>Day {next.day} is {count} holes, and all the strokes fall on them.</strong> Day {day} was {holes}. Change them if you like.</p>
-              {given.map((t) => (
-                <label key={t.id} className="ms-trip-field">{t.team_name} strokes
-                  <input inputMode="numeric" maxLength={3} value={strokes[t.id] ?? t.handicap_strokes} onChange={(e) => setStrokes((all) => ({ ...all, [t.id]: e.target.value.replace(/[^\d-]/g, '') }))} />
-                </label>
-              ))}
-            </>
-          )}
         </>
       )}
       {error && <p className="ms-score-error" role="alert">{error}</p>}

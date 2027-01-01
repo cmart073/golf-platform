@@ -109,7 +109,7 @@ export async function groupPeople(db, rounds) {
       const key = normalizeName(e.team_name);
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ name: e.team_name, players: e.players, strokes: e.handicap_strokes, holes: Number(r.holes) || 18, here: r === last });
+      out.push({ name: e.team_name, players: e.players, strokes: e.handicap_strokes, here: r === last });
     }
   }
   return out;
@@ -238,9 +238,8 @@ export function cleanGames(input, n) {
     const rule = GAME_SIDES[id];
     if (rule && n < rule.min) return { error: `${GAME_GUIDE[guideKeyForGame(id)]?.title || id} needs at least ${rule.min} players. You have ${n}.` };
   }
-  // Only side games is fine: the game they play decides the round (mainBoard
-  // in _round_results.js), not strokes nobody was playing for (FL-108).
-  return { games: g.games };
+  // Only side games: total strokes give the leaderboard its order.
+  return { games: mains.length || g.games.includes('jeff_martin') ? g.games : ['stroke_play', ...g.games] };
 }
 
 function tallyFor(source, games) {

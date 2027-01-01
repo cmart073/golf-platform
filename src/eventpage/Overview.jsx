@@ -1,6 +1,6 @@
 // FL-100: the first tab. A short to-do list before the day, who's playing
 // and who isn't during play, and the results afterwards.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AREA } from '../area.js';
 import { api } from '../api';
@@ -10,9 +10,7 @@ import RematchCard from '../components/RematchCard.jsx';
 import { notSent } from '../components/event/useEvent.js';
 import GameStandings from '../components/event/GameStandings.jsx';
 import { TallyView } from '../components/PointsTally.jsx';
-import { byPoints, resultsPath, standings } from '../lib/recap.js';
-import { boardText } from '../lib/gameView.js';
-import { blankWords } from '../lib/blankWords.js';
+import { resultsPath, standings } from '../lib/recap.js';
 import { List, Row, Sheet, copy } from './ui.jsx';
 import { count, isShotgun, listNames, needs, parText, progress } from './helpers.js';
 
@@ -91,7 +89,7 @@ function Ready(p) {
 
 // ── On the day ──
 function Playing(p) {
-  const { event, teams, holes, tab, single, solo, move, ask, load, origin, showToast, setBoard, lbVisible, gameResults, tally, blanks } = p;
+  const { event, teams, holes, tab, single, solo, move, ask, load, origin, showToast, setBoard, lbVisible, gameResults, tally } = p;
   const [sign, setSign] = useState(null);
   const at = teams.map((team) => ({ team, ...progress(team, holes) }));
   const none = at.filter((x) => !x.entered);
@@ -104,14 +102,12 @@ function Playing(p) {
 
   const finish = async () => {
     const still = [...out, ...none];
-    const lost = blankWords(blanks || {}, teams, { finished: true }); // what finishing decides
     const ok = await ask({
       title: still.length ? `${count(still.length, `${who} is`, `${who}s are`)} still out` : 'Finish the event?',
       yes: still.length ? 'Finish anyway' : 'Finish the event', no: still.length ? 'Wait for them' : 'Not yet', danger: still.length > 0,
       body: (
         <>
           {still.length > 0 && <List>{still.slice(0, 8).map((x) => <Row key={x.team.id} title={x.team.team_name} note={far(x)} />)}{still.length > 8 && <Row title={`${still.length - 8} more`} />}</List>}
-          {lost.slice(0, 4).map((l) => <p key={l}>{l}</p>)}{lost.length > 4 && <p>And {lost.length - 4} more like these.</p>}
           <p>{still.length ? "If you finish now, they can't add their last holes." : 'Scores lock and the results go up.'} You can open it again.</p>
         </>
       ),
@@ -202,16 +198,22 @@ function Done(p) {
   );
 }
 
-// The main table everyone else sees, first places only. It comes with the
-// page's own data: the public leaderboard keeps its answer for a few seconds,
-// and a match can be won by the finish itself.
-function Leaders({ event, board, title, win }) {
+// The board everyone else sees, first places only.
+function Leaders({ org, event, data, title, win }) {
+  const [board, setBoard] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    if (!org) return undefined;
+    fetch(`/api/public/org/${encodeURIComponent(org.slug)}/event/${encodeURIComponent(event.slug)}/leaderboard`)
+      .then((r) => (r.ok ? r.json() : null)).then((b) => { if (alive && b) setBoard(b); }).catch(() => {});
+    return () => { alive = false; };
+  }, [org?.slug, event.slug, data]);
   const hidden = !(event.leaderboard_visible === 1 || event.leaderboard_visible === true);
-  const rankBy = board?.rank_by;
-  const points = byPoints(rankBy);
+  const rankBy = board?.event?.rank_by;
+  const points = rankBy === 'stableford' ? 'sf_points' : rankBy === 'jeff_martin' ? 'jm_points' : null;
   const rows = standings(board?.teams || [], { holes: event.holes, rankBy }).filter((r) => r.place != null).slice(0, win ? 5 : 6);
   const first = rows.filter((r) => r.place === 1).map((r) => r.team.team_name);
-  const score = (t) => (points ? boardText(rankBy, t) : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
+  const score = (t) => (points ? `${t[points] ?? 0} pts` : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
   return (
     <>
       {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}

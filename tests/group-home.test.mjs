@@ -234,40 +234,6 @@ await t('a start: one off, one new, another game; the course card, strokes and t
   assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM play_groups WHERE event_id = ?').get(ev.id).n, 0);
 });
 
-await t('only side games: the game they play for decides who won, and no strokes are added (FL-108)', async () => {
-  const w = await world();
-  // Mike takes fewer strokes, Dave wins more holes.
-  const r = await w.round(['Mike', 'Dave'], { games: ['nassau'], holes: 9, scores: { Mike: PARS.slice(0, 9), Dave: PARS.slice(0, 9).map((p, i) => (i < 3 ? p - 1 : i === 6 ? p + 6 : p)) } });
-  const h = await w.home(r.scorerToken);
-  assert.deepEqual(h.past[0].winners, ['Dave']); assert.deepEqual(h.start.games, ['nassau']);
-  const s = await w.start(r.scorerToken, { players: FOUR, games: ['nassau', 'skins'] }); assert.equal(s.status, 201);
-  assert.deepEqual(JSON.parse(w.event(s.scorer_url).enabled_games_json), ['nassau', 'skins']);
-});
-
-await t('nine holes after eighteen: the strokes aren\'t halved, and the page knows where they come from', async () => {
-  const w = await world();
-  const r = await w.round([{ team_name: 'Dave', players: ['Dave'], handicap_strokes: 14 }, 'Mike'], { games: ['match_play'], scores: { Mike: all(4), Dave: all(5) } });
-  assert.deepEqual((await w.home(r.scorerToken)).start.people.map((p) => [p.name, p.strokes, p.holes]), [['Dave', 14, 18], ['Mike', 0, 18]]);
-  const nine = await w.start(r.scorerToken, { players: [{ name: 'Dave' }, { name: 'Mike' }], games: ['match_play'], holes: 9 });
-  assert.deepEqual(w.teams(w.event(nine.scorer_url).id).map((x) => x.handicap_strokes), [14, 0], 'what they had, until they change it');
-  const seven = await w.start(r.scorerToken, { players: [{ name: 'Dave', strokes: 7 }, { name: 'Mike' }], games: ['match_play'], holes: 9 });
-  assert.deepEqual(w.teams(w.event(seven.scorer_url).id).map((x) => x.handicap_strokes), [7, 0]);
-});
-
-await t('a trip\'s next day on nine holes: the same strokes, or the ones they type', async () => {
-  for (const [typed, want] of [[undefined, [14, 0]], [{ Dave: 7 }, [7, 0]]]) {
-    const w = await world('trip');
-    const r = await w.round([{ team_name: 'Dave', players: ['Dave'], handicap_strokes: 14 }, 'Mike'], { games: ['match_play'], scores: { Mike: all(4), Dave: all(5) } });
-    w.DB.raw.prepare('UPDATE events SET date = ? WHERE id = ?').run(todayCT(), r.eventId);
-    const ids = Object.fromEntries(w.teams(r.eventId).map((x) => [x.team_name, x.id]));
-    const go = async (strokes) => { const res = await control.onRequestPost({ env: { DB: w.DB }, params: { scorerToken: r.scorerToken }, request: new Request('https://fairwayslive.com/x', { method: 'POST', body: JSON.stringify({ action: 'next_day', course: { name: 'Short nine', pars: PARS.slice(0, 9) }, strokes }), headers: { origin: 'https://fairwayslive.com', 'CF-Connecting-IP': '198.51.100.7' } }) }); return { status: res.status, ...(await res.json()) }; };
-    for (const bad of [{ [ids.Dave]: 7.5 }, { [ids.Dave]: 99 }, { [ids.Dave]: '7' }, [7], 'x']) assert.equal((await go(bad)).status, 400, JSON.stringify(bad));
-    assert.equal(w.rounds(), 1, 'nothing made');
-    const d = await go(typed && { [ids.Dave]: typed.Dave }); assert.equal(d.status, 201);
-    assert.deepEqual(w.teams(w.event(d.scorer_url).id).sort((a, b) => a.team_name.localeCompare(b.team_name)).map((x) => x.handicap_strokes), want);
-  }
-});
-
 await t('a pair stays a pair when its name is picked', async () => {
   const w = await world();
   const last = await w.round([{ team_name: 'Mike & Dave', players: ['Mike', 'Dave'], handicap_strokes: 0 }, { team_name: 'Tom & Joe', players: ['Tom', 'Joe'], handicap_strokes: 0 }]);
@@ -420,7 +386,7 @@ await t('a group with a code and no round yet starts its first one; a wrong code
   assert.equal((await w.first({ code: 'maple-birdie-river-48', players: FOUR })).status, 404); assert.equal(w.rounds(), 0);
   let r = await w.first({ code: 'maple-birdie-river-47', players: FOUR, games: ['skins'] }); assert.equal(r.status, 201);
   assert.equal(w.event(r.scorer_url).org_id, 'o1');
-  assert.deepEqual(JSON.parse(w.event(r.scorer_url).enabled_games_json), ['skins'], 'a side game alone is what they play for, no strokes are added');
+  assert.deepEqual(JSON.parse(w.event(r.scorer_url).enabled_games_json), ['stroke_play', 'skins'], 'a side game alone gets a main board');
   const f = await world('group_free'); r = await f.first({ code: 'maple-birdie-river-47', players: FOUR }); assert.equal(r.status, 404); assert.equal(f.rounds(), 0);
   const many = []; for (let i = 0; i < 12; i++) many.push((await f.first({ code: 'x' })).status); assert.ok(many.includes(429), 'tries are counted');
 });

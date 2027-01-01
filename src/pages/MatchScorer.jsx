@@ -9,14 +9,7 @@ import SyncStatusPill from '../components/SyncStatusPill';
 import { useScoring } from '../scorecard/useScoring.js';
 import { playOrder } from '../scorecard/holes.js';
 import ScorePad from '../scorecard/ScorePad';
-import PressSheet from '../scorecard/PressSheet';
-import Standings from '../scorecard/Standings';
-import Strokes, { BlankHoles } from '../scorecard/Strokes';
-import { PRESS_NAMES, pressName, gameName } from '../lib/gameView.js';
-import { blankWords } from '../lib/blankWords.js';
-import { cardRound, skinsRiding, ridesOnLast, skinsLeft } from '../lib/cardRound.js';
-import { getHoleOrder, pressesOn } from '../../functions/_game_scoring.js';
-import { strokeTotal } from '../../functions/_strokes.js';
+import PressSheet, { PRESS_NAMES, pressName } from '../scorecard/PressSheet';
 import { HoleBar, CardTable, Dock } from '../scorecard/parts';
 import '../scorecard/scorecard.css';
 import { EventRules } from '../components/GameGuide';
@@ -28,10 +21,12 @@ import TripDays, { NextDayLink } from '../components/TripDays';
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { TALLY_GAMES } from '../../functions/_settle.js';
+import { matchPlayTitle } from '../../functions/_game_guide.js';
 import { FreeExpired, FreeKeptLine, FreeHeldLine, PlanHoldLine } from '../components/FreeRetention';
 import LegalLinks from '../components/LegalLinks.jsx';
 import HelpLine from '../components/HelpLine.jsx';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { matchPlayText } from '../lib/format';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -42,21 +37,78 @@ function formatToPar(v) {
   return v > 0 ? `+${v}` : `${v}`;
 }
 
-// Beside a name on the hole being played: how many strokes in all, and
-// whether one falls here. Two games that give them differently each say so.
-function StrokesHere({ plan, id, hole }) {
-  const mine = plan.filter((s) => Object.keys(s.by[id] || {}).length);
-  if (!mine.length) return null;
-  const here = mine.filter((s) => s.by[id][hole]).map((s) => {
-    const n = s.by[id][hole];
-    return `${n > 0 ? (n === 1 ? 'a stroke here' : `${n} strokes here`) : 'gives one back here'}${plan.length > 1 ? ` (${s.games.map(gameName).join(', ')})` : ''}`;
-  });
-  return (
-    <small>
-      {plan.length === 1 && strokeTotal(mine[0].by[id]) > 0 && ` gets ${strokeTotal(mine[0].by[id])}`}
-      {here.length > 0 && <b className="sc-here"> {plan.length === 1 && strokeTotal(mine[0].by[id]) > 0 ? '· ' : ''}{here.join(', ')}</b>}
-    </small>
-  );
+// skinsCarryover false: a tied hole pays nobody (FL-26).
+function computeLiveStandings(teams, holeCount, enabledGames, parByHole = {}, skinsCarryover = true) {
+  const minHcp = Math.min(...teams.map(t => toNum(t.handicap_strokes)));
+
+  // Stroke play: net score against par for the holes each team has played,
+  // so a team part way round compares fairly. Teams with no scores go last.
+  const strokePlay = teams.map(t => {
+    const played = Object.keys(t.scores).filter(h => t.scores[h] != null);
+    const gross = played.reduce((a, h) => a + t.scores[h], 0);
+    const par = played.reduce((a, h) => a + toNum(parByHole[h] ?? 4), 0);
+    const net = gross - par - toNum(t.handicap_strokes);
+    return { team_id: t.id, team_name: t.team_name, gross, net, holes: played.length };
+  }).sort((a, b) => ((b.holes > 0) - (a.holes > 0)) || a.net - b.net);
+
+  // Skins
+  let skins = null;
+  if (enabledGames.includes('skins')) {
+    const wins = {};
+    teams.forEach(t => { wins[t.id] = 0; });
+    let carry = 1;
+    for (let h = 1; h <= holeCount; h++) {
+      const holeScores = teams
+        .map(t => {
+          const s = t.scores[h];
+          if (s == null) return null;
+          const relHcp = toNum(t.handicap_strokes) - minHcp;
+          return { team_id: t.id, team_name: t.team_name, net: s - relHcp / holeCount };
+        })
+        .filter(Boolean);
+      if (holeScores.length < 2) continue;
+      const best = Math.min(...holeScores.map(x => x.net));
+      const winners = holeScores.filter(x => x.net === best);
+      if (winners.length === 1) { wins[winners[0].team_id] += carry; carry = 1; }
+      else if (skinsCarryover) { carry += 1; }
+    }
+    skins = teams.map(t => ({ team_id: t.id, team_name: t.team_name, skins: wins[t.id] }))
+      .sort((a, b) => b.skins - a.skins);
+  }
+
+  // Match play
+  let matchPlay = null;
+  if (enabledGames.includes('match_play')) {
+    const pts = {};
+    teams.forEach(t => { pts[t.id] = 0; });
+    for (let h = 1; h <= holeCount; h++) {
+      const holeScores = teams
+        .map(t => {
+          const s = t.scores[h];
+          if (s == null) return null;
+          const relHcp = toNum(t.handicap_strokes) - minHcp;
+          return { team_id: t.id, team_name: t.team_name, net: s - relHcp / holeCount };
+        })
+        .filter(Boolean);
+      if (holeScores.length < 2) continue;
+      const best = Math.min(...holeScores.map(x => x.net));
+      const winners = holeScores.filter(x => x.net === best);
+      const award = 1 / winners.length;
+      winners.forEach(w => { pts[w.team_id] += award; });
+    }
+    matchPlay = teams.map(t => ({ team_id: t.id, team_name: t.team_name, points: +pts[t.id].toFixed(2) }))
+      .sort((a, b) => b.points - a.points);
+  }
+
+  // BBB
+  let bbb = null;
+  if (enabledGames.includes('bingo') && enabledGames.includes('bango') && enabledGames.includes('bongo')) {
+    const totals = {};
+    teams.forEach(t => { totals[t.id] = 0; });
+    bbb = { totals };
+  }
+
+  return { strokePlay, skins, matchPlay };
 }
 
 // What this card needs from its holes. ctx: from useCard.
@@ -73,6 +125,179 @@ function rulesFor(ctx) {
       && bbb.every((g) => ctx.bbb?.[h]?.[g])
       && (!games.includes('wolf') || (ctx.wolf_picks || []).some((w) => w.hole_number === h)),
   };
+}
+
+// Skins a tie has carried to the next hole, for the line under the scores.
+// null when skins isn't on or nothing is riding.
+function skinsRiding(teams, holeCount, carryover) {
+  if (!carryover) return null;
+  const minHcp = Math.min(...teams.map((t) => toNum(t.handicap_strokes)));
+  let pot = 1;
+  for (let h = 1; h <= holeCount; h++) {
+    if (teams.some((t) => t.scores[h] == null)) continue;
+    const nets = teams.map((t) => t.scores[h] - (toNum(t.handicap_strokes) - minHcp) / holeCount);
+    const best = Math.min(...nets);
+    pot = nets.filter((n) => n === best).length === 1 ? 1 : pot + 1;
+  }
+  return pot > 1 ? pot : null;
+}
+
+// ── Standings sidebar ─────────────────────────────────────────────────────────
+
+function Standings({ teams, holes, enabledGames, bbbByHole, skinsCarryover = true }) {
+  const holeCount = holes.length;
+  const parByHole = Object.fromEntries(holes.map(h => [h.hole_number, h.par]));
+  const { strokePlay, skins, matchPlay } = computeLiveStandings(teams, holeCount, enabledGames, parByHole, skinsCarryover);
+
+  // BBB totals from bbbByHole
+  const bbbTotals = {};
+  teams.forEach(t => { bbbTotals[t.id] = 0; });
+  if (enabledGames.includes('bingo')) {
+    Object.values(bbbByHole).forEach(hole => {
+      ['bingo', 'bango', 'bongo'].forEach(g => {
+        if (hole[g] && bbbTotals[hole[g]] !== undefined) bbbTotals[hole[g]] += 1;
+      });
+    });
+  }
+  const bbbRows = teams
+    .map(t => ({ team_id: t.id, team_name: t.team_name, points: bbbTotals[t.id] || 0 }))
+    .sort((a, b) => b.points - a.points);
+
+  const hasBBB = enabledGames.includes('bingo') && enabledGames.includes('bango') && enabledGames.includes('bongo');
+  const hasStroke = enabledGames.includes('stroke_play');
+  const hasNassau = enabledGames.includes('nassau');
+  const hasNinePoints = enabledGames.includes('nine_points');
+
+  // Nassau — compute front/back/overall inline (same logic as match play but segmented)
+  let nassauFront = null, nassauBack = null, nassauOverall = null;
+  if (hasNassau) {
+    const minHcp = Math.min(...teams.map(t => toNum(t.handicap_strokes)));
+    const front9End = Math.min(9, holeCount);
+    const computeRange = (start, end) => {
+      const pts = {};
+      teams.forEach(t => { pts[t.id] = 0; });
+      for (let h = start; h <= end; h++) {
+        const hs = teams.map(t => {
+          const s = t.scores[h];
+          if (s == null) return null;
+          const relHcp = toNum(t.handicap_strokes) - minHcp;
+          return { team_id: t.id, team_name: t.team_name, net: s - relHcp / holeCount };
+        }).filter(Boolean);
+        if (hs.length < 2) continue;
+        const best = Math.min(...hs.map(x => x.net));
+        const winners = hs.filter(x => x.net === best);
+        winners.forEach(w => { pts[w.team_id] += 1 / winners.length; });
+      }
+      return teams.map(t => ({ team_id: t.id, team_name: t.team_name, points: +pts[t.id].toFixed(2) }))
+        .sort((a, b) => b.points - a.points);
+    };
+    nassauFront = computeRange(1, front9End);
+    if (holeCount > 9) nassauBack = computeRange(10, holeCount);
+    nassauOverall = computeRange(1, holeCount);
+  }
+
+  // Nine Points
+  let ninePointsResults = null;
+  if (hasNinePoints) {
+    const minHcp = Math.min(...teams.map(t => toNum(t.handicap_strokes)));
+    const pts = {};
+    teams.forEach(t => { pts[t.id] = 0; });
+    for (let h = 1; h <= holeCount; h++) {
+      const hs = teams.map(t => {
+        const s = t.scores[h];
+        if (s == null) return null;
+        return { team_id: t.id, net: s - (toNum(t.handicap_strokes) - minHcp) / holeCount };
+      }).filter(Boolean);
+      if (hs.length < 2) continue;
+      hs.sort((a, b) => a.net - b.net);
+      if (hs.length === 2) { pts[hs[0].team_id] += 6; pts[hs[1].team_id] += 3; }
+      else if (hs.length === 3) {
+        const allSame = hs[0].net === hs[2].net;
+        if (allSame) hs.forEach(x => { pts[x.team_id] += 3; });
+        else if (hs[0].net === hs[1].net) { hs.slice(0,2).forEach(x => { pts[x.team_id] += 4; }); pts[hs[2].team_id] += 1; }
+        else if (hs[1].net === hs[2].net) { pts[hs[0].team_id] += 5; hs.slice(1).forEach(x => { pts[x.team_id] += 2; }); }
+        else { pts[hs[0].team_id] += 5; pts[hs[1].team_id] += 3; pts[hs[2].team_id] += 1; }
+      } else {
+        const share = 9 / hs.length;
+        hs.forEach(x => { pts[x.team_id] += share; });
+      }
+    }
+    ninePointsResults = teams.map(t => ({ team_id: t.id, team_name: t.team_name, points: +pts[t.id].toFixed(1) }))
+      .sort((a, b) => b.points - a.points);
+  }
+
+  const StandingBlock = ({ title, rows, valKey = 'points', suffix = 'pts', render }) => (
+    <div className="ms-standing-block">
+      <div className="ms-standing-title">{title}</div>
+      {rows.map((r, i) => (
+        <div key={r.team_id} className="ms-standing-row">
+          <span className="ms-standing-pos">{i + 1}</span>
+          <span className="ms-standing-name">{r.team_name}</span>
+          <span className="ms-standing-val even">{render ? render(r[valKey]) : `${r[valKey]} ${suffix}`}</span>
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="ms-standings">
+      {hasStroke && (
+        <div className="ms-standing-block">
+          <div className="ms-standing-title">⛳ Stroke Play</div>
+          {strokePlay.map((r, i) => (
+            <div key={r.team_id} className="ms-standing-row">
+              <span className="ms-standing-pos">{i + 1}</span>
+              <span className="ms-standing-name">{r.team_name}</span>
+              <span className={`ms-standing-val ${r.net < 0 ? 'under' : r.net > 0 ? 'over' : 'even'}`}>
+                {r.holes > 0 ? formatToPar(r.net) : '—'}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {matchPlay && <StandingBlock title={`🥊 ${matchPlayTitle(matchPlay.length)}`} rows={matchPlay} render={matchPlayText} />}
+      {skins && <StandingBlock title="🏆 Skins" rows={skins} valKey="skins" suffix="🏆" />}
+
+      {hasNassau && nassauFront && (
+        <div className="ms-standing-block">
+          <div className="ms-standing-title">💰 Nassau</div>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', marginBottom: '0.25rem' }}>FRONT 9</div>
+          {nassauFront.map((r, i) => (
+            <div key={r.team_id} className="ms-standing-row">
+              <span className="ms-standing-pos">{i + 1}</span>
+              <span className="ms-standing-name">{r.team_name}</span>
+              <span className="ms-standing-val even">{r.points} pts</span>
+            </div>
+          ))}
+          {nassauBack && (
+            <>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', margin: '0.5rem 0 0.25rem' }}>BACK 9</div>
+              {nassauBack.map((r, i) => (
+                <div key={r.team_id} className="ms-standing-row">
+                  <span className="ms-standing-pos">{i + 1}</span>
+                  <span className="ms-standing-name">{r.team_name}</span>
+                  <span className="ms-standing-val even">{r.points} pts</span>
+                </div>
+              ))}
+            </>
+          )}
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', margin: '0.5rem 0 0.25rem' }}>OVERALL</div>
+          {nassauOverall.map((r, i) => (
+            <div key={r.team_id} className="ms-standing-row">
+              <span className="ms-standing-pos">{i + 1}</span>
+              <span className="ms-standing-name">{r.team_name}</span>
+              <span className="ms-standing-val even">{r.points} pts</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {ninePointsResults && <StandingBlock title="🎯 9 Points" rows={ninePointsResults} />}
+
+      {hasBBB && <StandingBlock title="🎲 Bingo Bango Bongo" rows={bbbRows} />}
+    </div>
+  );
 }
 
 // ── BBB hole assigner ─────────────────────────────────────────────────────────
@@ -205,6 +430,7 @@ export default function MatchScorer() {
   const enabledGames = event.enabled_games || ['stroke_play'];
   const hasBBB = enabledGames.includes('bingo') && enabledGames.includes('bango') && enabledGames.includes('bongo');
   const hasWolf = enabledGames.includes('wolf');
+  const hasNassau = enabledGames.includes('nassau');
   const hasJM = enabledGames.includes('jeff_martin');
 
   const handleSetYourHole = async (teamId, playerIndex) => {
@@ -217,11 +443,6 @@ export default function MatchScorer() {
     if (answer.dropped) return; // the reason is already on screen
     showToast(savedNote(answer, delta > 0 ? 'Mulligan logged ✓' : 'Mulligan removed'));
   };
-  // Everything this card shows about the games, worked out like the board.
-  const round = cardRound(ctx);
-  const ownBy = round.ownStrokes;
-  const plan = round.strokes;
-
   // Free groups run their own round from this link: start a draft round,
   // finish it so it counts in the season, then play the next one.
   const selfServe = !!ctx.self_serve;
@@ -239,9 +460,11 @@ export default function MatchScorer() {
   // FL-66: send the finished round to the group chat. The phone's share
   // sheet when there is one, else copy. Built from what this page shows.
   const shareResult = async () => {
+    const parByHole = Object.fromEntries(holes.map((h) => [h.hole_number, h.par]));
+    const st = computeLiveStandings(teams, holes.length, enabledGames, parByHole);
     const short = ctx.plan?.id === 'group_free' || event.name_display === 'short';
     const url = `${window.location.origin}${links.leaderboard_url}/results`;
-    const text = shareText(resultLine({ results: round.results, short }), url);
+    const text = shareText(resultLine({ matchPlay: st.matchPlay, strokePlay: st.strokePlay, short }), url);
     try {
       if (navigator.share) { await navigator.share({ text }); return; }
     } catch (e) { if (e?.name === 'AbortError') return; }
@@ -270,9 +493,7 @@ export default function MatchScorer() {
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
     const short = holesComplete < holes.length ? ` ${holesComplete} of ${holes.length} holes have everyone's score.` : '';
-    // A hole left blank is decided by the finish, the last one too: say so.
-    const lost = blankWords(round, teams, { finished: true }); const blank = lost.length ? ` ${lost.slice(0, 4).join(' ')}${lost.length > 4 ? ` And ${lost.length - 4} more like these.` : ''}` : '';
-    if (action === 'finish' && !window.confirm(`Finish the round?${short}${blank} ${selfServe || isTrip ? 'Scores lock.' : 'Scores lock and the round goes into your season table.'}`)) return;
+    if (action === 'finish' && !window.confirm(`Finish the round?${short} ${selfServe || isTrip ? 'Scores lock.' : 'Scores lock and the round goes into your season table.'}`)) return;
     setRoundBusy(true);
     try {
       // Everything on this phone goes in before the round locks (FL-84).
@@ -327,8 +548,10 @@ export default function MatchScorer() {
     if (answer.dropped) return;
     showToast(savedNote(answer, `${name} pressed ${pressName(gameType)} from hole ${selectedHole}`));
   };
-  // Only the bets that are on: no front nine press once the front is over.
-  const pressGames = pressesOn(enabledGames, selectedHole, holes.length);
+  const pressGames = [
+    ...(hasNassau ? ['nassau_front', ...(holes.length > 9 ? ['nassau_back'] : []), 'nassau_overall'] : []),
+    ...['match_play', 'skins'].filter((g) => enabledGames.includes(g)),
+  ];
 
   // Count holes with all scores entered
   const holesComplete = holes.filter(h =>
@@ -341,18 +564,10 @@ export default function MatchScorer() {
   const anyWaiting = teams.some((t) => Object.keys(t.waiting || {}).length > 0);
   const canScore = !isLocked && !isNotLive;
   const tapScore = (teamId, v) => scoring.tap('hole', holeCell(teamId, selectedHole), v);
-  const riding = skinsRiding(ctx, round.results);
-  const left = riding ? null : skinsLeft(ctx, round.results);
-  const orderOf = (id) => { const from = teams.find((t) => t.id === id)?.starting_hole; return from ? getHoleOrder(from, holes.length) : event.hole_order || null; };
+  const riding = enabledGames.includes('skins') ? skinsRiding(teams, holes.length, betConfig.skins_carryover !== false) : null;
   const seeCard = () => document.getElementById('sc-full')?.scrollIntoView({ behavior: 'smooth' });
   const parOf = Object.fromEntries(holes.map((h) => [h.hole_number, h.par]));
   const toParOf = (t) => Object.entries(t.scores).reduce((n, [h, v]) => n + v - toNum(parOf[h] ?? 4), 0);
-
-  const saveOrder = async (order) => {
-    const r = await api.saveStrokeOrder(scorerToken, { order });
-    card.patch((c) => ({ ...c, holes: r.holes }));
-    showToast('Saved. The strokes are on your card\u2019s holes now.');
-  };
 
   const handleBBBAssign = async (gameType, teamId) => {
     const answer = await card.saveBoxes('bbb', selectedHole, { [gameCell(selectedHole, gameType)]: teamId });
@@ -434,7 +649,7 @@ export default function MatchScorer() {
               return (
                 <div key={t.id} className="ms-score-row sc-player" data-team={t.id}>
                   <div className="sc-player-name">
-                    <span>{t.team_name}<StrokesHere plan={plan} id={t.id} hole={selectedHole} /></span>
+                    <span>{t.team_name}{t.handicap_strokes > 0 && <small> gets {t.handicap_strokes}</small>}</span>
                     {any && <span className="sc-soft">{formatToPar(toParOf(t))}</span>}
                   </div>
                   <ScorePad name={t.team_name} hole={selectedHole} par={currentHolePar} value={t.scores[selectedHole] ?? null}
@@ -476,7 +691,7 @@ export default function MatchScorer() {
               );
           })}
           <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
-            <span>{riding ? <><b>{riding} skins</b> on the {ridesOnLast(ctx, round.results) ? 'last' : 'next'} hole</> : left ? <><b>{left} {left === 1 ? 'skin' : 'skins'}</b> nobody won</> : <b>Standings</b>}</span>
+            <span>{riding ? <><b>{riding} skins</b> on the next hole</> : <b>Standings</b>}</span>
             <span className="sc-soft">{showStandings ? 'Close' : riding ? 'Standings ›' : 'See ›'}</span>
           </button>
         </section>
@@ -488,10 +703,14 @@ export default function MatchScorer() {
       )}
       {/* Standings panel */}
       {showStandings && (
-        <Standings results={round.results} inGroup={inGroup} />
+        <Standings
+          teams={teams}
+          holes={holes}
+          enabledGames={enabledGames}
+          bbbByHole={bbbByHole}
+          skinsCarryover={betConfig.skins_carryover !== false}
+        />
       )}
-      <BlankHoles round={round} teams={teams} finished={event.status === 'completed'} order={event.hole_order || null} />
-      <Strokes plan={plan} teams={teams} holes={holes} open={!anyScore} onSave={!inGroup && !isLocked ? saveOrder : null} />
       {showStandings && ctx.tally && (
         <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
       )}
@@ -572,7 +791,7 @@ export default function MatchScorer() {
             </>
           )}
           {pressing && (
-            <PressSheet game={pressing} hole={selectedHole} holes={holes.length} teams={teams} orderOf={orderOf} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
+            <PressSheet game={pressing} hole={selectedHole} teams={teams} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
           )}
           {presses.length > 0 && (
             <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--slate-500)' }}>
@@ -590,11 +809,10 @@ export default function MatchScorer() {
         <h2>Full card</h2>
         {canScore && <p className="sc-soft">Tap a hole to fix it.</p>}
         <CardTable holes={holes} hole={canScore ? selectedHole : null} onPick={canScore ? goTo : null}
-          rows={teams.map((t) => ({ id: t.id, name: t.team_name, scores: t.scores, waiting: t.waiting, strokes: plan[0]?.by[t.id] }))} />
-        {plan.length > 0 && <p className="sc-soft sc-dot-key">A dot is a stroke{plan.length > 1 ? ` in ${plan[0].games.map(gameName).join(', ')}` : ''}.</p>}
+          rows={teams.map((t) => ({ id: t.id, name: t.team_name, scores: t.scores, waiting: t.waiting }))} />
         <p className="sc-totals">{teams.filter((t) => Object.keys(t.scores).length).map((t) => {
           const gross = Object.values(t.scores).reduce((x, y) => x + y, 0);
-          return <span key={t.id}><b>{t.team_name}</b> {gross}{ownBy[t.id] && Object.keys(ownBy[t.id]).length ? `, net ${gross - Object.keys(t.scores).reduce((n, h) => n + (ownBy[t.id][h] || 0), 0)}` : ''}</span>;
+          return <span key={t.id}><b>{t.team_name}</b> {gross}{t.handicap_strokes > 0 ? `, net ${gross - toNum(t.handicap_strokes)}` : ''}</span>;
         })}</p>
         <WaitingLegend show={anyWaiting} loose={card.rows.some((r) => r.loose)} />
       </section>
@@ -636,7 +854,7 @@ export default function MatchScorer() {
             </>
           )}
           {trip && event.status === 'completed' && (
-            <TripDays key={scorerToken} trip={trip} scorerToken={scorerToken} holes={holes.length} teams={teams} locked={!!ctx.plan_hold?.locked} refresh={load} />
+            <TripDays key={scorerToken} trip={trip} scorerToken={scorerToken} holes={holes.length} locked={!!ctx.plan_hold?.locked} refresh={load} />
           )}
           {trip && event.status !== 'completed' && trip.next?.status === 'live' && <NextDayLink next={trip.next} />}
           {event.status === 'completed' && canRematch && (

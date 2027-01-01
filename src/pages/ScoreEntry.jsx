@@ -15,9 +15,6 @@ import { useScoring } from '../scorecard/useScoring.js';
 import { playOrder } from '../scorecard/holes.js';
 import ScorePad from '../scorecard/ScorePad';
 import { HoleBar, CardTable, Dock } from '../scorecard/parts';
-import { strokeSentence } from '../../functions/_strokes.js';
-import { gameName } from '../lib/gameView.js';
-import { embedScore } from '../lib/embed.js';
 import { positionLabels } from '../lib/leaderboard';
 import '../scorecard/scorecard.css';
 import '../styles/best-ball.css';
@@ -85,10 +82,7 @@ function MiniLeaderboard({ lbData, expanded, onToggle, showSideGames, myTeamId }
   const hasSkins = showSideGames && Array.isArray(game_results.skins) && game_results.skins.length > 0;
   const skinsLeader = hasSkins ? game_results.skins.find(r => r.skins_won > 0) : null;
 
-  // Ranked by net, points or holes won: show that number, not gross (FL-107).
-  const rankBy = event?.rank_by;
   const formatScore = (r) => {
-    if (rankBy && rankBy !== 'gross' && rankBy !== 'jeff_martin') return embedScore(r, rankBy);
     if (r.to_par == null) return '—';
     if (r.to_par === 0) return 'E';
     return r.to_par > 0 ? `+${r.to_par}` : `${r.to_par}`;
@@ -345,10 +339,6 @@ export default function ScoreEntry() {
   const canScore = !isLocked && !isNotLive;
   const stand = canScore && !enabledGames.includes('jeff_martin') ? whereWeStand(lbData, team.id) : null;
   const holeList = holeOrder.slice().sort((a, b) => a - b).map((h) => ({ hole_number: h, par: pars[h] || 4 }));
-  // FL-107: the holes this team gets a stroke on, from the server.
-  const strokes = ctx.strokes || [];
-  const given = strokes.find((s) => s.by[selectedHole])?.by[selectedHole] || 0;
-  const here = given > 1 ? `You get ${given} strokes here` : given === 1 ? 'You get a stroke here' : given < 0 ? 'You give a stroke back here' : '';
   const seeCard = () => document.getElementById('sc-full')?.scrollIntoView({ behavior: 'smooth' });
 
   // Totals
@@ -501,7 +491,6 @@ export default function ScoreEntry() {
           <section className="sc-entry" aria-label={`Hole ${selectedHole}`}>
             <HoleBar hole={selectedHole} par={currentPar} onStep={scoring.step}
               more={startingHole !== 1 ? `hole ${holeOrder.indexOf(selectedHole) + 1} of ${totalHoles} for you` : ''}>
-              {here && <span className="sc-stroke-here">{here}</span>}
               {teeStyle && <span className="sc-tee" style={{ background: teeStyle.bg, color: teeStyle.color, border: teeStyle.border || 'none' }}>{teeStyle.label}</span>}
             </HoleBar>
 
@@ -684,9 +673,8 @@ export default function ScoreEntry() {
         <h2>Our card</h2>
         {canScore && <p className="sc-soft">Tap a hole to fix it.</p>}
         <CardTable holes={holeList} hole={canScore ? selectedHole : null} onPick={isTeamLocked ? null : goTo}
-          rows={[{ name: 'Score', strokes: strokes[0]?.by, scores: Object.fromEntries(Object.entries(scores).map(([h, s]) => [h, s.strokes])), waiting: Object.fromEntries(Object.entries(scores).map(([h, s]) => [h, s.waiting])) }]}
+          rows={[{ name: 'Score', scores: Object.fromEntries(Object.entries(scores).map(([h, s]) => [h, s.strokes])), waiting: Object.fromEntries(Object.entries(scores).map(([h, s]) => [h, s.waiting])) }]}
           extra={jmEnabled ? [jmRow()] : []} />
-        {strokes.map((s) => <p key={s.games[0]} className="sc-soft sc-dot-key">{strokes.length > 1 ? `${s.games.map(gameName).join(', ')}: ` : ''}{strokeSentence('Your team', s.by, totalHoles)}</p>)}
         <WaitingLegend show={anyWaiting} loose={card.rows.some((r) => r.loose)} />
       </section>
 

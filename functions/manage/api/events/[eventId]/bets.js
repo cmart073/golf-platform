@@ -2,7 +2,7 @@ import { newId, json, err, now } from '../../../../_shared.js';
 import { settleAllowed } from '../../../../_settle_policy.js';
 import { logAudit } from '../../../../_audit.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { pressProblem, safeJsonArray } from '../../../../_game_scoring.js';
+import { safeJsonArray } from '../../../../_game_scoring.js';
 
 async function groupPlanOf(db, eventId) {
   const row = await db.prepare(
@@ -43,15 +43,13 @@ export async function onRequestPost(context) {
   if (!body || typeof body !== 'object') return err('Invalid JSON');
   const { action } = body;
 
-  const event = await db.prepare('SELECT id, holes, enabled_games_json, bet_config_json FROM events WHERE id = ?').bind(eventId).first();
+  const event = await db.prepare('SELECT id, bet_config_json FROM events WHERE id = ?').bind(eventId).first();
   if (!event) return err('Event not found', 404);
 
   // ── PRESS: Create a new press bet ──
   if (action === 'press') {
     const { team_id, game_type, hole_number } = body;
     if (!team_id || !game_type || !hole_number) return err('team_id, game_type, hole_number required');
-    const problem = pressProblem(event, game_type, hole_number);
-    if (problem) return err(problem);
 
     const team = await db.prepare('SELECT id FROM teams WHERE id = ? AND event_id = ?').bind(team_id, eventId).first();
     if (!team) return err('Team not found in event', 404);
@@ -60,7 +58,7 @@ export async function onRequestPost(context) {
     await db.prepare(
       `INSERT INTO event_bets (id, event_id, bet_type, game_type, team_id, hole_number, value, created_at, updated_at)
        VALUES (?, ?, 'press', ?, ?, ?, 1, ?, ?)`
-    ).bind(newId('bet_'), eventId, game_type, team_id, Number(hole_number), ts, ts).run();
+    ).bind(newId('bet_'), eventId, game_type, team_id, parseInt(hole_number), ts, ts).run();
 
     return json({ success: true, action: 'press' });
   }

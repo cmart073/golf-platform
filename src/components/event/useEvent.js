@@ -35,8 +35,6 @@ export function useEvent(eventId) {
   const shown = useRef(0); // the newest load that was answered: older ones that come later are dropped
   const [toast, setToast] = useState('');
   const [gameResults, setGameResults] = useState({});
-  const [board, setBoard] = useState(null); // the main table as it is now, never the public page's kept copy
-  const [blanks, setBlanks] = useState({}); // holes somebody has no score on, for blankWords
   const [tally, setTally] = useState(null); // FL-21 read-only points tally
   const [scoringMode, setScoringMode] = useState('distributed');
   const [scoringModeMeta, setScoringModeMeta] = useState({ inferred: 'distributed', canUseDistributed: true });
@@ -93,7 +91,6 @@ export function useEvent(eventId) {
       setData(d); setLoading(false);
       setError(''); setStale(null); seen.current = Date.now();
       setGameResults(g.results || {});
-      setBoard(g.board || null); setBlanks({ blanks: g.blanks, pickedUp: g.picked_up });
       setTally(g.tally || null);
       if (edited.current) return d;
       setSkinsCarryover(g.bet_config?.skins_carryover !== false);
@@ -190,7 +187,7 @@ export function useEvent(eventId) {
   }, [enabledGames.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    data, loading, error, stale, toast, showToast, load, sure, notIn, origin, gameResults, board, blanks, tally, enabledGames,
+    data, loading, error, stale, toast, showToast, load, sure, notIn, origin, gameResults, tally, enabledGames,
     settings: {
       scoringMode, setScoringMode: touch(setScoringMode), scoringModeMeta,
       enabledGames, toggleGame, hasBBB,
