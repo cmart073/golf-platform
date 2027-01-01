@@ -262,7 +262,6 @@ test('ST12 an outing, stroke play: a team with a hole missing hears it first, an
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.goto(`${ev.board}/results`); await expect(page.locator('.rr-podium-spot')).toHaveCount(2); await expect(page.locator('.rr-page')).toContainText(note);
   await page.goto(ev.embed); await expect(page.locator('tbody tr').last()).toContainText('–');
-  await at.scrollIntoViewIfNeeded(); await shot(page, 'card');
 });
 
 test('ST13 the start page says which game decides when a main game and a side game are picked', async ({ page }) => {
@@ -292,7 +291,6 @@ test('ST14 eighteen teams in a shotgun, one hole each: no false lines on the car
   }
 });
 
-const shot = async (page, name) => { await page.waitForTimeout(700); const b = (await page.screenshot({ type: 'jpeg', quality: 55, scale: 'css' })).toString('base64'); for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name} ${i / 6000} ${b.slice(i, i + 6000)}`); };
 const EARLY = 'The round stopped early. Places go by score to par on the holes played.';
 test('ST15 an outing stopped by rain at different holes: the best score to par wins, whoever got further', async ({ page }) => {
   const org = await seedOrg('st15', { plan: 'full' });
@@ -304,14 +302,11 @@ test('ST15 an outing stopped by rain at different holes: the best score to par w
   await expect(page.locator('.sc-sheet')).toBeVisible(); await expect(page.locator('.sc-sheet')).not.toContainText('no place');
   await page.waitForTimeout(1100); await page.locator('.sc-sheet .ev-yes').click(); await expect(page.getByText('Pass it on')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.evp h2').first()).toHaveText('Greens wins'); await expect(page.getByText(EARLY)).toBeVisible();
-  await shot(page, 'event');
   await page.waitForTimeout(6000); // the public answer is kept for five seconds
   await page.goto(ev.board); const rows = page.locator('.lb-row'); await expect(page.locator('.lb-missed')).toHaveText(EARLY, { timeout: 15000 });
   for (const [i, name] of ['Greens', 'Blues', 'Reds'].entries()) await expect(rows.nth(i)).toContainText(name);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await shot(page, 'board');
   await page.goto(`${ev.board}/results`); await expect(page.locator('.rr-podium-spot')).toHaveCount(3); await expect(page.locator('.rr-podium-spot').first()).toContainText('Greens'); await expect(page.locator('.rr-page')).toContainText(EARLY);
-  await shot(page, 'results'); await page.locator('.rr-page').getByText(EARLY).scrollIntoViewIfNeeded(); await shot(page, 'results2');
 });
 
 test('ST16 dark on 8, and Cat went home after 5: the card says who has no place, before and after', async ({ page }) => {
@@ -326,5 +321,4 @@ test('ST16 dark on 8, and Cat went home after 5: the card says who has no place,
   if (!(await page.locator('.ms-standings').count())) await page.locator('button.sc-strip').last().click();
   const at = page.locator('.ms-standings'); await expect(at).toContainText(`Cat has no place: no score on holes 6 and 7. ${EARLY}`);
   await expect(at.locator('.ms-standing-row').first()).toContainText('Ann'); await expect(at.locator('.ms-standing-row').last()).toContainText('–');
-  await at.scrollIntoViewIfNeeded(); await shot(page, 'card');
 });
