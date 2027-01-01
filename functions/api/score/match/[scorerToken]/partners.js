@@ -2,15 +2,12 @@
 //
 //   PUT { sides: [[team, team], [team, team]] }   2 v 2
 //   PUT { sides: [[team], [team, team]] }         1 v 2
-//   PUT { sides: [[team, team], [team, team]], switching: true }   2 v 2, the
-//       partners switch; these start together
 //   PUT { sides: null }                           everyone for themselves
-//   -> { ok, sides, switching }
+//   -> { ok, sides }
 //
 // Main link only, while the round is open. No score changes: the match is
 // counted again from hole 1 with the new sides, on every screen. Refused while a
-// press is on (it belongs to a side that would be gone), once partners who
-// switch have played their first match, once somebody was taken
+// press is on (it belongs to a side that would be gone), once somebody was taken
 // off the round, and when the plan doesn't have sides for this game.
 import { err } from '../../../../_shared.js';
 import { hit, sameOrigin, readJson } from '../../../../_rate_limit.js';

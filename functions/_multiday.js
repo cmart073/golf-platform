@@ -118,13 +118,12 @@ function roundValue(row, rankBy) {
 
 // The total of every day, by what day 1 ranks by. Points, holes won and skins
 // add up only when every day played so far has that same game; otherwise total
-// strokes do, which every day has. So do days on which the partners switched:
-// those count matches, not holes. (The family game keeps its own.)
+// strokes do, which every day has. (The family game keeps its own.)
 // days: [{ round_number, teams, rankBy, useNet, done, missing }]
 export function combineDays(days, rankBy) {
   const played = days.filter((d) => (d.teams || []).some((t) => Number(t.holes_completed) > 0));
   const own = ['gross', 'net', 'jeff_martin'].includes(rankBy);
-  const by = own || (played.every((d) => d.rankBy === rankBy) && !(rankBy === 'match_play' && days.some((d) => d.switching))) ? rankBy : days.some((d) => d.useNet) ? 'net' : 'gross';
+  const by = own || played.every((d) => d.rankBy === rankBy) ? rankBy : days.some((d) => d.useNet) ? 'net' : 'gross';
   return { rank_by: by, rows: combineRounds(days, by) };
 }
 

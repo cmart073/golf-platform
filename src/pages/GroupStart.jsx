@@ -14,7 +14,7 @@ import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
 import { GAMES, FEW, canSplit, fours, sideNote, splitTitle, toggleGame } from '../group/helpers.js';
 import SidesPick from '../components/SidesPick.jsx';
-import { canHaveSides, canSwitch, keepSides, mustPick, NAMES_CHANGED, pickWords, startWords, STROKES_LINE } from '../lib/sides.js';
+import { canHaveSides, keepSides, mustPick, NAMES_CHANGED, pickWords, sidesText, STROKES_LINE } from '../lib/sides.js';
 import { GroupTrouble } from './GroupHome.jsx';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
@@ -33,7 +33,7 @@ export default function GroupStart() {
   return <Form key={token} group={data.group} plan={data.plan} start={data.start} back={`/group/${token}`} send={(b) => api.startGroupRound(token, b)} />;
 }
 
-const FIRST = { people: [], games: ['stroke_play'], skins_carryover: true, course_id: null, holes: 18, courses: [], max_players: null, groups: true, may_switch: true }; // only a group that pays gets here
+const FIRST = { people: [], games: ['stroke_play'], skins_carryover: true, course_id: null, holes: 18, courses: [], max_players: null, groups: true };
 export function GroupFirst() {
   const { state } = useLocation();
   usePageTitle(state?.start ? 'New round' : 'Your first round');
@@ -60,7 +60,6 @@ function Form({ first, group, plan, start, back, send }) {
   const [holes, setHoles] = useState(start.holes);
   const [split, setSplit] = useState(true);
   const [sides, setSides] = useState(start.sides || null); // FAIR-79: who plays with whom, by name
-  const [switching, setSwitching] = useState(!!start.switching); // and the partners switch
   const [busy, setBusy] = useState(false); const [wrong, setWrong] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => guardDoubleTaps(), []); // the next page comes up under the thumb
@@ -89,7 +88,6 @@ function Form({ first, group, plan, start, back, send }) {
   const onPlan = !start.side_games || ['match_play', 'nassau'].every((g) => !games.includes(g) || start.side_games.includes(g));
   const sidesOk = single && !typed && onPlan && canHaveSides(games, names.length);
   const between = sidesOk ? keepSides(sides, names) : null;
-  const turns = switching && !!start.may_switch && canSwitch(games, names.length);
   const unpicked = sidesOk && mustPick(sides, between); // no start before they say who plays together
   const maySplit = long && start.groups && canSplit(games);
   const mine = start.courses.find((c) => c.id === course);
@@ -118,7 +116,7 @@ function Form({ first, group, plan, start, back, send }) {
     try {
       const r = await send({
         players: order.map((x) => { const p = w.all.find((q) => q.name === x); return { name: x, strokes: Number(strokes[x] ?? p.strokes) || 0 }; }),
-        games, skins_carryover: ties, holes: n, split: maySplit && split, ...(pair ? { sides: pair, ...(switching && start.may_switch && canSwitch(games, order.length) ? { switching: true } : {}) } : {}),
+        games, skins_carryover: ties, holes: n, split: maySplit && split, ...(pair ? { sides: pair } : {}),
         ...(isNew ? (fresh.trim() ? { course: { name: fresh.trim(), pars: pars.slice(0, holes) } } : {}) : { course_id: course }),
       });
       if (group.slug) keepRound(group.slug, r, order);
@@ -162,7 +160,7 @@ function Form({ first, group, plan, start, back, send }) {
         </div>
         {games.length === 0 && <p className="ev-err">Pick a game.</p>}
         {sideNote(games) && <p className="ev-soft">{sideNote(games)}</p>}
-        {sidesOk && <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={sides} switching={switching} holes={n} maySwitch={!!start.may_switch} onPick={(s, t) => { setSides(s); setSwitching(!!t); }} games={games} />}
+        {sidesOk && <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={sides} onPick={setSides} games={games} />}
         {unpicked && sides.length > 0 && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
         {between && !open && <button type="button" className="gh-text" onClick={() => setOpen(true)}>{given.length ? `Strokes: ${strokesWords(given.map((p) => ({ name: p.name, strokes: strokes[p.name] ?? p.strokes })))}. Change them` : 'Nobody gets strokes. Add them'}</button>}
 
@@ -199,8 +197,8 @@ function Form({ first, group, plan, start, back, send }) {
         {wrong && <p className="ev-err" role="alert">{wrong}</p>}
       </main>
       <div className="ev-dock">
-        {between && <p className="ev-dock-sides" data-testid="dock-sides">{startWords(between, turns)}</p>}
-        {unpicked ? <button type="button" className="sc-btn out" onClick={toPick}>{pickWords(names.length, turns)}</button>
+        {between && <p className="ev-dock-sides" data-testid="dock-sides">{sidesText(between)}</p>}
+        {unpicked ? <button type="button" className="sc-btn out" onClick={toPick}>{pickWords(names.length)}</button>
           : <button type="button" className="sc-btn" disabled={!ready || busy} onClick={begin}>{busy ? 'Starting…' : names.length > 4 ? `Start with ${names.length}` : 'Start our round'}</button>}
       </div>
     </div>

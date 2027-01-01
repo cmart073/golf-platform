@@ -218,7 +218,7 @@ export function scoreRound(bundle, season) {
   // point for the winners, none for the losers, and it counts as a partner
   // record. Somebody the organizer took off isn't in the season.
   const sides = results.partners && (game === 'match_play' || game === 'nassau') ? results.partners : null;
-  if (sides && !sides.turns) return sidesRound(bundle, season, sides, scored, game, meta);
+  if (sides) return sidesRound(bundle, season, sides, scored, game, meta);
   const ranked = placePoints([...placed, ...values.filter(out).map(v => ({ ...v, pos: Math.max(2, placed.length + 1), no_place: true }))], season);
   const weight = toNum(event.season_weight, 1) > 0 ? toNum(event.season_weight, 1) : 1;
   const rule = normalizeSeason(season);
@@ -236,8 +236,7 @@ export function scoreRound(bundle, season) {
       players: entryPlayers(t, bundle.aliases),
     };
   });
-  // Partners who switched: four golfers, by how many of the three matches each won.
-  return roundInfo(event, game, sides ? { ...meta, unit: 'matches' } : meta, weight, entries);
+  return roundInfo(event, game, meta, weight, entries);
 }
 
 const roundInfo = (event, game, meta, weight, entries) => ({
