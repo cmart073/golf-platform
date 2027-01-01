@@ -2,6 +2,7 @@
 // the screen, so tests can load it.
 import { PUBLIC_PRESETS, GAME_GUIDE, guideKeyForGame } from '../../functions/_game_guide.js';
 import { parseRoster } from '../../functions/_setup_checks.js';
+import { sidesDenyBody } from '../../functions/_plan_limits.js';
 import { readList } from '../eventpage/helpers.js';
 
 export const nextSaturday = (now = new Date()) => {
@@ -21,10 +22,11 @@ const WORDS = {
   best_ball: ['Best ball', 'Pairs. Everyone plays their own, the best counts'],
   individual_stroke: ['Everyone for themselves', 'Regular stroke play'],
   stableford: ['Stableford', 'Points for each hole'],
+  friends_match: ['Match with friends', 'Each for themselves, or 2 v 2. Skins on the side'],
   custom: ['Something else', 'Pick the games yourself'],
 };
 export function kinds(plan) {
-  const all = PUBLIC_PRESETS.map((p) => ({ ...p, title: WORDS[p.id]?.[0] || p.label, note: WORDS[p.id]?.[1] || p.blurb }));
+  const all = PUBLIC_PRESETS.map((p) => ({ ...p, title: WORDS[p.id]?.[0] || p.label, note: (p.id === 'friends_match' && sidesDenyBody(plan, p.games) ? '' : WORDS[p.id]?.[1]) || p.blurb }));
   const ids = plan?.group ? FEW_GROUP : FEW;
   return { few: ids.map((id) => all.find((p) => p.id === id)), more: all.filter((p) => !ids.includes(p.id)) };
 }
@@ -124,7 +126,8 @@ export function freeSlug(name, taken) {
 // when an earlier press got through with other answers than these.
 const SAME = ['name', 'date', 'start_time', 'holes', 'course_id', 'team_size', 'start_type'];
 const differs = (e, body) => SAME.some((k) => e[k] !== undefined && String(e[k] ?? '') !== String(body[k] ?? ''));
-export async function makeEvent({ api, orgId, body, roster, tried }) {
+// sides (FAIR-79): who plays with whom, two lists of names, set once the golfers are in.
+export async function makeEvent({ api, orgId, body, roster, tried, sides = null }) {
   const lost = (e) => !e.fromServer;
   const unsure = () => Object.assign(new Error('no answer'), { unsure: true });
   const sent = JSON.stringify(body);
@@ -152,12 +155,21 @@ export async function makeEvent({ api, orgId, body, roster, tried }) {
   }
   if (!roster.length) return tried.event;
   const inAlready = async () => (await api.getEvent(tried.event.id)).teams.length > 0;
-  if (tried.teams) { try { if (await inAlready()) return tried.event; } catch (e) { throw lost(e) ? unsure() : e; } }
+  const together = async () => {
+    if (!sides) return tried.event;
+    try {
+      const { teams } = await api.getEvent(tried.event.id);
+      const ids = sides.map((s) => s.map((n) => teams.find((t) => t.team_name === n)?.id || ''));
+      await api.setEventSides(tried.event.id, ids);
+    } catch (e) { throw lost(e) ? unsure() : e; }
+    return tried.event;
+  };
+  if (tried.teams) { try { if (await inAlready()) return await together(); } catch (e) { throw !e.unsure && lost(e) ? unsure() : e; } }
   tried.teams = true;
   try { await api.importTeams(tried.event.id, roster); } catch (e) {
     if (!lost(e)) throw e;
     let ok; try { ok = await inAlready(); } catch { throw unsure(); }
     if (!ok) throw e;
   }
-  return tried.event;
+  return together();
 }

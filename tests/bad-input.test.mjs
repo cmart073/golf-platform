@@ -70,6 +70,7 @@ function cases({ ev, org, match, teams: [a, b], q }) {
     M('mulligan', { team_id: a, player_index: 0, hole_number: 1, delta: 1, op_id: 'op_for_tests_1' }, 200, () => { live(); noScores(); }),
     M('press', { team_id: a, game_type: 'nassau_overall', hole_number: 1, op_id: 'op_for_tests_2' }),
     M('stroke-order', { order: Array.from({ length: ev.holes }, (_, i) => ({ hole_number: i + 1, hcp_index: ev.holes - i })) }, 200, live, 'PUT'),
+    M('partners', { sides: null }, 200, live, 'PUT'),
     M('stakes', { values: { skins: 1 }, unit: '$' }, 200, live, 'PUT'),
     M('group-code', {}, 201),
     M('group', { players: [{ name: 'zz A', handicap: 1 }, { name: 'zz B' }], games: ['skins'], holes: 9, course: { name: 'zz', pars: [4, 4, 4, 4, 4, 4, 4, 4, 4] } }, 201, () => { live(); oneRound(); status('completed'); }),

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { api } from '../api';
-import { TALLY_GAMES, formatAmount, signedAmount, tallyText } from '../../functions/_settle.js';
+import { aloneWords } from '../lib/sides.js';
+import { tallyGames, formatAmount, signedAmount, tallyText } from '../../functions/_settle.js';
 
 // FL-21 points tally. The group's own record of who is up and who is down;
 // Fairways Live never holds, collects or moves money (FL-29), so there are no
 // pay links, handles or codes anywhere here.
 
-const GAME_NAMES = { skins: 'Skins', net_skins: 'Net skins', nassau: 'Nassau (each of front, back, overall)', wolf: 'Wolf' };
+const GAME_NAMES = { match_play: 'Match', skins: 'Skins', net_skins: 'Net skins', nassau: 'Nassau (each of front, back, overall)', wolf: 'Wolf' };
 
 export function TallyView({ tally, eventName = '', compact = false }) {
   const [copied, setCopied] = useState(false);
@@ -45,8 +46,9 @@ export function TallyView({ tally, eventName = '', compact = false }) {
   );
 }
 
-export function StakesPanel({ scorerToken, enabledGames, betConfig = {}, onSaved }) {
-  const games = TALLY_GAMES.filter((g) => enabledGames.includes(g));
+// sides (FAIR-79): the two sides of a match, from roundResults().results.partners.
+export function StakesPanel({ scorerToken, enabledGames, betConfig = {}, sides = null, onSaved }) {
+  const games = tallyGames(enabledGames, !!sides);
   const start = betConfig.values || {};
   const [values, setValues] = useState(() => Object.fromEntries(games.map((g) => [g, start[g] != null ? String(start[g]) : ''])));
   const [unit, setUnit] = useState(betConfig.unit || '');
@@ -82,6 +84,7 @@ export function StakesPanel({ scorerToken, enabledGames, betConfig = {}, onSaved
         <span>Unit (optional, like pts or $)</span>
         <input type="text" maxLength={3} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="points" />
       </label>
+      {sides && aloneWords(sides.sides.map((s) => s.names), values, unit.trim()) && <p className="pt-note">{aloneWords(sides.sides.map((s) => s.names), values, unit.trim())}</p>}
       <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
       {msg && <span className="pt-msg">{msg}</span>}
     </form>
