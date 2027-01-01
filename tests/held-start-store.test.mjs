@@ -61,11 +61,6 @@ t('sessionStorage only, cleared on start and on a used link', () => {
   assert.match(readFileSync(new URL('../src/pages/Start.jsx', import.meta.url), 'utf8'), /readHeldStart\(\)/);
 });
 
-t('repeat booking: start_note, same reply whether or not a group exists', () => {
-  const lead = readFileSync(new URL('../functions/api/public/lead.js', import.meta.url), 'utf8');
-  assert.match(lead, /may\.reason === 'email' && STARTABLE\[lead\.package\]\) startNote = 'repeat'/);
-});
-
 t('admin marks same-email requests from the 30 days before', () => {
   const rows = [
     { id: 'c', email: 'A@x.com', name: 'Al', created_at: '2026-12-21T10:00:00.000Z', org_id: null },

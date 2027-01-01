@@ -11,7 +11,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 import { clearHeldStart } from '../lib/heldStart';
-import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, sidesOf, sidesOffered, sidesWanted, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
+import { pressDone, pressKey } from '../lib/pressKey.js';
+import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, otherNames, otherSides, sameAgain, shapeOf, startBody, sidesOf, sidesOffered, sidesWanted, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
 import { keepDraft, readDraft } from '../lib/startDraft.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
@@ -138,15 +139,22 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     setSending(true);
     const offline = navigator.onLine === false;
     try {
-      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken, planId }));
+      const body = startBody(form, { isTrip, heldToken, planId });
+      // FL-102: a booking's link starts one group, whatever is changed on the
+      // form between two presses. FL-106: a Free round with something changed is
+      // another round.
+      const once = pressKey('start', heldToken ? `held ${heldToken}` : JSON.stringify(body)).key;
+      const { existing, ...r } = await api.startFreeRound({ ...body, once });
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
+      pressDone('start');
       clearHeldStart();
       saveFreeRound(r);
       keepDraft(null);
-      onReady(r);
+      onReady(!existing ? r : otherNames(body.players, r.players) ? { ...r, first_names: true } : otherSides(body, r) ? { ...r, first_sides: true } : r);
     } catch (ex) {
       // FL-77: a used or expired link is gone for good; stop showing it.
       if (ex?.status === 410) clearHeldStart();
+      if (ex?.status === 409 || ex?.status === 410) pressDone('start');
       setTrouble({ text: startTrouble(ex, { offline, held: !!heldToken }), gone: ex?.status === 410 });
       busy.current = false;
       setSending(false);

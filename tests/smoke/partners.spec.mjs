@@ -57,13 +57,16 @@ async function names(page, list) {
 // The start page as a group with a booked plan has it. Nothing is booked: the
 // test server takes only so many, and partners-screens.test.mjs starts a booked
 // round on the real route. What the page sends becomes a round here.
-async function booked(page, plan = 'foursome') {
-  const sent = [];
+// lost: the first answer never arrives. The same key then gets that same round.
+async function booked(page, plan = 'foursome', { lost = false } = {}) {
+  const sent = []; let made = null;
   await page.addInitScript((p) => { if (location.pathname === '/start') sessionStorage.setItem('fl-held-start', JSON.stringify({ token: 'zz'.repeat(16), plan: p, until: Date.now() + 3600000 })); }, plan);
   await page.route('**/api/public/start-round', async (r) => {
     const b = r.request().postDataJSON(); sent.push(b); const players = b.players.filter(Boolean);
+    if (made) { expect(b.once).toBe(sent[0].once); await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...made, existing: true }) }); return; }
     const g = await round({ plan, names: players, sides: b.sides || null, games: [b.game], holes: b.holes, strokes: Object.fromEntries(b.players.map((x, i) => [x, b.strokes?.[i] || 0])) });
-    await r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ok: true, group: 'zz booked', plan, held_until: new Date(Date.now() + 86400000).toISOString(), players, group_code: 'ZZTEST', scorer_url: g.card, leaderboard_url: g.board }) });
+    made = { ok: true, group: 'zz booked', plan, held_until: new Date(Date.now() + 86400000).toISOString(), players, group_code: 'ZZTEST', scorer_url: g.card, leaderboard_url: g.board, ...(b.sides ? { sides: b.sides } : {}) };
+    if (lost) await r.abort(); else await r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(made) });
   });
   return sent;
 }
@@ -105,6 +108,14 @@ test('PM2 a booked Foursome, 1 v 2: who plays alone, and what to agree first', a
   const c = await begin(page); expect(sidesOn(c)).toEqual([['Dave'], ['Mike', 'Tom']]);
   await expect(page.locator('.sc-side')).toHaveText(['Dave, alone', 'Mike & Tom']);
   await tapScores(page, 1, { Dave: 4, Mike: 5, Tom: 6 }); await expect(line(page)).toHaveText('Dave 1 up, 17 to play');
+});
+
+test('PM2b a booked start whose answer got lost: other partners picked since, and the page says which ones count', async ({ page }) => {
+  const sent = await booked(page, 'foursome', { lost: true }); await names(page, FOUR); await chip(page, 'Who plays whom?', '2 v 2'); await chip(page, 'Who plays together?', 'Mike & Tom v Dave & Joe');
+  await page.getByRole('button', { name: 'Start our round' }).click(); await expect(page.getByRole('alert')).toContainText('your round may be started already');
+  await chip(page, 'Who plays together?', 'Mike & Dave v Tom & Joe'); await page.getByRole('button', { name: 'Start our round' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'who plays together' })).toContainText('this round has what you picked then for who plays together. You can change that on the scorecard.'); expect(sent).toHaveLength(2);
+  await page.getByRole('link', { name: 'Open the scorecard' }).click(); await expect(page.locator('.sc-side')).toHaveText(['Mike & Tom', 'Dave & Joe']); await expect(page.getByRole('button', { name: 'Change sides' })).toBeVisible();
 });
 
 test('PM3 the group\'s page to the results: a Nassau with sides, a press for the side, the tally, and the same sides in a rematch', async ({ page }) => {

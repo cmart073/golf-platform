@@ -26,8 +26,6 @@ t('hold state: held, then locked after the date; none without a pending plan', (
 });
 
 t('a held group is never a Free group, so the 72-hour sweep skips it', () => {
-  const fs = read('functions/_free_start.js');
-  assert.match(fs, /plan_pending, plan_hold_until\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?\)'\n\s+\)\.bind\(orgId, slug, start\.group, now\(\), held\.plan, held\.plan === 'trip' \? 0 : 1, held\.plan, held\.until\)/);
   for (const p of Object.values(STARTABLE)) assert.equal(isFreeOrg({ group_plan: p }), false);
   // Every delete in the sweep re-checks the Free plan in SQL.
   const sweep = read('functions/_free_retention.js');

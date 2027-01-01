@@ -4,6 +4,7 @@
 import { planInfo, orgUsage, isOwner, loadPlanTerms } from '../../../../_plan_limits.js';
 import { seasonState } from '../../../../_pricing.js';
 import { GROUP_PLANS } from '../../../../_season.js';
+import { FREE_PLAN, keepSupported, keptUntilMs } from '../../../../_free_retention.js';
 import { replyWith } from '../../../../_shared.js';
 
 const { json } = replyWith({ 'Cache-Control': 'no-store' });
@@ -26,7 +27,13 @@ export async function onRequestGet(context) {
   const terms = await loadPlanTerms(db, orgId);
   const top = await db.prepare('SELECT COUNT(*) AS n FROM events WHERE org_id = ? AND parent_event_id IS NULL').bind(orgId).first();
 
+  // FL-115: rounds from before the group moved to Free, and until when they stay.
+  const moved = org.group_plan === FREE_PLAN && await keepSupported(db)
+    ? await db.prepare('SELECT o.free_since, COUNT(e.id) AS n FROM organizations o LEFT JOIN events e ON e.org_id = o.id AND e.parent_event_id IS NULL AND datetime(e.created_at) <= datetime(o.free_since) WHERE o.id = ?').bind(orgId).first() : null;
+  const keptMs = Number(moved?.n) ? keptUntilMs(moved.free_since) : null;
+
   return json({
+    free_kept: keptMs > Date.now() ? { rounds: Number(moved.n), until: new Date(keptMs).toISOString() } : null,
     org: { ...org, season_tracking: Number(org.season_tracking) === 1 },
     plan,
     plans: owner ? Object.values(GROUP_PLANS) : undefined,
