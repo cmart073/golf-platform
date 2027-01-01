@@ -2,8 +2,8 @@
 // functions, so tests can run them beside the server's own rules
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
-import { CONTACT_EMAIL } from './contact.js';
-import { canHaveSides, canSwitch, keepSides, mustPick, pickWords } from './sides.js';
+import { canHaveSides, keepSides, mustPick, pickWords } from './sides.js';
+import { samePairing } from '../../functions/_partners.js';
 import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
@@ -17,8 +17,7 @@ export const BLANK = {
   picked: null, pars: null,
   // FAIR-79. sides: who plays with whom, as two lists of name boxes (so a typo
   // put right changes nothing). each: { box: strokes }, used with sides.
-  // switching: the partners switch, and sides start together.
-  sides: null, switching: false, each: {},
+  sides: null, each: {},
 };
 
 // What picking a saved course (or null: not that one) changes. Nine holes
@@ -39,8 +38,8 @@ export function startTrouble(ex, { offline = false, held = false } = {}) {
   if (ex?.status) return 'Something went wrong on our side. Give it a minute and try again.';
   if (ex?.name !== 'TypeError') return ex?.message || 'Something went wrong. Please try again.';
   if (offline) return 'No signal, so nothing was sent. Try again when you have a bar.';
-  return held ? `The signal dropped before we heard back, so your round may be started already. Try again when you have a bar. If it says the link was used, write to ${CONTACT_EMAIL} and I\u2019ll send your scorecard.`
-    : 'The signal dropped before we heard back. Try again when you have a bar. If the first try did start a round, that spare one is deleted by itself.';
+  return held ? 'The signal dropped before we heard back, so your round may be started already. Press start again when you have a bar. You get that same round, not a second one.'
+    : 'The signal dropped before we heard back, so your round may be started already. Press start again when you have a bar. It won\u2019t be made twice.';
 }
 
 // A name the way the server reads it: no control characters, no < or >.
@@ -49,6 +48,13 @@ const plain = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').re
 
 // The boxes with a name in them, as [{ box, name }].
 export const named = (players) => players.map((v, box) => ({ box, name: plain(v) })).filter((p) => p.name);
+
+// FL-102: does the round that was there already have other names than the form?
+export const otherNames = (typed, saved) => named(typed).map((p) => normalizeName(p.name)).join('|') !== (saved || []).map(normalizeName).join('|');
+
+// FAIR-79: or other partners? Both as names, none for everyone for themselves.
+const pairs = (sides) => (sides ? sides.map((s) => s.map(normalizeName)) : null);
+export const otherSides = (sent, saved) => !samePairing(pairs(sent.sides), pairs(saved.sides));
 
 // How the round will be scored, from what's picked so far. More than four
 // scorecards (players, or teams) play stroke play.
@@ -98,7 +104,7 @@ export function checkStart(form, { cap = 4, planName = 'Free', planId = 'group_f
     err.strokes = 'Pick who gets the strokes.';
   }
   // FAIR-79: sides were asked for, so they say which before it starts.
-  if (sidesWanted(form, { isTrip, planId }) && mustPick(form.sides, sidesOf(form, { isTrip, planId }))) err.sides = `${pickWords(count, form.switching && canSwitch([shapeOf(form, { isTrip }).game], count))}.`;
+  if (sidesWanted(form, { isTrip, planId }) && mustPick(form.sides, sidesOf(form, { isTrip, planId }))) err.sides = `${pickWords(count)}.`;
   return err;
 }
 
@@ -117,7 +123,6 @@ export function startBody(form, { isTrip = false, heldToken = null, planId = 'gr
     ...(teams ? { team_size: teamSize } : {}),
     course: form.course, group: form.group, website: form.website,
     ...(form.picked ? { course_id: form.picked.id } : form.pars ? { pars: form.pars.slice(0, holes) } : {}),
-    ...(sides && form.switching && canSwitch([game], named(form.players).length) ? { switching: true } : {}),
     ...(sides ? { sides: sides.map((s) => s.map(nameIn)), strokes: form.players.map((_, i) => Number(form.each?.[i]) || 0) } : {}),
     // Blank boxes are skipped on the server, so send the place among the names.
     ...(strokes ? { strokes_count: strokes, strokes_to: named(form.players).findIndex((p) => String(p.box) === form.strokes_to) + 1 } : {}),

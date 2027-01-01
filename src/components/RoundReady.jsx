@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import UpgradeRequest from './UpgradeRequest.jsx';
 import { orgSlugFromLinks } from '../lib/freeRound';
+import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import '../styles/season.css';
 
@@ -70,6 +71,12 @@ export default function RoundReady({ round, onAnother = null }) {
         <h1 ref={head} tabIndex={-1}>You’re on the tee</h1>
         <p className="s-sub">{whoLine(round)}. Your round is live.</p>
       </div>
+      {round.first_sides && <p className="s-msg" role="status">Your first try had gone through, so this round has what you picked then for who plays together. You can change that on the scorecard.</p>}
+      {round.first_names && (
+        <p className="s-msg" role="status">Your first try had gone through, so this round has the names you typed then.{' '}
+          {round.plan === 'trip' ? <>Want others? Write to <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.</>
+            : <>Want others? <a href={round.scorer_url.replace('/match/', '/group/')}>Start a new one from your group’s page</a>.</>}</p>
+      )}
       <a className="s-b" href={round.scorer_url}>Open the scorecard</a>
       <ShareBoard path={round.leaderboard_url} />
       {round.group_code && (

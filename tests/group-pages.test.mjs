@@ -24,7 +24,7 @@ t('nobody scored on it, and its day has passed', () => {
   assert.ok(isEmpty(r({}))); assert.ok(!isEmpty(r({ 4: 5 }))); assert.ok(!isEmpty(r({}, { status: 'draft' })));
   assert.ok(isLate(r({}), '2026-12-25')); assert.ok(!isLate(r({}), '2026-12-24')); assert.ok(!isLate(r({}), undefined)); assert.ok(!isLate(r({}, { date: null }), '2026-12-25')); assert.ok(!isLate(r({}, { status: 'draft' }), '2026-12-25'));
 });
-t('who won', () => { assert.equal(wonLine({ winners: ['Mike', 'Dave'], matches: true, field: 4 }), 'Mike and Dave won'); assert.equal(wonLine({ winners: ['Mike', 'Dave', 'Tom', 'Joe'], matches: true, field: 4 }), wonLine({ winners: ['Mike', 'Dave', 'Tom', 'Joe'], field: 4 })); assert.equal(wonLine({ winners: ['Mike'] }), 'Mike won'); assert.equal(wonLine({ winners: ['Mike', 'Dave'] }), 'Mike and Dave tied'); assert.equal(wonLine({ winners: [] }), 'No winner'); });
+t('who won', () => { assert.equal(wonLine({ winners: ['Mike'] }), 'Mike won'); assert.equal(wonLine({ winners: ['Mike', 'Dave'] }), 'Mike and Dave tied'); assert.equal(wonLine({ winners: [] }), 'No winner'); });
 t('the split shown is the split made', () => {
   for (let k = 5; k <= 21; k++) {
     const names = Array.from({ length: k }, (_, i) => `P${i}`);

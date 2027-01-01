@@ -36,6 +36,7 @@ function httpError(message, status, data = null) {
   e.status = status;
   // FL-19: a Free round cleared after 72 hours answers 410 { expired: true }.
   e.expired = !!(data && data.expired);
+  if (data && data.free_check) e.freeCheck = data.free_check; // FL-115: what goes when a group moves to Free
   // FL-56: a plan limit says which plan to book, or that a season can renew.
   if (data && data.plan_limit) {
     e.planLimit = true;
@@ -244,8 +245,8 @@ export const api = {
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
   matchRound: (scorerToken, action, extra = {}) => scoreRequest(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }).then((r) => r.data),
   // FL-21: points tally values (paid groups)
-  saveMatchSides: (scorerToken, sides, switching = false) => request(`/api/score/match/${scorerToken}/partners`, { method: 'PUT', body: JSON.stringify({ sides, switching }) }),
-  setEventSides: (eventId, sides, switching = false) => request(`${AREA_API}/events/${eventId}/partners`, { method: 'PUT', body: JSON.stringify({ sides, switching }) }),
+  saveMatchSides: (scorerToken, sides) => request(`/api/score/match/${scorerToken}/partners`, { method: 'PUT', body: JSON.stringify({ sides }) }),
+  setEventSides: (eventId, sides) => request(`${AREA_API}/events/${eventId}/partners`, { method: 'PUT', body: JSON.stringify({ sides }) }),
   saveStrokeOrder: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stroke-order`, { method: 'PUT', body: JSON.stringify(body) }),
   getMatchStakes: (scorerToken) => request(`/api/score/match/${scorerToken}/stakes`),
   saveMatchStakes: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stakes`, { method: 'PUT', body: JSON.stringify(body) }),
