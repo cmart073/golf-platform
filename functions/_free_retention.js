@@ -51,7 +51,7 @@ export const HOLD_WINDOW_DAYS = 30;
 export const KEEP_DAYS = 30;
 const DAY_MS = 86400 * 1000;
 
-export const EXPIRED_MESSAGE = 'This Free round was cleared 72 hours after the last score. Start a new one free on fairwayslive.com.';
+export const EXPIRED_MESSAGE = 'This Free round was cleared. Start a new one free on fairwayslive.com.';
 
 const FREE_ORGS = `SELECT id FROM organizations WHERE group_plan = '${FREE_PLAN}'`;
 

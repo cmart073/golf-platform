@@ -12,6 +12,7 @@
 
 import { newId, newToken, now } from './_shared.js';
 import { defaultSeason, normalizeName, GROUP_PLANS } from './_season.js';
+import { shortName } from './_names.js';
 import { setSkinsCarryover } from './_game_scoring.js';
 import { setSides, sidesFromNames } from './_partners.js';
 
@@ -25,8 +26,11 @@ export const FREE_GAMES = ['match_play', 'stroke_play'];
 export const FREE_MAX_PLAYERS = GROUP_PLANS.group_free.players;
 export const MAX_STROKES = 36;
 
-// "Mike & Dave", "Mike, Dave & Tom".
-export function defaultGroupName(players) {
+// "Mike & Dave", "Mike, Dave & Tom". FL-114: it's a name we make up and show
+// on public pages, so a last name goes in as its first letter ("Mike J.").
+export function defaultGroupName(full) {
+  const players = full.map(shortName);
+  if (players.length > 4) return `${players[0]}\u2019s group`;
   if (players.length <= 2) return players.join(' & ');
   return `${players.slice(0, -1).join(', ')} & ${players[players.length - 1]}`;
 }
@@ -147,7 +151,7 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
     skinsCarryover,
     teamSize,
     entries,
-    group: cleanText(body.group, 60) || cleanText(players.length > 4 ? `${players[0]}\u2019s group` : defaultGroupName(players), 60),
+    group: cleanText(body.group, 60) || cleanText(defaultGroupName(players), 60),
     course: cleanText(body.course, 80) || 'Our course',
     courseTyped: !!cleanText(body.course, 80),
   };

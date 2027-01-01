@@ -13,7 +13,7 @@ import { FOUNDING, foundingOpen } from '../../functions/_pricing.js';
 const FAQ = [
   { q: 'Bad signal?', a: 'Scores wait on the phone and send when it comes back.' },
   { q: 'Do my buddies need an app?', a: 'No. They tap a link. Nobody signs up.' },
-  { q: 'What\u2019s the catch with Free?', a: 'Up to four players, and the round is deleted 72 hours after the last score.' },
+  { q: 'What\u2019s the catch with Free?', a: 'Up to four players, and the round is deleted 72 hours after the last score, or after the start if nobody scores.' },
   { q: 'Does it handle money?', a: 'Never. It keeps scores and points.' },
 ];
 

@@ -169,6 +169,7 @@ async function freeRound(page, names) {
 }
 test('B6 every Free screen says what happens to a round nobody scored on, and Free is up to four', async ({ page }) => {
   await page.goto('/start'); await expect(main(page)).toContainText('72 hours after you start it if nobody scores');
+  await page.goto('/login'); await expect(main(page)).toContainText('72 hours after the last score, or after the start if nobody scores');
   await page.goto('/privacy'); await expect(main(page)).toContainText('the player names (up to four)'); await expect(main(page)).toContainText('A Free round with no scores is deleted 72 hours after it was started.'); await expect(main(page)).not.toContainText(/two player/i);
   await freeRound(page, ['zz Mike', 'zz Dave']); await expect(main(page)).toContainText(/72 hours after the last score, or 72 hours after the start if nobody scores/); await expect(main(page)).toContainText('Keep our rounds');
   const c = await openCard(page); expect(Math.round((Date.parse(c.free_expires_at) - Date.now()) / 3600000)).toBe(72);

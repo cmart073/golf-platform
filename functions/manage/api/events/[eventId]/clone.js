@@ -17,6 +17,7 @@ import { newId, newToken, json, err, now, cleanSlug } from '../../../../_shared.
 import { eventPlan, isOwner, countPlayers, featureDenyBody, playersDenyBody, checkEventLimit, checkFormat, checkPrivateGames, eventFormat, largestTeam, cloneStartingHole } from '../../../../_plan_limits.js';
 import { copyEventLeague } from '../../../../_leagues.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
+import { openCourse } from '../../../../_courses.js';
 
 export async function onRequestPost(context) {
   try {
@@ -69,7 +70,7 @@ export async function onRequestPost(context) {
     if (!v.ok) return err(v.error);
 
     // Verify the target course exists and has enough holes defined.
-    const course = await db.prepare('SELECT id FROM courses WHERE id = ?').bind(targetCourseId).first();
+    const course = await openCourse(db, sourceEvent.org_id, targetCourseId);
     if (!course) return err('course not found');
     const { results: courseHoles } = await db.prepare(
       'SELECT hole_number, par, hcp_index FROM course_holes WHERE course_id = ? AND hole_number <= ? ORDER BY hole_number',
