@@ -287,7 +287,7 @@ test('T16: best ball with a team link: one player typed in, no team score yet: t
 });
 
 // ── 742d3f4: the next round on a course from another organizer's shared list ──
-const courseOf = async (o, name, holes = 9, par = 4) => { const c = await must('POST', `/owner/api/orgs/${o.id}/courses`, { body: { name, holes, pars: Array(holes).fill(par), force_new: true } }); return { id: c.id || c.course?.id, name }; };
+const courseOf = async (o, name, holes = 9, par = 4) => { const c = await must('POST', `/owner/api/orgs/${o.id}/courses`, { body: { name, holes, pars: Object.fromEntries(Array.from({ length: holes }, (_, i) => [i + 1, par])), force_new: true } }); return { id: c.id || c.course?.id, name }; };
 const coursePick = (p, name) => p.getByRole('group', { name: 'Course' }).getByRole('button', { name: new RegExp(`^${name}( ✓)?$`) });
 // A group whose newest round was set up on a course of another organization.
 async function onShared(page, { before = [], holes = 9, par = 5 } = {}) {
