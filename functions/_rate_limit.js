@@ -43,6 +43,24 @@ export async function hit(db, key, limit, windowSec) {
   }
 }
 
+// FL-106: a limit of one that remembers who took it, so the same booking asking
+// again (its answer got lost) still has it. who: text only that one has.
+export async function hitOnce(db, key, who, windowSec) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const windowStart = nowSec - (nowSec % windowSec);
+  try {
+    const mine = 1e6 + parseInt((await fingerprint(who)).slice(0, 12), 16); // far from any count hit() keeps
+    const row = await db.prepare(
+      `INSERT INTO rate_limits (k, n, expires_at) VALUES (?, ?, ?)
+       ON CONFLICT(k) DO UPDATE SET n = n RETURNING n`
+    ).bind(`${await fingerprint(key)}|${windowStart}`, mine, windowStart + windowSec).first();
+    return { allowed: Number(row?.n) === mine };
+  } catch (e) {
+    console.error('[rate-limit]', e?.message || e);
+    return { allowed: true };
+  }
+}
+
 // Same-site check for public form posts. Browsers always send Origin on a
 // POST; a post from another site's page is refused. Scripts that send no
 // Origin are still let through (and still rate limited).
