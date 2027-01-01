@@ -121,6 +121,16 @@ What stays behind is harmless: hole handicaps a group copied in and an event who
 
 Rounds started with only side games have no stroke play in their list. The older version shows them too, ranked by strokes.
 
+### Made once: a booked group's start (FL-102): release and undo
+No database change, no new setting, no cost. `functions/_once.js` says how it works: what a press makes gets an id that follows from a long random key the phone made, so the database refuses a second one. A page from before sends no key and works as it did.
+
+- A group's first code follows from that key too. Only its hash is stored, as before.
+- A group is made with its round in one step now (`createFreeGroup`), so a fault halfway leaves nothing behind and the one-time link still works.
+
+Check: book a made-up Foursome, start it, and the code opens it at `/login`.
+
+**Undo:** `git revert` the commit. Nothing is left over: the old server ignores the key.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|

@@ -2,7 +2,6 @@
 // functions, so tests can run them beside the server's own rules
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
-import { CONTACT_EMAIL } from './contact.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 export const MAX_STROKES = 36;
@@ -33,7 +32,7 @@ export function startTrouble(ex, { offline = false, held = false } = {}) {
   if (ex?.status) return 'Something went wrong on our side. Give it a minute and try again.';
   if (ex?.name !== 'TypeError') return ex?.message || 'Something went wrong. Please try again.';
   if (offline) return 'No signal, so nothing was sent. Try again when you have a bar.';
-  return held ? `The signal dropped before we heard back, so your round may be started already. Try again when you have a bar. If it says the link was used, write to ${CONTACT_EMAIL} and I\u2019ll send your scorecard.`
+  return held ? 'The signal dropped before we heard back, so your round may be started already. Press start again when you have a bar. You get that same round, not a second one.'
     : 'The signal dropped before we heard back. Try again when you have a bar. If the first try did start a round, that spare one is deleted by itself.';
 }
 
@@ -43,6 +42,9 @@ const plain = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').re
 
 // The boxes with a name in them, as [{ box, name }].
 export const named = (players) => players.map((v, box) => ({ box, name: plain(v) })).filter((p) => p.name);
+
+// FL-102: does the round that was there already have other names than the form?
+export const otherNames = (typed, saved) => named(typed).map((p) => normalizeName(p.name)).join('|') !== (saved || []).map(normalizeName).join('|');
 
 // How the round will be scored, from what's picked so far. More than four
 // scorecards (players, or teams) play stroke play.
