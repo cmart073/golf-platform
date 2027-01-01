@@ -5,7 +5,7 @@
 import { test as base, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { RUN, HOLES, checkServer, seedOrg, must, setStatus, trackEvent, cleanup } from './helpers.mjs';
-import { Phone } from './weak-signal.mjs';
+import { Phone, CARDS } from './weak-signal.mjs';
 
 const LIVE = fileURLToPath(new URL('./live-8172f94', import.meta.url));
 // true: write failures to the log, stay green. For a first look only.
@@ -41,6 +41,7 @@ async function seedCard(kind, { games = ['stroke_play'], plan = false, holes = 9
   const token = kind === 'group' ? ev.scorer_token : teams[0].access_token;
   return { kind, token, path: kind === 'group' ? `/match/${token}` : `/score/${token}`, eventId: ev.id, teamIds: teams.map((t) => t.id), players };
 }
+const CARDS_server = (g, h, who = 0) => CARDS[g.kind].server(g, h, who);
 const context = (g) => must('GET', `/api/score/${g.kind === 'group' ? 'match/' : ''}${g.token}/context`);
 async function already(g, h, v) {
   if (g.kind === 'team') return must('POST', `/api/score/${g.token}/hole`, { body: { hole_number: h, strokes: v } });
@@ -581,4 +582,51 @@ test.describe('one card only, second round', () => {
     for (let i = 1; i < 4; i++) { await p.pad(i).locator('[data-score="4"]').click(); } await p.settle(); expect(await everything(g)).toEqual({ 1: [9, 4, 4, 4] });
     await sleep(1500); await p.pick(3); await p.pad(0).locator('[data-score="4"]').focus(); await p.page.keyboard.press('Enter'); await p.pad(1).locator('[data-score="5"]').focus(); await p.page.keyboard.press('Space'); await p.settle(); expect((await everything(g))[3]).toEqual([4, 5, null, null]);
   });
+});
+
+// ── W. b606096: a score in the same moment as the round closes ──
+const callIt = async (path, body, headers = {}) => { const { SMOKE_BASE } = await import('./base.mjs'); const r = await fetch(SMOKE_BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json().catch(() => null) }; };
+const reopen = (g) => setStatus(g.eventId, 'live');
+const tapId = () => `w${Math.random().toString(36).slice(2, 14).padEnd(12, '0')}`;
+function send(g, h, v, { who = 0, tap = tapId(), at = Date.now(), undo } = {}) {
+  const more = undo ? { typed_at: -at, undo: [undo] } : { typed_at: at, tap }; const val = undo ? null : v;
+  if (g.kind === 'team') return callIt(`/api/score/${g.token}/hole`, { hole_number: h, strokes: val, ...more });
+  if (g.kind === 'bestball') { const l = (x) => g.players.map((_, i) => (i === who ? x : null)); return callIt(`/api/score/${g.token}/players-hole`, { hole_number: h, strokes: l(val), typed_at: l(more.typed_at), ...(undo ? { undo: l([undo]) } : { tap: l(tap) }) }); }
+  return callIt(`/api/score/match/${g.token}/hole`, { hole_number: h, scores: [{ team_id: g.teamIds[who], strokes: val, ...more }] });
+}
+const closeBy = { organizer: (g) => setStatus(g.eventId, 'completed').then(() => 200), finish: (g) => callIt(`/api/score/match/${g.token}/round`, { action: 'finish' }, { 'CF-Connecting-IP': `10.93.${n % 250}.${Math.floor(Math.random() * 250)}` }).then((r) => r.status) };
+const body = (p) => p.page.locator('body').innerText().then((t) => t.replace(/\s+/g, ' '));
+for (const kind of ALL) test.describe(`${kind} closing`, () => {
+  for (const by of kind === 'group' ? ['organizer', 'finish'] : ['organizer']) test(`W1.${by} ${kind}: a tap is in the air while somebody ends the round: the player is told, it stays on the phone, and goes in when opened again`, async ({ phones }) => {
+    const g = await seedCard(kind, { plan: kind === 'group' }); await already(g, 1, 4); const p = await phones(g); await p.open(); await p.pick(2); const held = p.air.rule(p.sends(2), 'hold'); await p.tap(2, 5, 0); await held.arrived(); expect(await closeBy[by](g)).toBe(200); held.release(); await sleep(3500);
+    expect(await p.server(2)).toBe(null); const t = await body(p); note(`screen: ${t.slice(0, 260)}`); note(`hole 2 shows ${await p.shown(2).catch(() => '?')}; waiting ${JSON.stringify(await p.waiting())}`); expect(t).toMatch(/1 didn't go in/); const bar = p.page.locator('.sync-pill').first(); await bar.click(); await expect(p.page.locator('.sync-sheet')).toBeVisible({ timeout: 20000 }); note(`red bar: ${(await p.page.locator('.sync-sheet').innerText()).replace(/\s+/g, ' ')}`); expect(await p.page.locator('.sync-sheet').innerText()).toMatch(/ole 2/);
+    await p.page.reload(); await sleep(2500); expect(await body(p), 'still says so after a reload').toMatch(/1 didn't go in/); await reopen(g); await p.page.reload(); await sleep(1500); await p.settle(); expect(await p.server(2)).toBe(5); expect(await p.server(1)).toBe(4);
+  });
+  test(`W2 ${kind}: five holes with a fix and an Undo typed without signal, the round ended meanwhile: all kept, none changed, all right when opened again`, async ({ phones }) => {
+    const g = await seedCard(kind, { plan: kind === 'group' }); await already(g, 1, 4); const p = await phones(g); await p.openSeenBefore(); await p.noSignal(); for (const [h, v] of [[2, 5], [3, 6], [4, 3], [5, 4], [1, 7]]) await p.save(h, v); await p.save(3, 5); await p.save(4, 6); await p.undo(); await sleep(300); await closeBy.organizer(g); await p.signalBack(); await sleep(5000);
+    expect(await p.server(1)).toBe(4); for (const h of [2, 3, 4, 5]) expect(await p.server(h)).toBe(null); note(`${await p.says()}; waiting ${JSON.stringify(await p.waiting()).slice(0, 200)}`); expect(await body(p)).toMatch(/5 didn't go in/); await reopen(g); await p.page.reload(); await sleep(1500); await p.settle(); expect([await p.server(1), await p.server(2), await p.server(3), await p.server(4), await p.server(5)]).toEqual([7, 5, 5, 3, 4]);
+  });
+  test(`W3 ${kind}: an Undo is in the air while the round is ended: the number stands, the player is told, it goes when opened again`, async ({ phones }) => {
+    const g = await seedCard(kind, { plan: kind === 'group' }); await already(g, 1, 4); const p = await phones(g); await p.open(); await p.save(1, 6); const held = p.air.rule(p.sends(1), 'hold'); await p.undo(); await held.arrived(); await closeBy.organizer(g); held.release(); await sleep(3500); expect(await p.server(1)).toBe(6); note(`shows ${await p.shown(1).catch(() => '?')}; ${await p.says()}`); expect(await body(p)).toMatch(/1 didn't go in/); await reopen(g); await p.page.reload(); await sleep(1500); await p.settle(); expect(await p.server(1)).toBe(4);
+  });
+  for (const by of kind === 'group' ? ['organizer', 'finish'] : ['organizer']) test(`W4.${by} ${kind}: taps and Undos sent in the same few milliseconds as the end, 48 rounds: what was answered is what is there`, async ({ phones }) => { // eslint-disable-line no-unused-vars
+    test.setTimeout(240000); const seen = {}; const bad = [];
+    const g = await seedCard(kind, { plan: kind === 'group', players: ['Ann', 'Bob'], balls: 1 });
+    for (let k = 0; k < 48; k++) {
+      const h = 1 + (k % 9); const undoing = k % 3 === 2; const v = 3 + (k % 5); const tap = tapId(); const before = await CARDS_server(g, h); if (by === 'finish' && !(await CARDS_server(g, 9))) await send(g, 9, 4); let first = null; if (undoing) { first = await send(g, h, v === before ? v + 1 : v, { tap }); expect(first.status).toBe(200); } const mid = await CARDS_server(g, h);
+      const gap = [0, 1, 3, 5, 8, 12][k % 6]; const lead = k % 2; const shot = async () => { if (lead) await sleep(gap); return undoing ? send(g, h, null, { undo: tap }) : send(g, h, v === before ? v + 1 : v, { tap }); }; const end = async () => { if (!lead) await sleep(gap); return closeBy[by](g); };
+      const [r, c] = await Promise.all([shot(), end()]); const is = await CARDS_server(g, h); const want = r.status === 200 ? (undoing ? before : (v === before ? v + 1 : v)) : mid; const key = `${undoing ? 'undo' : 'tap'} ${r.status}`; seen[key] = (seen[key] || 0) + 1; if (is !== want || ![200, 403].includes(r.status) || c !== 200) bad.push(`${k}: ${key} end ${c} h${h} before ${before} mid ${mid} sent ${v} is ${is} want ${want} ${JSON.stringify(r.data).slice(0, 120)}`);
+      if (kind === 'bestball') { const c2 = await context(g); const low = Math.min(...[0, 1].map((i) => c2.player_scores[h]?.[i] ?? 99)); const team = c2.scores[h]?.strokes ?? 99; if (low !== team) bad.push(`${k}: team score ${team}, lowest player ${low}`); }
+      await reopen(g); if (r.status === 403) { const again = undoing ? await send(g, h, null, { undo: tap }) : await send(g, h, v === before ? v + 1 : v, { tap }); const now = await CARDS_server(g, h); if (again.status !== 200 || now !== (undoing ? before : (v === before ? v + 1 : v))) bad.push(`${k}: sent again ${again.status}, is ${now}`); }
+    }
+    note(JSON.stringify(seen)); expect(bad).toEqual([]);
+  });
+  test(`W5 ${kind}: two phones and 54 taps at once, then once more with the end in the middle: every yes is there, every no is not`, async ({ phones }) => { // eslint-disable-line no-unused-vars
+    test.setTimeout(120000); const g = await seedCard(kind, { plan: kind === 'group', players: kind === 'team' ? ['Ann', 'Bob'] : FOUR }); const whos = kind === 'team' ? [0] : [0, 1, 2, 3]; const round = async (v0, ending) => { const jobs = []; for (let h = 1; h <= 9; h++) for (const who of whos) jobs.push({ h, who, v: v0 + ((h + who) % 4) }); const rs = []; const lanes = [jobs.filter((_, i) => i % 2), jobs.filter((_, i) => !(i % 2))].map(async (l) => { await Promise.all(l.map(async (j, i) => { await sleep(i * 6); rs.push({ ...j, r: (await send(g, j.h, j.v, { who: j.who })).status }); })); }); if (ending) { await sleep(55); await closeBy.organizer(g); } await Promise.all(lanes); return rs; };
+    const one = await round(3, false); expect(one.every((x) => x.r === 200)).toBe(true); for (const x of one) expect(await CARDS_server(g, x.h, x.who), `hole ${x.h}`).toBe(x.v); const two = await round(7, true); const wrong = []; for (const x of two) { const is = await CARDS_server(g, x.h, x.who); const want = x.r === 200 ? x.v : one.find((o) => o.h === x.h && o.who === x.who).v; if (is !== want) wrong.push({ ...x, is }); } note(`yes ${two.filter((x) => x.r === 200).length}, no ${two.filter((x) => x.r === 403).length}, other ${two.filter((x) => ![200, 403].includes(x.r)).map((x) => x.r)}`); expect(wrong).toEqual([]);
+  });
+});
+test('W6 group: one phone presses Finish while the other is tapping: what both see, and that nothing typed disappears', async ({ phones }) => {
+  const g = await seedCard('group', { plan: true, games: ['stroke_play'] }); for (let h = 1; h <= 8; h++) await already(g, h, 4); const a = await phones(g); const b = await phones(g); await a.open(); await b.open(); await b.pick(9); await a.pick(9); await a.tapHere(4, 0); await sleep(900); const held = b.air.rule(b.sends(9), 'hold'); await b.tapHere(5, 1); await held.arrived(); await a.page.getByRole('button', { name: 'Finish', exact: true }).click(); await expect(a.page.getByText('scores are final')).toBeVisible({ timeout: 20000 }); held.release(); await sleep(3500);
+  note(`the one who finished: ${(await body(a)).slice(0, 200)}`); note(`the other: ${(await body(b)).slice(0, 260)}`); expect(await a.server(9, 1)).toBe(null); expect(await body(b)).toMatch(/1 didn't go in/); await reopen(g); await b.page.reload(); await sleep(1500); await b.settle(); expect(await b.server(9, 1)).toBe(5); expect(await b.server(9, 0)).toBe(4);
 });

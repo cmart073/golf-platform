@@ -8,7 +8,7 @@ import { startRelay } from './weak-signal.mjs';
 // true: write failures to the log, stay green. For a first look only.
 const LOOKING = false;
 // [case, complaint, what]. Take a line out when its fix lands, never add one.
-const FOUND = [[/^T16$/, /toBe/, 'best ball with one scorer: a round with only part of a team score on a hole can be taken off']];
+const FOUND = [];
 const foundFor = (title) => FOUND.find((f) => f[0].test(title.split(':')[0]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const note = (s) => console.log(`    RESULT ${test.info().title.split(':')[0]}: ${s}`);
@@ -234,8 +234,8 @@ test('T3: taking off, asked straight from the server: never with a score, from w
   const trip = await group('trip', [{ players: FOUR }]); const r6 = await act(trip.last.scorer_token, 'take_off'); seen.push(`trip ${r6.status}`); expect(r6.status).toBe(403); expect((await act('0'.repeat(64), 'take_off')).status).toBe(404); expect(await st(e)).toBe('live'); note(seen.join('; '));
 });
 test('T4: a score sent in the same moment as the take off: never a round that is off with a score on it', async ({ page: _ }) => {
-  test.setTimeout(240000); const seen = {}; for (let k = 0; k < 4; k++) { const g = await group('league', Array.from({ length: 6 }, () => ({ players: ['Mike', 'Dave'] }))); for (const [i, r] of g.rounds.entries()) { const t = r.scorer_token; const go = [() => act(t, 'take_off'), () => putScore(t, [r.teams[0]])]; const [x, y] = i % 2 ? await Promise.all(go.map((f) => f())) : (await Promise.all([...go].reverse().map((f) => f()))).reverse(); const c = await context(t); const has = Object.keys(c.teams.find((p) => p.id === r.teams[0].id).scores || {}).length; const key = `${c.event.status}${has ? '+score' : ''} (off ${x.status}, score ${y.status})`; seen[key] = (seen[key] || 0) + 1; } } note(JSON.stringify(seen)); // A score in the same few milliseconds can end up on a round that is off (found on 4506b01, by chance): it must be kept, and nothing may go wrong for the rest.
-  expect(Object.keys(seen).filter((k) => !/^(live\+score \(off 409, score 200\)|completed \(off 200, score 403\)|completed\+score \(off 200, score 200\))$/.test(k))).toEqual([]);
+  test.setTimeout(240000); const seen = {}; for (let k = 0; k < 10; k++) { const g = await group('league', Array.from({ length: 6 }, () => ({ players: ['Mike', 'Dave'] }))); for (const [i, r] of g.rounds.entries()) { const t = r.scorer_token; const go = [() => act(t, 'take_off'), () => putScore(t, [r.teams[0]])]; const [x, y] = i % 2 ? await Promise.all(go.map((f) => f())) : (await Promise.all([...go].reverse().map((f) => f()))).reverse(); const c = await context(t); const has = Object.keys(c.teams.find((p) => p.id === r.teams[0].id).scores || {}).length; const key = `${c.event.status}${has ? '+score' : ''} (off ${x.status}, score ${y.status})`; seen[key] = (seen[key] || 0) + 1; } } note(JSON.stringify(seen)); // A score in the same few milliseconds can end up on a round that is off (found on 4506b01, by chance): it must be kept, and nothing may go wrong for the rest.
+  expect(Object.keys(seen).filter((k) => !/^(live\+score \(off 409, score 200\)|completed \(off 200, score 403\))$/.test(k))).toEqual([]);
 });
 test('T5: another phone with no signal has scores on it, this one takes the round off: what that phone says, and what becomes of them', async ({ browser }) => {
   const air = await startRelay(); const phone = async () => { const c = await browser.newContext({ baseURL: air.url, viewport: { width: 412, height: 839 }, hasTouch: true }); const p = await c.newPage(); p.setDefaultTimeout(15000); p.on('dialog', (d) => d.accept()); return [c, p]; }; const [ca, a] = await phone(); const [cb, b] = await phone(); const g = await group('crew', [DONE, { players: FOUR }]); const t = g.last.scorer_token;
