@@ -389,7 +389,7 @@ export default function Leaderboard() {
             </div>
           )}
 
-          <EventRules enabledGames={event.enabled_games} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} sides={!!game_results?.partners} title="How to play" />
+          <EventRules enabledGames={event.enabled_games} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} sides={game_results?.partners?.turns ? 'switch' : !!game_results?.partners} title="How to play" />
         </>
       )}
 

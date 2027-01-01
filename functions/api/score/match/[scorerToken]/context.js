@@ -263,6 +263,7 @@ export async function onRequestGet(context) {
     bet_config: betConfig,
     settle_allowed: settleOn,
     sides_ok: !sidesDenyBody(plan, enabledGames), // FAIR-79: this plan has sides for these games
+    switch_ok: !sidesDenyBody(plan, enabledGames, true), // and partners who switch
     tally,
     jm_show_mulligans: event.jm_show_mulligans == null ? true : event.jm_show_mulligans !== 0,
     day_of: dayOf(event, { course: courseName, people: teams.map((t) => t.team_name) }),
