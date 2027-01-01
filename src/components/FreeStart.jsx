@@ -17,9 +17,8 @@ import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
 import CourseBox from './CourseBox.jsx';
 import { Err, Pick } from './FormBits.jsx';
-import { ALONE_LINE, canHaveSides, NAMES_CHANGED, sideChoices, SKINS_LINE, STROKES_LINE, switchLabel, switchNote, turnLines } from '../lib/sides.js';
+import { ALONE_LINE, canHaveSides, NAMES_CHANGED, sideChoices, SKINS_LINE, STROKES_LINE } from '../lib/sides.js';
 import { samePairing } from '../../functions/_partners.js';
-import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
 const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
 const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
@@ -107,8 +106,6 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
   // before come along into that golfer's box.
   const sidesOk = canHaveSides([shape.game], shape.count);
   const sides = sidesOf(form, { isTrip });
-  const maySwitch = !sidesDenyBody(heldToken ? heldPlan : 'group_free', [shape.game], true);
-  const turns = !!sides && form.switching && maySwitch && shape.count === 4;
   const splits = sidesOk ? sideChoices(names.map((p) => String(p.box)), (b) => names.find((p) => String(p.box) === b).name) : [];
   const pickSides = (next) => put({ sides: next, ...(next && !sides && strokes && form.strokes_to !== '' ? { each: { ...form.each, [form.strokes_to]: String(strokes) } } : {}) }, 'strokes');
 
@@ -172,15 +169,14 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
       {shape.teams ? <p className="s-fine">A scramble, one score per team. Teams go in the order you typed the names. You can rename them once you sign in as the organizer.</p>
         : shape.matchOk ? <Pick legend="Game" name="game" value={form.game} onChange={(v) => put({ game: v })} options={[['match_play', 'Match play'], ['stroke_play', 'Stroke play']]} />
         : <p className="s-fine">More than four players play stroke play.</p>}
-      {sidesOk && <Pick legend="Who plays whom?" name="between" value={turns ? 'switch' : sides ? 'sides' : 'each'} onChange={(v) => { pickSides(v === 'each' ? null : sides || splits[0].sides); put({ switching: v === 'switch' }); }}
-        options={[['each', 'Everyone for themselves'], ['sides', shape.count === 3 ? '1 v 2' : '2 v 2'], ...(shape.count === 4 && maySwitch ? [['switch', switchLabel(holes)]] : [])]} />}
+      {sidesOk && <Pick legend="Who plays whom?" name="between" value={sides ? 'sides' : 'each'} onChange={(v) => pickSides(v === 'each' ? null : splits[0].sides)}
+        options={[['each', 'Everyone for themselves'], ['sides', shape.count === 3 ? '1 v 2' : '2 v 2']]} />}
       {sidesOk && form.sides && !sides && <p className="s-fine" role="alert">{NAMES_CHANGED}</p>}
       {sides && (
         <>
-          <Pick legend={shape.count === 3 ? 'Who plays alone?' : turns ? 'Who starts together?' : 'Who plays together?'} name="sides" value={splits.find((c) => samePairing(c.sides, sides)).key}
+          <Pick legend={shape.count === 3 ? 'Who plays alone?' : 'Who plays together?'} name="sides" value={splits.find((c) => samePairing(c.sides, sides)).key}
             onChange={(k) => pickSides(splits.find((c) => c.key === k).sides)} options={splits.map((c) => [c.key, c.label])} />
-          {turns && <ul className="s-turns">{turnLines(sides, holes, (b) => names.find((p) => String(p.box) === b).name).map((l) => <li key={l}>{l}</li>)}</ul>}
-          <p className="s-fine">{shape.count === 3 ? ALONE_LINE : 'Everyone plays their own ball. The better score of each side counts.'}{form.skins ? ` ${SKINS_LINE}` : ''}{switchNote([shape.game], shape.count, maySwitch) && ` ${switchNote([shape.game], shape.count, maySwitch)}`}</p>
+          <p className="s-fine">{shape.count === 3 ? ALONE_LINE : 'Everyone plays their own ball. The better score of each side counts.'}{form.skins ? ` ${SKINS_LINE}` : ''}</p>
           <fieldset className="s-pick s-each">
             <legend>Strokes each golfer gets</legend>
             <div>{names.map((p) => (

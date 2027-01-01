@@ -8,7 +8,7 @@ import { buildHighlights } from '../../../../../../_highlights.js';
 import { boardHoleStats } from '../../../../../../_hole_stats.js';
 import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
-import { dayText, sideWords } from '../../../../../../_partners.js';
+import { sideWords } from '../../../../../../_partners.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
 import { freeStatus, expiredReply, goneOrNotFound, maybeSweep } from '../../../../../../_free_retention.js';
 import { cachedGet } from '../../../../../../_edge_cache.js';
@@ -180,9 +180,6 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
     const won = main === 'match_play' ? 'mp_points' : 'main_points';
     leaderboard.sort((a, b) => b[won] - a[won] || (a.side ?? 2) - (b.side ?? 2));
   }
-  // Partners who switch: each golfer by how many of the three matches they won.
-  const day = main === 'match_play' ? game_results.partners?.day : null;
-  if (day) leaderboard.forEach(row => { const d = day.find((x) => x.team_id === row.id); if (d) row.side_text = dayText(d); });
   const rankBy = main === 'strokes' ? (useNet ? 'net' : 'gross') : main;
 
   const highlights = withHighlights ? await loadHighlights(db, event, teams, allScores, parMap) : [];
@@ -334,7 +331,7 @@ async function multiDay(db, event, board, names = 'full') {
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
     const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false, names });
-    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, switching: !!b.game_results.partners?.turns, useNet: b.useNet, done: r.status === 'completed', missing: b.missing });
+    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, useNet: b.useNet, done: r.status === 'completed', missing: b.missing });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';
   return {
