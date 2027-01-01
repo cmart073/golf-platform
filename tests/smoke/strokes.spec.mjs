@@ -319,6 +319,6 @@ test('ST16 dark on 8, and Cat went home after 5: the card says who has no place,
   expect(q).toContain('Holes 6 and 7 have no score for Cat. Without them Cat gets no place in stroke play.'); expect(q).not.toContain('Ann');
   await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 });
   if (!(await page.locator('.ms-standings').count())) await page.locator('button.sc-strip').last().click();
-  const at = page.locator('.ms-standings'); await expect(at).toContainText(`Cat has no place: no score on holes 6 and 7. ${EARLY}`);
+  const at = page.locator('.ms-standings'); await expect(at).toContainText(EARLY); await expect(page.locator('.sc-blank')).toHaveText('Holes 6 and 7 have no score for Cat. Without them Cat gets no place in stroke play.');
   await expect(at.locator('.ms-standing-row').first()).toContainText('Ann'); await expect(at.locator('.ms-standing-row').last()).toContainText('–');
 });

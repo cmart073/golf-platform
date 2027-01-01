@@ -4,7 +4,7 @@
 import React from 'react';
 import { gameSections } from '../lib/gameView.js';
 import { matchPlayTitle } from '../../functions/_game_guide.js';
-import { noPlaceNote } from '../lib/recap.js';
+import { STOPPED } from '../lib/recap.js';
 import { fmtToPar } from '../lib/format';
 
 const ICONS = { stroke_play: '⛳', match_play: '🥊', skins: '🏆', net_skins: '🏆', stableford: '⭐', nassau: '💰', wolf: '🐺', nine_points: '🎯', bingo_bango_bongo: '🎲' };
@@ -38,7 +38,7 @@ export default function Standings({ results, inGroup = false }) {
               ))}
             </div>
           ))}
-          {game === 'stroke_play' && parts[0].rows.some((r) => r.stopped) && <p className="sc-soft">{noPlaceNote(parts[0].rows.map((r) => ({ ...r, holes_completed: r.holes_scored })))}</p>}
+          {game === 'stroke_play' && parts[0].rows.some((r) => r.stopped) && <p className="sc-soft">{STOPPED}</p>}
         </div>
       ))}
     </div>
