@@ -170,6 +170,27 @@ export const GAME_GUIDE = {
       'A press is for the side. Two partners cannot press the same game on the same hole twice.',
     ],
   },
+  switching: {
+    title: 'Switching partners',
+    summary: 'Four golfers play three short matches. Each golfer plays with each other golfer one time. Some groups call it Sixes, Round Robin or Hollywood.',
+    players: '4 golfers',
+    steps: [
+      'Agree on who starts together and on the handicap strokes.',
+      'Play the first 6 holes as 2 v 2. In a round of 9 holes, play 3.',
+      'Change partners and play the next 6 holes as a new match.',
+      'Change again for the last 6 holes.',
+    ],
+    scoring: [
+      'Each match has its own winner. Nothing moves to the next match.',
+      'The golfer who wins the most matches wins the day. A halved match counts half.',
+      'Golfers with the same number of matches share the place.',
+    ],
+    notes: [
+      'A press ends with the match that it starts in.',
+      'If rain stops the round, a match that started counts. A match that did not start counts for nobody.',
+      'The handicap strokes stay on the holes on the card.',
+    ],
+  },
   skins: {
     title: 'Skins',
     summary: 'Each hole has a prize, called a skin. One score must be lower than all others to get it.',

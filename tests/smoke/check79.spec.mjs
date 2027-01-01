@@ -145,7 +145,7 @@ test('U3: a Free round asks for what is paid: a Nassau between sides or switchin
   await freeIp(page); await fillStart(page, ['Mike', 'Dave', 'Tom', 'Joe']); await expect(page.getByText(/switch every/)).toHaveCount(0); await chip(page, 'Who plays whom?', '2 v 2'); await chip(page, 'Who plays together?', 'Mike & Dave v Tom & Joe'); const c = await beginStart(page); const token = tokenOf(page); const g = c.teams.map((t) => t.id); const before = JSON.stringify((await ctxOf(token)).bet_config);
   const put = (b) => call('PUT', `/api/score/match/${token}/partners`, { body: b }); const a = await put({ sides: [[g[0], g[1]], [g[2], g[3]]], switching: true }); note(`switching: ${a.status} ${a.data?.error}`); const after = JSON.stringify((await ctxOf(token)).bet_config); note(`after: ${after}`);
   const s = await call('POST', '/api/public/start-round', { headers: { 'CF-Connecting-IP': testIp() }, body: { players: ['A', 'B', 'C', 'D'], game: 'match_play', sides: [['A', 'B'], ['C', 'D']], switching: true } }); note(`start with switching: ${s.status} ${s.data?.error}`); if (s.data?.scorer_url) trackEvent((await ctxOf(s.data.scorer_url.split('/').pop())).event.id);
-  await page.getByRole('button', { name: 'Change sides' }).click(); const sh = page.getByRole('dialog', { name: 'Who plays whom' }); const t = flat(await sh.innerText()); note(`sheet: ${t}`); expect(t).not.toMatch(/switch every/); await sh.getByRole('button', { name: 'Not now' }).click(); if ('1' !== '1') { expect(a.status).toBe(403); expect(s.status).toBe(403); expect(after).toBe(before); }
+  await page.getByRole('button', { name: 'Change sides' }).click(); const sh = page.getByRole('dialog', { name: 'Who plays whom' }); const t = flat(await sh.innerText()); note(`sheet: ${t}`); expect(t).not.toMatch(/switch every/); await sh.getByRole('button', { name: 'Not now' }).click(); if (process.env.PART !== '1') { expect(a.status).toBe(403); expect(s.status).toBe(403); expect(after).toBe(before); }
   await page.goto(`/group/${token}/start`); await sleep(900); note(`group start: ${flat(await page.locator('body').innerText()).slice(0, 300)}`); const w = await call('POST', `/api/score/match/${token}/group`, { body: { players: ['Mike', 'Dave', 'Tom', 'Joe'].map((name) => ({ name })), games: ['nassau'], sides: [['Mike', 'Dave'], ['Tom', 'Joe']] } }); note(`group round with a Nassau: ${w.status} ${w.data?.error}`); expect(w.status).toBeGreaterThanOrEqual(400);
 });
 test('U4: the group page: sides, then a fifth and back, a name still in the box, another game and back, the answer lost: one round, just as the page says', async ({ page }) => {
@@ -270,7 +270,7 @@ test('V11: a press and an Undo without signal on hole 7, the first match put rig
 });
 
 // ── W. Nothing is picked for them: the new step before Start ──
-const PART1 = '1' === '1';
+const PART1 = process.env.PART === '1';
 const pairsOf = (page) => page.getByTestId('sides-pick').getByRole('group').nth(1);
 const dock = async (page) => flat((await page.locator('.ev-dock').innerText().catch(() => ''))); const begins = (page) => page.getByRole('button', { name: /^Start (our round|with)/ });
 const inView = async (l) => { await sleep(700); return l.evaluate((e) => { const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 30)); return r.top >= 0 && r.top < innerHeight && !!top && (e.contains(top) || top.contains(e)); }); };

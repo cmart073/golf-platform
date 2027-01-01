@@ -147,3 +147,7 @@ button.sync-pill { min-height: 44px; cursor: pointer; text-align: left; }
 .sc-match { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--deep); color: var(--cream); font-weight: 600; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .sc-side-note { margin-top: 8px; }
 .sc-sides { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; margin-top: 10px; overflow-wrap: anywhere; }
+
+/* FAIR-79: partners who switch. */
+.sc-turn { margin: 10px 2px 0; font: 700 15px/1.35 var(--font-body); color: var(--ink, #16241c); overflow-wrap: anywhere; }
+.sc-turns { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
