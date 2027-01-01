@@ -145,6 +145,14 @@ t('which presses a hole offers, and why one is refused', () => {
   assert.equal(pressProblem(ev, 'nassau_front', 9), null);
   for (const [g, h] of [['nassau_front', 10], ['nassau_back', 9], ['skins', 3], ['nassau', 3], ['nassau_overall', 19], ['nassau_overall', 0], ['nassau_overall', 1.5], ['nassau_overall', '2x'], ['toString', 1]]) assert.ok(pressProblem(ev, g, h), `${g} ${h}`);
 });
+t('Wolf: 2 each for the pair, 3 each against them, 4 alone, 2 each against a lone wolf, never a minus', () => {
+  const hole = (partner, ...s) => pts(play(['wolf'], Object.fromEntries(['Ann', 'Ben', 'Cat', 'Dan'].map((x, i) => [x, [s[i]]])), { holes: 18, wolfPicks: [{ hole_number: 1, wolf_team_id: 'Ann', partner_team_id: partner }] }).results.wolf.standings);
+  assert.deepEqual(hole('Ben', 3, 5, 4, 4), { Ann: 2, Ben: 2, Cat: 0, Dan: 0 });
+  assert.deepEqual(hole('Ben', 5, 5, 4, 6), { Cat: 3, Dan: 3, Ann: 0, Ben: 0 });
+  assert.deepEqual(hole(null, 3, 4, 4, 4), { Ann: 4, Ben: 0, Cat: 0, Dan: 0 });
+  assert.deepEqual(hole(null, 5, 4, 6, 6), { Ben: 2, Cat: 2, Dan: 2, Ann: 0 });
+  for (const p of ['Ben', null]) assert.deepEqual(hole(p, 4, 5, 4, 6), { Ann: 0, Ben: 0, Cat: 0, Dan: 0 }, 'a tie');
+});
 t('nine points: 9 on every hole, four players 5 3 1 0, level players share', () => {
   const one = (...s) => Object.values(pts(play(['nine_points'], Object.fromEntries(s.map((v, i) => [`p${i}`, [v]])), { holes: 18 }).results.nine_points)).sort((a, b) => b - a);
   assert.deepEqual(one(3, 4, 5, 6), [5, 3, 1, 0]);

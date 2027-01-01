@@ -16,7 +16,7 @@ The game list lives in `functions/_format_registry.js`, the single source of tru
 | Net skins | Skins on net scores; handicap strokes fall on the hardest holes |
 | Bingo / Bango / Bongo | First on the green, closest to the pin, first in the hole: a point each, awarded by hand |
 | Nassau | Front 9, back 9 and overall, each its own match. Nine holes are one match |
-| Wolf | A rotating wolf picks a partner or goes alone; points in `_game_scoring.js` |
+| Wolf | A rotating wolf picks a partner or goes alone: the pair 2 each, opponents who beat them 3 each, a lone wolf 4, a beaten lone wolf gives the others 2 each (GolfNewsNet's points; `WOLF_POINTS` in `_game_scoring.js`) |
 | Nine points | 9 points a hole inside each playing group: 5, 3, 1 for three, 5, 3, 1, 0 for four; ties share |
 | Jeff Martin | Private: Chris's family game. Hidden from customers; only the owner and orgs he set it up in can use it (Dec 21, 2026) |
 | Stableford | Points on each hole against par; most points wins |

@@ -312,56 +312,33 @@ function nassau(teams, byTeamHole, holeCount, presses, net, finished) {
 }
 
 // ── Wolf ──────────────────────────────────────────────────────
-// Strokes come off the lowest handicap, like a match.
-function wolf(teams, grossByTeamHole, holeCount, wolfPicks, net) {
+// There is no official Wolf. These are the points GolfNewsNet publishes: 2, 3,
+// 4, 2, never a minus (FL-108). To play by other points, change this table and
+// the same lines in _game_guide.js.
+export const WOLF_POINTS = {
+  pair_wins: 2, // the wolf and the partner, each
+  pair_loses: 3, // each opponent
+  lone_wins: 4, // the lone wolf
+  lone_loses: 2, // each of the others
+};
+
+// Best ball by net score; strokes come off the lowest handicap, like a match.
+// A tie pays nobody.
+function wolf(teams, byTeamHole, holeCount, wolfPicks, net) {
   if (teams.length < 3) return null;
-  const byTeamHole = {};
-  teams.forEach(t => {
-    byTeamHole[t.id] = Object.fromEntries(Object.entries(grossByTeamHole[t.id] || {}).map(([h, s]) => [h, net(t.id, h, s)]));
-  });
   const pts = {};
   teams.forEach(t => { pts[t.id] = 0; });
-  const wolfMap = {};
-  wolfPicks.forEach(wp => { wolfMap[wp.hole_number] = wp; });
-
-  for (let hole = 1; hole <= holeCount; hole++) {
-    const pick = wolfMap[hole];
-    if (!pick) continue;
-    const wolfId = pick.wolf_team_id;
-    const partnerId = pick.partner_team_id;
-    const isLone = !partnerId;
-    const wolfScore = byTeamHole[wolfId]?.[hole];
-    if (wolfScore == null) continue;
-
-    if (isLone) {
-      const opps = teams.filter(t => t.id !== wolfId);
-      const oppScores = opps.map(t => byTeamHole[t.id]?.[hole]).filter(s => s != null);
-      if (oppScores.length === 0) continue;
-      const bestOpp = Math.min(...oppScores);
-      if (wolfScore < bestOpp) {
-        pts[wolfId] += 4 * opps.length;
-        opps.forEach(t => { pts[t.id] -= 4; });
-      } else if (wolfScore > bestOpp) {
-        pts[wolfId] -= 4 * opps.length;
-        opps.forEach(t => { if ((byTeamHole[t.id]?.[hole] ?? 99) <= bestOpp) pts[t.id] += 4; });
-      }
-    } else {
-      const partnerScore = byTeamHole[partnerId]?.[hole];
-      const wolfBest = Math.min(wolfScore, partnerScore ?? 99);
-      const opps = teams.filter(t => t.id !== wolfId && t.id !== partnerId);
-      const oppScores = opps.map(t => byTeamHole[t.id]?.[hole]).filter(s => s != null);
-      if (oppScores.length === 0) continue;
-      const bestOpp = Math.min(...oppScores);
-      if (wolfBest < bestOpp) {
-        pts[wolfId] += 2 * opps.length;
-        pts[partnerId] += 2 * opps.length;
-        opps.forEach(t => { pts[t.id] -= 2; });
-      } else if (wolfBest > bestOpp) {
-        pts[wolfId] -= 2 * opps.length;
-        pts[partnerId] -= 2 * opps.length;
-        opps.forEach(t => { pts[t.id] += 2; });
-      }
-    }
+  for (const pick of wolfPicks) {
+    const hole = pick.hole_number;
+    const side = [pick.wolf_team_id, pick.partner_team_id].filter(Boolean);
+    const others = teams.filter(t => !side.includes(t.id)).map(t => t.id);
+    const best = (ids) => Math.min(...ids.filter(id => byTeamHole[id]?.[hole] != null).map(id => net(id, hole, byTeamHole[id][hole])));
+    const a = best(side), b = best(others);
+    if (hole > holeCount || byTeamHole[side[0]]?.[hole] == null || !Number.isFinite(b) || a === b) continue;
+    const lone = side.length === 1;
+    const won = a < b ? side : others;
+    const pay = WOLF_POINTS[`${lone ? 'lone' : 'pair'}_${a < b ? 'wins' : 'loses'}`];
+    won.forEach(id => { if (id in pts) pts[id] += pay; });
   }
 
   return {
