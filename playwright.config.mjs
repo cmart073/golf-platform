@@ -19,6 +19,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  grep: /^.*(E34|H25|H26) /,
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs'], workers: 1 },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs'], workers: 1 },

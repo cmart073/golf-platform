@@ -318,12 +318,6 @@ export async function startGroupRound(db, org, body, ip) {
       const { results } = await db.prepare(`SELECT hole_number, par, hcp_index FROM ${from[0]} WHERE ${from[1]} = ? ORDER BY hole_number`).bind(from[2]).all();
       if (validCard(results || [])) { pars = results.map((h) => h.par); hcp = results.map((h) => h.hcp_index); }
     }
-    // Nine last time and eighteen now: the course's own card has the rest.
-    // The nine they played stay as they were that day.
-    if (pars?.length === 9 && Number(body.holes) === 18) {
-      const { results } = await db.prepare('SELECT hole_number, par, hcp_index FROM course_holes WHERE course_id = ? ORDER BY hole_number').bind(courseId).all();
-      if (results?.length === 18 && validCard(results)) { pars = results.map((h, i) => pars[i] ?? h.par); hcp = results.map((h) => h.hcp_index); }
-    }
     if (!pars && courseId) return err('This course is missing its pars. Pick another one or add it again.', 409);
     if (!pars) { // a group's very first round, with no course picked
       courseId = newId('crs_'); pars = STANDARD_PARS;
