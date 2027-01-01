@@ -36,18 +36,18 @@ function gather(round, finished) {
 
 // What the finish question says: at most three lines, or one for them all, and
 // one for those who stopped before the others, so
-// the buttons stay on a phone's screen. who: 'player' or 'team'.
-export function finishWords(round, who = 'player') {
+// the buttons stay on a phone's screen.
+export function finishWords(round) {
   const lines = blankWords(round, { finished: true }), more = soonerWords(round.sooner || []);
   if (lines.length < 4) return [...lines, ...more];
   const list = gather(round, true);
-  const people = new Set(list.map((x) => x.name)).size;
+  const people = [...new Set(list.map((x) => x.name))], out = [...new Set(list.filter((x) => x.place).map((x) => x.name))];
   const worst = [...new Set(list.flatMap((x) => x.worst))];
   const counts = [list.some((x) => x.match) && 'as lost in the match', worst.length && `as the worst score in ${and(worst)}`].filter(Boolean);
   return [[
-    `${people} ${who}${people === 1 ? '' : 's'} ${people === 1 ? 'has' : 'have'} holes without a score.`,
+    `${some(people)} ${people.length === 1 ? 'has' : 'have'} holes without a score.`,
     counts.length && `They count ${counts.join(' and ')}.`,
-    list.some((x) => x.place) && 'Stroke play gives no place without every score.',
+    out.length && `${out.length === people.length && out.length > 1 ? 'They' : some(out)} get${out.length > 1 ? '' : 's'} no place in stroke play.`,
   ].filter(Boolean).join(' '), ...more];
 }
 

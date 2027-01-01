@@ -282,7 +282,7 @@ test('ST14 eighteen teams in a shotgun, one hole each: no false lines on the car
   await page.goto(ev.card); await expect(page.locator('.sc-entry')).toBeVisible({ timeout: 15000 }); await expect(page.locator('.sc-blank')).toHaveCount(0);
   const asked = new Promise((done) => page.once('dialog', async (d) => { done(d.message()); await d.dismiss(); }));
   await page.getByRole('button', { name: 'Finish round' }).click(); const q = await asked;
-  expect(q).toContain('18 players have holes without a score. They count as the worst score in Skins.'); expect(q.length).toBeLessThan(260);
+  expect(q).toContain('and 15 more have holes without a score. They count as the worst score in Skins.'); expect(q.length).toBeLessThan(330);
   const as = `zz-smoke-st14-${RUN}@example.com`; await must('POST', '/owner/api/members', { body: { org_id: org.id, email: as } }); await siteHeader(page, 'x-dev-email', as);
   for (const [width, height] of [[412, 839], [320, 568]]) {
     await page.setViewportSize({ width, height }); await page.goto(`/manage/event/${ev.id}`); await page.getByRole('button', { name: 'Finish the event' }).click({ timeout: 15000 });
