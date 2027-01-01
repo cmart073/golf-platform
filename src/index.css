@@ -707,7 +707,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   padding: 0.3rem 0.75rem;
   background: var(--sand-50);
   border: 1px solid var(--sand-200);
-  border-radius: 999px;
+  border-radius: 14px;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;

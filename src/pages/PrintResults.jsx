@@ -15,6 +15,16 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 // first per the V2 plan).
 
 
+const UNIT = { match_play: 'Holes won', skins: 'Skins won', net_skins: 'Skins won' };
+function PartTable({ game, part }) {
+  return (
+    <table>
+      <thead><tr><th>{part.label || 'Team'}</th><th className="num">{UNIT[game] || 'Points'}</th></tr></thead>
+      <tbody>{part.rows.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.score}</td></tr>)}</tbody>
+    </table>
+  );
+}
+
 export default function PrintResults() {
   const { eventId } = useParams();
   const [event, setEvent] = useState(null);
@@ -57,6 +67,7 @@ export default function PrintResults() {
       skinsWonHolesByTeam[h.winner_team_id].add(h.hole_number);
     }
   });
+  const sections = gameSections(results);
   const skinsEnabled = enabledGames.includes('skins') && skinsDetail.length > 0;
 
   return (
@@ -245,17 +256,13 @@ export default function PrintResults() {
               ⚠ {results.skins_unresolved_carry} skin{results.skins_unresolved_carry !== 1 ? 's' : ''} unresolved — final hole(s) ended tied
             </div>
           )}
+          {(sections.find((s) => s.game === 'skins')?.parts || []).filter((p) => p.press).map((p) => <PartTable key={p.key} game="skins" part={p} />)}
         </>
       )}
-      {gameSections(results).filter(({ game, parts }) => game !== 'stroke_play' && (game !== 'skins' || parts.some((p) => p.press))).map(({ game, name, parts }) => (
+      {sections.filter((s) => s.game !== 'stroke_play' && s.game !== 'skins').map(({ game, name, parts }) => (
         <div key={game} style={{ breakInside: 'avoid' }}>
-          {game !== 'skins' && <h2>{game === 'jeff_martin' ? 'Jeff Martin (Stableford)' : name}</h2>}
-          {parts.filter((p) => game !== 'skins' || p.press).map((p) => (
-            <table key={p.key}>
-              <thead><tr><th>{p.label || 'Team'}</th><th className="num">{game === 'match_play' ? 'Holes won' : game === 'net_skins' || game === 'skins' ? 'Skins won' : 'Points'}</th></tr></thead>
-              <tbody>{p.rows.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.score}</td></tr>)}</tbody>
-            </table>
-          ))}
+          <h2>{game === 'jeff_martin' ? 'Jeff Martin (Stableford)' : name}</h2>
+          {parts.map((p) => <PartTable key={p.key} game={game} part={p} />)}
         </div>
       ))}
 

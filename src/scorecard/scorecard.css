@@ -128,10 +128,10 @@ button.sync-pill { min-height: 44px; cursor: pointer; text-align: left; }
 .sc-order { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
 .sc-order label { font-size: 14px; font-weight: 600; }
 .sc-order input { display: block; width: 100%; min-height: 48px; margin-top: 2px; padding: 0 12px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: 600 18px/1 var(--font-body); }
-.sc-order-bad { margin-top: 10px; color: var(--bad); font-weight: 600; }
+.sc-sheet .sc-order-bad { margin: 12px 0 0; color: var(--bad); font-weight: 600; }
 .sc-card td.sc-dot { position: relative; }
 .sc-card td.sc-dot::before { content: '•'; position: absolute; top: 1px; right: 3px; font-size: 13px; line-height: 1; color: var(--deep); }
-.sc-card td.sc-dot.two::before { content: '••'; letter-spacing: -2px; }
+.sc-card td.sc-dot.two::before { content: '••'; right: 1px; letter-spacing: 1px; }
 .sc-card td.sc-dot.back::before { content: '+'; color: var(--bad); }
 .sc-dot-key { margin-top: 6px; }
 .sc-stroke-here { display: block; font-weight: 700; color: var(--deep); font-size: 15px; }

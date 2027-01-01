@@ -163,9 +163,9 @@ export default function Leaderboard() {
   // by points isn't listed twice.
   const sections = gameSections(game_results, { anyScores }).filter(({ game }) => !(game === 'stableford' && rankBy === 'stableford'));
   const allFinished = allTeams.length > 0 && allTeams.every(t => t.holes_completed >= event.holes);
-  const showProj = !isCompleted && !allFinished;
-  const points = byPoints(rankBy);
   const isMatch = rankBy === 'match_play';
+  const showProj = !isCompleted && !allFinished && !isMatch; // no stroke total decides a match
+  const points = byPoints(rankBy);
   const isNet = rankBy === 'net';
   const positions = positionLabels(teams, {
     holes: event.holes,
@@ -257,7 +257,7 @@ export default function Leaderboard() {
               <div className="lb-mode-tag">⭐ Ranked by Stableford points{event.use_handicaps ? ' (net)' : ''}</div>
             )}
             {isMatch && (
-              <div className="lb-mode-tag">Ranked by holes won in the match. A halved hole counts half.</div>
+              <div className="lb-mode-tag">Ranked by holes won. A halved hole is half.</div>
             )}
             {isNet && (
               <div className="lb-mode-tag">Ranked by net score. Gross is in grey.</div>
@@ -372,7 +372,7 @@ export default function Leaderboard() {
                             borderBottom: i < p.rows.length - 1 ? '1px solid var(--slate-100)' : 'none',
                           }}>
                             <span>
-                              <span style={{ fontWeight: 600, color: 'var(--slate-500)', marginRight: '0.5rem' }}>{r.place === '–' ? r.place : `${r.place}.`}</span>{' '}
+                              <span style={{ display: 'inline-block', minWidth: '1.9rem', fontWeight: 600, color: 'var(--slate-500)' }}>{r.place === '–' ? r.place : `${r.place}.`}</span>
                               {r.team_name}
                             </span>
                             <span style={{ fontWeight: 600, color: 'var(--green-800)' }}>{r.text}</span>

@@ -91,7 +91,7 @@ test('ST04 a match on the leaderboard, the TV and the embed: most holes won is f
   const ev = await round(org, { teams: [['Ben'], ['Ann']], hcp: false, holes: 9 });
   for (let h = 1; h <= 9; h++) await save(ev, h, { Ben: PARS[h - 1], Ann: h < 3 ? PARS[h - 1] - 1 : h === 3 ? 7 : PARS[h - 1] });
   await page.goto(ev.board);
-  await expect(page.getByText('Ranked by holes won in the match.')).toBeVisible();
+  await expect(page.getByText('Ranked by holes won. A halved hole is half.')).toBeVisible();
   await expect(page.locator('.lb-row').first()).toContainText(/Ann[\s\S]*5[\s\S]*\+2/);
   await page.goto(ev.tv);
   await expect(page.locator('.tv-row').first()).toContainText('Ann');
@@ -143,4 +143,21 @@ test('ST06 small phone: the new parts fit, can be read and can be hit', async ({
     await expect(page.getByText('Press by Benjamin Carrington: Back 9, holes 11 to 18')).toBeVisible();
     expect(await fits(), `board at ${width}`).toBeLessThanOrEqual(0);
   }
+});
+
+test('ST07 the printout: every press stands under its own game', async ({ page }) => {
+  const org = await seedOrg('st7', { plan: 'foursome' });
+  const ev = await round(org, { games: ['match_play', 'skins'], teams: [['Ann'], ['Ben']], hcp: false, holes: 9 });
+  for (let h = 1; h <= 9; h++) await save(ev, h, { Ann: PARS[h - 1], Ben: PARS[h - 1] + (h === 7 ? 1 : 0) });
+  await must('POST', `/api/score/match/${ev.scorer_token}/press`, { body: { team_id: ev.teams[1].id, game_type: 'skins', hole_number: 6 } });
+  await must('POST', `/api/score/match/${ev.scorer_token}/press`, { body: { team_id: ev.teams[1].id, game_type: 'match_play', hole_number: 5 } });
+  const as = `zz-smoke-st7-${RUN}@example.com`;
+  await must('POST', '/owner/api/members', { body: { org_id: org.id, email: as } });
+  await siteHeader(page, 'x-dev-email', as);
+  await page.goto(`/manage/event/${ev.id}/print`);
+  await expect(page.getByRole('heading', { name: 'Match Play' })).toBeVisible();
+  const text = (await page.locator('.print-page').innerText()).toLowerCase();
+  const at = ['\nskins\n', 'press by ben: holes 6 to 9', '\nmatch play\n', 'press by ben: holes 5 to 9'].map((x) => text.indexOf(x));
+  expect(at.every((x) => x >= 0), `all there: ${at}`).toBe(true);
+  expect(at, 'in this order').toEqual([...at].sort((a, b) => a - b));
 });
