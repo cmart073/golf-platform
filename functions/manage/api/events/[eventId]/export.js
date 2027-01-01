@@ -6,7 +6,7 @@
 // CRLF line endings, RFC-4180 quoting, and a UTF-8 BOM so Excel detects
 // the encoding.
 
-import { computeGameResults, safeJsonArray, safeJsonObj } from '../../../../_game_scoring.js';
+import { loadRound, roundResults } from '../../../../_round_results.js';
 import { err } from '../../../../_shared.js';
 
 function escapeCsv(value) {
@@ -37,49 +37,12 @@ export async function onRequestGet(context) {
   ).bind(eventId).all();
 
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, players_json, handicap_strokes, locked_at FROM teams WHERE event_id = ? ORDER BY team_name',
+    'SELECT id, team_name, players_json, handicap_strokes, locked_at, starting_hole, play_group_id FROM teams WHERE event_id = ? ORDER BY team_name',
   ).bind(eventId).all();
 
-  let scores = [];
-  if (teams.length > 0) {
-    const ids = teams.map((t) => t.id);
-    const ph = ids.map(() => '?').join(',');
-    const r = await db.prepare(
-      `SELECT team_id, hole_number, strokes FROM hole_scores WHERE team_id IN (${ph})`,
-    ).bind(...ids).all();
-    scores = r.results || [];
-  }
-
-  // Side-game inputs (best-effort — tables may not exist on older DBs).
-  let presses = [];
-  let wolfPicks = [];
-  let yourHoles = [];
-  let manualPoints = [];
-  try { const r = await db.prepare("SELECT id, team_id, game_type, hole_number, value FROM event_bets WHERE event_id = ? AND bet_type = 'press'").bind(eventId).all(); presses = r.results || []; } catch {}
-  try { const r = await db.prepare('SELECT hole_number, wolf_team_id, partner_team_id FROM wolf_picks WHERE event_id = ?').bind(eventId).all(); wolfPicks = r.results || []; } catch {}
-  try { if (teams.length > 0) {
-    const ids = teams.map((t) => t.id); const ph = ids.map(() => '?').join(',');
-    const r = await db.prepare(`SELECT team_id, hole_number, player_index FROM hole_your_holes WHERE team_id IN (${ph})`).bind(...ids).all();
-    yourHoles = r.results || [];
-  } } catch {}
-  try { const r = await db.prepare('SELECT team_id, hole_number, game_type, points FROM game_points WHERE event_id = ?').bind(eventId).all(); manualPoints = r.results || []; } catch {}
-
-  const enabled = safeJsonArray(event.enabled_games_json, ['stroke_play']);
-  const multipliers = safeJsonObj(event.bet_config_json, {}).multipliers || {};
-
-  // computeGameResults reads the games and hole count from the event row.
-  const gameResults = computeGameResults({
-    event: { ...event, enabled_games_json: JSON.stringify(enabled) },
-    teams,
-    scores,
-    parByHole: eventHoles.reduce((a, h) => { a[h.hole_number] = h.par; return a; }, {}),
-    hcpByHole: eventHoles.reduce((a, h) => { if (h.hcp_index != null) a[h.hole_number] = h.hcp_index; return a; }, {}),
-    yourHoles,
-    manualPoints,
-    presses,
-    wolfPicks,
-    multipliers,
-  });
+  const round = await loadRound(db, event, { teams, eventHoles });
+  const { scores } = round;
+  const gameResults = roundResults(round).results;
 
   // Build a quick lookup: team_id → game summary string.
   const summaryByTeam = {};
@@ -99,7 +62,8 @@ export async function onRequestGet(context) {
   if (gameResults.bingo_bango_bongo) gameResults.bingo_bango_bongo.forEach((r) => set(r.team_id, 'bbb_pts', r.points));
   if (gameResults.nine_points) gameResults.nine_points.forEach((r) => set(r.team_id, 'nine_points',  r.points));
   if (gameResults.jeff_martin) gameResults.jeff_martin.forEach((r) => set(r.team_id, 'jeff_martin',  r.points));
-  if (gameResults.nassau?.overall) gameResults.nassau.overall.forEach((r) => set(r.team_id, 'nassau_overall', r.points));
+  for (const part of ['front', 'back', 'overall']) (gameResults.nassau?.[part] || []).forEach((r) => set(r.team_id, `nassau_${part}`, r.points));
+  (gameResults.wolf?.standings || []).forEach((r) => set(r.team_id, 'wolf', r.points));
 
   // CSV ----------------------------------------------------------------
   const lines = [];
@@ -113,7 +77,7 @@ export async function onRequestGet(context) {
 
   // Header row
   const holeHeaders = eventHoles.map((h) => `H${h.hole_number} (par ${h.par})`);
-  const summaryCols = ['gross', 'net', 'stableford', 'match_play_pts', 'skins', 'net_skins', 'bbb_pts', 'nine_points', 'nassau_overall', 'jeff_martin']
+  const summaryCols = ['gross', 'net', 'stableford', 'match_play_pts', 'skins', 'net_skins', 'bbb_pts', 'nine_points', 'nassau_front', 'nassau_back', 'nassau_overall', 'wolf', 'jeff_martin']
     .filter((k) => Object.values(summaryByTeam).some((row) => row[k] != null));
   const header = ['Team', 'Players', 'HCP', 'Submitted', ...holeHeaders, 'Total Strokes', ...summaryCols];
   lines.push(rowToLine(header));

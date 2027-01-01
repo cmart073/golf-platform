@@ -55,8 +55,8 @@ t('gameWinners lists leaders, shares ties, skips stroke play and zero', () => {
   };
   const w = gameWinners(gr, { showSideGames: true, rankBy: 'gross' });
   assert.deepEqual(w, [
-    { game: 'skins', winners: ['A', 'B'], score: 3 },
-    { game: 'wolf', winners: ['W'], score: 9 },
+    { game: 'skins', winners: ['A', 'B'], score: 3, text: '3 skins' },
+    { game: 'wolf', winners: ['W'], score: 9, text: '9 pts' },
   ]);
 });
 

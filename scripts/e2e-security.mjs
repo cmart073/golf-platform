@@ -456,6 +456,17 @@ async function main() {
   // FL-30: name display. Default full; short shortens names on the server
   // (JSON, not just the screen); whitelisted values; org scoped; noindex
   // headers on season, results and Free pages but not on outing boards.
+  // FL-107: the handicap switch, org scoped like the rest.
+  const uhPath = `~/events/${A.ev.id}/use-handicaps`;
+  const uhBad = await call('PUT', uhPath, { body: { use_handicaps: 'yes' } });
+  ok(uhBad.status === 400, `FL-107 bad use_handicaps -> ${uhBad.status}`);
+  const uhCross = await call('PUT', uhPath, { as: ORG_B_USER, body: { use_handicaps: true } });
+  ok([401, 403, 404].includes(uhCross.status), `FL-107 org B turns on org A strokes -> ${uhCross.status}`);
+  for (const on of [true, false]) {
+    const uh = await call('PUT', uhPath, { as: ORG_A_USER, body: { use_handicaps: on } });
+    ok(uh.status === 200 && uh.data?.use_handicaps === on, `FL-107 set strokes ${on} -> ${uh.status}`);
+  }
+
   const ndPath = `~/events/${A.ev.id}/name-display`;
   const lbUrl = () => `/api/public/org/${A.org.slug}/event/zz-sec-ev-a/leaderboard?nocache=1&nd=${Date.now()}${Math.random()}`;
   const ndFull = await call('GET', lbUrl());

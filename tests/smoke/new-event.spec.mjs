@@ -73,6 +73,17 @@ test('N2 something missing is said where it is, and one fix is enough', async ({
   await page.getByLabel('One team a line').fill('Oak: Ann\nElm: Ben, Cal'); await make(page); expect(names(await landed(page))).toEqual(['Elm', 'Oak']);
 });
 
+test('N2b a skins game is played for skins: no main game is added, and one can be (FL-108)', async ({ page }) => {
+  const { course } = await start(page, { plan: 'crew' });
+  await row(page, 'Skins game').click(); await page.getByRole('button', { name: 'Change any of it' }).click();
+  const main = page.getByRole('group', { name: 'Main game', exact: true });
+  await expect(main.getByRole('button', { name: /^Only side games/ })).toHaveAttribute('aria-pressed', 'true');
+  await pick(page, 'Main game', 'Stroke play'); await expect(page.getByText('Games: Stroke play and Skins.')).toBeVisible();
+  await pick(page, 'Main game', 'Only side games'); await expect(page.getByText('Games: Skins.')).toBeVisible();
+  await where(page, course, { name: 'Skins Sunday' }); await next(page); await pick(page, "Who's playing", 'Later'); await make(page);
+  expect(JSON.parse((await landed(page)).event.enabled_games_json)).toEqual(['skins']);
+});
+
 test('N3 the teams can come later', async ({ page }) => {
   const { course } = await start(page); await where(page, course); await next(page);
   await pick(page, "Who's playing", 'Later'); await expect(page.getByText('No teams yet')).toBeVisible(); await make(page);
