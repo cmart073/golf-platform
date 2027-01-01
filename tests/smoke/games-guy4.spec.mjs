@@ -27,7 +27,7 @@ async function begin(page, { add, drop = [], strokes = {} }) {
   await page.locator('.ev-row').filter({ hasText: 'Course, holes and strokes' }).click();
   for (const [k, v] of Object.entries(strokes)) await page.getByLabel(`${k} strokes`).fill(String(v));
   say('START PAGE', await flat(page.locator('.ev-body')));
-  await page.getByRole('button', { name: 'Start our round' }).click(); await expect.poll(() => tokenOf(page), { timeout: 15000 }).toBeTruthy();
+  await page.getByRole('button', { name: /^Start (our round|with \d+)$/ }).click(); await expect.poll(() => tokenOf(page), { timeout: 15000 }).toBeTruthy();
   const t = tokenOf(page); trackEvent((await ctx(t)).event.id); await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 }); return t;
 }
 const finish = async (page) => { page.once('dialog', (d) => { say('FINISH ASKS', d.message()); d.accept(); }); await page.getByRole('button', { name: 'Finish round' }).click(); await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 }); };
@@ -39,7 +39,7 @@ async function stopped(page, names, plays, { pick = [] } = {}) {
   for (let h = 1; h <= 9; h++) { const row = Object.fromEntries(names.map((x) => [x, plays(x, h)]).filter((x) => x[1] != null)); if (Object.keys(row).length) await save(t, h, row); }
   const url = await boardUrl(t); await page.goto(url); await expect(page.locator('.lb-table').first()).toBeVisible(); say('BOARD DURING PLAY', await flat(page.locator('.lb-table').first()));
   await page.goto(card); await finish(page);
-  await page.goto(`${url}/results`); await expect(page.locator('.rr-table').first()).toBeVisible(); say('RESULTS', await flat(page.locator('.rr-page')));
+  await page.goto(`${url}/results`); await expect(page.locator('.rr-table').first()).toBeVisible({ timeout: 25000 }); /* the public answer is kept a few seconds */ say('RESULTS', await flat(page.locator('.rr-page')));
   await page.goto(g.home); say('GROUP PAGE', await flat(page.locator('.ev-body')));
 }
 test('G401 everybody stops after 7: the winner over those holes', async ({ page }) => {
