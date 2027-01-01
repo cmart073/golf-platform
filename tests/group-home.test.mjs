@@ -272,6 +272,22 @@ await t('a course from the shared list, one the setup picked for an earlier roun
   assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM courses').get().n, 2);
 });
 
+await t('nine holes last time and eighteen now, on an 18-hole course: the nine as they were that day, the rest from the course', async () => {
+  for (const courseId of ['c1', 'c2']) { // c2: picked from another organizer's list
+    const w = await world('foursome'); const last = await w.round(FOUR, { courseId, holes: 9 });
+    w.DB.raw.prepare('UPDATE event_holes SET par = 5 WHERE event_id = ? AND hole_number = 1').run(last.eventId);
+    const r = await w.start(last.scorerToken, { players: FOUR, course_id: courseId, holes: 18 }); assert.equal(r.status, 201, JSON.stringify(r));
+    const card = w.DB.raw.prepare('SELECT hole_number, par, hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number').all(w.event(r.scorer_url).id);
+    assert.deepEqual(card.map((h) => h.par), [5, ...PARS.slice(1)]); assert.deepEqual(card.map((h) => h.hcp_index), PARS.map((_, i) => ((i * 7) % 18) + 1));
+    assert.equal(w.event(r.scorer_url).holes, 18); assert.equal(w.event(r.scorer_url).course_id, courseId);
+    // Nine again is still nine, and with no number it is what they played last.
+    const nine = await w.start(last.scorerToken, { players: ['Mike', 'Dave'], course_id: courseId, holes: 9 }); assert.equal(nine.status, 201); assert.equal(w.event(nine.scorer_url).holes, 9);
+  }
+  // A course that only has nine still says so.
+  const w = await world('foursome'); w.DB.raw.exec("DELETE FROM course_holes WHERE course_id = 'c1' AND hole_number > 9"); const last = await w.round(FOUR, { holes: 9 });
+  const no = await w.start(last.scorerToken, { players: FOUR, course_id: 'c1', holes: 18 }); assert.equal(no.status, 400); assert.match(no.error, /9 holes on its card/); assert.equal(w.rounds(), 1);
+});
+
 await t('what is refused, with a reason, and makes nothing', async () => {
   const w = await world('foursome'); const last = await w.round(FOUR); const k = last.scorerToken;
   const no = async (body, status, words) => { const r = await w.start(k, body); assert.equal(r.status, status, JSON.stringify(r)); assert.match(r.error, words); };
