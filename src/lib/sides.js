@@ -37,6 +37,13 @@ export function turnAt(partners, hole) {
   return { ...t, first: t.holes[0] === hole, next: partners.turns[i + 1] || null, words: who.length ? `On these ${t.holes.length} holes ${firstOf(who.map(([n, x]) => `${n} gets ${x}`))}.` : '' };
 }
 
+// Sides were asked for and nobody said who plays with whom: [] until they pick,
+// or a pairing with a name that changed. Nothing starts before they do.
+export const mustPick = (sides, picked) => !!sides && !picked;
+export const pickWords = (count, switching = false) => (count === 3 ? 'Pick who plays alone' : switching ? 'Pick who starts together' : 'Pick who plays together');
+// The pairs beside the button that starts it.
+export const startWords = (sides, switching = false) => `${sidesText(sides)}${switching ? ', then they switch' : ''}`;
+
 export const NAMES_CHANGED = 'The names changed, so pick who plays together again.';
 export const STROKES_LINE = 'Type the strokes you agreed. We count the full difference from the lowest.';
 export const ALONE_LINE = 'Two balls beat one most days. Agree strokes first.';

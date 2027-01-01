@@ -113,7 +113,8 @@ function sidesPart(m, both, anyScores) {
 function dayPart(partners, anyScores) {
   const { day, counted } = partners; const at = (d) => day.findIndex((x) => x.points === d.points) + 1;
   const rows = day.map((d) => ({ ...d, score: counted ? d.points : null, text: !anyScores ? 'No scores yet' : dayText(d), place: !counted ? '–' : `${day.filter((x) => x.points === d.points).length > 1 ? 'T' : ''}${at(d)}` }));
-  const over = partners.matches.every((m) => m.over || m.press);
+  // Stopped early: a match nobody began is "not played" and holds nothing up.
+  const over = partners.matches.every((m) => m.over || m.press || m.text === 'not played');
   return { key: 'day', label: 'Matches won', press: false, sided: true, over, line: over ? dayWords(partners) : '', rows, winners: over && counted ? rows.filter((r) => r.points === day[0].points).map((r) => r.team_name) : [] };
 }
 

@@ -247,10 +247,11 @@ export function sideMatch({ holes, sides, net, began = [true, true], after, gone
   }
   // A hole both sides have a ball on counts in the lead at once. Say which
   // holes are open when one was passed without a score, or when the lead only
-  // looks big enough because of a hole that isn't settled.
+  // looks big enough because of a hole that isn't settled. With a ball of each
+  // side on the last hole and a score still missing there, that hole is open.
   const toPlay = line.filter((x) => !x.both);
   const gap = line.some((x, i) => !x.both && i < played - 1 && line.slice(i + 1).some((y) => y.both));
-  const rest = gap || lead > toPlay.length ? `${open.length === 1 ? 'hole' : 'holes'} ${runs(open)} open` : `${toPlay.length} to play`;
+  const rest = gap || lead > toPlay.length || !toPlay.length ? `${open.length === 1 ? 'hole' : 'holes'} ${runs(open)} open` : `${toPlay.length} to play`;
   return { up, points, winner: null, over: false, open, played, decided: [], text: `${lead ? `${lead} up` : 'All square'}, ${rest}` };
 }
 

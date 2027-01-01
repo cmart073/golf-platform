@@ -144,7 +144,7 @@ function EventSides({ event, teams, games, now, holes, maySwitch, scoresIn, ask,
   return (
     <>
       <SidesPick golfers={teams.map((t) => ({ id: t.id, name: t.team_name }))} sides={sides} switching={turns} holes={holes} maySwitch={maySwitch} onPick={(s, t) => { setSides(s); setTurns(!!t); }} games={games} />
-      <button type="button" className="sc-btn ev-small" disabled={sameSides(now?.sides || null, was, sides, turns)} onClick={save}>Save</button>
+      <button type="button" className="sc-btn ev-small" disabled={sameSides(now?.sides || null, was, sides, turns) || sides?.length === 0} onClick={save}>Save</button>
     </>
   );
 }

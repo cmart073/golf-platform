@@ -178,7 +178,8 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
     const sideOf = (row) => game_results.partners.sides.findIndex((s) => s.ids.includes(row.id));
     leaderboard.forEach(row => { const side = sideOf(row); if (side >= 0) { row.side = side; row.side_text = sideWords(between, side); } });
     const won = main === 'match_play' ? 'mp_points' : 'main_points';
-    leaderboard.sort((a, b) => b[won] - a[won] || (a.side ?? 2) - (b.side ?? 2));
+    // Somebody who never came has no place, so not between two who share one.
+    leaderboard.sort((a, b) => b[won] - a[won] || (b.holes_completed > 0) - (a.holes_completed > 0) || (a.side ?? 2) - (b.side ?? 2));
   }
   // Partners who switch: each golfer by how many of the three matches they won.
   const day = main === 'match_play' ? game_results.partners?.day : null;

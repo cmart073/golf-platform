@@ -49,6 +49,7 @@ For match play and Nassau with exactly three or four single golfers. `functions/
 - **Going home:** the partner plays on alone. Both gone: the holes they miss are lost.
 - **Taken off the round:** name, strokes, scores and presses are copied to `partners.out` in the same step that deletes the entry. They count in the match and its points tally only. Nobody has a score yet: the sides are cleared.
 - **A press** belongs to the side. The same bet on the same hole by both partners is one press.
+- **Nothing is picked for them.** A group that asks for sides picks who plays together before the round can start, and the pairs stand beside the Start button. A name that changed asks again.
 - **Changing sides** counts the round again from hole 1. Refused with a press on, after somebody was taken off, and once the round is finished.
 - **Points tally:** each match, Nassau bet and press is one value for each golfer. The one alone in 1 v 2 plays both, so wins or loses two.
 - **Season:** the two sides are two entries: 1 for the win, 0, and half each when halved.
