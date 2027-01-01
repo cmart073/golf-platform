@@ -341,6 +341,7 @@ test('ST17 a shotgun nobody finishes: whoever went home early does not win, and 
   await expect(list).toContainText('+1'); await expect(list).toContainText('+2'); await expect(list).not.toContainText('1.');
 });
 
+const shot = async (page, name) => { await page.waitForTimeout(700); const b = (await page.screenshot({ type: 'jpeg', quality: 60, scale: 'css' })).toString('base64'); for (let i = 0; i < b.length; i += 6000) console.log(`SHOT ${name} ${i / 6000} ${b.slice(i, i + 6000)}`); };
 test('ST18 five on one card, rain: the finish question names who stopped before the others, on the card and on the event page', async ({ page }) => {
   const org = await seedOrg('st18', { plan: 'trip' });
   const ev = await round(org, { games: ['stroke_play'], teams: [['Ann'], ['Ben'], ['Cat'], ['Dan'], ['Eve']], hcp: false, holes: 9 });
@@ -348,7 +349,7 @@ test('ST18 five on one card, rain: the finish question names who stopped before 
   const line = 'Stopped before the others: Eve after hole 4. Nobody played to the end, so Eve keeps a place in stroke play.';
   const as = `zz-smoke-st18-${RUN}@example.com`; await must('POST', '/owner/api/members', { body: { org_id: org.id, email: as } }); await siteHeader(page, 'x-dev-email', as);
   await page.setViewportSize({ width: 320, height: 568 }); await page.goto(`/manage/event/${ev.id}`); await page.getByRole('button', { name: 'Finish the event' }).click({ timeout: 15000 });
-  const sheet = page.locator('.sc-sheet'); await expect(sheet).toContainText(line); await expect(sheet).not.toContainText('gets no place');
+  const sheet = page.locator('.sc-sheet'); await expect(sheet).toContainText(line); await expect(sheet).not.toContainText('gets no place'); await shot(page, 'ask18');
   for (const b of await sheet.locator('.sc-sheet-actions button').all()) { const r = await b.boundingBox(); expect(r.y + r.height).toBeLessThanOrEqual(568); }
   await page.goto(ev.card); await expect(page.locator('.sc-entry')).toBeVisible({ timeout: 15000 }); await expect(page.getByText('Stopped before')).toHaveCount(0);
   const asked = new Promise((done) => page.once('dialog', async (d) => { done(d.message()); await d.accept(); }));
