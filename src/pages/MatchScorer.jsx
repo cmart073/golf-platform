@@ -68,8 +68,10 @@ function rulesFor(ctx) {
   const teams = ctx?.teams || [];
   const games = ctx?.event?.enabled_games || [];
   const bbb = ['bingo', 'bango', 'bongo'].filter((g) => games.includes(g));
+  // Partners who switch: their first match begins on the hole they start on.
+  const first = ctx?.bet_config?.partners?.sides?.length === 3 && teams.every((t) => t.starting_hole === teams[0].starting_hole) ? teams[0]?.starting_hole : 1;
   return {
-    order: playOrder(1, ctx?.holes?.length || 18),
+    order: playOrder(first || 1, ctx?.holes?.length || 18),
     isFull: (h) => teams.every((t) => t.scores[h] != null),
     hasAny: (h) => teams.some((t) => t.scores[h] != null),
     // Stay on a hole that still wants a pick after its scores.

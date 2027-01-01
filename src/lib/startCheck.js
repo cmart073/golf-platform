@@ -3,7 +3,7 @@
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
 import { CONTACT_EMAIL } from './contact.js';
-import { canHaveSides, canSwitch, keepSides } from './sides.js';
+import { canHaveSides, canSwitch, keepSides, mustPick, pickWords } from './sides.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 export const MAX_STROKES = 36;
@@ -65,6 +65,12 @@ export function sidesOf(form, { isTrip = false } = {}) {
   return canHaveSides([game], count) ? keepSides(form.sides, named(form.players).map((p) => String(p.box))) : null;
 }
 
+// Did they ask for sides in a game that has them? Picked or not.
+export function sidesWanted(form, { isTrip = false } = {}) {
+  const { game, count } = shapeOf(form, { isTrip });
+  return !!form.sides && canHaveSides([game], count);
+}
+
 // Everything wrong with the form, by box: p0, p1 ... for the names, then
 // strokes and teams. Empty when it can go.
 export function checkStart(form, { cap = 4, planName = 'Free', isTrip = false } = {}) {
@@ -82,9 +88,11 @@ export function checkStart(form, { cap = 4, planName = 'Free', isTrip = false } 
   if (teams) {
     if (count < teamSize * 2) err.teams = `Teams of ${teamSize} need at least ${teamSize * 2} players.`;
     else if (count % teamSize === 1) err.teams = `With teams of ${teamSize}, the last team would have one player. Add a player or pick another team size.`;
-  } else if (!sidesOf(form, { isTrip }) && Number(form.strokes_count) > 0 && !named(form.players).some((p) => String(p.box) === form.strokes_to)) {
+  } else if (!sidesWanted(form, { isTrip }) && Number(form.strokes_count) > 0 && !named(form.players).some((p) => String(p.box) === form.strokes_to)) {
     err.strokes = 'Pick who gets the strokes.';
   }
+  // FAIR-79: sides were asked for, so they say which before it starts.
+  if (sidesWanted(form, { isTrip }) && mustPick(form.sides, sidesOf(form, { isTrip }))) err.sides = `${pickWords(count, form.switching && canSwitch([shapeOf(form, { isTrip }).game], count))}.`;
   return err;
 }
 

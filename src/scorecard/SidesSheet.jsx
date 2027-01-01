@@ -20,7 +20,7 @@ export default function SidesSheet({ golfers, sides, switching = false, holes, m
       {started && <p className="sc-press-what">This counts the whole round again from hole 1 with the new sides. No score changes.</p>}
       {error && <p className="sc-order-bad" role="alert">{error}</p>}
       <div className="sc-sheet-actions">
-        <button type="button" className="sc-btn" disabled={busy || sameSides(sides, switching, next, turns)} onClick={save}>{started ? 'Change the sides' : 'Save'}</button>
+        <button type="button" className="sc-btn" disabled={busy || sameSides(sides, switching, next, turns) || next?.length === 0} onClick={save}>{started ? 'Change the sides' : 'Save'}</button>
         <button type="button" className="sc-btn out" onClick={onClose}>Not now</button>
       </div>
     </Sheet>
