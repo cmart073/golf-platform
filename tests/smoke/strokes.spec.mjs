@@ -2,7 +2,7 @@
 // strokes to the club's own holes, a hole left blank, a match on every board,
 // and strokes on the event page. Made-up data, local server only.
 import { test, expect } from '@playwright/test';
-import { RUN, checkServer, seedOrg, must, trackEvent, cleanup, siteHeader, tapScores, onHole, watchErrors } from './helpers.mjs';
+import { RUN, checkServer, seedOrg, must, trackEvent, cleanup, siteHeader, tapScores, onHole, watchErrors, unreadable } from './helpers.mjs';
 
 test.beforeAll(checkServer);
 test.afterAll(cleanup);
@@ -42,7 +42,7 @@ test('ST01 the card says who gets a stroke where, before the first score and on 
   await expect(strokes(page).getByText('Dave gets a stroke on 4 and 13.')).toBeHidden(); // behind its heading now
   await strokes(page).getByText('Strokes: who gets them, and where').click();
   await expect(strokes(page).getByText('Dave gets a stroke on 4 and 13.')).toBeVisible();
-  expect(errors).toEqual([]);
+  errors.check();
 });
 
 test('ST02 the group moves the strokes to its club\'s holes: says what is wrong, then it counts everywhere', async ({ page }) => {
@@ -98,7 +98,7 @@ test('ST04 a match on the leaderboard, the TV and the embed: most holes won is f
   await expect(page.getByText('HOLES WON')).toBeVisible();
   await page.goto(ev.embed);
   await expect(page.locator('.emb-table tbody tr').first()).toContainText('5 holes won');
-  expect(errors).toEqual([]);
+  errors.check();
 });
 
 test('ST05 the event page: strokes that don\'t count say so, and one tap counts them', async ({ page }) => {
@@ -116,4 +116,31 @@ test('ST05 the event page: strokes that don\'t count say so, and one tap counts 
   await expect(strokes(page)).toBeVisible();
   await page.locator('button.sc-strip').click();
   await expect.poll(() => flat(page.locator('.ms-standings'))).toContain('Ben 1 hole won');
+});
+
+test('ST06 small phone: the new parts fit, can be read and can be hit', async ({ page }) => {
+  const org = await seedOrg('st6', { plan: 'foursome' });
+  const ev = await round(org, { games: ['match_play', 'skins', 'net_skins', 'nassau', 'nine_points'], teams: [['Ann Longfellow'], ['Benjamin Carrington', 20], ['Cat', 3], ['Dan', 7]] });
+  for (let h = 1; h <= 11; h++) await save(ev, h, { 'Ann Longfellow': PARS[h - 1], 'Benjamin Carrington': PARS[h - 1] + 1, Cat: PARS[h - 1], Dan: PARS[h - 1] });
+  await must('POST', `/api/score/match/${ev.scorer_token}/press`, { body: { team_id: ev.teams[1].id, game_type: 'nassau_back', hole_number: 11 } });
+  for (const width of [320, 412]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(ev.card);
+    await page.locator('button.sc-strip').click();
+    await strokes(page).getByText('Strokes: who gets them, and where').click();
+    await expect(strokes(page).getByText(/Benjamin Carrington gets a stroke on every hole, and one more on/).first()).toBeVisible();
+    await expect(page.locator('.ms-standings').getByText('Press by Benjamin Carrington: Back 9, holes 11 to 18')).toBeVisible();
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(await fits(), `card at ${width}`).toBeLessThanOrEqual(0);
+    const mine = (await page.locator('.ms-standings, .sc-strokes, .sc-player-name, .sc-dot-key').allInnerTexts()).join(' ');
+    expect((await unreadable(page)).filter((x) => mine.includes(x.replace(/: [\d.]+$/, ''))), `readable at ${width}`).toEqual([]);
+    await page.getByRole('button', { name: "Does your club's card say other holes?" }).click();
+    const small = await page.evaluate(() => [...document.querySelectorAll('.sc-strokes summary, .sc-link, .sc-order input, .sc-sheet button')].map((e) => [e.innerText || e.tagName, e.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44).map(([t, r]) => `${t} ${Math.round(r.width)}x${Math.round(r.height)}`));
+    expect(small, `big enough at ${width}`).toEqual([]);
+    expect(await page.locator('.sc-sheet > div').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await page.goto(ev.board);
+    await expect(page.getByText('Press by Benjamin Carrington: Back 9, holes 11 to 18')).toBeVisible();
+    expect(await fits(), `board at ${width}`).toBeLessThanOrEqual(0);
+  }
 });

@@ -135,3 +135,6 @@ button.sync-pill { min-height: 44px; cursor: pointer; text-align: left; }
 .sc-card td.sc-dot.back::before { content: '+'; color: var(--bad); }
 .sc-dot-key { margin-top: 6px; }
 .sc-stroke-here { display: block; font-weight: 700; color: var(--deep); font-size: 15px; }
+.sc-page .ms-standing-val { color: var(--ink); }
+.sc-page .ms-standing-val.under { color: var(--deep); }
+.sc-page .ms-standing-val.over { color: var(--bad); }
