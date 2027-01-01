@@ -30,6 +30,7 @@ async function as(page, org) {
   const email = `zz-smoke-lk-${RUN}-${++n}@example.com`;
   await must('POST', '/owner/api/members', { body: { org_id: org.id, email } });
   await siteHeader(page, 'x-dev-email', email);
+}
 test('L1 only Nassau', async ({ page }) => {
   const org = await seedOrg('lp1', { plan: 'foursome' });
   const ev = await round(org, { games: ['nassau', 'skins'], teams: [['Mike'], ['Dave']], hcp: false });
