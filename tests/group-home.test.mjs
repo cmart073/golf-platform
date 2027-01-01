@@ -255,6 +255,23 @@ await t('eight players split into two fours in the order picked, each with a lin
   assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM play_groups WHERE event_id = ?').get(w.event(r.scorer_url).id).n, 0);
 });
 
+await t('a course from the shared list, one the setup picked for an earlier round, starts the next one too', async () => {
+  const w = await world('foursome');
+  const last = await w.round(FOUR, { courseId: 'c2' }); // c2 is on another organizer's list
+  const offered = (await w.home(last.scorerToken)).start;
+  assert.equal(offered.course_id, 'c2'); assert.deepEqual(offered.courses.map((c) => c.id), ['c2']);
+  w.DB.raw.prepare('UPDATE event_holes SET par = 5 WHERE event_id = ? AND hole_number = 1').run(last.eventId);
+  // What the page sends: the course it offered.
+  const r = await w.start(last.scorerToken, { players: FOUR, course_id: offered.course_id });
+  assert.equal(r.status, 201, JSON.stringify(r));
+  const ev = w.event(r.scorer_url); assert.equal(ev.course_id, 'c2');
+  assert.equal(w.DB.raw.prepare('SELECT par FROM event_holes WHERE event_id = ? AND hole_number = 1').get(ev.id).par, 5, 'the card of that day, as put right');
+  // No course named: last time's, not a made-up one.
+  const again = await w.start(last.scorerToken, { players: ['Mike', 'Dave'] });
+  assert.equal(again.status, 201, JSON.stringify(again)); assert.equal(w.event(again.scorer_url).course_id, 'c2');
+  assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM courses').get().n, 2);
+});
+
 await t('what is refused, with a reason, and makes nothing', async () => {
   const w = await world('foursome'); const last = await w.round(FOUR); const k = last.scorerToken;
   const no = async (body, status, words) => { const r = await w.start(k, body); assert.equal(r.status, status, JSON.stringify(r)); assert.match(r.error, words); };

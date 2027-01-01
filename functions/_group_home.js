@@ -305,8 +305,11 @@ export async function startGroupRound(db, org, body, ip) {
         ...pars.map((par, i) => db.prepare('INSERT INTO course_holes (id, course_id, hole_number, par) VALUES (?, ?, ?, ?)').bind(newId('ch_'), courseId, i + 1, par)));
     }
   } else {
-    const want = body.course_id || last?.course_id || null;
-    const mine = want && await db.prepare('SELECT id FROM courses WHERE id = ? AND org_id = ?').bind(String(want), org.id).first();
+    // The group's own courses, and any its rounds were played on: the setup
+    // can pick one from the shared list, and the page offers that one too.
+    const want = body.course_id ? String(body.course_id) : last?.course_id || null;
+    const played = rounds.some((r) => r.course_id === want);
+    const mine = want && await db.prepare(`SELECT id FROM courses WHERE id = ?${played ? '' : ' AND org_id = ?'}`).bind(...(played ? [want] : [want, org.id])).first();
     if (body.course_id && !mine) return err('That course isn\u2019t on your list. Pick another one.', 404);
     courseId = mine?.id || null;
     // Last time's own card first: its pars may have been put right that day.
