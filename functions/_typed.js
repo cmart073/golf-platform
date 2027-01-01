@@ -168,12 +168,20 @@ export const boxSave = (box, strokes, sent) => ({
   box, strokes, typed_at: sent.typed_at, score: isScore(sent), tap: cleanTap(sent.tap), undo: cleanUndo(sent.undo), before: cleanBefore(sent.before),
 });
 
+// The first thing in a batch that saves scores: nothing in it is written when
+// the round was finished or taken off since the save read it as live. The
+// whole batch fails then (the text isn't JSON), and the phone keeps the score.
+const stillOn = (db, eventId) => db.prepare("SELECT json(CASE WHEN status = 'live' AND locked_at IS NULL THEN '1' ELSE 'closed' END) AS open FROM events WHERE id = ?").bind(eventId);
+const wasClosed = (e) => /malformed JSON/i.test(String(e?.message || e));
+export const LOCKED = 'Event is locked \u2014 scores cannot be changed';
+
 // items: [boxSave(...), or { box } alone]. An item with only a
 // box gets its row if it has none (best ball: the organizer's team score).
 // after(): statements to run in the same batch once every box is right, and
 // before the boxes' own times are moved: until then changed(cell) is true for
 // a box that is about to hold another tap.
-// Returns { cells: what to answer for each box, changes: [{ cell, before, after }] }.
+// Returns { cells: what to answer for each box, changes: [{ cell, before, after }] },
+// or { closed: true } when the round closed in the meantime: nothing is saved.
 export async function writeScores(db, eventId, all, after = () => []) {
   const nowMs = Date.now();
   const ts = new Date(nowMs).toISOString();
@@ -252,19 +260,21 @@ export async function writeScores(db, eventId, all, after = () => []) {
 
   let out;
   try {
-    out = await db.batch(stmts);
+    out = (await db.batch([stillOn(db, eventId), ...stmts])).slice(1);
   } catch (e) {
+    if (wasClosed(e)) return { closed: true };
     if (!isMissingTable(e)) throw e;
     // Before migration 0039: last to arrive wins, as it was.
     const olds = await Promise.all(items.map((it) => read(it.box).first()));
-    await db.batch([...items.map(({ box, strokes }) => {
+    const old = [...items.map(({ box, strokes }) => {
       const w = at(box); const keys = Object.keys(box.keys);
       if (strokes == null) return db.prepare(`DELETE FROM ${box.table} WHERE ${w.sql}`).bind(...w.binds);
       return db.prepare(
         `INSERT INTO ${box.table} (id, ${keys.join(', ')}, strokes, updated_at${box.by ? ', updated_by' : ''}) VALUES (?, ${keys.map(() => '?').join(', ')}, ?, ?${box.by ? ', ?' : ''})
          ON CONFLICT(${keys.join(', ')}) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at${box.by ? ', updated_by = excluded.updated_by' : ''}`,
       ).bind(newId(box.prefix), ...w.binds, strokes, ts, ...(box.by ? [box.by] : []));
-    }), ...after({ stamps: false, ts, changed: () => OPEN })]);
+    }), ...after({ stamps: false, ts, changed: () => OPEN })];
+    try { await db.batch([stillOn(db, eventId), ...old]); } catch (x) { if (wasClosed(x)) return { closed: true }; throw x; }
     return {
       cells: Object.fromEntries(items.map((it) => [it.box.cell, { v: it.strokes, t: null }])),
       changes: items.map((it, i) => ({ cell: it.box.cell, before: olds[i]?.v ?? null, after: it.strokes })).filter((c) => c.before !== c.after),

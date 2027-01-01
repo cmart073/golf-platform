@@ -36,7 +36,7 @@ import { copyEventLeague } from '../../../../_leagues.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
 import { startNextDay } from '../../../../_trip.js';
-import { hasGroups, justMade } from '../../../../_group_home.js';
+import { hasGroups, justMade, HAS_SCORE } from '../../../../_group_home.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
 function tallyOf(source, games) {
@@ -139,12 +139,14 @@ export async function onRequestPost(context) {
     const lockedAt = now();
     const off = await db.prepare(
       `UPDATE events SET status = 'completed', locked_at = ? WHERE id = ? AND status = 'live'
-          AND NOT EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id)`
+          AND NOT ${HAS_SCORE}`
     ).bind(lockedAt, event.id).run();
     if (!Number(off?.meta?.changes)) {
       const at = await db.prepare(
-        `SELECT status, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS scored FROM events WHERE id = ?`
+        `SELECT status, ${HAS_SCORE} AS scored, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS holes FROM events WHERE id = ?`
       ).bind(event.id).first();
+      // Finish needs a team score, so say how to get out of this one.
+      if (at?.scored && !at.holes) return err('A player has a score on it. Enter a whole hole and finish it, or clear that score on the team\u2019s own scorecard.', 409);
       if (at?.scored) return err('This round has a score on it. Finish it from its scorecard.', 409);
       if (at?.status === 'completed') return json({ success: true, status: 'completed' });
       return err('Only a round that\u2019s on can be taken off.', 409);

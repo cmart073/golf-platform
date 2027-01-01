@@ -95,13 +95,30 @@ const HEADER_ALIASES = {
   tee_time: ['tee time', 'teetime', 'time', 'tee'],
 };
 
+// What a heading says its column is. A number doesn't matter: "HCP 1" is a
+// handicap, "Name 2" a player, "Hole #1" a hole.
 function headerRole(cell) {
-  const c = cell.toLowerCase().replace(/[^a-z ]/g, '').trim();
-  if (/^player ?\d+$/.test(c) || /^p\d+$/.test(c)) return 'player';
+  const c = cell.toLowerCase().replace(/[^a-z ]/g, '').replace(/ +/g, ' ').trim();
+  if (c === 'p' && /\d/.test(cell)) return 'player';
   for (const [role, names] of Object.entries(HEADER_ALIASES)) {
     if (names.includes(c)) return role;
   }
   return null;
+}
+const ALSO_HEADING = /^(phone|mobile|cell|e-?mail|company|sponsor|paid|notes?|shirt)\b/i;
+
+// Is the first line a row of headings? The first cell decides. With a number in
+// it, it can also be a team: "Team 1, Ann, Ben" (FL-105). Then the line is only
+// headings when the rest of it is too, and the next line doesn't start the same
+// way: people do list "Player 1", "Player 2" until they have the names.
+function isHeader(cells, next) {
+  const [first, ...rest] = cells.map(headerRole);
+  if (!first || cells.some((c) => asNumber(c) !== null)) return false;
+  if (!/\d/.test(cells[0])) return true;
+  if (next && headerRole(next[0])) return false;
+  const more = rest.map((r, i) => !!r || ALSO_HEADING.test(cells[i + 1]));
+  if (first === 'name' || first === 'player') return next ? more.some(Boolean) : more.length > 0 && more.every(Boolean);
+  return !!next && more.length > 0 && more.every(Boolean) && !rest.includes('team');
 }
 
 function splitLine(line) {
@@ -139,8 +156,7 @@ export function parseRoster(raw, opts = {}) {
 
   const first = splitLine(lines[0]);
   const roles = first.map(headerRole);
-  const hasHeader = roles.filter(Boolean).length >= 1 && roles[0] !== null
-    && first.every((c) => asNumber(c) === null);
+  const hasHeader = isHeader(first, lines[1] && splitLine(lines[1]));
   const dataLines = hasHeader ? lines.slice(1) : lines;
 
   const rows = dataLines.map((line) => {

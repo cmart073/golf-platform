@@ -15,6 +15,8 @@ const first = await import('../functions/api/public/group-start.js');
 const login = await import('../functions/api/public/group-login.js');
 const control = await import('../functions/api/score/match/[scorerToken]/round.js');
 const hole = await import('../functions/api/score/match/[scorerToken]/hole.js');
+const teamHole = await import('../functions/api/score/[accessToken]/hole.js');
+const playersHole = await import('../functions/api/score/[accessToken]/players-hole.js');
 const { hashCode } = await import('../functions/_group_code.js');
 const { createGroupRound, todayCT } = await import('../functions/_free_start.js');
 
@@ -167,6 +169,35 @@ await t('"take it off": only a live round nobody scored on, only from its main l
   const o = await world('outing'); const ev = await o.round(FOUR, { status: 'live' }); assert.equal((await o.round_(ev.scorerToken, 'take_off')).status, 403);
   const x = await world('trip'); const day = await x.round(FOUR, { status: 'live' }); assert.equal((await x.round_(day.scorerToken, 'take_off')).status, 403);
 });
+// Test Guy's two gaps. Best ball: a team score needs two players, so the first
+// score typed is only in player_hole_scores.
+await t('best ball: one player\'s score is a score: the round can\'t be taken off, isn\'t offered, and doesn\'t step aside; cleared, it can go', async () => {
+  const w = await world(); const last = await w.round(FOUR); const r = await w.round([{ team_name: 'Oak', players: FOUR, handicap_strokes: 0 }], { status: 'live', games: ['stroke_play'] }); const token = tok(r); const id = w.event(token).id;
+  w.DB.raw.prepare('UPDATE events SET balls_counted = 2 WHERE id = ?').run(id); const link = w.teams(id)[0].access_token;
+  const put = (strokes) => say2(playersHole.onRequestPost({ env: { DB: w.DB }, params: { accessToken: link }, request: new Request('https://fairwayslive.com/x', { method: 'POST', body: JSON.stringify({ hole_number: 1, strokes }) }) }));
+  assert.equal((await w.home(token)).on[0].scored, false); assert.equal(await put([4, null, null, null]), 200); assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM hole_scores WHERE team_id = ?').get(w.teams(id)[0].id).n, 0);
+  let x = await w.round_(token, 'take_off'); assert.equal(x.status, 409); assert.match(x.error, /player has a score/i); assert.equal(w.event(token).status, 'live');
+  const h = await w.home(last.scorerToken); assert.deepEqual(h.on.map(tok), [token]); assert.equal(h.on[0].scored, true);
+  // Somebody on it finished a later one: with a score on it, it stays on top.
+  const later = tok(await w.round(['Mike', 'Dave'], { status: 'live' })); w.age(token, 2); assert.equal((await w.score(later, 1, [4, 5])).status, 200); assert.equal((await w.round_(later, 'finish')).status, 'completed'); assert.deepEqual((await w.home(last.scorerToken)).on.map(tok), [token]);
+  assert.equal(await put([null, null, null, null]), 200); x = await w.round_(token, 'take_off'); assert.equal(x.status, 'completed');
+});
+await t('a score in the same instant as the round closes: it is on the round before it closes, or it is refused and stays on the phone, never in between', async () => {
+  for (const close of ['take_off', 'finish']) for (const from of ['main', 'team', 'player']) {
+    const w = await world(); const ball = from === 'player'; const r = await w.round(ball ? [{ team_name: 'Oak', players: FOUR, handicap_strokes: 0 }] : ['Mike', 'Dave'], { status: 'live', games: ['stroke_play'] }); const token = tok(r); const ev = w.event(token); const team = w.teams(ev.id)[0];
+    if (ball) w.DB.raw.prepare('UPDATE events SET balls_counted = 1 WHERE id = ?').run(ev.id);
+    if (close === 'finish') assert.equal((await w.score(token, 2, [4])).status, 200);
+    const all_ = () => w.DB.raw.prepare('SELECT (SELECT COUNT(*) FROM hole_scores) AS h, (SELECT COUNT(*) FROM player_hole_scores) AS p, (SELECT COUNT(*) FROM score_stamps) AS s, (SELECT COUNT(*) FROM audit_log WHERE entity_type LIKE \'%score%\') AS a').get();
+    // The score has read "live", and the round closes before it is written.
+    let closed = null; const before = all_();
+    const DB = { ...w.DB, async batch(list) { if (!closed) closed = await w.round_(token, close); return w.DB.batch(list); } };
+    const body = from === 'main' ? { hole_number: 1, scores: [{ team_id: team.id, strokes: 4 }] } : from === 'team' ? { hole_number: 1, strokes: 4 } : { hole_number: 1, strokes: [4, 5, null, null] };
+    const res = await (from === 'main' ? hole : from === 'team' ? teamHole : playersHole).onRequestPost({ env: { DB }, params: from === 'main' ? { scorerToken: token } : { accessToken: team.access_token }, request: new Request('https://fairwayslive.com/x', { method: 'POST', body: JSON.stringify(body) }) });
+    const name = `${close}, ${from}`; assert.equal(closed.status, 'completed', name); assert.equal(res.status, 403, name); assert.match((await res.json()).error, /locked/, name); assert.deepEqual(all_(), before, `${name}: nothing half written`);
+    // Opened again, the same save goes in.
+    w.DB.raw.prepare("UPDATE events SET status = 'live', locked_at = NULL WHERE id = ?").run(ev.id); if (from === 'main') { assert.equal((await w.score(token, 1, [4])).status, 200); assert.equal(all_().h, before.h + 1); }
+  }
+});
 await t('an old round the organizer never opened is not "up next" for good', async () => {
   const w = await world(); const last = await w.round(FOUR, { scores: { Mike: all(4), Dave: all(5) } }); const d = tok(await w.round(FOUR, { status: 'draft' }));
   assert.deepEqual((await w.home(last.scorerToken)).on.map(tok), [d]); w.age(d, 9); assert.equal((await w.home(last.scorerToken)).on.length, 1); w.age(d, 15); const h = await w.home(last.scorerToken); assert.deepEqual(h.on, []); assert.ok(h.start); assert.equal(tok({ scorer_url: h.key }), last.scorerToken);
@@ -222,6 +253,39 @@ await t('eight players split into two fours in the order picked, each with a lin
   assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM play_groups WHERE event_id = ?').get(w.event(r.scorer_url).id).n, 0);
   r = await w.start(last.scorerToken, { players: [...eight, 'Pat'], games: ['skins'], split: false });
   assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM play_groups WHERE event_id = ?').get(w.event(r.scorer_url).id).n, 0);
+});
+
+await t('a course from the shared list, one the setup picked for an earlier round, starts the next one too', async () => {
+  const w = await world('foursome');
+  const last = await w.round(FOUR, { courseId: 'c2' }); // c2 is on another organizer's list
+  const offered = (await w.home(last.scorerToken)).start;
+  assert.equal(offered.course_id, 'c2'); assert.deepEqual(offered.courses.map((c) => c.id), ['c2']);
+  w.DB.raw.prepare('UPDATE event_holes SET par = 5 WHERE event_id = ? AND hole_number = 1').run(last.eventId);
+  // What the page sends: the course it offered.
+  const r = await w.start(last.scorerToken, { players: FOUR, course_id: offered.course_id });
+  assert.equal(r.status, 201, JSON.stringify(r));
+  const ev = w.event(r.scorer_url); assert.equal(ev.course_id, 'c2');
+  assert.equal(w.DB.raw.prepare('SELECT par FROM event_holes WHERE event_id = ? AND hole_number = 1').get(ev.id).par, 5, 'the card of that day, as put right');
+  // No course named: last time's, not a made-up one.
+  const again = await w.start(last.scorerToken, { players: ['Mike', 'Dave'] });
+  assert.equal(again.status, 201, JSON.stringify(again)); assert.equal(w.event(again.scorer_url).course_id, 'c2');
+  assert.equal(w.DB.raw.prepare('SELECT COUNT(*) AS n FROM courses').get().n, 2);
+});
+
+await t('nine holes last time and eighteen now, on an 18-hole course: the nine as they were that day, the rest from the course', async () => {
+  for (const courseId of ['c1', 'c2']) { // c2: picked from another organizer's list
+    const w = await world('foursome'); const last = await w.round(FOUR, { courseId, holes: 9 });
+    w.DB.raw.prepare('UPDATE event_holes SET par = 5 WHERE event_id = ? AND hole_number = 1').run(last.eventId);
+    const r = await w.start(last.scorerToken, { players: FOUR, course_id: courseId, holes: 18 }); assert.equal(r.status, 201, JSON.stringify(r));
+    const card = w.DB.raw.prepare('SELECT hole_number, par, hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number').all(w.event(r.scorer_url).id);
+    assert.deepEqual(card.map((h) => h.par), [5, ...PARS.slice(1)]); assert.deepEqual(card.map((h) => h.hcp_index), PARS.map((_, i) => ((i * 7) % 18) + 1));
+    assert.equal(w.event(r.scorer_url).holes, 18); assert.equal(w.event(r.scorer_url).course_id, courseId);
+    // Nine again is still nine, and with no number it is what they played last.
+    const nine = await w.start(last.scorerToken, { players: ['Mike', 'Dave'], course_id: courseId, holes: 9 }); assert.equal(nine.status, 201); assert.equal(w.event(nine.scorer_url).holes, 9);
+  }
+  // A course that only has nine still says so.
+  const w = await world('foursome'); w.DB.raw.exec("DELETE FROM course_holes WHERE course_id = 'c1' AND hole_number > 9"); const last = await w.round(FOUR, { holes: 9 });
+  const no = await w.start(last.scorerToken, { players: FOUR, course_id: 'c1', holes: 18 }); assert.equal(no.status, 400); assert.match(no.error, /9 holes on its card/); assert.equal(w.rounds(), 1);
 });
 
 await t('what is refused, with a reason, and makes nothing', async () => {
