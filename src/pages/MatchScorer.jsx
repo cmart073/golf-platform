@@ -29,6 +29,7 @@ import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
 import { tallyGames } from '../../functions/_settle.js';
 import SidesSheet from '../scorecard/SidesSheet.jsx';
+import SideResult from '../components/SideResult.jsx';
 import { aloneNow, aloneWords, canHaveSides, cardLines, overWords, sidesText } from '../lib/sides.js';
 import { setSides, sidesStay } from '../../functions/_partners.js';
 import { FreeExpired, FreeKeptLine, FreeHeldLine, PlanHoldLine } from '../components/FreeRetention';
@@ -419,6 +420,7 @@ export default function MatchScorer() {
           {links.leaderboard_url && <><br /><a className="results-link" href={`${links.leaderboard_url}/results`}>See final results</a></>}
         </div>
       )}
+      {isLocked && between && ['match_play', 'nassau'].map((g) => <SideResult key={g} results={round.results} game={g} />)}
       {isNotLive && (
         <div className="locked-banner" style={{ background: 'var(--slate-100)', borderColor: 'var(--slate-200)' }}>
           {groupRound || trip ? (

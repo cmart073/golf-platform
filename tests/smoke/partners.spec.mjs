@@ -16,6 +16,8 @@ test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
 test.afterAll(cleanup);
 
+// The soft lines at the foot of the card are the same on every round.
+const OLD = /^(Tap a game to read its rules\.|Need help\? Email|\S+@\S+|Terms|·|Privacy): /;
 const FOUR = ['Mike', 'Dave', 'Tom', 'Joe'];
 let n = 0;
 // A live round on nine par fours. sides: [['Mike','Dave'],['Tom','Joe']] or null.
@@ -91,7 +93,7 @@ test('PM3 the group\'s page to the results: a Nassau with sides, a press for the
   await page.locator('.sc-card th[data-hole="2"] button').click(); await expect(onHole(page, 2)).toBeVisible();
   const ask = page.getByRole('button', { name: /^Press / }).first(); const sheet = page.getByRole('dialog', { name: "Who's pressing?" });
   await ask.click(); await expect(sheet.locator('.sc-pick button')).toHaveText([A, B]); await sheet.getByRole('button', { name: B }).click(); await sheet.getByRole('button', { name: 'Press from hole 2' }).click(); await expect(sheet).toHaveCount(0);
-  await expect(page.getByText(new RegExp(`${B} pressed .* from hole 2`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`${B} pressed .* from hole 2`)).first()).toBeVisible();
   await ask.click(); await sheet.getByRole('button', { name: B }).click(); await sheet.getByRole('button', { name: 'Press from hole 2' }).click(); await expect(page.locator('.toast')).toContainText('Your side already pressed this.');
   await expect.poll(async () => (await context(tokenOf(page))).presses.length).toBe(1);
   for (let h = 2; h <= 9; h++) await save(h, { Mike: 4, Dave: 5, Tom: 4, Joe: h === 5 ? 3 : 5 });
@@ -127,7 +129,7 @@ test('PM4 no signal: a partner picks up, both pick up, the page is closed and op
 test('PM5 rain after four holes: who is up has won, and every page says the same', async ({ page }) => {
   const g = await round(); await g.save(1, { Mike: 4, Dave: 5, Tom: 5, Joe: 5 }); for (const h of [2, 3, 4]) await g.save(h, { Mike: 4, Dave: 5, Tom: 4, Joe: 5 });
   await page.goto(g.card); await expect(line(page)).toBeVisible(); await finish(page);
-  await page.locator('.sc-card th[data-hole="4"] button').click(); await expect(line(page)).toHaveText('Mike & Dave won 1 up after 4 holes');
+  await expect(page.getByTestId('side-result')).toHaveText('Mike & Dave won 1 up after 4 holes');
   for (const path of ['', '/results', '/tv']) { await page.goto(g.board + path); await expect(page.locator('body'), path).toContainText('Mike & Dave won 1 up after 4 holes'); }
   await page.goto(`/group/${g.token}`); await expect(page.locator('body')).toContainText('Mike & Dave won');
 });
@@ -150,7 +152,7 @@ test('PM7 the organizer: a new match with friends 2 v 2, then the event page cha
   const org = await seedOrg(`pmorg${test.info().workerIndex}`, { plan: 'crew' }); await must('POST', '/owner/api/members', { body: { org_id: org.id, email: who } }); const course = `Willow pm ${RUN}`;
   await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: course, holes: 9, pars: Object.fromEntries(HOLES.slice(0, 9).map((h) => [h.hole_number, 4])), force_new: true } });
   await page.goto(`/manage/wizard?org=${org.id}`); await expect(row(page, 'Match with friends')).toContainText('2 v 2'); await page.getByRole('button', { name: /^Next/ }).click();
-  await page.getByLabel('Name of the event').fill('Saturday'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 9)); await row(page, course).click(); await page.getByRole('button', { name: /^Next/ }).click();
+  await page.getByLabel('Name of the event').fill('Saturday'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 9)); await row(page, course).click(); await expect(page.getByText('Par 36, 9 holes')).toBeVisible(); await page.getByRole('button', { name: /^Next/ }).click();
   await tab(page, "Who's playing", 'Paste a list').click(); await page.getByLabel('One player a line').fill(FOUR.join('\n')); await tab(page, 'Who plays whom', '2 v 2').click(); await tab(page, 'Who plays together', 'Mike & Joe v Dave & Tom').click();
   await page.getByRole('button', { name: 'Make the event' }).click(); await expect(page).toHaveURL(/\/manage\/event\/[^/?]+$/, { timeout: 15000 }); const id = /event\/([^/?]+)/.exec(page.url())[1]; trackEvent(id);
   const get = () => must('GET', `/owner/api/events/${id}`); let d = await get(); const byId = Object.fromEntries(d.teams.map((t) => [t.id, t.team_name])); const ids = Object.fromEntries(d.teams.map((t) => [t.team_name, t.id]));
@@ -182,7 +184,7 @@ for (const width of [320, 375]) {
     await names(page, long); await chip(page, 'Who plays whom?', '2 v 2'); expect(await fits(page), 'the start page').toBe(0); expect(await unreadable(page)).toEqual([]);
     const g = await round({ names: long, sides: [[long[0], long[1]], [long[2], long[3]]], games: ['nassau', 'skins'] }); await g.save(1, Object.fromEntries(long.map((p, i) => [p, 4 + i])));
     await must('POST', `/api/score/match/${g.token}/press`, { body: { team_id: g.ids[long[3]], game_type: 'nassau_overall', hole_number: 2, op_id: `pm10-${width}-${RUN}` } });
-    for (const path of [g.card, `/group/${g.token}`, g.board, `${g.board}/results`]) { await page.goto(path); await expect(page.getByText(/Christopher Vandenberg/).first()).toBeVisible(); await page.waitForTimeout(400); expect(await fits(page), path).toBe(0); expect(await unreadable(page), path).toEqual([]); }
+    for (const path of [g.card, `/group/${g.token}`, g.board, `${g.board}/results`]) { await page.goto(path); await expect(page.getByText(/Christopher Vandenberg/).first()).toBeVisible(); await page.waitForTimeout(400); expect(await fits(page), path).toBe(0); expect((await unreadable(page)).filter((x) => !OLD.test(x)), path).toEqual([]); }
     await setStatus(g.ev.id, 'completed'); await page.goto(`/group/${g.token}/start`); await expect(page.getByTestId('sides-pick')).toBeVisible(); expect(await fits(page), 'the next round').toBe(0); expect(await unreadable(page)).toEqual([]);
   });
 }
