@@ -2,7 +2,7 @@ import { logScoreChange } from '../../../../_audit.js';
 import { isEventTokenExpired } from '../../../../_tokens.js';
 import { json, err } from '../../../../_shared.js';
 import { holeCell } from '../../../../_cells.js';
-import { writeScores, holeBox, boxSave, isScore } from '../../../../_typed.js';
+import { writeScores, holeBox, boxSave, isScore, LOCKED } from '../../../../_typed.js';
 import { validateHoleScores } from '../../../../_score_validate.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
@@ -37,7 +37,7 @@ export async function onRequestPost(context) {
   const lockedGone = await lockedWriteReply(db, event);
   if (lockedGone) return lockedGone;
   if (event.locked_at || event.status === 'completed') {
-    return err('Event is locked — scores cannot be changed', 403);
+    return err(LOCKED, 403);
   }
   if (event.status !== 'live') {
     return err('Event is not live yet', 403);
@@ -86,8 +86,9 @@ export async function onRequestPost(context) {
 
   // FL-86: a trip's day takes the date it's played.
   await datePlayedDay(db, event, ids.map((id) => typed.get(id).typed_at), checked.scores.some((s) => s.strokes !== null && !before.has(s.team_id) && isScore(typed.get(s.team_id))));
-  const { cells, changes } = await writeScores(db, event.id, checked.scores.map((s) => boxSave(holeBox(s.team_id, holeNum, 'match_scorer'), s.strokes, typed.get(s.team_id))));
-
+  const saved = await writeScores(db, event.id, checked.scores.map((s) => boxSave(holeBox(s.team_id, holeNum, 'match_scorer'), s.strokes, typed.get(s.team_id))));
+  if (saved.closed) return err(LOCKED, 403);
+  const { cells, changes } = saved;
 
   // Log after the batch lands, so a failed write leaves no history.
   for (const c of changes) {
