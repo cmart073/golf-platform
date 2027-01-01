@@ -296,7 +296,7 @@ export default function Leaderboard() {
                         <td className="lb-jm-pts"><span className="lb-jm-pts-val">{team.sf_points ?? 0}</span></td>
                       )}
                       {ownBoard && (
-                        <td className="lb-jm-pts"><span className="lb-jm-pts-val">{!team.holes_completed ? '–' : team.main_up != null ? boardText(rankBy, team) : boardPoints(rankBy, team)}</span></td>
+                        <td className="lb-jm-pts"><span className={`lb-jm-pts-val${team.main_up != null ? ' words' : ''}`}>{!team.holes_completed ? '–' : team.main_up != null ? boardText(rankBy, team) : boardPoints(rankBy, team)}</span></td>
                       )}
                       {rankBy === 'jeff_martin' && (
                         <td className="lb-jm-pts">

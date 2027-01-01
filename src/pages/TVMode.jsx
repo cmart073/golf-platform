@@ -139,7 +139,7 @@ export default function TVMode() {
               <tr>
                 <th style={{ width: 80 }}>POS</th>
                 <th>TEAM</th>
-                <th style={{ width: 140, textAlign: 'center' }}>{rankBy === 'match_play' ? 'HOLES WON' : points ? boardHead(rankBy).toUpperCase() : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
+                <th style={{ width: rankBy === 'nassau' ? 220 : 140, textAlign: 'center', whiteSpace: 'nowrap' }}>{rankBy === 'match_play' ? 'HOLES WON' : points ? boardHead(rankBy).toUpperCase() : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
                 <th style={{ width: 100, textAlign: 'center' }}>THRU</th>
               </tr>
             </thead>
@@ -157,7 +157,7 @@ export default function TVMode() {
                       ) : label}
                     </td>
                     <td className="tv-team">{team.team_name}</td>
-                    <td className={`tv-topar ${!started || points ? 'even' : val < 0 ? 'under' : val > 0 ? 'over' : 'even'}`}>
+                    <td style={{ whiteSpace: 'nowrap' }} className={`tv-topar ${!started || points ? 'even' : val < 0 ? 'under' : val > 0 ? 'over' : 'even'}`}>
                       {!started ? '–' : team.main_up != null ? boardText(rankBy, team) : points ? val : formatToPar(val)}
                     </td>
                     <td className="tv-thru">

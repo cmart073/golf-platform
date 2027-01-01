@@ -273,7 +273,7 @@ t('the card says what a blank hole means, for every game it matters in', () => {
   assert.deepEqual(say(['stroke_play', 'stableford'], two), []);
   // The finish question: the last hole too, and a match of three.
   assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4] }, 'completed'), ['Hole 2 has no score for Ben. It counts as lost in the match.']);
-  assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4], Cat: [4] }, 'completed'), ['Hole 2 has no score for Ben. It counts as lost in the match.', 'Hole 2 has no score for Cat. It counts as lost in the match.']);
+  assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4], Cat: [4] }, 'completed'), ['Hole 2 has no score for Ben and Cat. It counts as lost in the match.']);
   assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4, 4], Cat: [4] }, 'completed'), [], 'two have a score: nothing changes');
 });
 

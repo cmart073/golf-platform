@@ -172,7 +172,10 @@ test('ST08 only Nassau picked: the one who won the Nassau is on top of every boa
   await expect(page.getByText('Ranked by the overall match of the Nassau.')).toBeVisible();
   await expect(page.locator('.lb-row').first()).toContainText(/Dave[\s\S]*2 up[\s\S]*\+3/);
   await expect(page.locator('.lb-row').nth(1)).toContainText(/Mike[\s\S]*2 down/);
-  await page.goto(ev.tv); await expect(page.locator('.tv-row').first()).toContainText(/Dave[\s\S]*2 up/);
+  // "2 down" stays on one line, here and on the TV.
+  const tall = (sel) => page.locator(sel).evaluateAll((l) => l.map((x) => Math.round(x.getBoundingClientRect().height))).then((l) => l[1] - l[0]);
+  expect(await tall('.lb-jm-pts-val')).toBe(0);
+  await page.goto(ev.tv); await expect(page.locator('.tv-row').first()).toContainText(/Dave[\s\S]*2 up/); expect(await tall('.tv-topar')).toBe(0);
   await page.goto(ev.embed); await expect(page.locator('.emb-table tbody tr').first()).toContainText('2 up');
   await must('POST', `/owner/api/events/${ev.id}/status`, { body: { status: 'completed' } });
   await expect.poll(async () => { await page.goto(`${ev.board}/results`); return flat(page.locator('.rr-page')); }, { timeout: 20000, intervals: [1000] }).toContain('FINAL RESULTS');
@@ -210,6 +213,7 @@ test('ST10 a trip\'s next day on nine holes: says so, and takes the strokes they
   await expect(page.getByText('Day 2 is 9 holes, and all the strokes fall on them.')).toBeVisible();
   await expect(page.getByLabel('Dave strokes')).toHaveValue('14'); await expect(page.getByLabel('Mike strokes')).toHaveCount(0);
   await page.getByLabel('Dave strokes').fill('7'); await page.getByRole('button', { name: 'Start Day 2' }).click();
+  await page.waitForURL((u) => u.pathname.startsWith('/match/') && !u.pathname.includes(ev.scorer_token), { timeout: 15000 });
   await expect(strokes(page)).toContainText('Dave gets a stroke on', { timeout: 15000 });
   const c = await must('GET', `/api/score/match/${/\/match\/([^/?#]+)/.exec(page.url())[1]}/context`); trackEvent(c.event.id);
   expect([c.event.holes, c.teams.find((t) => t.team_name === 'Dave').handicap_strokes]).toEqual([9, 7]);

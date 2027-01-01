@@ -85,8 +85,8 @@ function Form({ first, group, plan, start, back, send }) {
   const n = Math.min(holes, cardHoles);
   const given = picked.filter((p) => Number(strokes[p.name] ?? p.strokes));
   // Strokes meant for 18 holes all fall on nine. Say so, and where to change
-  // it, unless nine is what they played with them last time.
-  const onNine = n === 9 && given.some((p) => p.holes !== 9 || strokes[p.name] != null);
+  // it. Somebody who played nine last time has them for nine already.
+  const onNine = n === 9 && given.some((p) => p.holes === 18);
   const isNew = course === 'new';
   const courseWords = isNew ? (fresh.trim() || (first ? 'Any course, par 72' : 'A new course')) : mine?.name;
 

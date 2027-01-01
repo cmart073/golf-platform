@@ -16,8 +16,8 @@ function holesText(list) {
 }
 
 // round: roundResults' answer (blanks, pickedUp). teams: the card's, with
-// scores. One line for each player and each thing it means. While the round is
-// on, the newest hole isn't left out yet, so nothing is said about it.
+// scores. One line for the same holes and the same meaning, however many
+// players are on it. While the round is on, the newest hole isn't left out yet, so nothing is said about it.
 export function blankWords(round, teams, { finished = false, order = null } = {}) {
   const at = (h) => (order ? order.indexOf(h) : h);
   const last = Math.max(-1, ...teams.flatMap((t) => Object.keys(t.scores).filter((h) => t.scores[h] != null).map((h) => at(Number(h)))));
@@ -31,11 +31,17 @@ export function blankWords(round, teams, { finished = false, order = null } = {}
     if (!said.has(k)) said.set(k, { ...x, list: [] });
     said.get(k).list.push(x.hole);
   }
-  return [...said.values()].map(({ name, match, worst, pair, list }) => {
+  const lines = new Map();
+  for (const { name, match, worst, pair, list } of said.values()) {
+    const k = JSON.stringify([list, match, worst, pair]);
+    if (!lines.has(k)) lines.set(k, { names: [], match, worst, pair, list });
+    lines.get(k).names.push(name);
+  }
+  return [...lines.values()].map(({ names, match, worst, pair, list }) => {
     const one = list.length === 1;
     const counts = [match && 'as lost in the match', worst.length && `as the worst score in ${and(worst)}`].filter(Boolean);
     return [
-      `${one ? `Hole ${list[0]} has` : `Holes ${holesText(list)} have`} no score for ${name}.`,
+      `${one ? `Hole ${list[0]} has` : `Holes ${holesText(list)} have`} no score for ${and(names)}.`,
       counts.length && `${one ? 'It counts' : 'They count'} ${counts.join(' and ')}${finished ? '' : ' when the round is finished'}.`,
       pair && 'In Wolf the other ball of the pair counts.',
     ].filter(Boolean).join(' ');
