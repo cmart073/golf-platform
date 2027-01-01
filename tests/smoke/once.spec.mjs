@@ -1,7 +1,7 @@
-// FL-102 in a real browser. The request reaches the server, the answer never
-// reaches the phone, and the golfer presses again.
+// FL-102, FL-106 in a real browser. The request reaches the server, the answer
+// never reaches the phone, and the golfer presses again.
 import { test, expect } from '@playwright/test';
-import { RUN, testIp, checkServer, cleanup, must, onHole, siteHeader, trackEvent, bookPlan } from './helpers.mjs';
+import { RUN, testIp, checkServer, cleanup, must, onHole, seedOrg, siteHeader, trackEvent, watchErrors, bookPlan } from './helpers.mjs';
 
 test.use({ actionTimeout: 15000 });
 test.beforeAll(checkServer);
@@ -27,9 +27,13 @@ async function loseAnswer(page, path, method = 'POST') {
 }
 const leads = async (tag) => (await must('GET', '/owner/api/leads')).filter((l) => String(l.email).startsWith(`zz-smoke-${tag}-${RUN}`) || String(l.organization).includes(`${tag} ${RUN}`));
 
-test('O1 a booked Crew loses the answer as it starts, presses again, and gets its card and code', async ({ page }) => {
+test('O1 a booked Crew loses both answers, presses again each time, and gets its card and code', async ({ page }) => {
   await visitor(page);
+  const booked = loseAnswer(page, '/api/public/lead');
   await bookPlan(page, 'crew', 'lost');
+  await expect(said(page)).toContainText('may have reached us already');
+  const first = await booked; expect(first.start_token).toBeTruthy();
+  await page.getByRole('button', { name: 'Book it and play' }).click();
   await expect(page.getByRole('heading', { name: 'You’re in. Play today if you want.' })).toBeVisible();
   expect(await leads('lost')).toHaveLength(1);
 
@@ -55,4 +59,65 @@ test('O1 a booked Crew loses the answer as it starts, presses again, and gets it
   const back = await must('POST', '/api/public/group-login', { body: { code: round.group_code }, headers: { 'CF-Connecting-IP': testIp() } });
   expect(back.scorer_url).toBe(round.scorer_url);
   expect(await leads('lost')).toHaveLength(1);
+});
+
+test('O2 an outing booked with a typo in the email: put right, sent again, one booking', async ({ page }) => {
+  await visitor(page);
+  const booked = loseAnswer(page, '/api/public/lead');
+  await bookPlan(page, 'outing', 'typo');
+  await expect(said(page)).toContainText('counts once');
+  const first = await booked;
+  await page.getByLabel('Email', { exact: true }).fill(`zz-smoke-typo-${RUN}-right@example.com`);
+  await page.getByRole('button', { name: 'Send my request' }).click();
+  await expect(page.getByRole('heading', { name: 'Got it. Here’s what happens next.' })).toBeVisible();
+  const list = await leads('typo'); expect(list).toHaveLength(1);
+  expect(list[0].id).toBe(first.id); expect(list[0].email).toBe(`zz-smoke-typo-${RUN}-right@example.com`);
+});
+
+test('O3 a Free round: lost answer, or a first press that gets there last, is one round', async ({ page }) => {
+  const errs = watchErrors(page);
+  await visitor(page);
+  await page.goto('/start');
+  await you(page).fill('zz Ann');
+  await buddy(page).fill('zz Ben');
+  const started = loseAnswer(page, '/api/public/start-round');
+  await go(page).click();
+  await expect(said(page)).toContainText('won’t be made twice');
+  const round = await started;
+  await go(page).click();
+  await expect(page.getByRole('link', { name: 'Open the scorecard' })).toHaveAttribute('href', round.scorer_url);
+  await expect(page.locator('.s-code')).toHaveText(round.group_code);
+
+  // Cut off on the way there; the same request arrives after the second press.
+  await page.getByRole('button', { name: 'Start another round' }).click();
+  await you(page).fill('zz Cat');
+  await buddy(page).fill('zz Dan');
+  let late = null;
+  await page.route('**/api/public/start-round', (r) => { late = r.request(); return r.abort('connectionreset'); }, { times: 1 });
+  await go(page).click();
+  await expect(said(page)).toContainText('won’t be made twice');
+  await go(page).click();
+  await expect(ready(page)).toBeVisible();
+  const href = await page.getByRole('link', { name: 'Open the scorecard' }).getAttribute('href');
+  expect(href).not.toBe(round.scorer_url);
+  const r = await must('POST', '/api/public/start-round', { body: late.postDataJSON(), headers: { 'CF-Connecting-IP': testIp() } });
+  expect(r.scorer_url).toBe(href);
+  for (const u of [href, round.scorer_url]) trackEvent((await must('GET', `/api/score/match/${u.split('/').pop()}/context`)).event.id);
+  errs.check();
+});
+
+test('O4 a season: lost answer, the name put right, saved again: one season', async ({ page }) => {
+  const org = await seedOrg('season1', { plan: 'league' });
+  const names = async () => (await must('GET', `/owner/api/orgs/${org.id}/season`)).seasons.map((s) => s.name);
+  const before = (await names()).length;
+  await page.goto(`/owner/org/${org.id}?tab=season`);
+  await page.getByRole('button', { name: '+ New season' }).click();
+  await page.getByPlaceholder('2027 Season').fill('zz Sprnig');
+  const made = loseAnswer(page, `/owner/api/orgs/${org.id}/season`);
+  await page.getByRole('button', { name: 'Save season' }).click();
+  await expect(page.getByText('made twice')).toBeVisible(); await made;
+  await page.getByPlaceholder('2027 Season').fill('zz Spring');
+  await page.getByRole('button', { name: 'Save season' }).click();
+  await expect(page.getByText('Season saved.')).toBeVisible();
+  const now = await names(); expect(now).toHaveLength(before + 1); expect(now).toContain('zz Spring'); expect(now).not.toContain('zz Sprnig');
 });

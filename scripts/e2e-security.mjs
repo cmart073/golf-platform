@@ -624,6 +624,28 @@ async function main() {
       ok(L && L.ref_org == null && L.ref_via == null, `junk/unknown ref stored -> ${JSON.stringify(L && { ref_org: L.ref_org, ref_via: L.ref_via })}`);
     }
   }
+  // FL-102, FL-106: the same press three times at once (the phone's own key):
+  // one booking, one group, the same answer each time.
+  {
+    const net = { 'CF-Connecting-IP': `198.19.9.${Math.floor(Math.random() * 200)}` };
+    const key = (c) => (c + RUN.replace(/[^A-Za-z0-9]/g, '')).padEnd(40, c).slice(0, 40);
+    const one = (rs, k) => new Set(rs.map((r) => r.data?.[k])).size === 1 && !!rs[0].data?.[k];
+    const mail = `zz-sec-once-${RUN}@example.com`;
+    const asked = await Promise.all([1, 2, 3].map(() => call('POST', '/api/public/lead', { headers: net, body: { name: 'zz once', email: mail, organization: `zz-sec once ${RUN}`, package: 'Group: Crew', once: key('B') } })));
+    ok(asked.map((r) => r.status).sort().join() === '200,200,201' && one(asked, 'id') && one(asked, 'start_token'), `FL-106 one booking from three presses ${asked.map((r) => r.status)}`);
+    ok((await must('GET', '~/leads', {})).filter((l) => l.email === mail).length === 1, 'FL-106 one row for three presses');
+    const body = { players: ['zz-sec Ow', 'zz-sec Py'], holes: 9, held_token: asked[0].data?.start_token };
+    const made = await Promise.all([1, 2, 3].map(() => call('POST', '/api/public/start-round', { headers: net, body: { ...body, once: key('S') } })));
+    ok(made.map((r) => r.status).sort().join() === '200,200,201' && one(made, 'scorer_url') && one(made, 'group_code'), `FL-102 one group from three presses ${made.map((r) => r.status)}`);
+    for (const once of [undefined, key('T'), 'short']) {
+      const r = await call('POST', '/api/public/start-round', { headers: net, body: { ...body, once } });
+      ok(r.status === 410 && !r.data?.scorer_url, `FL-102 a used link without that key gives nothing -> ${r.status}`);
+    }
+    const tok = made[0].data?.scorer_url?.split('/').pop();
+    const ev = (await call('GET', `/api/score/match/${tok}/context`)).data?.event;
+    await must('POST', `~/events/${ev?.id}/status`, { body: { status: 'draft' } });
+    await call('DELETE', `~/events/${ev?.id}`);
+  }
   // FL-70: Foursome/Crew bookings can start playing now, held 14 days for
   // approval; League can't; one per email; closing the request locks the
   // group (read-only, nothing deleted); approving ends the hold.

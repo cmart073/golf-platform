@@ -10,6 +10,7 @@ import { BOOKABLE, EMPTY, PLAN_IDS, asks, bookingBody, bookingTrouble, checkBook
 import { keepBooking, readBooking } from '../lib/bookDraft.js';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { readHeldStart, saveHeldStart } from '../lib/heldStart';
+import { pressDone, pressKey } from '../lib/pressKey.js';
 import { readReferral } from '../lib/referral';
 import { START_PATH } from '../lib/startLinks.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -157,7 +158,12 @@ export default function Book() {
     setSending(true);
     const offline = navigator.onLine === false;
     try {
-      const r = await api.submitLead(bookingBody(form, id, readReferral()));
+      // FL-106: until an answer is in, every press is for this one booking, also
+      // with a typo put right or another plan picked in between.
+      const body = bookingBody(form, id, readReferral());
+      const { key, changed } = pressKey('booking', JSON.stringify(body), { stick: true });
+      const r = await api.submitLead({ ...body, once: key, ...(changed ? { changed } : {}) });
+      pressDone('booking');
       const token = typeof r?.start_token === 'string' ? r.start_token : null;
       if (r?.duplicate) { // FL-96: the fourth in ten minutes is not saved
         setTrouble('This one wasn\u2019t saved: three requests from this email came in just now. Send it again in ten minutes.');
@@ -174,7 +180,8 @@ export default function Book() {
       }
       setSent({ id, form, repeat: r?.start_note === 'repeat', founding: !!planOf(id).founding });
     } catch (ex) {
-      setTrouble(bookingTrouble(ex, { offline, plays: playsNow(id) }));
+      if (ex?.status === 409) pressDone('booking');
+      setTrouble(bookingTrouble(ex, { offline }));
       busy.current = false;
       setSending(false);
     }
