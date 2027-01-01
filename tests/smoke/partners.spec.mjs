@@ -164,8 +164,9 @@ test('PM7 the organizer: a new match with friends 2 v 2, then the event page cha
   await page.getByLabel('Name of the event').fill('Saturday'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 9)); await row(page, course).click(); await expect(page.getByText('Par 35, 9 holes')).toBeVisible(); await page.getByRole('button', { name: /^Next/ }).click();
   await tab(page, "Who's playing", 'Paste a list').click(); await page.getByLabel('One player a line').fill(FOUR.join('\n')); await tab(page, 'Who plays whom', '2 v 2').click();
   // Seen from the top of the page the pairs are below the bar. The tap brings them up, all three above it.
-  await page.waitForTimeout(1500); await page.evaluate(() => window.scrollTo(0, 0)); const pairs = page.getByRole('group', { name: 'Who plays together' }); await expect(pairs).not.toBeInViewport();
-  await page.getByRole('button', { name: 'Make the event' }).click(); await expect(pairs).toBeInViewport({ ratio: 1 }); expect(await page.evaluate(() => document.querySelector('.ev-dock').getBoundingClientRect().top - document.querySelector('[data-testid="sides-pick"] .sc-pick:last-of-type').getBoundingClientRect().bottom)).toBeGreaterThan(0);
+  await page.waitForTimeout(1500); await page.evaluate(() => window.scrollTo(0, 0)); const pairs = page.getByRole('group', { name: 'Who plays together' });
+  const room = () => page.evaluate(() => document.querySelector('.ev-dock').getBoundingClientRect().top - document.querySelector('[data-testid="sides-pick"] .sc-pick:last-of-type').getBoundingClientRect().bottom); expect(await room()).toBeLessThan(0);
+  await page.getByRole('button', { name: 'Make the event' }).click(); await expect(pairs).toBeInViewport({ ratio: 1 }); await expect.poll(room).toBeGreaterThan(0);
   await expect(page.getByText('Pick who plays together.')).toBeVisible(); await expect(page).toHaveURL(/\/manage\/wizard/);
   await tab(page, 'Who plays together', 'Mike & Joe v Dave & Tom').click(); await expect(page.getByTestId('dock-sides')).toHaveText('Mike & Joe v Dave & Tom');
   await page.getByRole('button', { name: 'Make the event' }).click(); await expect(page).toHaveURL(/\/manage\/event\/[^/?]+$/, { timeout: 15000 }); const id = /event\/([^/?]+)/.exec(page.url())[1]; trackEvent(id);
