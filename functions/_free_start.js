@@ -133,12 +133,12 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
   // it off; anything else keeps today's rule.
   const skinsCarryover = !(body.skins && body.skins_carryover === false);
 
-  const between = sidesFromNames(body.sides, players, games, { same: (a, b) => normalizeName(a) === normalizeName(b), sizes: entries ? [teamSize] : [], switching: body.switching === true });
+  const between = sidesFromNames(body.sides, players, games, { same: (a, b) => normalizeName(a) === normalizeName(b), sizes: entries ? [teamSize] : [] });
   if (between.error) return { error: between.error };
 
   return {
     players,
-    sides: between.sides, switching: !!between.sides && body.switching === true,
+    sides: between.sides,
     handicaps,
     courseId,
     holes,
@@ -174,10 +174,9 @@ export function groupSlug() {
 // Group plans (Free, Foursome, Crew, League) use this for every new round.
 // skinsCarryover false stores the no-carry rule (FL-26); true stores nothing.
 // sides (FAIR-79): who plays with whom, as places in entries: [[0, 1], [2, 3]].
-// switching: the partners switch, and these start together.
 // tally (FL-21): { values, unit } copied from a rematch's source round.
 // before: statements that go in along with the round, all or nothing.
-export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null, teamSize = 1, sides = null, switching = false, before = [] }) {
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null, teamSize = 1, sides = null, before = [] }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -200,7 +199,7 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
     ).bind(eventId, orgId, courseId, slug, name, date, holes, stamp, JSON.stringify(games), scorerToken, Number.isInteger(teamSize) && teamSize >= 1 && teamSize <= 4 ? teamSize : 1),
   ];
   const ids = entries.map(() => newId('team_'));
-  const cfg = JSON.parse(setSides(setSkinsCarryover(null, skinsCarryover === false ? false : true), sides && sides.map((s) => s.map((i) => ids[i])), switching));
+  const cfg = JSON.parse(setSides(setSkinsCarryover(null, skinsCarryover === false ? false : true), sides && sides.map((s) => s.map((i) => ids[i]))));
   if (tally && tally.values && typeof tally.values === 'object' && Object.keys(tally.values).length) {
     cfg.values = tally.values;
     if (tally.unit) cfg.unit = tally.unit;
@@ -231,9 +230,9 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
 }
 
 // The Free start (2 to 4 players): one entry per name.
-export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null, sides = null, switching = false, before = [] }) {
+export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null, sides = null, before = [] }) {
   const entries = players.map((p, i) => ({ team_name: p, players: [p], handicap_strokes: Number(handicaps?.[i]) || 0 }));
-  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex, sides, switching, before });
+  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex, sides, before });
 }
 
 // Turns a finished round's teams into entries for the next round: same
@@ -291,7 +290,7 @@ export async function createFreeGroup(db, start, held = null, { orgId = newId('o
   // FL-76: Trip pass teams start as one entry per team.
   const round = Array.isArray(start.entries) && start.entries.length
     ? await createGroupRound(db, { orgId, courseId, entries: start.entries, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, hcpIndex: start.hcpIndex, teamSize: start.teamSize, before })
-    : await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex, sides: start.sides, switching: start.switching, before });
+    : await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex, sides: start.sides, before });
   return { orgId, orgSlug: slug, ...round };
 }
 

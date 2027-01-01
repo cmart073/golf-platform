@@ -1,7 +1,7 @@
 // FL-102: a start whose answer got lost. The same phone presses again with the
 // same key (functions/_once.js) and gets the round the first press made.
 import { rematchEntries, roundLinks } from './_free_start.js';
-import { isSwitching, sidesAsNames } from './_partners.js';
+import { sidesAsNames } from './_partners.js';
 import { codeForKey, hashCode } from './_group_code.js';
 import { holdUntilIso } from './_plan_hold.js';
 import { isFresh } from './_once.js';
@@ -33,7 +33,7 @@ export async function startedWithKey(db, orgId, key) {
     ...(paid ? { plan: org.plan_pending || org.group_plan, held_until: org.plan_hold_until || holdUntilIso(Date.parse(org.created_at)) } : {}),
     players: entries.flatMap((e) => e.players),
     ...(Number(event.team_size) > 1 ? { teams: entries.map((e) => ({ name: e.team_name, players: e.players })) } : {}),
-    ...(sides ? { sides, switching: isSwitching(event) } : {}),
+    ...(sides ? { sides } : {}),
     group_code: code,
     ...roundLinks(org.slug, event.slug, event.scorer_token),
   };
