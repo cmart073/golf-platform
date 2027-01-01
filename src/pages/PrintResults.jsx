@@ -252,7 +252,7 @@ export default function PrintResults() {
           )}
 
           {results.skins_unresolved_carry > 0 && (
-            <div style={{ fontSize: '10pt', color: '#92400e', marginTop: 4 }}>
+            <div style={{ fontSize: '10pt', color: '#92400e', margin: '4px 0 12px' }}>
               ⚠ {results.skins_unresolved_carry} skin{results.skins_unresolved_carry !== 1 ? 's' : ''} unresolved — final hole(s) ended tied
             </div>
           )}
