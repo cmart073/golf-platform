@@ -13,7 +13,6 @@
 import { newId, newToken, now } from './_shared.js';
 import { defaultSeason, normalizeName, GROUP_PLANS } from './_season.js';
 import { setSkinsCarryover } from './_game_scoring.js';
-import { setSides, sidesFromNames } from './_partners.js';
 
 // A plain par-72 card (and its front nine for 9 holes) when they don't
 // enter their own pars.
@@ -68,14 +67,14 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
   if (normalizeName(p1) === normalizeName(p2)) return { error: 'The two players need different names' };
   // Free takes up to 4 players (FL-68); a held paid plan takes its own cap
   // (FL-76). Players 3 and up are optional; every name must be different.
-  const players = [p1, p2], places = [0, 1]; // places: where each name stood on the form
-  for (const [i, v] of names.entries()) {
-    if (i < 2 || !v) continue;
+  const players = [p1, p2];
+  for (const v of names.slice(2)) {
+    if (!v) continue;
     if (players.length >= maxPlayers) {
       return { error: planName ? `Your ${planName} covers up to ${maxPlayers} players` : `Free covers up to ${maxPlayers} players` };
     }
     if (players.some((x) => normalizeName(x) === normalizeName(v))) return { error: 'Each player needs a different name' };
-    players.push(v); places.push(i);
+    players.push(v);
   }
 
   // FL-76: Trip pass scramble teams, made in the order the names were typed.
@@ -112,14 +111,6 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
     if (!Number.isInteger(to) || to < 1 || to > players.length) return { error: 'Pick who gets the strokes' };
     handicaps[to - 1] = count;
   }
-  // FAIR-79: with sides everybody has a strokes box: a list as long as the names.
-  if (Array.isArray(body.strokes) && !entries) {
-    for (const [k, i] of places.entries()) {
-      const n = body.strokes[i] == null || body.strokes[i] === '' ? 0 : Number(body.strokes[i]);
-      if (!Number.isInteger(n) || n < 0 || n > MAX_STROKES) return { error: `Strokes must be a whole number from 0 to ${MAX_STROKES}` };
-      handicaps[k] = n;
-    }
-  }
   // FL-72: a saved course (picked from our own list). The server reads its
   // pars; anything the phone sent for pars is ignored then.
   const courseId = typeof body.course_id === 'string' && /^crs_[A-Za-z0-9_-]{4,40}$/.test(body.course_id) ? body.course_id : null;
@@ -133,12 +124,8 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
   // it off; anything else keeps today's rule.
   const skinsCarryover = !(body.skins && body.skins_carryover === false);
 
-  const between = sidesFromNames(body.sides, players, games, { same: (a, b) => normalizeName(a) === normalizeName(b), sizes: entries ? [teamSize] : [], switching: body.switching === true });
-  if (between.error) return { error: between.error };
-
   return {
     players,
-    sides: between.sides, switching: !!between.sides && body.switching === true,
     handicaps,
     courseId,
     holes,
@@ -173,10 +160,8 @@ export function groupSlug() {
 // `entries` is one scorecard entry each: { team_name, players, handicap_strokes }.
 // Group plans (Free, Foursome, Crew, League) use this for every new round.
 // skinsCarryover false stores the no-carry rule (FL-26); true stores nothing.
-// sides (FAIR-79): who plays with whom, as places in entries: [[0, 1], [2, 3]].
-// switching: the partners switch, and these start together.
 // tally (FL-21): { values, unit } copied from a rematch's source round.
-export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null, teamSize = 1, sides = null, switching = false }) {
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null, teamSize = 1 }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -198,8 +183,7 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'live', ?, 'weekly_match', ?, ?, 'single', 'never', ?, 'standard')`
     ).bind(eventId, orgId, courseId, slug, name, date, holes, stamp, JSON.stringify(games), scorerToken, Number.isInteger(teamSize) && teamSize >= 1 && teamSize <= 4 ? teamSize : 1),
   ];
-  const ids = entries.map(() => newId('team_'));
-  const cfg = JSON.parse(setSides(setSkinsCarryover(null, skinsCarryover === false ? false : true), sides && sides.map((s) => s.map((i) => ids[i])), switching));
+  const cfg = JSON.parse(setSkinsCarryover(null, skinsCarryover === false ? false : true));
   if (tally && tally.values && typeof tally.values === 'object' && Object.keys(tally.values).length) {
     cfg.values = tally.values;
     if (tally.unit) cfg.unit = tally.unit;
@@ -219,20 +203,20 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
   if (entries.some((e) => Number(e.handicap_strokes))) {
     stmts.push(db.prepare('UPDATE events SET use_handicaps = 1 WHERE id = ?').bind(eventId));
   }
-  entries.forEach((e, i) => {
+  entries.forEach((e) => {
     const hcp = Number.isInteger(Number(e.handicap_strokes)) ? Number(e.handicap_strokes) : 0;
     stmts.push(db.prepare(
       'INSERT INTO teams (id, event_id, team_name, players_json, handicap_strokes, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(ids[i], eventId, e.team_name, JSON.stringify(e.players), hcp, newToken(32), stamp));
+    ).bind(newId('team_'), eventId, e.team_name, JSON.stringify(e.players), hcp, newToken(32), stamp));
   });
   await db.batch(stmts);
   return { eventId, slug, scorerToken };
 }
 
 // The Free start (2 to 4 players): one entry per name.
-export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null, sides = null, switching = false }) {
+export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null }) {
   const entries = players.map((p, i) => ({ team_name: p, players: [p], handicap_strokes: Number(handicaps?.[i]) || 0 }));
-  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex, sides, switching });
+  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex });
 }
 
 // Turns a finished round's teams into entries for the next round: same
@@ -282,7 +266,7 @@ export async function createFreeGroup(db, start, held = null) {
   // FL-76: Trip pass teams start as one entry per team.
   const round = Array.isArray(start.entries) && start.entries.length
     ? await createGroupRound(db, { orgId, courseId, entries: start.entries, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, hcpIndex: start.hcpIndex, teamSize: start.teamSize })
-    : await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex, sides: start.sides, switching: start.switching });
+    : await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex });
   return { orgId, orgSlug: slug, ...round };
 }
 

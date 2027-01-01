@@ -11,8 +11,7 @@ import { notSent } from '../components/event/useEvent.js';
 import GameStandings from '../components/event/GameStandings.jsx';
 import { TallyView } from '../components/PointsTally.jsx';
 import { byPoints, noPlaceNote, resultsPath, standings } from '../lib/recap.js';
-import { boardText, sideLines } from '../lib/gameView.js';
-import SideResult from '../components/SideResult.jsx';
+import { boardText } from '../lib/gameView.js';
 import { finishWords } from '../lib/blankWords.js';
 import { List, Row, Sheet, copy } from './ui.jsx';
 import { count, isShotgun, listNames, needs, parText, progress } from './helpers.js';
@@ -206,7 +205,7 @@ function Done(p) {
 // The main table everyone else sees, first places only. It comes with the
 // page's own data: the public leaderboard keeps its answer for a few seconds,
 // and a match can be won by the finish itself.
-function Leaders({ event, board, title, win, gameResults: results }) {
+function Leaders({ event, board, title, win }) {
   const hidden = !(event.leaderboard_visible === 1 || event.leaderboard_visible === true);
   const rankBy = board?.rank_by;
   const points = byPoints(rankBy);
@@ -214,12 +213,10 @@ function Leaders({ event, board, title, win, gameResults: results }) {
   const placed = all.filter((r) => r.place != null);
   const rows = (placed.length ? placed : all).slice(0, win ? 5 : 6); // nobody has a place: the scores still show
   const first = placed.filter((r) => r.place === 1).map((r) => r.team.team_name);
-  const sides = sideLines(results, rankBy);
   const score = (t) => (points ? boardText(rankBy, t) : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
   return (
     <>
-      {win && !sides.length ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : !win && <h3>{title}</h3>}
-      {!hidden && <SideResult results={results} game={rankBy} />}
+      {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}
       {hidden ? <p className="ev-soft">The leaderboard is hidden, so the order isn't shown here either.</p>
         : rows.length ? <List>{rows.map((r) => <Row key={r.team.id || r.team.team_id || r.team.team_name} title={r.place == null ? r.team.team_name : `${r.label}. ${r.team.team_name}`} end={<b className={points ? undefined : `ev-par ${score(r.team)[0] === '-' ? 'under' : ''}`}>{score(r.team)}</b>} />)}</List>
           : !noPlaceNote(board?.teams) && <p className="ev-soft">No scores yet.</p>}

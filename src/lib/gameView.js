@@ -3,7 +3,6 @@
 // page, the organizer's page and the printout (FL-108), so a part can't be on
 // one of them and missing on another. Plain JS, tested in Node.
 import { fmtToPar, matchPlayText, upText } from './format.js';
-import { dayText, dayWords, matchWords, sideWords } from '../../functions/_partners.js';
 
 export const GAME_NAMES = {
   stroke_play: 'Stroke Play', match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins',
@@ -47,18 +46,13 @@ export function boardPoints(rankBy, t) {
   return t.main_points ?? 0;
 }
 export function boardText(rankBy, t) {
-  if (t.side_text) return t.side_text; // a match between sides
   if (rankBy === 'nassau') return t.main_up == null ? matchPlayText(t.main_points ?? 0) : upText(t.main_up);
   const v = boardPoints(rankBy, t);
   return gameText(rankBy, { points: v, skins_won: v });
 }
 export const boardHead = (rankBy) => (rankBy === 'match_play' || rankBy === 'nassau' ? 'Match' : rankBy === 'skins' || rankBy === 'net_skins' ? 'Skins' : 'Points');
-// Is the score words ("2 up") and not a number?
-export const inWords = (t) => t.main_up != null || !!t.side_text;
 // The line above the table.
-export function boardRule(rankBy, results) {
-  if (results?.partners?.turns && rankBy === 'match_play') return `Ranked by matches won. Partners switch every ${results.partners.turns[0].holes.length} holes.`;
-  if (results?.partners && (rankBy === 'match_play' || rankBy === 'nassau')) return 'Best ball of each side. Everyone\u2019s own score is beside it.';
+export function boardRule(rankBy) {
   if (rankBy === 'match_play') return 'Ranked by holes won. A halved hole is half.';
   if (rankBy === 'nassau') return 'Ranked by the overall match of the Nassau.';
   if (rankBy === 'skins' || rankBy === 'net_skins') return `Ranked by ${rankBy === 'skins' ? '' : 'net '}skins won.`;
@@ -79,7 +73,7 @@ function placed(game, list, anyScores) {
 
 // "holes 3 to 9", or "holes 12 to 18 and 1 to 9" in a round that started on
 // another hole than the first.
-export function holesText(p) {
+function holesText(p) {
   const list = p.holes || [];
   const turn = list.findIndex((h, i) => i && h < list[i - 1]);
   const run = (a, b) => (a === b ? `${a}` : `${a} to ${b}`);
@@ -93,43 +87,6 @@ const pressPart = (game, p, anyScores) => ({
   rows: placed(game, p.results, anyScores),
 });
 
-// A match between sides (FAIR-79): one row for each side, the one ahead first.
-// The text says how it stands, the same words on every screen. When partners
-// switch each match has its own sides, so they are in its line.
-function sidesPart(m, both, anyScores) {
-  const sides = m.sides || both, turn = !!m.sides && !m.press;
-  const rows = sides.map((s, i) => {
-    const ahead = m.points[i] - m.points[1 - i], played = anyScores && m.played > 0 && m.text !== 'not played';
-    return { team_id: s.ids.join('+'), team_name: s.name, points: m.points[i], side: i, score: played ? m.points[i] : null,
-      text: !anyScores ? 'No scores yet' : sideWords(m, i), place: !played ? '–' : ahead > 0 ? '1' : ahead < 0 ? '2' : 'T1' };
-  });
-  const label = m.press ? `Press by ${sides[m.pressed_by].name}: ${m.game === 'nassau' ? `${pressName(m.game_type)}, ` : ''}${holesText(m)}` : turn ? holesText(m).replace(/^h/, 'H') : m.label;
-  const words = matchWords(m, sides);
-  const line = turn && words && (m.over ? m.winner == null : !m.up) ? `${sides[0].name} v ${sides[1].name}, ${words[0].toLowerCase()}${words.slice(1)}` : words;
-  return { key: m.key, label, press: m.press, sided: true, over: m.over, line, rows: rows.sort((a, b) => b.points - a.points) };
-}
-
-// Partners who switch: how many of the three matches each golfer won.
-function dayPart(partners, anyScores) {
-  const { day, counted } = partners; const at = (d) => day.findIndex((x) => x.points === d.points) + 1;
-  const rows = day.map((d) => ({ ...d, score: counted ? d.points : null, text: !anyScores ? 'No scores yet' : dayText(d), place: !counted ? '–' : `${day.filter((x) => x.points === d.points).length > 1 ? 'T' : ''}${at(d)}` }));
-  const over = partners.matches.every((m) => m.over || m.press);
-  return { key: 'day', label: 'Matches won', press: false, sided: true, over, line: over ? dayWords(partners) : '', rows, winners: over && counted ? rows.filter((r) => r.points === day[0].points).map((r) => r.team_name) : [] };
-}
-
-// The matches of one game between sides, for the top of a board: [{ key, label,
-// line, press, main }]. Empty without sides, and before anybody has a score.
-// main: the one that says it. Partners who switch: the day once it's over, and
-// until then the match they are in.
-export function sideLines(results, game) {
-  const p = results?.partners;
-  const parts = (p?.matches || []).filter((m) => m.game === game).map((m) => sidesPart(m, p.sides, true)).filter((x) => x.line);
-  if (!parts.length) return [];
-  if (p.turns) { const day = dayPart(p, true); if (day.line) parts.unshift({ ...day, label: '' }); }
-  const main = p.turns ? parts.find((x) => x.key === 'day') || [...parts].reverse().find((x) => !x.press) : parts.find((x) => x.key === 'overall') || parts[0];
-  return parts.map((x) => ({ ...x, main: x === main }));
-}
-
 // [{ game, name, parts: [{ key, label, press, rows }] }] in one order on every
 // screen. label is '' for a game with one part.
 export function gameSections(results, { anyScores = true } = {}) {
@@ -139,9 +96,7 @@ export function gameSections(results, { anyScores = true } = {}) {
     const data = r[game];
     if (!data || !GAME_NAMES[game]) continue;
     const parts = [];
-    const sided = (r.partners?.matches || []).filter((m) => m.game === game);
-    if (sided.length) parts.push(...(r.partners.turns ? [dayPart(r.partners, anyScores)] : []), ...sided.map((m) => sidesPart(m, r.partners.sides, anyScores)));
-    else if (game === 'nassau') {
+    if (game === 'nassau') {
       for (const [k, label] of [['front', 'Front 9'], ['back', 'Back 9'], ['overall', 'Overall']]) {
         if (data[k]) parts.push({ key: k, label: data.front ? label : '', press: false, rows: placed(game, data[k], anyScores) });
       }
