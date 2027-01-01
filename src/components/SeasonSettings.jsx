@@ -3,6 +3,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { CONTACT_EMAIL } from '../lib/contact.js';
 import { pressDone, pressKey } from '../lib/pressKey.js';
+import { setPlan } from '../lib/setPlan.js';
 import '../styles/season.css';
 
 // Commissioner's season settings for one organization: switch season
@@ -206,7 +207,7 @@ export default function SeasonSettings({ orgId }) {
         <label>{OWNER_AREA ? 'What they paid for' : 'Your plan'}</label>
         {OWNER_AREA ? (
           <select value={plan.id} disabled={busy}
-            onChange={(e) => run(() => api.patchSeason(orgId, { group_plan: e.target.value }), 'Plan saved.')}>
+            onChange={(e) => { const to = e.target.value; run(async () => { if (await setPlan(orgId, to)) setNotice('Plan saved.'); }); }}>
             {plans.map(p => <option key={p.id} value={p.id}>{planLine(p)}</option>)}
           </select>
         ) : (
