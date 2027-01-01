@@ -169,7 +169,12 @@ export default function NewEvent() {
 
   const make = async () => {
     setWrong(''); setLimit(null);
-    if (errors.length) { setShowErrors(true); return; }
+    if (errors.length) {
+      setShowErrors(true);
+      // The pairs to pick from can be below the button's bar: bring them up.
+      if (unpicked) document.querySelector('[data-testid="sides-pick"]')?.scrollIntoView({ block: 'center' });
+      return;
+    }
     setBusy(true);
     const tried = { ...data.tried };
     try {

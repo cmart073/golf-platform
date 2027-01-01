@@ -33,7 +33,7 @@ export default function GroupStart() {
   return <Form key={token} group={data.group} plan={data.plan} start={data.start} back={`/group/${token}`} send={(b) => api.startGroupRound(token, b)} />;
 }
 
-const FIRST = { people: [], games: ['stroke_play'], skins_carryover: true, course_id: null, holes: 18, courses: [], max_players: null, groups: true };
+const FIRST = { people: [], games: ['stroke_play'], skins_carryover: true, course_id: null, holes: 18, courses: [], max_players: null, groups: true, may_switch: true }; // only a group that pays gets here
 export function GroupFirst() {
   const { state } = useLocation();
   usePageTitle(state?.start ? 'New round' : 'Your first round');

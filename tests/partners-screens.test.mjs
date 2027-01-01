@@ -13,6 +13,7 @@ import { gameWinners, standings } from '../src/lib/recap.js';
 import { resultLine } from '../src/lib/shareResult.js';
 import { embedRows } from '../src/lib/embed.js';
 import { finishWords } from '../src/lib/blankWords.js';
+import { wonLine } from '../src/group/helpers.js';
 import { aloneNow, aloneWords, canHaveSides, cardLines, keepSides, mustPick, pickWords, startWords, overWords, sideChoices, switchNote, turnAt, turnLines } from '../src/lib/sides.js';
 import { BLANK, checkStart, sidesOf, startBody } from '../src/lib/startCheck.js';
 import { loadCompletedRounds, scoreRound, seasonView } from '../functions/_season.js';
@@ -326,7 +327,7 @@ await t('E25: switching, and the round stops before a match begins: every page n
   const now = async (e) => { const b = await lb(e), mine = cardRound(await card(e.key)).results, admin = (await call(organizer.onRequestGet, { eventId: e.id })).results; const all = [b.game_results, mine, admin].map((r) => sideLines(r, 'match_play').map(say2)); assert.deepEqual(all[1], all[0]); assert.deepEqual(all[2], all[0]); return { lines: all[0], words: resultLine({ results: mine }), won: gameWinners(b.game_results, { rankBy: 'skins' })[0] }; };
   const e = await make({ strokes: {}, switching: true }); play(e, { to: 9 }); assert.equal((await now(e)).lines.find((l) => l.startsWith('*')).startsWith('* Holes 7 to 12: '), true, 'while it is on: the match they are in'); await finish(e);
   let r = await now(e); assert.deepEqual(r.lines, ['* Mike Jones won 2 of 2 matches', 'Holes 1 to 6: Mike Jones & Dave Hill won 2 and 1', 'Holes 7 to 12: Mike Jones & Tom Reed won 1 up after 3 holes', 'Holes 13 to 18: Mike Jones & Joe Beck v Dave Hill & Tom Reed, not played']); assert.equal(r.words, 'Mike J. won 2 of 2 matches'); assert.deepEqual(r.won.winners, [MIKE]); off(e);
-  for (const [to, first] of [[12, '* Mike Jones won 2 of 2 matches'], [6, '* Mike Jones and Dave Hill won 1 of 1 match'], [4, null]]) { const x = await make({ strokes: {}, switching: true }); play(x, { to }); await finish(x); r = await now(x); if (first) assert.equal(r.lines[0], first); assert.match(r.lines[0], /^\* .*(won|level|came first)/, `stopped after ${to}`); off(x); }
+  for (const [to, first] of [[12, '* Mike Jones won 2 of 2 matches'], [6, '* Mike Jones and Dave Hill won 1 of 1 match'], [4, null]]) { const x = await make({ strokes: {}, switching: true }); play(x, { to }); await finish(x); r = await now(x); if (first) assert.equal(r.lines[0], first); if (to !== 4) { run("UPDATE events SET created_at = '2027-02-01' WHERE id = ?", x.id); const past = (await call(group.onRequestGet, { scorerToken: x.key })).past.find((p) => p.slug === x.slug); assert.equal(wonLine(past), to === 6 ? 'Mike Jones and Dave Hill won' : 'Mike Jones won', 'the group\'s page'); } assert.match(r.lines[0], /^\* .*(won|level|came first)/, `stopped after ${to}`); off(x); }
   const nine = await make({ strokes: {}, switching: true, holes: 9 }); play(nine, { to: 6 }); await finish(nine); assert.match((await now(nine)).lines[0], /^\* .* of 2 matches/); off(nine);
 });
 await t('switching: changing it, and every no', async () => {
