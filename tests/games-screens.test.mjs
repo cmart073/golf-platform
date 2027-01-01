@@ -119,7 +119,7 @@ await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s pag
       unplaced += out.length; nobody += out.length === on.length ? 1 : 0;
       const none = standings(theirs.teams, { holes, rankBy: theirs.event.rank_by }).filter((r) => r.team.holes_completed && r.place == null).map((r) => r.team.team_name).sort();
       assert.deepEqual(none, out, `no place, ${what}`);
-      const words = blankWords(mine, ctx.teams, { finished: true }).join(' ');
+      const words = blankWords(mine, { finished: true }).join(' ');
       assert.equal(/no place in stroke play/.test(words), out.length > 0, `said on the card, ${what}`);
     } else if (ctx.event.status === 'live') assert.ok(theirs.teams.every((x) => !x.missing), `still on, ${what}`);
     if (ctx.event.status === 'completed') {

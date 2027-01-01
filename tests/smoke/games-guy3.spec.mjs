@@ -80,7 +80,7 @@ test('G304 skins trip: level on skins share the place', async ({ page }) => {
 test('G305 nine points trip: a total a person can read', async ({ page }) => {
   const long = [{ Ann: 4, Ben: 3, Cat: 5, Dee: 6 }, { Ann: 3, Ben: 4, Cat: 5, Dee: 6 }, { Ann: 3, Ben: 4, Cat: 4, Dee: 4 }];
   const t = await trip('nine_points', ['Ann', 'Ben', 'Cat', 'Dee'], [[{ Ann: 3, Ben: 4, Cat: 4, Dee: 4 }], long, long]); await results(page, t);
-  await expect(page.locator('.rr-page')).not.toContainText(/\d\.\d{4,}/);
+  expect(await flat(page.locator('.rr-page'))).not.toMatch(/\d\.\d{4,}/); // as shown: the raw text runs cells together
 });
 test('G306 tapping Nassau on a first round: who wins when Stroke play stays picked', async ({ page }) => {
   const g = await front(page, ['Mike', 'Dave']); const t = await begin(page, { add: ['Nassau'] });

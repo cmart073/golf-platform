@@ -193,7 +193,7 @@ export default function PrintResults() {
             </table>
             {spRow && (
               <div style={{ fontSize: '10pt', color: '#475569' }}>
-                Gross {spRow.gross_strokes} · Net {spRow.net_strokes} · vs par {fmtToPar(spRow.gross_strokes - holes.reduce((s, h) => s + h.par, 0))}
+                Gross {spRow.gross_strokes} · Net {spRow.net_strokes} · vs par {fmtToPar(spRow.gross_to_par)}
               </div>
             )}
           </div>

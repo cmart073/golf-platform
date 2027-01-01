@@ -18,24 +18,41 @@ export function holesText(list) {
   return and(runs.flatMap(([a, b]) => (b - a > 1 ? [`${a} to ${b}`] : b > a ? [a, b] : [a])).map(String));
 }
 
-// round: roundResults' answer (blanks, pickedUp, noPlace). teams: the card's, with
-// scores. One line for the same holes and the same meaning, however many
-// players are on it. While the round is on, the newest hole isn't left out yet,
-// so nothing is said about it; in stroke play no hole is before that player has
-// a later one, because the others can be far ahead.
-export function blankWords(round, teams, { finished = false, order = null } = {}) {
-  const at = (h) => (order ? order.indexOf(h) : h);
-  const last = Math.max(-1, ...teams.flatMap((t) => Object.keys(t.scores).filter((h) => t.scores[h] != null).map((h) => at(Number(h)))));
+// round: roundResults' answer (blanks, pickedUp, noPlace). One line for the same
+// holes and the same meaning, however many players are on it. While the round
+// is on only holes that player has played past, in the order they play them:
+// the others can be far ahead, or have started somewhere else.
+function gather(round, finished) {
   const holes = {}; // { "id hole": { name, hole, match, worst, now, pair, place } }
-  const put = (b, more) => { if (finished || at(b.hole_number) < last) { const k = `${b.team_id} ${b.hole_number}`; holes[k] = { name: b.team_name, hole: b.hole_number, match: false, worst: [], now: [], pair: false, place: false, ...holes[k], ...more }; } };
+  const put = (b, more) => { if (finished || b.past) { const k = `${b.team_id} ${b.hole_number}`; holes[k] = { name: b.team_name, hole: b.hole_number, match: false, worst: [], now: [], pair: false, place: false, ...holes[k], ...more }; } };
   for (const b of round.blanks || []) put(b, { match: true });
   for (const b of round.pickedUp || []) {
     const counts = (g) => !finished && (b.now || []).includes(g); // already, while the round is on
     put(b, { worst: b.games.filter((g) => g !== 'wolf_pair' && !counts(g)).map(gameName), now: b.games.filter(counts).map(gameName), pair: b.games.includes('wolf_pair') });
   }
-  for (const b of round.noPlace || []) if (finished || b.past) put(b, { place: true });
+  for (const b of round.noPlace || []) put(b, { place: true });
+  return Object.values(holes);
+}
+
+// What the finish question says: at most three lines, or one for them all, so
+// the buttons stay on a phone's screen. who: 'player' or 'team'.
+export function finishWords(round, who = 'player') {
+  const lines = blankWords(round, { finished: true });
+  if (lines.length < 4) return lines;
+  const list = gather(round, true);
+  const people = new Set(list.map((x) => x.name)).size;
+  const worst = [...new Set(list.flatMap((x) => x.worst))];
+  const counts = [list.some((x) => x.match) && 'as lost in the match', worst.length && `as the worst score in ${and(worst)}`].filter(Boolean);
+  return [[
+    `${people} ${who}${people === 1 ? '' : 's'} ${people === 1 ? 'has' : 'have'} holes without a score.`,
+    counts.length && `They count ${counts.join(' and ')}.`,
+    list.some((x) => x.place) && 'Stroke play gives no place without every score.',
+  ].filter(Boolean).join(' ')];
+}
+
+export function blankWords(round, { finished = false } = {}) {
   const said = new Map();
-  for (const x of Object.values(holes)) {
+  for (const x of gather(round, finished)) {
     const k = JSON.stringify([x.name, x.match, x.worst, x.now, x.pair, x.place]);
     if (!said.has(k)) said.set(k, { ...x, list: [] });
     said.get(k).list.push(x.hole);

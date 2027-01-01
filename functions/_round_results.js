@@ -27,12 +27,12 @@ export function shotgunOrder(event, teams) {
 //   strokeOrder { hole: 1.. } the order strokes fall in, null with handicaps off
 //   ownStrokes  { team: { hole: strokes } } everyone's full handicap
 //   strokes     [{ games, by }] what a scorecard says about strokes
-//   blanks      holes of a match that only one side has a score on
+//   blanks      holes of a match that only one side has a score on. past: that
+//               side has played on, so the hole isn't still to come for it
 //   pickedUp    the same for skins, nine points and Wolf, with the games
 //   missing     { team: [holes] } holes it has no score on and somebody has.
 //               Once the round is finished that is no place in stroke play
-//   noPlace     the same as a list for the scorecard, when strokes matter.
-//               past: that side has played on, so the hole isn't still to come
+//   noPlace     the same as a list for the scorecard, when strokes matter
 export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [] }) {
   const parByHole = {}, hcpByHole = {};
   for (const h of eventHoles) {
@@ -55,15 +55,16 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   const scoreOf = {};
   for (const s of scores) (scoreOf[s.team_id] ||= {})[s.hole_number] = s.strokes;
   const past = pastHoles(scoreOf, orderOf);
+  const withPast = (list) => list.map((b) => ({ ...b, past: past(b.team_id, b.hole_number) }));
   const byStrokes = !!results.stroke_play || mainBoard(results) === 'strokes';
   return {
     results, parByHole, strokeOrder,
     ownStrokes: on ? giveStrokes(teams, strokeOrder, holeCount) : {},
     strokes: on ? strokePlan({ games, teams, rank: strokeOrder, holeCount, on, low: event.low_handicap ?? null }) : [],
-    blanks: games.includes('match_play') || games.includes('nassau') ? blankHoles(teams, scores, holeCount) : [],
-    pickedUp: pickedUp(teams, scores, holeCount, { games, wolfPicks, orderOf }),
+    blanks: games.includes('match_play') || games.includes('nassau') ? withPast(blankHoles(teams, scores, holeCount)) : [],
+    pickedUp: withPast(pickedUp(teams, scores, holeCount, { games, wolfPicks, orderOf })),
     missing,
-    noPlace: byStrokes ? teams.flatMap((t) => (missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name, past: past(t.id, h) }))) : [],
+    noPlace: byStrokes ? withPast(teams.flatMap((t) => (missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name })))) : [],
   };
 }
 

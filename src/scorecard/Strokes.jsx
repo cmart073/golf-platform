@@ -75,7 +75,8 @@ function OrderSheet({ holes, onSave, onClose }) {
 
 // "Hole 5 has no score for Ben. It counts as lost in the match when the round
 // is finished." Holes still to come aren't left out: only one with a later hole
-// played. order: the holes as they're played. The words: src/lib/blankWords.js.
-export function BlankHoles({ round, teams, finished, order }) {
-  return blankWords(round, teams, { finished, order }).map((line) => <p key={line} className="sc-blank">{line}</p>);
+// played. The words: src/lib/blankWords.js. In a big field the first few.
+export function BlankHoles({ round, finished }) {
+  const lines = blankWords(round, { finished });
+  return [...lines.slice(0, 4), ...(lines.length > 4 ? [`And ${lines.length - 4} more like these.`] : [])].map((line) => <p key={line} className="sc-blank">{line}</p>);
 }

@@ -15,7 +15,7 @@ import { combineDays, combineRounds } from '../functions/_multiday.js';
 import { moneyByGame } from '../functions/_settle.js';
 
 const { cardRound, skinsRiding } = onCard;
-const { blankWords } = await import('../src/lib/blankWords.js').catch(() => ({}));
+const { blankWords, finishWords } = await import('../src/lib/blankWords.js').catch(() => ({}));
 
 let failed = 0; let n = 0;
 const t = (name, fn) => { n += 1; try { fn(); console.log('PASS', name); } catch (e) { failed += 1; console.log('FAIL', name, '\n  ', e.message.split('\n').slice(0, 12).join('\n   ')); } };
@@ -189,7 +189,7 @@ t('a hole left blank: waits while the round is on, lost when it is finished', ()
   const ben = PARS.map((v, i) => (i === 4 ? null : v));
   const live = play(['match_play', 'nassau'], { Ann: PARS, Ben: ben });
   assert.deepEqual(pts(live.results.match_play), { Ann: 8.5, Ben: 8.5 });
-  assert.deepEqual(live.blanks, [{ hole_number: 5, team_id: 'Ben', team_name: 'Ben' }]);
+  assert.deepEqual(live.blanks, [{ hole_number: 5, team_id: 'Ben', team_name: 'Ben', past: true }]);
   const done = play(['match_play', 'nassau'], { Ann: PARS, Ben: ben }, { status: 'completed' });
   assert.deepEqual(pts(done.results.match_play), { Ann: 9.5, Ben: 8.5 });
   assert.deepEqual(pts(done.results.nassau.front), { Ann: 5, Ben: 4 });
@@ -263,7 +263,7 @@ t('nine points: a ball picked up is last on its hole once the round is finished'
 t('the card says what a blank hole means, for every game it matters in', () => {
   const say = (games, cards, status = 'live', o = {}) => {
     const r = play(games, cards, { holes: 18, status, ...o });
-    return blankWords(r, Object.entries(cards).map(([id, c]) => ({ id, scores: Object.fromEntries(c.map((v, i) => [i + 1, v])) })), { finished: status === 'completed', order: o.order });
+    return blankWords(r, { finished: status === 'completed' });
   };
   const two = { Ann: [4, 4, 4], Ben: [4, null, 4] };
   assert.deepEqual(say(['match_play'], two), ['Hole 2 has no score for Ben. It counts as lost in the match when the round is finished.']);
@@ -366,7 +366,7 @@ t('the season: no win and no points for a card with a hole missing, but they pla
   assert.deepEqual(table.entries.map((e) => [e.team_name, e.points]), [['Mike', 5], ['Bea', 3], ['Dave', 0], ['Ann', 0]]);
 });
 t('the card and the finish question say who gets no place in stroke play', () => {
-  const say = (games, cards, status = 'live', o = {}) => blankWords(play(games, cards, { holes: 9, status, ...o }), Object.entries(cards).map(([id, c]) => ({ id, scores: Object.fromEntries(c.map((v, i) => [i + 1, v])) })), { finished: status === 'completed' });
+  const say = (games, cards, status = 'live', o = {}) => blankWords(play(games, cards, { holes: 9, status, ...o }), { finished: status === 'completed' });
   const one = { Mike: MIKE, Dave: without(NINE, 5) };
   for (const st of ['live', 'completed']) assert.deepEqual(say(['stroke_play'], one, st), ['Hole 5 has no score for Dave. Without one Dave gets no place in stroke play.'], st);
   assert.deepEqual(say(['stroke_play'], { Mike: MIKE, Dave: NINE.slice(0, 5) }), [], 'still on: Dave may just be behind');
@@ -375,6 +375,24 @@ t('the card and the finish question say who gets no place in stroke play', () =>
   const many = Object.fromEntries(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((x) => [x, without(NINE, 5)]));
   assert.deepEqual(say(['stroke_play'], { Mike: MIKE, ...many }, 'completed'), ['Hole 5 has no score for A, B, C and 4 more. Without one they get no place in stroke play.']);
   assert.deepEqual(say(['stableford'], one, 'completed'), []);
+});
+
+// ── What the card and the finish question say (Test Guy's K1, K2) ─
+t('a shotgun: nobody is told about holes they haven\'t reached yet', () => {
+  const only = (from, k) => PARS.map((p, i) => ((i + 1 - from + 18) % 18 < k ? p : null));
+  for (const games of [['skins'], ['match_play'], ['stroke_play', 'net_skins'], ['nine_points', 'nassau']]) {
+    assert.deepEqual(blankWords(play(games, { Ann: only(1, 3), Ben: only(10, 3) }, { starts: [1, 10] })), [], games.join());
+    assert.deepEqual(blankWords(play(games, { Ann: only(1, 4), Ben: only(1, 3), Cat: only(10, 3), Dan: only(10, 3) }, { starts: [1, 1, 10, 10] })), [], games.join());
+  }
+  assert.deepEqual(blankWords(play(['stroke_play'], { Ann: only(1, 12), Ben: without(only(10, 3), 11) }, { starts: [1, 10] })), ['Hole 11 has no score for Ben. Without one Ben gets no place in stroke play.'], 'played past it');
+  // Ben goes on from 18 to 1: hole 17 is behind him, 2 is not.
+  assert.deepEqual(blankWords(play(['stroke_play'], { Ann: PARS, Ben: without(only(16, 4), 17) }, { starts: [1, 16] })), ['Hole 17 has no score for Ben. Without one Ben gets no place in stroke play.']);
+});
+t('the finish question is three lines at most, then one for everybody', () => {
+  const field = (k, games) => play(games, Object.fromEntries(Array.from({ length: k }, (_, i) => [`T${i + 1}`, PARS.map((p, h) => (h === i ? p : null))])), { starts: Array.from({ length: k }, (_, i) => i + 1) });
+  assert.deepEqual(finishWords(field(18, ['stroke_play', 'skins']), 'team'), ['18 teams have holes without a score. They count as the worst score in Skins.'], 'stopped after a hole each: everybody is level in strokes');
+  assert.deepEqual(finishWords(play(['stroke_play', 'match_play'], { A: NINE, B: without(NINE, 1), C: without(NINE, 2), D: without(NINE, 3), E: without(NINE, 4) }, { holes: 9 })), ['4 players have holes without a score. Stroke play gives no place without every score.']);
+  assert.equal(finishWords(play(['stroke_play'], { A: NINE, B: without(NINE, 1), C: without(NINE, 2), D: without(NINE, 3) }, { holes: 9 })).length, 3);
 });
 
 // ── Skins while the round is on (H2) ─────────────────────────
@@ -388,7 +406,7 @@ t('skins: a ball picked up counts once that player has a later hole, so the card
   assert.deepEqual(at({ ...four, Ben: [4, 5, 3, 5] })[1], { Ann: 0, Ben: 4 }, 'the score is typed after all');
   assert.deepEqual(at({ Ann: [4, 4, null], Ben: [4, null, 4] })[0], null, 'Ann won 2, and hole 3 is still open');
   assert.deepEqual(at({ Ann: [4, 5], Ben: [4, null, 4], Cat: [4] })[0], 2, 'Cat still has 2 to play');
-  const say = (rows) => { const c = ctx(rows); c.event.enabled_games = ['skins', 'nine_points']; return blankWords(cardRound(c), c.teams); };
+  const say = (rows) => { const c = ctx(rows); c.event.enabled_games = ['skins', 'nine_points']; return blankWords(cardRound(c)); };
   assert.deepEqual(say({ Ann: [4, 5, 3], Ben: [4, null, 3] }), ['Hole 2 has no score for Ben. It counts as the worst score in Skins, and as the worst score in Nine Points when the round is finished.']);
 });
 
