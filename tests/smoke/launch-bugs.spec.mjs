@@ -196,7 +196,7 @@ async function openApprove(page, email) {
   await card.getByRole('button', { name: 'Approve and set up' }).click();
 }
 const invoice = (page) => page.getByText(/^Invoice to send:/);
-const planBox = (page) => page.getByLabel('Plan', { exact: true });
+const planBox = (page) => page.locator('label').filter({ hasText: /^Plan/ }).locator('select');
 async function setUp(page) {
   await page.getByRole('checkbox', { name: /Email the welcome/ }).uncheck(); await page.getByRole('button', { name: 'Approve', exact: true }).click(); await expect(page.getByText(/^Account ready:/)).toBeVisible();
 }
