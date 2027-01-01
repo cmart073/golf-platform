@@ -150,9 +150,9 @@ test('PM6 the card changes the sides: it asks, counts from hole 1, and a press s
 test('PM7 the organizer: a new match with friends 2 v 2, then the event page changes it, and a golfer taken off still counts', async ({ page }) => {
   const who = `zz-smoke-pm-${test.info().workerIndex}-${RUN}@example.com`; await siteHeader(page, 'x-dev-email', who); await page.route(/\/manage\/api\/courses\/(scorecard|catalog|search)\?/, (r) => r.fulfill({ json: { found: false, configured: true, candidates: [], results: [] } }));
   const org = await seedOrg(`pmorg${test.info().workerIndex}`, { plan: 'crew' }); await must('POST', '/owner/api/members', { body: { org_id: org.id, email: who } }); const course = `Willow pm ${RUN}`;
-  await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: course, holes: 9, pars: Object.fromEntries(HOLES.slice(0, 9).map((h) => [h.hole_number, 4])), force_new: true } });
+  await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: course, holes: 9, pars: Object.fromEntries(HOLES.slice(0, 9).map((h) => [h.hole_number, h.hole_number === 2 ? 3 : 4])), force_new: true } });
   await page.goto(`/manage/wizard?org=${org.id}`); await expect(row(page, 'Match with friends')).toContainText('2 v 2'); await page.getByRole('button', { name: /^Next/ }).click();
-  await page.getByLabel('Name of the event').fill('Saturday'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 9)); await row(page, course).click(); await expect(page.getByText('Par 36, 9 holes')).toBeVisible(); await page.getByRole('button', { name: /^Next/ }).click();
+  await page.getByLabel('Name of the event').fill('Saturday'); await page.getByLabel('Course', { exact: true }).fill(course.slice(0, 9)); await row(page, course).click(); await expect(page.getByText('Par 35, 9 holes')).toBeVisible(); await page.getByRole('button', { name: /^Next/ }).click();
   await tab(page, "Who's playing", 'Paste a list').click(); await page.getByLabel('One player a line').fill(FOUR.join('\n')); await tab(page, 'Who plays whom', '2 v 2').click(); await tab(page, 'Who plays together', 'Mike & Joe v Dave & Tom').click();
   await page.getByRole('button', { name: 'Make the event' }).click(); await expect(page).toHaveURL(/\/manage\/event\/[^/?]+$/, { timeout: 15000 }); const id = /event\/([^/?]+)/.exec(page.url())[1]; trackEvent(id);
   const get = () => must('GET', `/owner/api/events/${id}`); let d = await get(); const byId = Object.fromEntries(d.teams.map((t) => [t.id, t.team_name])); const ids = Object.fromEntries(d.teams.map((t) => [t.team_name, t.id]));
@@ -184,7 +184,7 @@ for (const width of [320, 375]) {
     await names(page, long); await chip(page, 'Who plays whom?', '2 v 2'); expect(await fits(page), 'the start page').toBe(0); expect(await unreadable(page)).toEqual([]);
     const g = await round({ names: long, sides: [[long[0], long[1]], [long[2], long[3]]], games: ['nassau', 'skins'] }); await g.save(1, Object.fromEntries(long.map((p, i) => [p, 4 + i])));
     await must('POST', `/api/score/match/${g.token}/press`, { body: { team_id: g.ids[long[3]], game_type: 'nassau_overall', hole_number: 2, op_id: `pm10-${width}-${RUN}` } });
-    for (const path of [g.card, `/group/${g.token}`, g.board, `${g.board}/results`]) { await page.goto(path); await expect(page.getByText(/Christopher Vandenberg/).first()).toBeVisible(); await page.waitForTimeout(400); expect(await fits(page), path).toBe(0); expect((await unreadable(page)).filter((x) => !OLD.test(x)), path).toEqual([]); }
+    for (const path of [g.card, `/group/${g.token}`, g.board, `${g.board}/results`]) { await page.goto(path); await expect(page.getByText(path.startsWith('/group') ? 'On now' : /Christopher Vandenberg/).first()).toBeVisible(); await page.waitForTimeout(400); expect(await fits(page), path).toBe(0); expect((await unreadable(page)).filter((x) => !OLD.test(x)), path).toEqual([]); }
     await setStatus(g.ev.id, 'completed'); await page.goto(`/group/${g.token}/start`); await expect(page.getByTestId('sides-pick')).toBeVisible(); expect(await fits(page), 'the next round').toBe(0); expect(await unreadable(page)).toEqual([]);
   });
 }
