@@ -101,8 +101,8 @@ function AddTeams({ event, teams, solo, holesOn, load, sure, saved, onFail, onLe
   useEffect(() => { setBad([]); }, [list]);
   const who = solo ? 'player' : 'team';
   // Adding twice makes a team twice. So when an answer got lost, look whether
-  // they went in, and look again before the next try: the first one can get
-  // there a moment after that look.
+  // they went in; and when that couldn't be seen either (no signal), look
+  // before the next try.
   const unsure = useRef(null);
   const add = async (names, f) => {
     const key = names.join('\n');
@@ -114,7 +114,7 @@ function AddTeams({ event, teams, solo, holesOn, load, sure, saved, onFail, onLe
       if (went(d)) { unsure.current = null; return; }
     }
     unsure.current = { key, had };
-    try { await sure(f, went); unsure.current = null; } catch (e) { if (e.fromServer) unsure.current = null; throw e; }
+    try { await sure(f, went); unsure.current = null; } catch (e) { if (!e.unsure) unsure.current = null; throw e; }
   };
   const run = async (f) => { setBusy(true); try { await f(); } catch (e) { onFail(e); } finally { setBusy(false); } };
 
