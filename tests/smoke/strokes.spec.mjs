@@ -287,7 +287,6 @@ test('ST14 eighteen teams in a shotgun, one hole each: no false lines on the car
   for (const [width, height] of [[412, 839], [320, 568]]) {
     await page.setViewportSize({ width, height }); await page.goto(`/manage/event/${ev.id}`); await page.getByRole('button', { name: 'Finish the event' }).click({ timeout: 15000 });
     const sheet = page.locator('.sc-sheet'); await expect(sheet).toContainText('holes without a score.'); await expect(sheet).toContainText('15 more');
-    await page.waitForTimeout(900); { const b = (await page.screenshot({ type: 'jpeg', quality: 55, scale: 'css' })).toString('base64'); for (let i = 0; i < b.length; i += 6000) console.log(`SHOT R${width} ${i / 6000} ${b.slice(i, i + 6000)}`); }
     for (const b of await sheet.locator('.sc-sheet-actions button').all()) { const r = await b.boundingBox(); expect(r.y).toBeGreaterThan(0); expect(r.y + r.height).toBeLessThanOrEqual(height); }
   }
 });
