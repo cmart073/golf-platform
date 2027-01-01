@@ -104,7 +104,7 @@ function Playing(p) {
 
   const finish = async () => {
     const still = [...out, ...none];
-    const lost = finishWords(blanks || {}, who); const few = still.length > 4 ? 3 : 4; // what finishing decides
+    const lost = finishWords(blanks || {}); const few = still.length > 4 ? 3 : 4; // what finishing decides
     const ok = await ask({
       title: still.length ? `${count(still.length, `${who} is`, `${who}s are`)} still out` : 'Finish the event?',
       yes: still.length ? 'Finish anyway' : 'Finish the event', no: still.length ? 'Wait for them' : 'Not yet', danger: still.length > 0,

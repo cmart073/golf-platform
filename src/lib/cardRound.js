@@ -10,6 +10,7 @@ export function cardRound(ctx) {
   const e = ctx.event || {};
   const teams = (ctx.teams || []).map((t) => ({
     id: t.id, team_name: t.team_name, handicap_strokes: t.handicap_strokes || 0, play_group_id: t.play_group || null, starting_hole: t.starting_hole || null,
+    players: t.players || [],
   }));
   const here = new Set(teams.map((t) => t.id));
   const scores = [];

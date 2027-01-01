@@ -206,6 +206,7 @@ export async function onRequestGet(context) {
       format_preset: event.format_preset || null,
       event_type: event.event_type,
       scoring_mode: event.scoring_mode || null,
+      team_size: event.team_size || null,
       // FL-107: what the card needs to score the round the way the board
       // does. A group's card sees its own players only, so it gets the
       // field's lowest handicap and the order the holes are played in.
