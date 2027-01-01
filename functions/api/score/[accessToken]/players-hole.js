@@ -13,7 +13,7 @@ import { isEventTokenExpired } from '../../../_tokens.js';
 import { teamScoreFromPlayers } from '../../../_setup_checks.js';
 import { json, err } from '../../../_shared.js';
 import { playerCell } from '../../../_cells.js';
-import { writeScores, bestBallTeam, holeBox, playerBox, boxSave, isScore, LOCKED } from '../../../_typed.js';
+import { writeScores, bestBallTeam, holeBox, playerBox, boxSave, isScore } from '../../../_typed.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { lockedWriteReply } from '../../../_plan_hold.js';
@@ -43,7 +43,7 @@ export async function onRequestPost(context) {
   // FL-70: a held group that wasn't approved is read-only.
   const lockedGone = await lockedWriteReply(db, event);
   if (lockedGone) return lockedGone;
-  if (event.locked_at || event.status === 'completed') return err(LOCKED, 403);
+  if (event.locked_at || event.status === 'completed') return err('Event is locked — scores cannot be changed', 403);
   if (isEventTokenExpired(event)) return err('This scorecard link has expired. Ask your organizer for a new link.', 410);
   if (event.status !== 'live') return err('Event is not live yet', 403);
   if (holeNum < 1 || holeNum > event.holes) return err(`Hole must be between 1 and ${event.holes}`);
@@ -79,15 +79,13 @@ export async function onRequestPost(context) {
 
   // FL-86: a trip's day takes the date it's played.
   await datePlayedDay(db, event, changed.map((i) => typedAt?.[i]), !existing && typedNow.some((i) => strokes[i] !== null));
-  const saved = await writeScores(db, event.id, [
+  const { cells } = await writeScores(db, event.id, [
     // An organizer's own team score is remembered too, and so are the other
     // players' scores from before FL-93, to know which was typed last.
     { box: holeBox(team.id, holeNum, 'team', " AND updated_by = 'admin'") },
     ...had.flatMap((v, i) => (v == null || changed.includes(i) ? [] : [{ box: playerBox(team.id, holeNum, i) }])),
     ...changed.map((i) => boxSave(playerBox(team.id, holeNum, i), strokes[i], sent(i))),
   ], (on) => bestBallTeam(db, event.id, team.id, holeNum, count, changed.map((i) => playerCell(team.id, holeNum, i)), on));
-  if (saved.closed) return err(LOCKED, 403);
-  const { cells } = saved;
 
   const now = await readTeam();
   if (now?.strokes !== existing?.strokes) {
