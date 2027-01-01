@@ -2,7 +2,7 @@
 // functions, so tests can run them beside the server's own rules
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
-import { canHaveSides, canSwitch, keepSides, mustPick, pickWords } from './sides.js';
+import { canHaveSides, keepSides, mustPick, pickWords } from './sides.js';
 import { samePairing } from '../../functions/_partners.js';
 import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
@@ -17,8 +17,7 @@ export const BLANK = {
   picked: null, pars: null,
   // FAIR-79. sides: who plays with whom, as two lists of name boxes (so a typo
   // put right changes nothing). each: { box: strokes }, used with sides.
-  // switching: the partners switch, and sides start together.
-  sides: null, switching: false, each: {},
+  sides: null, each: {},
 };
 
 // What picking a saved course (or null: not that one) changes. Nine holes
@@ -55,7 +54,7 @@ export const otherNames = (typed, saved) => named(typed).map((p) => normalizeNam
 
 // FAIR-79: or other partners? Both as names, none for everyone for themselves.
 const pairs = (sides) => (sides ? sides.map((s) => s.map(normalizeName)) : null);
-export const otherSides = (sent, saved) => !samePairing(pairs(sent.sides), pairs(saved.sides)) || !!sent.switching !== !!saved.switching;
+export const otherSides = (sent, saved) => !samePairing(pairs(sent.sides), pairs(saved.sides));
 
 // How the round will be scored, from what's picked so far. More than four
 // scorecards (players, or teams) play stroke play.
@@ -105,7 +104,7 @@ export function checkStart(form, { cap = 4, planName = 'Free', planId = 'group_f
     err.strokes = 'Pick who gets the strokes.';
   }
   // FAIR-79: sides were asked for, so they say which before it starts.
-  if (sidesWanted(form, { isTrip, planId }) && mustPick(form.sides, sidesOf(form, { isTrip, planId }))) err.sides = `${pickWords(count, form.switching && canSwitch([shapeOf(form, { isTrip }).game], count))}.`;
+  if (sidesWanted(form, { isTrip, planId }) && mustPick(form.sides, sidesOf(form, { isTrip, planId }))) err.sides = `${pickWords(count)}.`;
   return err;
 }
 
@@ -124,7 +123,6 @@ export function startBody(form, { isTrip = false, heldToken = null, planId = 'gr
     ...(teams ? { team_size: teamSize } : {}),
     course: form.course, group: form.group, website: form.website,
     ...(form.picked ? { course_id: form.picked.id } : form.pars ? { pars: form.pars.slice(0, holes) } : {}),
-    ...(sides && form.switching && canSwitch([game], named(form.players).length) ? { switching: true } : {}),
     ...(sides ? { sides: sides.map((s) => s.map(nameIn)), strokes: form.players.map((_, i) => Number(form.each?.[i]) || 0) } : {}),
     // Blank boxes are skipped on the server, so send the place among the names.
     ...(strokes ? { strokes_count: strokes, strokes_to: named(form.players).findIndex((p) => String(p.box) === form.strokes_to) + 1 } : {}),
