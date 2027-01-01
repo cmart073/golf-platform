@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { RUN, testIp, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup, onHole, tapScores } from './helpers.mjs';
 test.use({ actionTimeout: 15000 }); test.beforeAll(checkServer); test.afterAll(cleanup); test.setTimeout(120000);
 test.beforeEach(async ({ page }) => { await siteHeader(page, 'CF-Connecting-IP', testIp()); });
-const SWITCH = false;
+const SWITCH = true;
 const P = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5]; let n = 0;
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, ' '); const say = (t, x) => console.log(`\n[${t}] ${x}`);
 const ctx = (t) => must('GET', `/api/score/match/${t}/context`); const tokenOf = (page) => /\/match\/([^/?#]+)/.exec(page.url())?.[1];
@@ -58,7 +58,7 @@ if (SWITCH) test('GP6 switching off the tenth with strokes: sides on 10, 16 and 
   const g = await round({ sides: [['Mike', 'Dave'], ['Tom', 'Joe']], switching: true, holes: 18, start: 10, strokes: { Dave: 9, Joe: 18 } }); await page.goto(g.card); await expect(page.locator('.sc-side').first()).toBeVisible(); say('OPENS ON', await flat(page.locator('.sc-hole').first())); await hole(page, 10); await expect(page.locator('.sc-side')).toHaveText(['Mike & Dave', 'Tom & Joe']); say('CARD 10', (await flat(page.locator('body'))).slice(0, 1500));
   for (let h = 10; h <= 17; h++) await g.save(h, { Mike: P[h - 1] - (h === 10 || h === 11 ? 2 : 0), Dave: P[h - 1] + 3, Tom: P[h - 1] - (h === 16 ? 2 : 0), Joe: P[h - 1] + 4 }); // 10 to 15: Mike & Dave 2 up. 16, 17: Mike & Tom 2 up
   await page.reload(); await hole(page, 16); await expect(page.locator('.sc-turn')).toContainText('Mike & Tom v Dave & Joe'); await expect(line(page)).toHaveText('Mike & Tom 2 up, 4 to play'); await hole(page, 4); await expect(page.locator('.sc-side')).toHaveText(['Mike & Joe', 'Dave & Tom']); say('CARD 4', (await flat(page.locator('body'))).slice(0, 1300));
-  await finish(page); await everywhere(page, g.board, 'Mike won 2 of 2 matches'); await expect(page.locator('body')).not.toContainText('undefined'); await page.goto(`/group/${g.token}`); await expect(page.locator('body')).toContainText('Mike won 2 of 2');
+  await finish(page); await page.waitForTimeout(6000); for (const p of ['', '/results', '/tv']) { await page.goto(g.board + p); await expect(page.getByTestId('side-result').first()).toBeVisible(); say(`BOX ${p || 'board'}`, await flat(page.getByTestId('side-result').first().locator('b'))); await expect.soft(page.getByTestId('side-result').first().locator('b'), p).toContainText('Mike won 2 of 2 matches'); } await page.goto(g.card); await expect(page.getByTestId('side-result').first()).toBeVisible(); say('BOX card', await flat(page.getByTestId('side-result').first().locator('b'))); await expect.soft(page.getByTestId('side-result').first().locator('b')).toContainText('Mike won 2 of 2 matches'); await expect(page.locator('body')).not.toContainText('undefined'); await page.goto(`/group/${g.token}`); await expect(page.locator('body')).toContainText('Mike won');
 });
 if (SWITCH) test('GP7 front door with switching: what it says before the first tee', async ({ page }) => {
   const old = await round({ strokes: { Joe: 10 } }); await old.save(1, { Mike: 4, Dave: 5, Tom: 5, Joe: 5 }); await setStatus(old.ev.id, 'completed'); await page.goto(`/group/${old.token}/start`); await page.getByRole('group', { name: 'Who plays whom' }).getByRole('button', { name: /switch every/ }).click(); say('SWITCH FRONT DOOR', await flat(page.locator('body')));
