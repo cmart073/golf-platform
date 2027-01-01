@@ -12,8 +12,10 @@ export default function Change({ data, set, plan }) {
   const cap = teamCapFor(plan, { format_preset: data.preset, games: data.enabled_games });
   const own = canUseDistributed(data.enabled_games);
   // A game that needs one scorer for the group sets that too.
-  const tap = (id) => { const games = toggleGame(data.enabled_games, id); set({ enabled_games: games, ...(canUseDistributed(games) ? {} : { scoring_mode: 'single' }) }); };
+  const tap = (id) => { const next = toggleGame(data.enabled_games, id); const games = next.length ? next : ['stroke_play']; set({ enabled_games: games, ...(canUseDistributed(games) ? {} : { scoring_mode: 'single' }) }); };
   const sides = GAMES.filter(([id]) => !MAINS.includes(id));
+  const main = data.enabled_games.find((g) => MAINS.includes(g));
+  const some = data.enabled_games.some((g) => !MAINS.includes(g)); // then a main game isn't needed: the side game decides the round
   return (
     <div className="ne-change">
       <div className="gh-label">Players on a team</div>
@@ -24,7 +26,7 @@ export default function Change({ data, set, plan }) {
       <Pick label="How it starts" value={data.start_type} onPick={(v) => set({ start_type: v })} options={[['shotgun', 'Shotgun', !!plan.group && data.start_type !== 'shotgun'], ['tee_times', 'Tee times'], ['standard', 'Everyone off hole 1']]} />
       {plan.group && <p className="ev-soft">Shotgun starts and bigger teams come with the Outing plan.</p>}
       <div className="gh-label">Main game</div>
-      <Pick label="Main game" value={data.enabled_games.find((g) => MAINS.includes(g))} onPick={(v) => { if (!data.enabled_games.includes(v)) tap(v); }} options={GAMES.filter(([id]) => MAINS.includes(id))} />
+      <Pick label="Main game" value={main || 'none'} onPick={(v) => { if (v === 'none') { if (main) tap(main); } else if (v !== main) tap(v); }} options={[...GAMES.filter(([id]) => MAINS.includes(id)), ...(some ? [['none', 'Only side games']] : [])]} />
       <div className="gh-label">Side games</div>
       <div className="sc-pick" role="group" aria-label="Side games">
         {sides.map(([id, words]) => { const on = data.enabled_games.includes(id); return <button key={id} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => tap(id)}>{words}{on ? ' ✓' : ''}</button>; })}

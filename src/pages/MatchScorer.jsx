@@ -13,8 +13,9 @@ import PressSheet from '../scorecard/PressSheet';
 import Standings from '../scorecard/Standings';
 import Strokes, { BlankHoles } from '../scorecard/Strokes';
 import { PRESS_NAMES, pressName, gameName } from '../lib/gameView.js';
-import { cardRound, skinsRiding } from '../lib/cardRound.js';
-import { pressesOn } from '../../functions/_game_scoring.js';
+import { blankWords } from '../lib/blankWords.js';
+import { cardRound, skinsRiding, skinsLeft } from '../lib/cardRound.js';
+import { getHoleOrder, pressesOn } from '../../functions/_game_scoring.js';
 import { strokeTotal } from '../../functions/_strokes.js';
 import { HoleBar, CardTable, Dock } from '../scorecard/parts';
 import '../scorecard/scorecard.css';
@@ -269,7 +270,9 @@ export default function MatchScorer() {
   const handleRound = async (action) => {
     // FL-35: a Free round has no lasting season table (kept 72 hours).
     const short = holesComplete < holes.length ? ` ${holesComplete} of ${holes.length} holes have everyone's score.` : '';
-    if (action === 'finish' && !window.confirm(`Finish the round?${short} ${selfServe || isTrip ? 'Scores lock.' : 'Scores lock and the round goes into your season table.'}`)) return;
+    // A hole left blank is decided by the finish, the last one too: say so.
+    const lost = blankWords(round, teams, { finished: true }); const blank = lost.length ? ` ${lost.slice(0, 4).join(' ')}${lost.length > 4 ? ` And ${lost.length - 4} more like these.` : ''}` : '';
+    if (action === 'finish' && !window.confirm(`Finish the round?${short}${blank} ${selfServe || isTrip ? 'Scores lock.' : 'Scores lock and the round goes into your season table.'}`)) return;
     setRoundBusy(true);
     try {
       // Everything on this phone goes in before the round locks (FL-84).
@@ -339,6 +342,8 @@ export default function MatchScorer() {
   const canScore = !isLocked && !isNotLive;
   const tapScore = (teamId, v) => scoring.tap('hole', holeCell(teamId, selectedHole), v);
   const riding = skinsRiding(ctx, round.results);
+  const left = riding ? null : skinsLeft(ctx, round.results);
+  const orderOf = (id) => { const from = teams.find((t) => t.id === id)?.starting_hole; return from ? getHoleOrder(from, holes.length) : event.hole_order || null; };
   const seeCard = () => document.getElementById('sc-full')?.scrollIntoView({ behavior: 'smooth' });
   const parOf = Object.fromEntries(holes.map((h) => [h.hole_number, h.par]));
   const toParOf = (t) => Object.entries(t.scores).reduce((n, [h, v]) => n + v - toNum(parOf[h] ?? 4), 0);
@@ -471,7 +476,7 @@ export default function MatchScorer() {
               );
           })}
           <button type="button" className="sc-strip" aria-expanded={showStandings} onClick={() => setShowStandings((v) => !v)}>
-            <span>{riding ? <><b>{riding} skins</b> on the next hole</> : <b>Standings</b>}</span>
+            <span>{riding ? <><b>{riding} skins</b> on the next hole</> : left ? <><b>{left} {left === 1 ? 'skin' : 'skins'}</b> nobody won</> : <b>Standings</b>}</span>
             <span className="sc-soft">{showStandings ? 'Close' : riding ? 'Standings ›' : 'See ›'}</span>
           </button>
         </section>
@@ -483,9 +488,9 @@ export default function MatchScorer() {
       )}
       {/* Standings panel */}
       {showStandings && (
-        <Standings results={round.results} />
+        <Standings results={round.results} inGroup={inGroup} />
       )}
-      <BlankHoles blanks={round.blanks} teams={teams} finished={event.status === 'completed'} />
+      <BlankHoles round={round} teams={teams} finished={event.status === 'completed'} order={event.hole_order || null} />
       <Strokes plan={plan} teams={teams} holes={holes} open={!anyScore} onSave={!inGroup && !isLocked ? saveOrder : null} />
       {showStandings && ctx.tally && (
         <div className="pt-card"><h3>{ctx.tally.title}</h3><TallyView tally={ctx.tally} compact /></div>
@@ -567,7 +572,7 @@ export default function MatchScorer() {
             </>
           )}
           {pressing && (
-            <PressSheet game={pressing} hole={selectedHole} holes={holes.length} teams={teams} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
+            <PressSheet game={pressing} hole={selectedHole} holes={holes.length} teams={teams} orderOf={orderOf} onClose={() => setPressing(null)} onPress={(who) => handlePress(pressing, who)} />
           )}
           {presses.length > 0 && (
             <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--slate-500)' }}>
@@ -631,7 +636,7 @@ export default function MatchScorer() {
             </>
           )}
           {trip && event.status === 'completed' && (
-            <TripDays key={scorerToken} trip={trip} scorerToken={scorerToken} holes={holes.length} locked={!!ctx.plan_hold?.locked} refresh={load} />
+            <TripDays key={scorerToken} trip={trip} scorerToken={scorerToken} holes={holes.length} teams={teams} locked={!!ctx.plan_hold?.locked} refresh={load} />
           )}
           {trip && event.status !== 'completed' && trip.next?.status === 'live' && <NextDayLink next={trip.next} />}
           {event.status === 'completed' && canRematch && (

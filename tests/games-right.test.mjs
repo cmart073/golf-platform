@@ -7,8 +7,13 @@ import assert from 'node:assert/strict';
 import { roundResults } from '../functions/_round_results.js';
 import { defaultStrokeOrder, strokeSentence } from '../functions/_strokes.js';
 import { pressesOn, pressProblem } from '../functions/_game_scoring.js';
-import { cardRound, skinsRiding } from '../src/lib/cardRound.js';
+import * as onCard from '../src/lib/cardRound.js';
+import { gameSections } from '../src/lib/gameView.js';
+import { combineRounds } from '../functions/_multiday.js';
 import { moneyByGame } from '../functions/_settle.js';
+
+const { cardRound, skinsRiding } = onCard;
+const { blankWords } = await import('../src/lib/blankWords.js').catch(() => ({}));
 
 let failed = 0; let n = 0;
 const t = (name, fn) => { n += 1; try { fn(); console.log('PASS', name); } catch (e) { failed += 1; console.log('FAIL', name, '\n  ', e.message.split('\n').slice(0, 12).join('\n   ')); } };
@@ -206,6 +211,125 @@ t('skins riding after a player leaves, and not before a hole is over', () => {
   assert.equal(riding({ Ann: [4], Ben: [4], Cat: [] }), null, 'the first hole is still open');
   const withStrokes = ctx({ Ann: [4], Ben: [4] }); withStrokes.teams[1].handicap_strokes = 18; withStrokes.event.use_handicaps = 1;
   assert.equal(skinsRiding(withStrokes, cardRound(withStrokes).results), 2, 'plain skins: strokes don\'t break the tie');
+});
+
+// ── A ball picked up (Games Guy's G2) ────────────────────────
+// A blank is the worst score on its hole once the round is finished, never
+// while it's on. A pair in Wolf plays on with the other ball.
+const pair = [{ hole_number: 1, wolf_team_id: 'Amy', partner_team_id: 'Bob' }], lone = [{ hole_number: 1, wolf_team_id: 'Amy', partner_team_id: null }];
+const wolfPts = (wolfPicks, cards, status) => pts(play(['wolf'], cards, { holes: 18, wolfPicks, status }).results.wolf.standings);
+t('Wolf: the wolf picks up and the partner wins the hole, also while the round is on', () => {
+  const cards = { Amy: [null, 4], Bob: [4, 5], Cal: [5, 5], Dee: [5, 5] };
+  for (const status of ['live', 'completed']) assert.deepEqual(wolfPts(pair, cards, status), { Amy: 2, Bob: 2, Cal: 0, Dee: 0 }, status);
+});
+t('Wolf: the wolf has no score yet and the partner is behind: lost only when it is finished', () => {
+  const cards = { Amy: [null, 4], Bob: [6, 5], Cal: [5, 5], Dee: [5, 5] };
+  assert.deepEqual(wolfPts(pair, cards, 'live'), { Amy: 0, Bob: 0, Cal: 0, Dee: 0 });
+  assert.deepEqual(wolfPts(pair, cards, 'completed'), { Amy: 0, Bob: 0, Cal: 3, Dee: 3 });
+});
+t('Wolf: a lone wolf who picks up loses the hole, and wins it when all the others pick up', () => {
+  const cards = { Amy: [null, 4], Bob: [5, 5], Cal: [6, 5], Dee: [5, 5] };
+  assert.deepEqual(wolfPts(lone, cards, 'live'), { Amy: 0, Bob: 0, Cal: 0, Dee: 0 });
+  assert.deepEqual(wolfPts(lone, cards, 'completed'), { Amy: 0, Bob: 2, Cal: 2, Dee: 2 });
+  const others = { Amy: [6, 4], Bob: [null, 5], Cal: [null, 5], Dee: [null, 5] };
+  assert.deepEqual(wolfPts(lone, others, 'live'), { Amy: 0, Bob: 0, Cal: 0, Dee: 0 });
+  assert.deepEqual(wolfPts(lone, others, 'completed'), { Amy: 4, Bob: 0, Cal: 0, Dee: 0 });
+  assert.deepEqual(wolfPts(lone, { Amy: [null, 4], Bob: [null, 5], Cal: [null, 5], Dee: [null, 5] }, 'completed'), { Amy: 0, Bob: 0, Cal: 0, Dee: 0 }, 'nobody finished it');
+});
+t('skins: the only score on a hole takes the skin once the round is finished', () => {
+  const skins = (cards, status, o = {}) => pts(play(['skins'], cards, { holes: 18, status, ...o }).results.skins, 'skins_won');
+  const a = { Ann: [5, 4], Ben: [null, 3] };
+  assert.deepEqual(skins(a, 'completed'), { Ann: 1, Ben: 1 });
+  assert.deepEqual(skins(a, 'live'), { Ann: 0, Ben: 1 });
+  const b = { Ann: [4, 4, 4], Ben: [4, null, 3] };
+  assert.deepEqual(skins(b, 'completed'), { Ann: 2, Ben: 1 }, 'the tie on 1 rides to 2');
+  assert.deepEqual(skins({ Ann: [4, 4], Ben: [5, 5], Cat: [] }, 'completed'), { Ann: 2, Ben: 0, Cat: 0 }, 'a no-show changes nothing');
+  assert.deepEqual(skins({ Ann: [4, 4], Ben: [] }, 'completed'), { Ann: 0, Ben: 0 }, 'nobody to win from');
+  assert.deepEqual(skins({ Ann: [4, 4, 4], Ben: [4, 4, 4], Cat: [5, null, null] }, 'completed'), { Ann: 0, Ben: 0, Cat: 0 }, 'two others tied: the third doesn\'t matter');
+  const net = play(['net_skins'], a, { holes: 18, status: 'completed', strokes: { Ben: 1 } }).results.net_skins;
+  assert.deepEqual(pts(net, 'skins_won'), { Ann: 1, Ben: 1 });
+});
+t('nine points: a ball picked up is last on its hole once the round is finished', () => {
+  const nines = (cards, status) => pts(play(['nine_points'], cards, { holes: 18, status }).results.nine_points);
+  assert.deepEqual(nines({ A: [4, 4], B: [5, 4], C: [null, 4] }, 'completed'), { A: 8, B: 6, C: 4 });
+  assert.deepEqual(nines({ A: [4], B: [null], C: [null, 4], D: [5, 5] }, 'completed'), { A: 6, B: 0, C: 6, D: 6 }, 'B never played');
+  assert.deepEqual(nines({ A: [4, 4], B: [null, 4], C: [null, 4] }, 'completed'), { A: 8, B: 5, C: 5 }, 'two picked up: they share 3 and 1');
+  assert.deepEqual(nines({ A: [4], B: [5], C: [] }, 'completed'), { A: 6, B: 3, C: 0 }, 'somebody who never showed up isn\'t last, they aren\'t in it');
+  for (const s of ['live', 'completed']) assert.equal(Object.values(nines({ A: [4, 4], B: [5, 4], C: [null, 4], D: [6, 6] }, s)).reduce((x, y) => x + y, 0), 18, 'nine on every hole');
+});
+t('the card says what a blank hole means, for every game it matters in', () => {
+  const say = (games, cards, status = 'live', o = {}) => {
+    const r = play(games, cards, { holes: 18, status, ...o });
+    return blankWords(r, Object.entries(cards).map(([id, c]) => ({ id, scores: Object.fromEntries(c.map((v, i) => [i + 1, v])) })), { finished: status === 'completed', order: o.order });
+  };
+  const two = { Ann: [4, 4, 4], Ben: [4, null, 4] };
+  assert.deepEqual(say(['match_play'], two), ['Hole 2 has no score for Ben. It counts as lost in the match when the round is finished.']);
+  assert.deepEqual(say(['match_play', 'skins'], two, 'completed'), ['Hole 2 has no score for Ben. It counts as lost in the match and as the worst score in Skins.']);
+  assert.deepEqual(say(['skins', 'nine_points'], { Ann: [4, 4, 4], Ben: [4, null, 4], Cat: [4, 5, 4] }), ['Hole 2 has no score for Ben. It counts as the worst score in Nine Points when the round is finished.'], 'two others have a score: skins is the same either way');
+  assert.deepEqual(say(['wolf'], { Amy: [null, 4], Bob: [4, 5], Cal: [5, 5], Dee: [5, 5] }, 'live', { wolfPicks: pair }), ['Hole 1 has no score for Amy. In Wolf the other ball of the pair counts.']);
+  assert.deepEqual(say(['wolf'], { Amy: [null, 4], Bob: [4, 5], Cal: [5, 5], Dee: [5, 5] }, 'live', { wolfPicks: lone }), ['Hole 1 has no score for Amy. It counts as the worst score in Wolf when the round is finished.']);
+  assert.deepEqual(say(['skins'], { Ann: [4, 4], Ben: [4] }), [], 'the newest hole isn\'t left out yet');
+  assert.deepEqual(say(['skins'], { Ann: all(4), Ben: [4, 4] }, 'completed'), ['Holes 3 to 18 have no score for Ben. They count as the worst score in Skins.']);
+  assert.deepEqual(say(['stroke_play', 'stableford'], two), []);
+  // The finish question: the last hole too, and a match of three.
+  assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4] }, 'completed'), ['Hole 2 has no score for Ben. It counts as lost in the match.']);
+  assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4], Cat: [4] }, 'completed'), ['Hole 2 has no score for Ben. It counts as lost in the match.', 'Hole 2 has no score for Cat. It counts as lost in the match.']);
+  assert.deepEqual(say(['match_play'], { Ann: [4, 4], Ben: [4, 4], Cat: [4] }, 'completed'), [], 'two have a score: nothing changes');
+});
+
+t('the same strokes in two games are said once, whatever order the players come in', () => {
+  const teams = ['Dan', 'Ann', 'Cat', 'Ben'].map((id, i) => ({ id, team_name: id, handicap_strokes: [0, 5, 0, 9][i], play_group_id: i % 2 ? 'g1' : 'g2' }));
+  const r = roundResults({ event: { holes: 18, status: 'live', use_handicaps: 1, enabled_games_json: '["match_play","nine_points"]' }, teams: teams.map((x) => ({ ...x, handicap_strokes: x.id === 'Ann' ? 0 : x.handicap_strokes })), scores: [], eventHoles: PARS.map((par, i) => ({ hole_number: i + 1, par })) });
+  assert.deepEqual(r.strokes.map((s) => s.games), [['match_play', 'nine_points']]);
+});
+
+// ── Presses in a round that starts on 10 (G3) ────────────────
+t('a press counts the holes still to be played, in the order they are played', () => {
+  const ten = [10, 10];
+  const won = { Ann: less(PARS, 10, 11, 12), Ben: less(PARS, 5) };
+  const run = (game_type, hole, o = {}) => { const r = play([game_type === 'match_play' ? 'match_play' : 'nassau'], won, { starts: ten, presses: [{ game_type, team_id: 'Ben', hole_number: hole }], ...o }).results; return (r.match_play_presses || r.nassau.presses || [])[0]; };
+  for (const g of ['match_play', 'nassau_overall', 'nassau_front']) {
+    const p = run(g, 3); assert.deepEqual([p.from_hole, p.to_hole, pts(p.results)], [3, 9, { Ben: 4, Ann: 3 }], g);
+  }
+  const late = run('match_play', 12); assert.deepEqual([late.from_hole, late.to_hole, pts(late.results)], [12, 9, { Ann: 8, Ben: 8 }], '12 to 18, then 1 to 9');
+  assert.deepEqual([run('nassau_back', 12).from_hole, run('nassau_back', 12).to_hole], [12, 18]);
+  assert.equal(run('nassau_back', 3), undefined, 'the back nine is over on 3');
+  assert.deepEqual([run('match_play', 3, { starts: null }).from_hole, run('match_play', 3, { starts: null }).to_hole], [3, 18], 'from hole 1 as before');
+  // Two groups on the course, one off 1 and one off 10: each side's own order.
+  const two = play(['match_play'], won, { starts: [1, 10], presses: [{ game_type: 'match_play', team_id: 'Ben', hole_number: 3 }, { game_type: 'match_play', team_id: 'Ann', hole_number: 3 }] }).results.match_play_presses;
+  assert.deepEqual(two.map((p) => `${p.pressed_by} ${p.from_hole} ${p.to_hole}`), ['Ben 3 9', 'Ann 3 18']);
+  const label = (hole) => gameSections(play(['match_play'], won, { starts: ten, presses: [{ game_type: 'match_play', team_id: 'Ben', hole_number: hole }] }).results)[0].parts[1].label;
+  assert.equal(label(3), 'Press by Ben: holes 3 to 9'); assert.equal(label(12), 'Press by Ben: holes 12 to 18 and 1 to 9');
+  const skins = play(['skins'], won, { starts: ten, presses: [{ game_type: 'skins', team_id: 'Ben', hole_number: 3 }] }).results.skins_presses[0];
+  assert.deepEqual([skins.from_hole, skins.to_hole, pts(skins.results)], [3, 9, { Ben: 3, Ann: 0 }]);
+});
+
+// ── A trip with a missed day (G4) ────────────────────────────
+t('total strokes of a trip: whoever missed a day has no place, below those who played them all', () => {
+  const day = (k, rows, done = true) => ({ round_number: k, done, teams: Object.entries(rows).map(([team_name, v]) => ({ team_name, holes_completed: v == null ? 0 : 18, to_par: v ?? 0, net_to_par: v ?? 0, sf_points: 36 - (v ?? 0) })) });
+  const out = (rows) => rows.map((r) => [r.team_name, r.position, r.total]);
+  const three = [day(1, { Ann: 2, Cat: 3, Ben: 4 }), day(2, { Ann: 2, Cat: 3, Ben: null }), day(3, { Ann: 2, Cat: 3 })];
+  for (const by of ['gross', 'net']) assert.deepEqual(out(combineRounds(three, by)), [['Ann', 1, 6], ['Cat', 2, 9], ['Ben', null, 4]], by);
+  assert.deepEqual(out(combineRounds(three, 'stableford')).map((r) => r.slice(0, 2)), [['Ann', 1], ['Cat', 2], ['Ben', 3]], 'points just add up');
+  const live = [day(1, { Ann: 2, Cat: 3, Ben: 4 }), day(2, { Ann: 2, Cat: null, Ben: null }, false)];
+  assert.deepEqual(out(combineRounds(live)).map((r) => r.slice(0, 2)), [['Cat', 1], ['Ann', 2], ['Ben', 3]], 'a day that is still on isn\'t missed yet');
+  assert.deepEqual(out(combineRounds([day(1, { Ann: 2, Ben: null }, false), day(2, { Ann: 2, Ben: -5 }, false)])), [['Ann', 1, 4], ['Ben', null, -5]], 'day 1 was never closed, but day 2 is on');
+});
+
+// ── Words ────────────────────────────────────────────────────
+t('after the last hole there is no next hole for the skins', () => {
+  const ctx = (rows, holes = 9) => ({ bet_config: {}, event: { enabled_games: ['skins'], status: 'live', use_handicaps: 0, holes }, holes: PARS.slice(0, holes).map((par, i) => ({ hole_number: i + 1, par })), teams: Object.entries(rows).map(([id, s]) => ({ id, team_name: id, handicap_strokes: 0, scores: Object.fromEntries(s.map((v, i) => [i + 1, v])) })) });
+  const at = (rows, more) => { const c = { ...ctx(rows), ...more }; const r = cardRound(c).results; return [skinsRiding(c, r), onCard.skinsLeft(c, r)]; };
+  assert.deepEqual(at({ Ann: all(4, 9), Ben: all(4, 9) }), [null, 9]);
+  assert.deepEqual(at({ Ann: all(4, 8), Ben: all(4, 8) }), [9, null]);
+  assert.deepEqual(at({ Ann: all(4, 9), Ben: [...all(4, 8), 3] }), [null, null]);
+  assert.deepEqual(at({ Ann: all(4, 9), Ben: all(4, 9), Cat: all(4, 8) })[1], null, 'Cat still has the last one to play');
+});
+t('a Nassau between two says who is up', () => {
+  const r = play(['nassau'], { Ann: less(PARS, 1, 2, 3, 10), Ben: less(PARS, 4, 12) }).results;
+  assert.deepEqual(gameSections(r)[0].parts.map((p) => `${p.label}: ${p.rows.map((x) => `${x.team_name} ${x.text}`).join(', ')}`), ['Front 9: Ann 2 up, Ben 2 down', 'Back 9: Ann All square, Ben All square', 'Overall: Ann 2 up, Ben 2 down']);
+  const three = play(['nassau'], { Ann: less(PARS, 1), Ben: PARS, Cat: PARS }, {}).results;
+  assert.match(gameSections(three)[0].parts[2].rows[0].text, /holes won$/);
 });
 
 console.log(failed ? `\n${failed} of ${n} failed` : `\n${n} checks`);

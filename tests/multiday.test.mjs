@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql, nextRoundName, redatedName } from '../functions/_multiday.js';
+import { combineDays, combineRounds, eventRowForRound, teamRowForRound, roundSlug, roundName, insertSql, nextRoundName, redatedName } from '../functions/_multiday.js';
 
 const t = (name, to_par, holes = 18, extra = {}) => ({ team_name: name, to_par, holes_completed: holes, ...extra });
 
@@ -8,7 +8,8 @@ let rows = combineRounds([
   { round_number: 1, teams: [t('Smith', -3), t('Jones', 1), t('Lee', 0)] },
   { round_number: 2, teams: [t('smith ', 2), t('Jones', -4), t('Lee', 0, 0)] },
 ]);
-assert.deepEqual(rows.map((r) => [r.team_name, r.total, r.position]), [['Jones', -3, 1], ['Smith', -1, 2], ['Lee', 0, 3]]);
+assert.deepEqual(rows.map((r) => [r.team_name, r.total, r.position]), [['Jones', -3, 1], ['Smith', -1, 2], ['Lee', 0, null]]);
+assert.equal(rows[2].missed, 1); // no place: total strokes need every round
 assert.equal(rows[0].by_round[2], -4);
 assert.equal(rows[2].rounds_played, 1);
 
@@ -26,6 +27,19 @@ rows = combineRounds([
   { round_number: 2, teams: [t('A', 0, 18, { sf_points: 40 }), t('B', 0, 18, { sf_points: 30 })] },
 ], 'stableford');
 assert.deepEqual(rows.map((r) => [r.team_name, r.total]), [['A', 70], ['B', 66]]);
+
+// Day 1 is a match and day 2 was changed to stroke play: both days count, in
+// strokes, like a day 1 of stroke play. Before it is played it changes nothing.
+const day1 = { round_number: 1, rankBy: 'match_play', teams: [t('A', 5, 18, { mp_points: 10 }), t('B', 2, 18, { mp_points: 8 })] };
+const day2 = (teams) => ({ round_number: 2, rankBy: 'gross', teams });
+let both = combineDays([day1, day2([t('A', 4), t('B', 1)])], 'match_play');
+assert.equal(both.rank_by, 'gross'); assert.deepEqual(both.rows.map((r) => [r.team_name, r.total, r.position]), [['B', 3, 1], ['A', 9, 2]]);
+both = combineDays([day1, day2([t('A', 0, 0), t('B', 0, 0)])], 'match_play');
+assert.equal(both.rank_by, 'match_play'); assert.deepEqual(both.rows.map((r) => [r.team_name, r.total]), [['A', 10], ['B', 8]]);
+both = combineDays([day1, { ...day1, round_number: 2 }], 'match_play'); assert.deepEqual([both.rank_by, both.rows[0].total], ['match_play', 20]);
+both = combineDays([{ ...day1, rankBy: 'stableford' }, { ...day2([t('A', 4, 18, { net_to_par: -6 }), t('B', 1, 18, { net_to_par: 1 })]), rankBy: 'net', useNet: true }], 'stableford'); assert.equal(both.rank_by, 'net');
+both = combineDays([{ ...day1, rankBy: 'nassau' }, { ...day1, round_number: 2, rankBy: 'skins' }], 'nassau'); assert.equal(both.rank_by, 'gross');
+assert.equal(combineDays([{ ...day1, rankBy: 'jeff_martin' }, day2([t('A', 4)])], 'jeff_martin').rank_by, 'jeff_martin', 'the family game stays as it was');
 
 // Net uses net_to_par.
 rows = combineRounds([{ round_number: 1, teams: [t('A', 5, 18, { net_to_par: -1 }), t('B', 2, 18, { net_to_par: 2 })] }], 'net');

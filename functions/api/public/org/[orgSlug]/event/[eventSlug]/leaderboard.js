@@ -1,7 +1,7 @@
 import { readSkinsCarryover } from '../../../../../../_game_scoring.js';
-import { loadRound, mainBoard, roundResults } from '../../../../../../_round_results.js';
+import { gamePoints, loadRound, mainBoard, roundResults } from '../../../../../../_round_results.js';
 import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
-import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multiday.js';
+import { combineDays, roundRoot, roundNumber } from '../../../../../../_multiday.js';
 import { err, replyWith } from '../../../../../../_shared.js';
 import { publicAnnouncement } from '../../../../../../_announcement.js';
 import { buildHighlights } from '../../../../../../_highlights.js';
@@ -146,11 +146,23 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
   // A round that is a match first ranks by holes won, so the winner of the
   // match is on top and not whoever took fewer strokes (FL-108). The order is
   // the match's; level sides share a place.
-  const main = mainBoard(enabledGames);
+  const main = mainBoard(game_results);
   if (main === 'match_play') {
     const won = Object.fromEntries((game_results.match_play || []).map(r => [r.team_id, r.points]));
     leaderboard.forEach(row => { row.mp_points = won[row.id] ?? 0; });
     leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.mp_points - a.mp_points);
+  }
+  // A round of only side games ranks by the one it is about, the same way: most
+  // first, level sides share a place. In a Nassau between two sides, main_up is
+  // how many holes a side is up in the overall match.
+  else if (main !== 'strokes' && main !== 'jeff_martin' && main !== 'stableford') {
+    const of = Object.fromEntries(gamePoints(main, game_results).map(r => [r.team_id, r.value]));
+    leaderboard.forEach(row => { row.main_points = of[row.id] ?? 0; });
+    if (main === 'nassau' && leaderboard.length === 2) {
+      const [a, b] = leaderboard;
+      a.main_up = a.main_points - b.main_points; b.main_up = -a.main_up || 0;
+    }
+    leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.main_points - a.main_points);
   }
   const rankBy = main === 'strokes' ? (useNet ? 'net' : 'gross') : main;
 
@@ -188,6 +200,15 @@ async function loadHighlights(db, event, teams, allScores, parMap) {
     } catch { /* no sponsors before migration 0022 */ }
     return holeSponsors ? buildHighlights(allScores, parMap, teamsById, holeSponsors, { completed }) : draft;
   } catch { return []; }
+}
+
+// The same table for the organizer's own page, worked out now. The public
+// answer is kept for 5 seconds, so right after a finish or a fixed score it can
+// still be the one from before, with another winner (FL-108).
+// event: the whole row, with the group's plan as org_group_plan.
+export async function boardNow(db, event) {
+  const b = await computeBoard(db, event, { withHighlights: false, names: nameMode(event.org_group_plan, event.name_display) });
+  return b.hidden ? { hidden: true, teams: [] } : { rank_by: b.rankBy || null, teams: b.teams };
 }
 
 async function buildLeaderboard(context) {
@@ -293,12 +314,12 @@ async function multiDay(db, event, board, names = 'full') {
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
     const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false, names });
-    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy });
+    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, useNet: b.useNet, done: r.status === 'completed' });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';
   return {
     rounds,
-    combined: { rank_by: rankBy, rows: combineRounds(scored, rankBy) },
+    combined: combineDays(scored, rankBy),
   };
 }
 

@@ -33,6 +33,10 @@ function buildScoreMaps(teams, scores) {
   return byTeamHole;
 }
 
+// Everyone with at least one score. Somebody who never showed up isn't in the
+// round, so their empty card loses nothing and gives nothing away.
+const playing = (teams, byTeamHole) => teams.filter(t => Object.keys(byTeamHole[t.id] || {}).length);
+
 // Net score on a hole from a table of strokes ({ team: { hole: strokes } }).
 const netBy = (given) => (teamId, hole, strokes) => strokes - (given?.[teamId]?.[hole] || 0);
 
@@ -84,11 +88,12 @@ function strokePlay(teams, byTeamHole, parByHole = null, given = null) {
 // played yet is never lost. Once the round is finished a hole left blank is
 // lost (Rule 3.2a: not finishing a hole gives it away). A hole nobody scored
 // counts for nobody, and a side without a single score isn't in the match.
-function matchPlayRange(teams, byTeamHole, startHole, endHole, net, finished = false) {
+// holes: the hole numbers this match is played over.
+function matchPlay(teams, byTeamHole, holes, net, finished = false) {
   const points = {};
   teams.forEach(t => { points[t.id] = 0; });
-  const inMatch = teams.filter(t => Object.keys(byTeamHole[t.id] || {}).length);
-  for (let hole = startHole; hole <= endHole; hole++) {
+  const inMatch = playing(teams, byTeamHole);
+  for (const hole of holes) {
     const hs = inMatch.map(t => {
       const s = byTeamHole[t.id][hole];
       return s == null ? null : { team: t, net: net(t.id, hole, s) };
@@ -101,21 +106,54 @@ function matchPlayRange(teams, byTeamHole, startHole, endHole, net, finished = f
   return points;
 }
 
+const span = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
 const pointRows = (teams, pts) => teams.map(t => ({
   team_id: t.id, team_name: t.team_name, points: Number((pts[t.id] || 0).toFixed(2)),
 })).sort((a, b) => b.points - a.points);
 
-// Holes with a score for somebody in a match of two but not for the other:
-// [{ hole_number, team_id, team_name }]. The scorecard says these count as
-// lost when the round is finished.
+// Holes of a match that only one side has a score on: [{ hole_number, team_id,
+// team_name }] for each of the others. The scorecard says these count as lost
+// when the round is finished. With two scores or more in a bigger match a blank
+// one changes nothing, so nothing is said about it.
 export function blankHoles(teams, scores, holeCount) {
   const by = buildScoreMaps(teams, scores);
-  const inMatch = teams.filter(t => Object.keys(by[t.id]).length);
+  const inMatch = playing(teams, by);
   const out = [];
-  if (inMatch.length !== 2) return out;
+  if (inMatch.length < 2) return out;
   for (let h = 1; h <= holeCount; h++) {
     const miss = inMatch.filter(t => by[t.id][h] == null);
-    if (miss.length === 1) out.push({ hole_number: h, team_id: miss[0].id, team_name: miss[0].team_name });
+    if (miss.length === inMatch.length - 1) miss.forEach(t => out.push({ hole_number: h, team_id: t.id, team_name: t.team_name }));
+  }
+  return out;
+}
+
+// The same for skins, net skins, nine points and Wolf, where a ball that was
+// picked up is the worst score on the hole once the round is finished (FL-108):
+// [{ hole_number, team_id, team_name, games }]. Only holes where it matters: a
+// skin two others tied for is the same with or without the third. 'wolf_pair':
+// the wolf or the partner has no ball there, so the other one's counts.
+export function pickedUp(teams, scores, holeCount, { games = [], wolfPicks = [] } = {}) {
+  const by = buildScoreMaps(teams, scores);
+  const all = playing(teams, by);
+  const wolves = Object.fromEntries(wolfPicks.map(w => [w.hole_number, w]));
+  const skinGames = games.filter(g => g === 'skins' || g === 'net_skins');
+  const out = [];
+  for (let h = 1; h <= holeCount; h++) {
+    const has = (t) => by[t.id][h] != null;
+    const miss = all.filter(t => !has(t));
+    if (!miss.length || miss.length === all.length) continue;
+    const pick = games.includes('wolf') && teams.length > 2 ? wolves[h] : null;
+    const side = pick ? [pick.wolf_team_id, pick.partner_team_id] : [];
+    const noBall = (wolfSide) => !all.some(t => side.includes(t.id) === wolfSide && has(t));
+    for (const t of miss) {
+      const hit = [
+        ...(miss.length === all.length - 1 ? skinGames : []),
+        ...(games.includes('nine_points') && playingGroups(teams).some(g => g.includes(t) && g.some(has)) ? ['nine_points'] : []),
+        ...(pick && noBall(side.includes(t.id)) ? ['wolf'] : pick?.partner_team_id && side.includes(t.id) ? ['wolf_pair'] : []),
+      ];
+      if (hit.length) out.push({ hole_number: h, team_id: t.id, team_name: t.team_name, games: hit });
+    }
   }
   return out;
 }
@@ -130,7 +168,9 @@ export function blankHoles(teams, scores, holeCount) {
 //   detail[]   — per-hole: { hole_number, play_position, winner_team_id,
 //                             winner_team_name, is_carryover, carry_pot,
 //                             tied_teams[] }
-// A hole with fewer than two scores is skipped ('pending').
+// A hole with fewer than two scores is skipped ('pending'). Once the round is
+// finished (opts.finished) a ball picked up is the worst score, so the only
+// score on a hole wins it. A hole nobody scored stays skipped.
 //
 // The existing `skins` key on computeGameResults is the summary array for
 // backward compat. A new `skins_detail` key carries the full breakdown.
@@ -142,6 +182,7 @@ function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null, o
   teams.forEach(t => { wins[t.id] = 0; });
 
   const playOrder = holeOrder || getHoleOrder(1, holeCount);
+  const enough = opts.finished && playing(teams, byTeamHole).length > 1 ? 1 : 2;
   const detail = [];
   let carry = 1;
 
@@ -154,7 +195,7 @@ function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null, o
       return { team: t, score: scoreOf ? scoreOf(t.id, hole, s) : s };
     }).filter(Boolean);
 
-    if (hs.length < 2) {
+    if (hs.length < enough) {
       detail.push({
         hole_number: hole,
         play_position: pos + 1,
@@ -233,17 +274,20 @@ function bingoBangoBongo(teams, manualPoints) {
 
 // ── Presses ───────────────────────────────────────────────────
 // A press is a new bet on the game that is on, from the hole it was called
-// for to the end of that bet. A front nine press ends on 9. A back nine press
-// starts on 10 at the earliest. A press past its bet does nothing. A 9-hole
+// for to the end of that bet, in the order the holes are played: a round that
+// starts on 10 and presses on 3 has 3 to 9 left. A front nine press counts
+// front nine holes only, a back nine press back nine holes only. A 9-hole
 // round is one match, so every Nassau press there runs to the last hole.
-// Returns null when there is nothing to play for. Presses saved before the
-// routes checked the hole (FL-108) are read by the same rule.
-export function pressRange(gameType, hole, holeCount) {
-  const at = Math.max(1, toNum(hole, 1));
+// Returns { from, to, holes }, or null when there is nothing to play for.
+// Presses saved before the routes checked the hole (FL-108) are read the same.
+// order: hole numbers in the order played, null = 1, 2, 3.
+export function pressRange(gameType, hole, holeCount, order = null) {
+  const played = order || getHoleOrder(1, holeCount);
+  const at = played.indexOf(Math.max(1, toNum(hole, 1)));
+  if (at < 0) return null;
   const split = holeCount > 9;
-  const from = split && gameType === 'nassau_back' ? Math.max(10, at) : at;
-  const to = split && gameType === 'nassau_front' ? 9 : holeCount;
-  return from <= to ? { from, to } : null;
+  const holes = played.slice(at).filter(h => !split || (gameType === 'nassau_front' ? h < 10 : gameType === 'nassau_back' ? h > 9 : true));
+  return holes.length ? { from: holes[0], to: holes[holes.length - 1], holes } : null;
 }
 
 const PRESS_OF = { nassau_front: 'nassau', nassau_back: 'nassau', nassau_overall: 'nassau', match_play: 'match_play', skins: 'skins' };
@@ -260,7 +304,7 @@ export function pressProblem(event, gameType, hole) {
   const h = /^\d{1,2}$/.test(String(hole)) ? Number(hole) : NaN;
   if (!Number.isInteger(h) || h < 1 || h > holes) return `Pick a hole from 1 to ${holes}.`;
   if (!Object.hasOwn(PRESS_OF, gameType) || !safeJsonArray(event.enabled_games_json, []).includes(PRESS_OF[gameType])) return 'That game isn\u2019t part of this round, so there\u2019s nothing to press.';
-  if (holes > 9 && gameType === 'nassau_front' && h > 9) return 'The front nine is over. Press the back nine or the overall.';
+  if (holes > 9 && gameType === 'nassau_front' && h > 9) return 'The front nine is holes 1 to 9. Press the back nine or the overall.';
   if (holes > 9 && gameType === 'nassau_back' && h < 10) return 'The back nine starts on hole 10. Press it from there.';
   return null;
 }
@@ -271,16 +315,19 @@ function pressRow(teams, press, range, results) {
     pressed_by: press.team_id,
     pressed_by_name: teams.find(t => t.id === press.team_id)?.team_name || '?',
     from_hole: range.from, to_hole: range.to,
+    // The round went past the last hole and on to the first: 12 to 18, 1 to 9.
+    ...(range.holes?.some((h, i) => i && h < range.holes[i - 1]) ? { holes: range.holes } : {}),
     results,
   };
 }
 
-// Presses in match play and Nassau: matches of their own.
-function matchPresses(teams, byTeamHole, holeCount, presses, net, finished) {
+// Presses in match play and Nassau: matches of their own. orderOf(team id): the
+// holes in the order that side plays them.
+function matchPresses(teams, byTeamHole, holeCount, presses, net, finished, orderOf) {
   return presses.map(press => {
-    const range = pressRange(press.game_type, press.hole_number, holeCount);
+    const range = pressRange(press.game_type, press.hole_number, holeCount, orderOf(press.team_id));
     if (!range) return null;
-    return pressRow(teams, press, range, pointRows(teams, matchPlayRange(teams, byTeamHole, range.from, range.to, net, finished)));
+    return pressRow(teams, press, range, pointRows(teams, matchPlay(teams, byTeamHole, range.holes, net, finished)));
   }).filter(Boolean);
 }
 
@@ -293,7 +340,7 @@ function skinsPresses(teams, byTeamHole, holeCount, presses, holeOrder, opts) {
     if (i < 0) return null;
     const rest = order.slice(i);
     const { summary } = skins(teams, byTeamHole, holeCount, rest, null, opts);
-    return pressRow(teams, press, { from: rest[0], to: rest[rest.length - 1] },
+    return pressRow(teams, press, { from: rest[0], to: rest[rest.length - 1], holes: rest },
       summary.map(r => ({ ...r, points: r.skins_won })));
   }).filter(Boolean);
 }
@@ -301,12 +348,12 @@ function skinsPresses(teams, byTeamHole, holeCount, presses, holeOrder, opts) {
 // ── Nassau ────────────────────────────────────────────────────
 // Three matches: front, back and overall. On 9 holes the front and the
 // overall are the same match, so there is only one: overall (FL-108).
-function nassau(teams, byTeamHole, holeCount, presses, net, finished) {
-  const match = (from, to) => pointRows(teams, matchPlayRange(teams, byTeamHole, from, to, net, finished));
+function nassau(teams, byTeamHole, holeCount, presses, net, finished, orderOf) {
+  const match = (from, to) => pointRows(teams, matchPlay(teams, byTeamHole, span(from, to), net, finished));
   const result = holeCount > 9
     ? { front: match(1, 9), overall: match(1, holeCount), back: match(10, holeCount) }
     : { overall: match(1, holeCount) };
-  const rows = matchPresses(teams, byTeamHole, holeCount, presses.filter(p => p.game_type?.startsWith('nassau_')), net, finished);
+  const rows = matchPresses(teams, byTeamHole, holeCount, presses.filter(p => p.game_type?.startsWith('nassau_')), net, finished, orderOf);
   if (rows.length) result.presses = rows;
   return result;
 }
@@ -323,18 +370,24 @@ export const WOLF_POINTS = {
 };
 
 // Best ball by net score; strokes come off the lowest handicap, like a match.
-// A tie pays nobody.
-function wolf(teams, byTeamHole, holeCount, wolfPicks, net) {
+// A tie pays nobody. A ball picked up doesn't count, its partner's does. While
+// the round is on, a side without any ball waits, and a pair whose wolf has no
+// score yet can win the hole but not lose it. Once it's finished a ball that's
+// missing is the worst score, so a side without one loses.
+function wolf(teams, byTeamHole, holeCount, wolfPicks, net, finished = false) {
   if (teams.length < 3) return null;
   const pts = {};
   teams.forEach(t => { pts[t.id] = 0; });
+  const here = new Set(playing(teams, byTeamHole).map(t => t.id));
   for (const pick of wolfPicks) {
     const hole = pick.hole_number;
     const side = [pick.wolf_team_id, pick.partner_team_id].filter(Boolean);
     const others = teams.filter(t => !side.includes(t.id)).map(t => t.id);
     const best = (ids) => Math.min(...ids.filter(id => byTeamHole[id]?.[hole] != null).map(id => net(id, hole, byTeamHole[id][hole])));
     const a = best(side), b = best(others);
-    if (hole > holeCount || byTeamHole[side[0]]?.[hole] == null || !Number.isFinite(b) || a === b) continue;
+    if (hole > holeCount || a === b) continue; // level, or nobody has a ball in
+    if (finished ? !side.some(id => here.has(id)) || !others.some(id => here.has(id)) : !Number.isFinite(a) || !Number.isFinite(b)) continue;
+    if (!finished && a > b && byTeamHole[side[0]]?.[hole] == null) continue;
     const lone = side.length === 1;
     const won = a < b ? side : others;
     const pay = WOLF_POINTS[`${lone ? 'lone' : 'pair'}_${a < b ? 'wins' : 'loses'}`];
@@ -369,15 +422,18 @@ function ninesPay(n) {
 }
 
 // Nines is played inside a playing group: each group pays its own 9 points
-// and its lowest handicap plays level.
-function ninePoints(teams, byTeamHole, holeCount, netFor) {
+// and its lowest handicap plays level. Once the round is finished a ball
+// picked up is the worst score on its hole.
+function ninePoints(teams, byTeamHole, holeCount, netFor, finished = false) {
   const pts = {};
   teams.forEach(t => { pts[t.id] = 0; });
   for (const group of playingGroups(teams)) {
     const net = netFor(group);
+    const here = playing(group, byTeamHole);
     for (let hole = 1; hole <= holeCount; hole++) {
-      const hs = group.filter(t => byTeamHole[t.id]?.[hole] != null)
-        .map(t => ({ id: t.id, net: net(t.id, hole, byTeamHole[t.id][hole]) }));
+      const some = group.some(t => byTeamHole[t.id]?.[hole] != null);
+      const hs = here.filter(t => byTeamHole[t.id][hole] != null || (finished && some))
+        .map(t => ({ id: t.id, net: byTeamHole[t.id][hole] == null ? Infinity : net(t.id, hole, byTeamHole[t.id][hole]) }));
       if (hs.length < 2) continue;
       const pay = ninesPay(hs.length);
       for (const h of hs) {
@@ -497,13 +553,14 @@ export function handicapsOn(event, teams) {
 
 // ── Main compute function ─────────────────────────────────────
 // holeOrder: hole numbers in the order they're played (shotgun starts).
+// startOf: { team: first hole } in a shotgun, for the presses a side calls.
 // hcpByHole: { hole: hole handicap }. Missing or incomplete, strokes fall by
 // the default order in _strokes.js. Always whole strokes on real holes.
 export function computeGameResults({
   event, teams, scores, manualPoints = [],
   presses = [], wolfPicks = [], multipliers = {},
   yourHoles = [], parByHole = null,
-  holeOrder = null, hcpByHole = null,
+  holeOrder = null, startOf = {}, hcpByHole = null,
 }) {
   const enabled = safeJsonArray(event.enabled_games_json, ['stroke_play']);
   const holeCount = toNum(event.holes, 18);
@@ -519,7 +576,8 @@ export function computeGameResults({
   const relNet = netOffLowest(teams, event.low_handicap ?? null);
   // FL-26: ties carry over unless the event turned it off.
   const skinsCarryover = readSkinsCarryover(event);
-  const skinsOpts = { carryover: skinsCarryover };
+  const skinsOpts = { carryover: skinsCarryover, finished };
+  const orderOf = (id) => (startOf[id] ? getHoleOrder(startOf[id], holeCount) : holeOrder);
 
   // Build yourHoles lookup: { team_id: { hole_number: player_index } }
   const yourHolesByTeam = {};
@@ -532,8 +590,8 @@ export function computeGameResults({
     out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole, parByHole, own), multipliers.stroke_play);
 
   if (enabled.includes('match_play')) {
-    out.match_play = applyMultiplier(pointRows(teams, matchPlayRange(teams, byTeamHole, 1, holeCount, relNet, finished)), multipliers.match_play);
-    const mp = matchPresses(teams, byTeamHole, holeCount, presses.filter(p => p.game_type === 'match_play'), relNet, finished);
+    out.match_play = applyMultiplier(pointRows(teams, matchPlay(teams, byTeamHole, span(1, holeCount), relNet, finished)), multipliers.match_play);
+    const mp = matchPresses(teams, byTeamHole, holeCount, presses.filter(p => p.game_type === 'match_play'), relNet, finished, orderOf);
     if (mp.length > 0) out.match_play_presses = mp;
   }
 
@@ -562,7 +620,7 @@ export function computeGameResults({
     out.bingo_bango_bongo = applyMultiplier(bingoBangoBongo(teams, manualPoints), multipliers.bingo_bango_bongo);
 
   if (enabled.includes('nassau')) {
-    out.nassau = nassau(teams, byTeamHole, holeCount, presses, relNet, finished);
+    out.nassau = nassau(teams, byTeamHole, holeCount, presses, relNet, finished, orderOf);
     const m = multipliers.nassau;
     if (m && m > 1) {
       if (out.nassau.front) out.nassau.front = applyMultiplier(out.nassau.front, m);
@@ -572,7 +630,7 @@ export function computeGameResults({
   }
 
   if (enabled.includes('wolf')) {
-    const wr = wolf(teams, byTeamHole, holeCount, wolfPicks, relNet);
+    const wr = wolf(teams, byTeamHole, holeCount, wolfPicks, relNet, finished);
     if (wr) {
       if (multipliers.wolf > 1) wr.standings = applyMultiplier(wr.standings, multipliers.wolf);
       out.wolf = wr;
@@ -580,7 +638,7 @@ export function computeGameResults({
   }
 
   if (enabled.includes('nine_points'))
-    out.nine_points = applyMultiplier(ninePoints(teams, byTeamHole, holeCount, (group) => netOffLowest(group)), multipliers.nine_points);
+    out.nine_points = applyMultiplier(ninePoints(teams, byTeamHole, holeCount, (group) => netOffLowest(group), finished), multipliers.nine_points);
 
   if (enabled.includes('jeff_martin'))
     out.jeff_martin = jeffMartin(teams, byTeamHole, holeCount, parByHole, yourHolesByTeam);

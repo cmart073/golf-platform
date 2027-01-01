@@ -3,8 +3,8 @@ import PoweredBy from '../components/PoweredBy';
 import StartFreeLine from '../components/StartFreeLine.jsx';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
-import { byPoints, rankScoreOf } from '../lib/recap';
-import { gameSections } from '../lib/gameView.js';
+import { byPoints, rankScoreOf, MISSED_NOTE } from '../lib/recap';
+import { gameSections, boardHead, boardPoints, boardRule, boardText } from '../lib/gameView.js';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
@@ -27,7 +27,7 @@ function CombinedTable({ combined, rounds }) {
   return (
     <div className="lb-table-wrap">
       <div className="lb-mode-tag">
-        Total of all rounds{combined.rank_by === 'match_play' ? ' (holes won)' : points ? ' (points)' : combined.rank_by === 'net' ? ' (net)' : ''}. Teams with the same name add together.
+        Total of all rounds{combined.rank_by === 'match_play' || combined.rank_by === 'nassau' ? ' (holes won)' : /skins$/.test(combined.rank_by) ? ' (skins)' : points ? ' (points)' : combined.rank_by === 'net' ? ' (net)' : ''}. Teams with the same name add together.
       </div>
       <table className="lb-table">
         <thead>
@@ -54,6 +54,7 @@ function CombinedTable({ combined, rounds }) {
           })}
         </tbody>
       </table>
+      {rows.some((r) => r.missed) && <p className="lb-missed">{MISSED_NOTE}</p>}
     </div>
   );
 }
@@ -163,9 +164,10 @@ export default function Leaderboard() {
   // by points isn't listed twice.
   const sections = gameSections(game_results, { anyScores }).filter(({ game }) => !(game === 'stableford' && rankBy === 'stableford'));
   const allFinished = allTeams.length > 0 && allTeams.every(t => t.holes_completed >= event.holes);
-  const isMatch = rankBy === 'match_play';
-  const showProj = !isCompleted && !allFinished && !isMatch; // no stroke total decides a match
   const points = byPoints(rankBy);
+  // A match, or a round of only side games: no stroke total decides it.
+  const ownBoard = points && rankBy !== 'jeff_martin' && rankBy !== 'stableford';
+  const showProj = !isCompleted && !allFinished && !ownBoard;
   const isNet = rankBy === 'net';
   const positions = positionLabels(teams, {
     holes: event.holes,
@@ -256,9 +258,7 @@ export default function Leaderboard() {
             {rankBy === 'stableford' && (
               <div className="lb-mode-tag">⭐ Ranked by Stableford points{event.use_handicaps ? ' (net)' : ''}</div>
             )}
-            {isMatch && (
-              <div className="lb-mode-tag">Ranked by holes won. A halved hole is half.</div>
-            )}
+            {ownBoard && <div className="lb-mode-tag">{boardRule(rankBy)}</div>}
             {isNet && (
               <div className="lb-mode-tag">Ranked by net score. Gross is in grey.</div>
             )}
@@ -267,7 +267,7 @@ export default function Leaderboard() {
                 <tr>
                   <th style={{ width: 50 }}>Pos</th>
                   <th>Team</th>
-                  {points && <th style={{ width: 70, textAlign: 'center' }}>{isMatch ? 'Won' : 'Pts'}</th>}
+                  {points && <th style={{ width: 70, textAlign: 'center' }}>{rankBy === 'match_play' ? 'Won' : rankBy === 'nassau' || /skins$/.test(rankBy) ? boardHead(rankBy) : 'Pts'}</th>}
                   <th style={{ width: 80, textAlign: 'center' }}>{isNet ? 'Net' : 'To Par'}</th>
                   <th style={{ width: 70, textAlign: 'center' }}>Thru</th>
                   {showProj && <th style={{ width: 70, textAlign: 'center' }}>Proj</th>}
@@ -295,8 +295,8 @@ export default function Leaderboard() {
                       {rankBy === 'stableford' && (
                         <td className="lb-jm-pts"><span className="lb-jm-pts-val">{team.sf_points ?? 0}</span></td>
                       )}
-                      {isMatch && (
-                        <td className="lb-jm-pts"><span className="lb-jm-pts-val">{team.holes_completed ? team.mp_points ?? 0 : '–'}</span></td>
+                      {ownBoard && (
+                        <td className="lb-jm-pts"><span className="lb-jm-pts-val">{!team.holes_completed ? '–' : team.main_up != null ? boardText(rankBy, team) : boardPoints(rankBy, team)}</span></td>
                       )}
                       {rankBy === 'jeff_martin' && (
                         <td className="lb-jm-pts">

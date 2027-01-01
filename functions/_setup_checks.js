@@ -4,6 +4,7 @@
 
 import { GAME_SIDES, GAME_GUIDE, guideKeyForGame } from './_game_guide.js';
 import { FORMATS } from './_format_registry.js';
+import { MAIN_ORDER } from './_round_results.js';
 
 // Games that need one scorer for the whole group (from the format registry).
 const GROUP_ONLY = new Set(FORMATS.filter((f) => !f.supports_distributed).map((f) => f.id));
@@ -318,7 +319,7 @@ export function validateSetup(input = {}) {
   // Games
   const primaries = games.filter((g) => ['stroke_play', 'match_play', 'jeff_martin', 'stableford'].includes(g));
   if (games.length === 0) err('games', 'Pick at least one game.');
-  else if (primaries.length === 0) warn('games', 'Only side games are picked. Add stroke play or match play for a main leaderboard.');
+  else if (primaries.length === 0) warn('games', `Only side games are picked, so ${GAME_GUIDE[guideKeyForGame(MAIN_ORDER.find((g) => games.includes(g) || (g === 'bingo_bango_bongo' && games.includes('bingo'))) || games[0])]?.title || 'the game'} ranks the leaderboard.`);
   if (games.includes('stroke_play') && games.includes('match_play')) err('games', 'Pick stroke play or match play, not both.');
   if (games.includes('stableford') && primaries.length > 1) err('games', 'Stableford ranks the leaderboard by points. Do not pick it with another main game.');
   if (games.includes('net_skins') && !input.useHandicaps) warn('games', 'Net skins uses handicaps. Turn on handicaps, or every net score matches gross.');

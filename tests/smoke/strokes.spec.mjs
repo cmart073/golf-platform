@@ -161,3 +161,75 @@ test('ST07 the printout: every press stands under its own game', async ({ page }
   expect(at.every((x) => x >= 0), `all there: ${at}`).toBe(true);
   expect(at, 'in this order').toEqual([...at].sort((a, b) => a - b));
 });
+
+test('ST08 only Nassau picked: the one who won the Nassau is on top of every board', async ({ page }) => {
+  const errors = watchErrors(page);
+  const org = await seedOrg('st8', { plan: 'foursome' });
+  const ev = await round(org, { games: ['nassau'], teams: [['Mike'], ['Dave']], hcp: false });
+  // Mike takes fewer strokes, Dave wins more holes.
+  for (let h = 1; h <= 18; h++) await save(ev, h, { Mike: PARS[h - 1], Dave: h < 4 ? PARS[h - 1] - 1 : h === 7 ? 9 : PARS[h - 1] });
+  await page.goto(ev.board);
+  await expect(page.getByText('Ranked by the overall match of the Nassau.')).toBeVisible();
+  await expect(page.locator('.lb-row').first()).toContainText(/Dave[\s\S]*2 up[\s\S]*\+3/);
+  await expect(page.locator('.lb-row').nth(1)).toContainText(/Mike[\s\S]*2 down/);
+  await page.goto(ev.tv); await expect(page.locator('.tv-row').first()).toContainText(/Dave[\s\S]*2 up/);
+  await page.goto(ev.embed); await expect(page.locator('.emb-table tbody tr').first()).toContainText('2 up');
+  await must('POST', `/owner/api/events/${ev.id}/status`, { body: { status: 'completed' } });
+  await expect.poll(async () => { await page.goto(`${ev.board}/results`); return flat(page.locator('.rr-page')); }, { timeout: 20000, intervals: [1000] }).toContain('FINAL RESULTS');
+  await expect(page.locator('.rr-podium-spot').first()).toContainText(/Dave[\s\S]*2 up/);
+  await expect(page.locator('.rr-winners')).toContainText('Back 9: halved');
+  errors.check();
+});
+
+test('ST09 nine holes after eighteen: the start page says all the strokes fall on them, and the group changes it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const org = await seedOrg('st9', { plan: 'crew' });
+  const ev = await round(org, { teams: [['Mike'], ['Dave', 14]] });
+  await save(ev, 1, { Mike: 4, Dave: 5 }); await must('POST', `/owner/api/events/${ev.id}/status`, { body: { status: 'completed' } });
+  await page.goto(`/group/${ev.scorer_token}/start`);
+  const note = page.locator('.gh-nine'); const course = page.locator('.ev-row').filter({ hasText: 'Course, holes and strokes' });
+  await expect(course).toBeVisible(); await expect(note).toHaveCount(0);
+  await course.click(); await page.getByRole('button', { name: '9 holes', exact: true }).click(); await course.click();
+  await expect(note).toContainText('Nine holes, and all the strokes fall on them'); await expect(note).toContainText('Dave 14. That\u2019s from 18 holes last time.');
+  expect(await unreadable(page, '.gh-nine')).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await note.getByRole('button', { name: 'Change the strokes' }).click(); await page.getByLabel('Dave strokes').fill('7');
+  await expect(note).toContainText('Dave 7.'); await expect(note).not.toContainText('last time');
+  await page.getByRole('button', { name: 'Start our round' }).click(); await expect(onHole(page, 1)).toBeVisible({ timeout: 15000 });
+  const c = await must('GET', `/api/score/match/${/\/match\/([^/?#]+)/.exec(page.url())[1]}/context`); trackEvent(c.event.id);
+  expect([c.event.holes, ...c.teams.map((t) => `${t.team_name} ${t.handicap_strokes}`)]).toEqual([9, 'Dave 7', 'Mike 0']);
+});
+
+test('ST10 a trip\'s next day on nine holes: says so, and takes the strokes they type', async ({ page }) => {
+  const org = await seedOrg('st10', { plan: 'trip' });
+  const ev = await round(org, { teams: [['Mike'], ['Dave', 14]] });
+  await save(ev, 1, { Mike: 4, Dave: 5 }); await must('POST', `/owner/api/events/${ev.id}/status`, { body: { status: 'completed' } });
+  await page.goto(ev.card); await page.getByLabel('Playing a different course').check();
+  await expect(page.getByText('all the strokes fall on them')).toHaveCount(0);
+  await page.getByLabel('Course name').fill('zz Short nine'); await page.getByLabel('Day 2 holes').selectOption('9');
+  await expect(page.getByText('Day 2 is 9 holes, and all the strokes fall on them.')).toBeVisible();
+  await expect(page.getByLabel('Dave strokes')).toHaveValue('14'); await expect(page.getByLabel('Mike strokes')).toHaveCount(0);
+  await page.getByLabel('Dave strokes').fill('7'); await page.getByRole('button', { name: 'Start Day 2' }).click();
+  await expect(strokes(page)).toContainText('Dave gets a stroke on', { timeout: 15000 });
+  const c = await must('GET', `/api/score/match/${/\/match\/([^/?#]+)/.exec(page.url())[1]}/context`); trackEvent(c.event.id);
+  expect([c.event.holes, c.teams.find((t) => t.team_name === 'Dave').handicap_strokes]).toEqual([9, 7]);
+});
+
+test('ST11 finishing decides a match: both finish questions say so, and the event page has the right winner at once', async ({ page }) => {
+  const org = await seedOrg('st11', { plan: 'foursome' });
+  const ev = await round(org, { teams: [['Ann'], ['Ben']], hcp: false, holes: 9 });
+  // Ben leads 4 to 3 and has no score on 8 and 9.
+  for (let h = 1; h <= 9; h++) await save(ev, h, { Ann: h < 5 ? 5 : 4, ...(h > 7 ? {} : { Ben: h < 5 ? 4 : 5 }) });
+  const words = 'Holes 8 and 9 have no score for Ben. They count as lost in the match.';
+  await page.goto(ev.card);
+  const asked = new Promise((done) => page.once('dialog', async (d) => { done(d.message()); await d.dismiss(); }));
+  await page.getByRole('button', { name: 'Finish round' }).click(); expect(await asked).toContain(words);
+  // Somebody has the leaderboard open, so the public answer is kept and old.
+  const watch = async () => { await page.request.get(`/api/public/org/${org.slug}/event/${ev.board.split('/').pop()}/leaderboard`); };
+  const as = `zz-smoke-st11-${RUN}@example.com`; await must('POST', '/owner/api/members', { body: { org_id: org.id, email: as } }); await siteHeader(page, 'x-dev-email', as);
+  await page.goto(`/manage/event/${ev.id}`); await expect(page.getByText('1. Ben')).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Finish the event' }).click(); await expect(page.locator('.sc-sheet')).toContainText(words);
+  await watch(); await expect(page.locator('.sc-sheet .ev-yes')).toBeEnabled(); await page.waitForTimeout(1100); await page.locator('.sc-sheet .ev-yes').click();
+  await expect(page.getByText('Pass it on')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.evp h2').first()).toHaveText('Ann wins');
+});

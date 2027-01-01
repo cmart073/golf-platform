@@ -714,6 +714,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   color: var(--green-900);
 }
 
+.lb-missed { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--slate-500); }
 .lb-jm-pts {
   text-align: center;
   font-family: var(--font-display);

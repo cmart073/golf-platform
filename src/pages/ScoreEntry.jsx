@@ -88,7 +88,7 @@ function MiniLeaderboard({ lbData, expanded, onToggle, showSideGames, myTeamId }
   // Ranked by net, points or holes won: show that number, not gross (FL-107).
   const rankBy = event?.rank_by;
   const formatScore = (r) => {
-    if (['net', 'stableford', 'match_play'].includes(rankBy)) return embedScore(r, rankBy);
+    if (rankBy && rankBy !== 'gross' && rankBy !== 'jeff_martin') return embedScore(r, rankBy);
     if (r.to_par == null) return '—';
     if (r.to_par === 0) return 'E';
     return r.to_par > 0 ? `+${r.to_par}` : `${r.to_par}`;
