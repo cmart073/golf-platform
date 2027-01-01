@@ -3,6 +3,7 @@ import { addOnce, cleanOpId } from '../../../../_typed.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../../_rate_limit.js';
 import { freeExpiredReply, goneOrNotFound } from '../../../../_free_retention.js';
 import { lockedWriteReply } from '../../../../_plan_hold.js';
+import { pressProblem } from '../../../../_game_scoring.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 
 export async function onRequestPost(context) {
@@ -16,7 +17,7 @@ export async function onRequestPost(context) {
 
   if (!isText(team_id) || !isText(game_type, 40) || !hole_number) return err('team_id, game_type, hole_number required');
 
-  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT id, holes, status, locked_at FROM events WHERE ${col} = ?`);
+  const scorer = await loadScorer(db, scorerToken, (col) => `SELECT id, holes, status, locked_at, enabled_games_json FROM events WHERE ${col} = ?`);
   const event = scorer?.event || null;
   if (scorer?.group) return mainLinkOnly();
   if (!event) return goneOrNotFound(db, { scorerToken: context.params.scorerToken }, 'Invalid scorer token');
@@ -28,6 +29,9 @@ export async function onRequestPost(context) {
   if (event.locked_at || event.status === 'completed') return err('Event is locked', 403);
   if (event.status !== 'live') return err('Event is not live yet', 403);
 
+  const problem = pressProblem(event, game_type, hole_number);
+  if (problem) return err(problem);
+
   const team = await db.prepare('SELECT id FROM teams WHERE id = ? AND event_id = ?').bind(team_id, event.id).first();
   if (!team) return err('Team not found in event', 404);
 
@@ -37,7 +41,7 @@ export async function onRequestPost(context) {
   await addOnce(db, event.id, cleanOpId(body.op_id), [db.prepare(
     `INSERT INTO event_bets (id, event_id, bet_type, game_type, team_id, hole_number, value, created_at, updated_at)
      VALUES (?, ?, 'press', ?, ?, ?, 1, ?, ?)`
-  ).bind(betId, event.id, game_type, team_id, parseInt(hole_number), ts, ts)]);
+  ).bind(betId, event.id, game_type, team_id, Number(hole_number), ts, ts)]);
 
-  return json({ success: true, id: betId, action: 'press', game_type, hole_number: parseInt(hole_number) });
+  return json({ success: true, id: betId, action: 'press', game_type, hole_number: Number(hole_number) });
 }

@@ -6,6 +6,8 @@
 // split by matching cards; otherwise whoever posted first stays ahead.
 // Sets card_off_tied on a finished row whose cards match the row above
 // exactly, so the page can still show a shared place. Removes _card_off.
+// A row with `missing` (holes it has no score on, in a finished round) has no
+// place and goes below everyone who has one (Rule 3.3c).
 export function cardOffTotals(byHole, holes) {
   const lastN = (n) => {
     let sum = 0;
@@ -30,6 +32,7 @@ export function rankStrokePlay(rows, holes, key = 'to_par') {
     // Teams that haven't posted a hole yet go below everyone who has.
     const aStarted = a.holes_completed > 0, bStarted = b.holes_completed > 0;
     if (aStarted !== bStarted) return aStarted ? -1 : 1;
+    if (!a.missing !== !b.missing) return a.missing ? 1 : -1;
     if (a[key] !== b[key]) return a[key] - b[key];
     if (a.holes_completed !== b.holes_completed) return b.holes_completed - a.holes_completed;
     const co = compareCardOff(a, b);

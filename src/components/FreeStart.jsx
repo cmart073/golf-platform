@@ -194,7 +194,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
                     <Err id="strokes" text={errors.strokes} /></div>
                 </div>
               )}
-              {strokes > 0 && <p className="s-fine">For the whole round, scored as net. They go on the hardest holes when the course card has them, else spread evenly.</p>}
+              {strokes > 0 && <p className="s-fine">For the whole round, scored as net. Your scorecard says on which holes, and you can change them there.</p>}
             </div>
           )}
           {form.skins && <Pick legend="Skins: when a hole is tied" name="ties" value={form.skins_carryover ? 'ride' : 'dead'} onChange={(v) => put({ skins_carryover: v === 'ride' })}

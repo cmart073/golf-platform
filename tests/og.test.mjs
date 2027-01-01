@@ -52,10 +52,16 @@ t('the og function only covers the two public pages', () => {
 });
 
 t('share line: match play, stroke play, ties; short names', () => {
-  assert.equal(resultLine({ matchPlay: [{ team_name: 'Mike Rogers', points: 7 }, { team_name: 'Dan Kelly', points: 5 }] }), 'Mike R. won the match, 7 holes won');
-  assert.equal(resultLine({ matchPlay: [{ team_name: 'A', points: 6 }, { team_name: 'B', points: 6 }] }), 'A and B tied the match');
-  assert.equal(resultLine({ strokePlay: [{ team_name: 'Mike Rogers', gross: 78, net: 6, holes: 18 }, { team_name: 'Dan', gross: 82, net: 10, holes: 18 }] }), 'Mike R. won with 78');
-  assert.equal(resultLine({ strokePlay: [{ team_name: 'Mike Rogers', gross: 78, net: 6, holes: 18 }], short: false }), 'Mike Rogers shot 78');
+  const match = (...x) => resultLine({ results: { match_play: x.map(([team_name, points]) => ({ team_name, points })) } });
+  assert.equal(match(['Mike Rogers', 7], ['Dan Kelly', 5]), 'Mike R. won the match, 7 holes won');
+  assert.equal(match(['Mike Rogers', 9.5], ['Dan Kelly', 8.5]), 'Mike R. won the match, 9.5 holes won');
+  assert.equal(match(['A', 6], ['B', 6]), 'A and B tied the match');
+  assert.equal(match(['A', 6], ['B', 6], ['C', 6]), 'A, B and C tied the match');
+  const card = (team_name, gross_strokes, net_strokes = gross_strokes) => ({ team_name, gross_strokes, net_strokes, net_to_par: net_strokes - 72, holes_scored: 18 });
+  assert.equal(resultLine({ results: { stroke_play: [card('Mike Rogers', 78), card('Dan', 82)] } }), 'Mike R. won with 78');
+  assert.equal(resultLine({ results: { stroke_play: [card('Dan', 84, 74), card('Mike Rogers', 78)] } }), 'Dan won with 84, net 74');
+  assert.equal(resultLine({ results: { stroke_play: [card('Mike Rogers', 78)] }, short: false }), 'Mike Rogers shot 78');
+  assert.equal(resultLine({ results: { stableford: [{ team_name: 'Ann', points: 36, holes_scored: 18 }, { team_name: 'Ben', points: 30, holes_scored: 18 }] } }), 'Ann won with 36 Stableford points');
   assert.equal(shareText('A won', 'https://x/o/g/e/r/results'), 'A won. Results: https://x/o/g/e/r/results');
 });
 

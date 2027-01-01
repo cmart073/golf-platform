@@ -568,3 +568,27 @@ test('E33 a sponsor whose first press gets there late is on once', async ({ page
   const ev = await seed({ teams: TWO }); await go(page, ev, '?tab=settings&open=sponsors'); const a = await air(page, (r) => r.method() === 'POST' && /sponsors$/.test(r.url()), 'late');
   await page.getByPlaceholder('https://example.com/logo.png').fill('https://example.com/logo.png'); const add = page.getByRole('button', { name: '+ Add', exact: true }); await add.click(); await expect(page.getByText("We can't tell if that went in")).toBeVisible(); await a.late(); await add.click(); await expect.poll(async () => (await read(ev)).sponsors.length).toBe(1); await sleep(800); expect((await read(ev)).sponsors).toHaveLength(1);
 });
+
+// Any question: open it, then keep tapping where its yes is, with less than a
+// second between the taps. It has to be there still, and nothing may have changed.
+async function keepTapping(page, button, yes, every = 800) {
+  await button.scrollIntoViewIfNeeded(); await button.click(); await tapping(page, await middle(sheet(page).getByRole('button', { name: yes, exact: true })), every, 5);
+  const up = await sheet(page).count(); if (up) await page.keyboard.press('Escape'); await sleep(300); return up ? 'asked' : 'answered';
+}
+
+test('E34 tapping the same spot again and again answers no question, with 0.6 or 0.8 seconds between the taps', async ({ page }) => {
+  test.setTimeout(150000); const seen = {}; const draft = await seed({ teams: TWO, shotgun: true }); const live = await seed({ teams: TWO, status: 'live' }); await score(live.teams[0], 1, 4); const single = await seed({ o: foursome, teams: TWO, single: true, status: 'live' }); const over = await seed({ teams: TWO, status: 'completed' });
+  const was = { link: live.teams[0].access_token, single: (await read(single)).event.scorer_token };
+  for (const every of [600, 800]) {
+    const t = async (what, button, yes) => { seen[`${what}, ${every}`] = await keepTapping(page, button, yes, every); };
+    await go(page, draft); await t('open', page.getByRole('button', { name: 'Open scoring' }), 'Open it now');
+    await go(page, draft, '?tab=teams'); await t('holes', page.getByRole('button', { name: 'Give them open holes' }), 'Set them');
+    await go(page, live); await t('finish', page.getByRole('button', { name: 'Finish the event' }), 'Finish anyway');
+    await go(page, live, `?tab=teams&team=${live.teams[0].id}`); await row(page, 'Their scoring link').click(); await t('link', page.getByRole('button', { name: 'Make a new link' }), 'Make a new link'); await t('delete team', page.getByRole('button', { name: 'Delete this team' }), 'Delete Oak');
+    await go(page, live, '?tab=settings'); await t('delete event', page.getByRole('button', { name: 'Delete this event' }), 'Delete it for good');
+    await go(page, single, '?tab=share'); await row(page, 'Scorer link').click(); await t('scorer link', page.getByRole('button', { name: 'Make a new link' }), 'Make a new link');
+    await go(page, over); await t('open again', row(page, 'Open scoring again'), 'Open it again');
+  }
+  console.log(`E34 ${JSON.stringify(seen)}`); expect(Object.entries(seen).filter(([, v]) => v !== 'asked')).toEqual([]);
+  expect((await read(draft)).event.status).toBe('draft'); expect((await read(draft)).teams.filter((x) => x.starting_hole)).toEqual([]); expect((await read(live)).event.status).toBe('live'); expect((await team(live, 'Oak')).access_token).toBe(was.link); expect((await read(live)).teams).toHaveLength(2); expect((await read(over)).event.status).toBe('completed'); expect((await read(single)).event.scorer_token).toBe(was.single);
+});
