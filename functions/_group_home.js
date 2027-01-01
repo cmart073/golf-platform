@@ -53,12 +53,17 @@ export async function markStray(db, rounds, at = Date.now()) {
 }
 const idle = (r) => r.gone || (r.status === 'completed' && !r.scored); // taken off, or its day went by
 
+// Is there a score on this round? Best ball: one player's score is one too,
+// long before the team has a full score. For a query on events.
+export const HAS_SCORE = `(EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id)
+  OR EXISTS (SELECT 1 FROM teams t JOIN player_hole_scores ps ON ps.team_id = t.id WHERE t.event_id = events.id))`;
+
 // The group's rounds, the one to open first at the top: live, then waiting,
 // then the newest finished one, and rounds that were never played last.
 // /login opens the same one. Each carries scored, gone and aside.
 export async function groupRounds(db, orgId, plan, limit = 60) {
   const { results } = await db.prepare(
-    `SELECT *, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS scored
+    `SELECT *, ${HAS_SCORE} AS scored
        FROM events WHERE org_id = ? AND scorer_token IS NOT NULL
       ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC LIMIT ?`
   ).bind(orgId, limit).all();
@@ -150,7 +155,7 @@ export async function groupHome(db, org, mine = null) {
     const scored = new Map((teams || []).map((t) => [t.id, {}]));
     for (const s of scores || []) scored.get(s.team_id)[s.hole_number] = s.strokes;
     shown.push(...some.map((r) => ({
-      name: r.name, date: r.date, status: r.status, holes: r.holes, day: plan.trip ? r.round_number || 1 : null,
+      name: r.name, date: r.date, status: r.status, scored: r.scored, holes: r.holes, day: plan.trip ? r.round_number || 1 : null,
       course: courses.get(r.course_id)?.name || null, games: safeJsonArray(r.enabled_games_json, ['stroke_play']),
       pars: Object.fromEntries((holes || []).filter((h) => h.event_id === r.id).map((h) => [h.hole_number, h.par])),
       teams: (teams || []).filter((t) => t.event_id === r.id).map((t) => ({ name: t.team_name, strokes: Number(t.handicap_strokes) || 0, scores: scored.get(t.id) })),
@@ -300,8 +305,11 @@ export async function startGroupRound(db, org, body, ip) {
         ...pars.map((par, i) => db.prepare('INSERT INTO course_holes (id, course_id, hole_number, par) VALUES (?, ?, ?, ?)').bind(newId('ch_'), courseId, i + 1, par)));
     }
   } else {
-    const want = body.course_id || last?.course_id || null;
-    const mine = want && await db.prepare('SELECT id FROM courses WHERE id = ? AND org_id = ?').bind(String(want), org.id).first();
+    // The group's own courses, and any its rounds were played on: the setup
+    // can pick one from the shared list, and the page offers that one too.
+    const want = body.course_id ? String(body.course_id) : last?.course_id || null;
+    const played = rounds.some((r) => r.course_id === want);
+    const mine = want && await db.prepare(`SELECT id FROM courses WHERE id = ?${played ? '' : ' AND org_id = ?'}`).bind(...(played ? [want] : [want, org.id])).first();
     if (body.course_id && !mine) return err('That course isn\u2019t on your list. Pick another one.', 404);
     courseId = mine?.id || null;
     // Last time's own card first: its pars may have been put right that day.

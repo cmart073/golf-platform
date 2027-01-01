@@ -2,7 +2,7 @@
 // round, used on a phone the way a group does. Results are what the server
 // saved and what the page says.
 import { test as base, expect } from '@playwright/test';
-import { RUN, HOLES, testIp, checkServer, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup, watchErrors, onHole } from './helpers.mjs';
+import { RUN, HOLES, testIp, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup, watchErrors, onHole } from './helpers.mjs';
 import { startRelay } from './weak-signal.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +35,7 @@ async function group(plan, rounds = [], { holes = 9 } = {}) {
   }
   const last = made.at(-1);
   const code = last && (await must('POST', `/api/score/match/${last.scorer_token}/group-code`, { body: {}, headers: { 'CF-Connecting-IP': testIp() } })).group_code;
-  return { org, rounds: made, last, code };
+  return { org, rounds: made, last, code, course_id: course.id || course.course?.id };
 }
 const context = (token) => must('GET', `/api/score/match/${token}/context`);
 const tokenOf = (page) => /\/match\/([^/?#]+)/.exec(page.url())?.[1];
@@ -227,6 +227,29 @@ test('H22 the right round is finished: the code and the big button lead to the n
   const box = page.getByRole('region', { name: 'Not started yet' }); await expect(box).toContainText('Wolf'); await expect(page.getByRole('region', { name: 'On now' })).toHaveCount(0);
   await box.getByRole('link', { name: 'Open its scorecard' }).click(); await expect(page).toHaveURL(new RegExp(`/match/${wrong}`)); await page.goto(`/group/${wrong}`); await expect(page.locator('.ev-dock')).toContainText('Start the next round');
   await box.getByRole('button', { name: 'Started by mistake? Take it off' }).click(); await page.getByRole('button', { name: 'Take it off', exact: true }).click(); await expect(page.getByText('Round taken off')).toBeVisible({ timeout: 15000 }); await expect(box).toHaveCount(0); expect((await context(wrong)).event.status).toBe('completed');
+});
+
+test("H23 best ball: one player's score, no team score yet: nothing offers to take the round off, and the server refuses", async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR, scores: [4, 5, 5, 5], status: 'completed' }]); const ev = await must('POST', `/owner/api/orgs/${g.org.id}/events`, { body: { name: 'zz-smoke best ball', slug: `zz-smoke-bb-${test.info().workerIndex}-${n}-${RUN}`, holes: 9, course_id: g.course_id, enabled_games: ['stroke_play'], scoring_mode: 'single', team_size: 4, balls_counted: 2 } }); trackEvent(ev.id);
+  const oak = await must('POST', `/owner/api/events/${ev.id}/teams`, { body: { team_name: 'Oak', players: FOUR } }); await setStatus(ev.id, 'live'); const off = page.getByRole('button', { name: 'Started by mistake? Take it off' }); const player = (v) => must('POST', `/api/score/${oak.access_token}/players-hole`, { body: { hole_number: 1, strokes: [v, null, null, null] } });
+  await page.goto(`/group/${ev.scorer_token}`); await expect(off).toBeVisible(); await player(4); await off.click(); await page.getByRole('button', { name: 'Take it off', exact: true }).click(); await expect(page.getByText('A player has a score on it')).toBeVisible({ timeout: 15000 }); await expect(off).toHaveCount(0); await expect(page.getByRole('region', { name: 'On now' })).toBeVisible(); expect((await context(ev.scorer_token)).event.status).toBe('live');
+  await player(null); await page.reload(); await off.click(); await page.getByRole('button', { name: 'Take it off', exact: true }).click(); await expect(page.getByText('Round taken off')).toBeVisible({ timeout: 15000 });
+});
+
+test('H24 a score in the same moment as the round is taken off, sixty times: never a closed round with a score on it', async () => {
+  test.setTimeout(120000); const seen = {}; const wait = [0, 2, 4, 6, 8];
+  for (let k = 0; k < 6; k++) {
+    const g = await group('league', Array.from({ length: 10 }, () => ({ players: ['Mike', 'Dave'] })));
+    for (const [i, r] of g.rounds.entries()) {
+      const t = r.scorer_token; const ip = { 'CF-Connecting-IP': testIp() }; const first = i % 2; const late = wait[i % 5];
+      const off = async () => { if (first) await sleep(late); return call('POST', `/api/score/match/${t}/round`, { body: { action: 'take_off' }, headers: ip }); };
+      const put = async () => { if (!first) await sleep(late); return call('POST', `/api/score/match/${t}/hole`, { body: { hole_number: 1, scores: [{ team_id: r.teams[0].id, strokes: 4 }] }, headers: ip }); };
+      const [x, y] = await Promise.all([off(), put()]); const c = await context(t); const has = Object.keys(c.teams.find((p) => p.id === r.teams[0].id).scores || {}).length;
+      const key = `${c.event.status}${has ? ' with the score' : ''}, off ${x.status}, score ${y.status}`; seen[key] = (seen[key] || 0) + 1;
+    }
+  }
+  console.log(`H24 ${JSON.stringify(seen)}`);
+  expect(Object.keys(seen).filter((k) => !['live with the score, off 409, score 200', 'completed, off 200, score 403'].includes(k))).toEqual([]);
 });
 
 test('H20 somebody on the card never showed up: the round can still be finished', async ({ page }) => {
