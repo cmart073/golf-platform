@@ -287,6 +287,8 @@ test('ST14 eighteen teams in a shotgun, one hole each: no false lines on the car
   for (const [width, height] of [[412, 839], [320, 568]]) {
     await page.setViewportSize({ width, height }); await page.goto(`/manage/event/${ev.id}`); await page.getByRole('button', { name: 'Finish the event' }).click({ timeout: 15000 });
     const sheet = page.locator('.sc-sheet'); await expect(sheet).toContainText('holes without a score.'); await expect(sheet).toContainText('15 more');
+    await sheet.locator('> div').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    expect(await sheet.locator('.sc-sheet-actions').evaluate((el) => el.getBoundingClientRect().top - el.previousElementSibling.getBoundingClientRect().bottom), 'the last line is clear of the buttons').toBeGreaterThanOrEqual(0);
     for (const b of await sheet.locator('.sc-sheet-actions button').all()) { const r = await b.boundingBox(); expect(r.y).toBeGreaterThan(0); expect(r.y + r.height).toBeLessThanOrEqual(height); }
   }
 });
@@ -321,4 +323,20 @@ test('ST16 dark on 8, and Cat went home after 5: the card says who has no place,
   if (!(await page.locator('.ms-standings').count())) await page.locator('button.sc-strip').last().click();
   const at = page.locator('.ms-standings'); await expect(at).toContainText(EARLY); await expect(page.locator('.sc-blank')).toHaveText('Holes 6 and 7 have no score for Cat. Without them Cat gets no place in stroke play.');
   await expect(at.locator('.ms-standing-row').first()).toContainText('Ann'); await expect(at.locator('.ms-standing-row').last()).toContainText('–');
+});
+
+test('ST17 a shotgun nobody finishes: whoever went home early does not win, and the event page still shows the scores', async ({ page }) => {
+  const org = await seedOrg('st17', { plan: 'trip' });
+  const ev = await round(org, { games: ['stroke_play'], teams: [['Ann'], ['Ben'], ['Dan']], hcp: false, starts: [10, 10, 10] });
+  const order = Array.from({ length: 18 }, (_, i) => (i + 9) % 18 + 1);
+  // Ann and Ben play to the end and pick up once each, Dan goes home after six.
+  for (const [i, h] of order.entries()) await save(ev, h, { ...(h !== 3 ? { Ann: PARS[h - 1] + (i < 1 ? 1 : 0) } : {}), ...(h !== 5 ? { Ben: PARS[h - 1] + (i < 2 ? 1 : 0) } : {}), ...(i < 6 ? { Dan: PARS[h - 1] } : {}) });
+  const as = `zz-smoke-st17-${RUN}@example.com`; await must('POST', '/owner/api/members', { body: { org_id: org.id, email: as } }); await siteHeader(page, 'x-dev-email', as);
+  await page.goto(`/manage/event/${ev.id}`); await page.getByRole('button', { name: 'Finish the event' }).click({ timeout: 15000 });
+  for (const who of ['Ann gets', 'Ben gets', 'Dan gets']) await expect(page.locator('.sc-sheet')).toContainText(`${who} no place in stroke play.`);
+  await page.waitForTimeout(1100); await page.locator('.sc-sheet .ev-yes').click(); await expect(page.getByText('Pass it on')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.evp h2').first()).toHaveText('Finished'); await expect(page.getByText('Nobody has a score on every hole, so nobody has a place in stroke play.')).toBeVisible();
+  const list = page.locator('.evp h2').first().locator('xpath=following-sibling::*[1]');
+  for (const who of ['Ann', 'Ben', 'Dan']) await expect(list).toContainText(who);
+  await expect(list).toContainText('+1'); await expect(list).toContainText('+2'); await expect(list).not.toContainText('1.');
 });

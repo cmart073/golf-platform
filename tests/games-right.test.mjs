@@ -425,6 +425,8 @@ const ENDINGS = (L) => [
   ['E20 and nobody else got to that hole', { Ann: [3, 3], Bea: [-1, 5, { off: 6, gaps: [7] }] }, 'Ann', 'Bea', rain],
   ['E21 shotgun off the last but one, dark on their fourth', { Ann: [3, 5], Bea: [1, 4, { off: L - 1 }], Bob: [0, 3, { off: L - 1 }] }, 'Bob, Bea, Ann', '', rain],
   ['E21 and Bud left a hole earlier', { Ann: [3, 5], Bea: [1, 4, { off: L - 1 }], Bud: [-1, 2, { off: L - 1 }] }, 'Bea, Ann', 'Bud', rain],
+  ['M1 shotgun off one hole, three play to the end and each picks up once, Dan goes home', { Ann: [1, L, { off: 4, gaps: [6] }], Ben: [2, L, { off: 4, gaps: [7] }], Cat: [2, L, { off: 4, gaps: [8] }], Dan: [0, 6, { off: 4 }] }, '', 'Ann, Ben, Cat, Dan', rain],
+  ['M1 the same, dark before the end', { Ann: [1, L - 2, { off: 4 }], Dan: [0, 5, { off: 4 }] }, 'Ann', 'Dan', rain],
   ['E22 shotgun, one gets all the way round', { Ann: [3, L], Bea: [0, 5, { off: 6 }] }, 'Ann', 'Bea', rain],
   ['E23 team cards, tee times, stopped', { Reds: [0, 8], Blues: [-3, 7], Greens: [-5, 6] }, 'Greens, Blues, Reds', '', { mode: 'distributed' }],
   ['E24 a team card with a hole left out on the way', { Reds: [0, 8], Blues: [-3, 7, { gaps: [3] }], Greens: [1, 6] }, 'Reds, Greens', 'Blues', { mode: 'distributed' }],
@@ -461,7 +463,7 @@ for (const L of [9, 18]) for (const [what, sides, order, gone = '', opts = {}, n
   const s = scoreRound({ ...r, event: { id: 'e', name: 'R', date: '2027-01-02' }, teams: Object.keys(cards).map((id) => ({ id, team_name: id })), scores: Object.keys(cards).flatMap((id) => cards[id].map((v, i) => ({ team_id: id, hole_number: i + 1, strokes: v })).filter((x) => x.strokes != null)) }, {});
   assert.deepEqual(s.entries.filter((x) => !x.no_place).map((x) => [x.team_name, x.pos]).sort(), [...placed].sort(), 'season');
   assert.deepEqual(s.entries.filter((x) => x.no_place).map((x) => x.team_name).sort(), out, 'season, no place');
-  const asks = finishWords(play(['stroke_play'], cards, { ...o, status: 'live' })).join(' ');
+  const asks = blankWords(play(['stroke_play'], cards, { ...o, status: 'live' }), { finished: true }).join(' '); // with four lines or more they become one
   assert.deepEqual(Object.keys(cards).filter((x) => asks.includes(x)).sort(), out, `the finish question: ${asks}`);
 });
 t('X10 one golfer alone keeps the place with a hole left out', () => {

@@ -76,8 +76,9 @@ button.sync-pill { min-height: 44px; cursor: pointer; text-align: left; }
 .sc-sheet { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; margin: 0 !important; background: rgba(12, 31, 22, .5); }
 .sc-sheet > div { width: 100%; max-width: 560px; max-height: 92%; overflow-y: auto; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--cream); outline: none; }
 .sc-sheet-title { font: 400 28px/1.1 var(--font-display); margin-bottom: 10px; }
-/* The buttons stay in view when a question is longer than the phone. */
-.sc-sheet-actions { position: sticky; bottom: 0; display: grid; gap: 8px; margin: 4px 0 -8px; padding: 10px 0 8px; background: var(--cream); }
+/* The buttons stay in view when a question is longer than the phone. They cover
+   the sheet's own foot, so they never lie over the last line of a short one. */
+.sc-sheet-actions { --foot: calc(16px + env(safe-area-inset-bottom)); position: sticky; bottom: calc(-1 * var(--foot)); display: grid; gap: 8px; margin: 4px 0 calc(-1 * var(--foot)); padding: 10px 0 var(--foot); background: var(--cream); }
 .sc-pad.all button { min-height: 56px; font-size: 22px; background: #fff; }
 .sc-pad.all button.on { background: var(--deep); }
 .sc-press-what { margin-top: 14px; }
