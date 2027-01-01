@@ -1,0 +1,213 @@
+// FL-107 and FL-108: every screen says the same about a round. Random made-up
+// rounds go through the real routes on an in-memory database built from every
+// migration, and the scorecard's own numbers (the phone's code) are held
+// against the leaderboard, the organizer's page, the season and the download.
+// Run: node tests/games-screens.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { cardRound } from '../src/lib/cardRound.js';
+import { gameSections } from '../src/lib/gameView.js';
+import { standings, gameWinners } from '../src/lib/recap.js';
+import { resultLine } from '../src/lib/shareResult.js';
+import { loadCompletedRounds, scoreRound } from '../functions/_season.js';
+import { createGroupRound } from '../functions/_free_start.js';
+import { mainBoard } from '../functions/_round_results.js';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const M = '../functions/api/score/match/[scorerToken]/';
+const context = await import(`${M}context.js`);
+const press = await import(`${M}press.js`);
+const order = await import(`${M}stroke-order.js`);
+const round = await import(`${M}round.js`);
+const team = await import('../functions/api/score/[accessToken]/context.js');
+const board = await import('../functions/api/public/org/[orgSlug]/event/[eventSlug]/leaderboard.js');
+const organizer = await import('../functions/manage/api/events/[eventId]/game-results.js');
+const download = await import('../functions/manage/api/events/[eventId]/export.js');
+const clone = await import('../functions/manage/api/events/[eventId]/clone.js');
+
+let passed = 0;
+const t = async (name, fn) => { try { await fn(); passed += 1; console.log('PASS', name); } catch (e) { console.error(`FAIL ${name}`); throw e; } };
+
+function d1() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  const dir = join(root, 'migrations');
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) db.exec(readFileSync(join(dir, f), 'utf8'));
+  const stmt = (sql, args = []) => ({
+    bind(...a) { return stmt(sql, a); },
+    async first() { return db.prepare(sql).get(...args) ?? null; },
+    async all() { return { results: db.prepare(sql).all(...args) }; },
+    async run() { return { meta: db.prepare(sql).run(...args) }; },
+    _go() { const s = db.prepare(sql); return /^\s*SELECT/i.test(sql) ? { results: s.all(...args) } : { results: [], meta: s.run(...args) }; },
+  });
+  return { raw: db, prepare: (sql) => stmt(sql), async batch(list) { db.exec('BEGIN'); try { const out = list.map((s) => s._go()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+}
+
+// The same numbers every run.
+let seed = 20261231;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const pick = (list) => list[Math.floor(rnd() * list.length)];
+const some = (p) => rnd() < p;
+
+const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
+const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 4, 16, 2, 12, 6, 18, 10, 14];
+const DB = d1();
+const run = (sql, ...a) => DB.raw.prepare(sql).run(...a);
+run("INSERT INTO organizations (id, slug, name, group_plan, season_tracking) VALUES ('o1', 'dozen', 'Dozen', 'full', 1)");
+run("INSERT INTO courses (id, org_id, name) VALUES ('c1', 'o1', 'Made-up course')");
+PARS.forEach((p, i) => run("INSERT INTO course_holes (id, course_id, hole_number, par, hcp_index) VALUES (?, 'c1', ?, ?, ?)", `ch${i}`, i + 1, p, SI[i]));
+
+let n = 0;
+function make({ holes = 18, games, players, strokes = [], on = 1, si = 'full', starts = null, groups = null, bet = {}, status = 'live' }) {
+  n += 1; const id = `e${n}`;
+  run(`INSERT INTO events (id, org_id, course_id, slug, name, date, holes, status, created_at, scorer_token, scoring_mode, event_type, leaderboard_visible, enabled_games_json, use_handicaps, shotgun_start, bet_config_json)
+       VALUES (?, 'o1', 'c1', ?, ?, '2026-11-02', ?, ?, '2026-11-02', ?, 'single', 'weekly_match', 1, ?, ?, ?, ?)`, id, id, `Round ${n}`, holes, status, `SCORER${n}`, JSON.stringify(games), on, starts ? 1 : 0, JSON.stringify(bet));
+  for (let h = 1; h <= holes; h++) run('INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)', `${id}h${h}`, id, h, PARS[h - 1], si === 'full' ? SI[h - 1] : si === 'half' && h < 6 ? h : null);
+  (groups ? [...new Set(groups)] : []).forEach((g, i) => run('INSERT INTO play_groups (id, event_id, label, sort, scorer_token, created_at) VALUES (?, ?, ?, ?, ?, ?)', `${id}${g}`, id, g, i, `GROUP${n}${g}`, 'x'));
+  players.forEach((name, i) => run('INSERT INTO teams (id, event_id, team_name, players_json, handicap_strokes, starting_hole, play_group_id, access_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    `${id}t${i}`, id, name, JSON.stringify([name]), strokes[i] || 0, starts?.[i] ?? null, groups ? `${id}${groups[i]}` : null, `TEAM${n}${i}`, `2026-11-02T00:00:0${i}`));
+  return { id, token: `SCORER${n}`, n, t: (i) => `${id}t${i}` };
+}
+const score = (e, i, h, v) => run('INSERT INTO hole_scores (id, team_id, hole_number, strokes, updated_at) VALUES (?, ?, ?, ?, ?)', `${e.t(i)}-${h}`, e.t(i), h, v, `2026-11-02T01:${String(h).padStart(2, '0')}:0${i}`);
+const req = (body, method = 'POST') => new Request('https://fairwayslive.com/x', { method: body ? method : 'GET', body: body && JSON.stringify(body), headers: { origin: 'https://fairwayslive.com', 'CF-Connecting-IP': '198.51.100.9' } });
+const call = async (fn, params, body, method) => { const r = await fn({ env: { DB }, params, data: { role: 'owner' }, waitUntil() {}, request: req(body, method) }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
+const card = (token) => call(context.onRequestGet, { scorerToken: token });
+const lb = (e) => call(board.onRequestGet, { orgSlug: 'dozen', eventSlug: e.id });
+const say = (sections) => sections.map((s) => `${s.game}: ${s.parts.map((p) => `${p.label.replace(/^Press by .*?: /, 'press ')} ${p.rows.map((r) => `${r.place} ${r.team_name} ${r.text}`).sort().join(', ')}`).sort().join(' | ')}`);
+const only = (results) => gameSections(results);
+
+await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s page, the season and the download agree', async () => {
+  const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal'];
+  let withStrokes = 0, presses = 0, blanks = 0;
+  for (let k = 0; k < 300; k++) {
+    const count = pick([2, 2, 3, 4, 4, 6, 8]); const holes = pick([9, 18, 18]);
+    const games = [pick(['stroke_play', 'match_play', 'stableford']), ...['skins', 'net_skins', 'nassau', 'nine_points', 'wolf'].filter(() => some(0.4)), ...(some(0.2) ? ['bingo', 'bango', 'bongo'] : [])].filter((g) => g !== 'wolf' || count > 2);
+    const shot = some(0.2);
+    const e = make({ holes, games, players: NAMES.slice(0, count), strokes: NAMES.slice(0, count).map(() => (some(0.6) ? Math.floor(rnd() * 26) - 2 : 0)), on: some(0.8) ? 1 : 0, si: pick(['full', 'none', 'half']), starts: shot ? NAMES.slice(0, count).map(() => 1 + Math.floor(rnd() * holes)) : null, bet: { ...(some(0.3) ? { skins_carryover: false } : {}), ...(some(0.2) ? { multipliers: { skins: 2, nassau: 2 } } : {}) } });
+    const played = some(0.5) ? holes : 1 + Math.floor(rnd() * holes);
+    for (let h = 1; h <= played; h++) {
+      for (let i = 0; i < count; i++) if (!some(0.03)) score(e, i, h, Math.max(1, PARS[h - 1] + pick([-1, 0, 0, 0, 1, 1, 2]))); else blanks += 1;
+      if (games.includes('wolf') && some(0.9)) run('INSERT INTO wolf_picks (id, event_id, hole_number, wolf_team_id, partner_team_id) VALUES (?, ?, ?, ?, ?)', `w${e.n}-${h}`, e.id, h, e.t((h - 1) % count), some(0.3) ? null : e.t(h % count));
+      for (const g of ['bingo', 'bango', 'bongo']) if (games.includes(g)) run("INSERT INTO game_points (id, event_id, team_id, hole_number, game_type, points) VALUES (?, ?, ?, ?, ?, 1)", `${g}${e.n}-${h}`, e.id, e.t(Math.floor(rnd() * count)), h, g);
+      if (some(0.15)) { const g = pick(['nassau_front', 'nassau_back', 'nassau_overall', 'match_play', 'skins']); presses += (await call(press.onRequestPost, { scorerToken: e.token }, { team_id: e.t(0), game_type: g, hole_number: h })).status === 200 ? 1 : 0; }
+    }
+    if (some(0.5)) run("UPDATE events SET status = 'completed' WHERE id = ?", e.id);
+    const ctx = await card(e.token); const mine = cardRound(ctx); const theirs = await lb(e); const admin = await call(organizer.onRequestGet, { eventId: e.id });
+    if (mine.strokes.length) withStrokes += 1;
+    const what = `round ${k}: ${JSON.stringify({ games, count, holes, played, status: ctx.event.status })}`;
+    assert.deepEqual(say(only(mine.results)), say(only(admin.results)), `card and organizer, ${what}`);
+    assert.deepEqual(say(only(mine.results)), say(only(theirs.game_results)), `card and board, ${what}`);
+    // The main table says the same as the game it is about.
+    const main = mainBoard(games);
+    const top = Object.fromEntries(theirs.teams.map((x) => [x.id, main === 'stableford' ? x.sf_points : main === 'match_play' ? x.mp_points : x.net_to_par ?? x.to_par]));
+    for (const r of mine.results[main === 'strokes' ? 'stroke_play' : main]) assert.equal(top[r.team_id], main === 'strokes' ? r.net_to_par : r.points, `main table, ${what}`);
+    if (ctx.event.status === 'completed') {
+      const bundle = (await loadCompletedRounds(DB, 'o1')).find((b) => b.event.id === e.id);
+      assert.deepEqual(say(only(bundle.results)), say(only(mine.results)), `season, ${what}`);
+      const s = scoreRound(bundle, {});
+      const first = standings(theirs.teams, { holes, rankBy: theirs.event.rank_by }).filter((r) => r.place != null);
+      const best = s.entries.filter((x) => x.pos === 1).map((x) => x.team_name).sort();
+      assert.ok(best.includes(first[0]?.team.team_name) || !first.length, `season winner, ${what}`);
+    }
+    const res = await download.onRequestGet({ env: { DB }, params: { eventId: e.id }, request: new Request('https://x/?format=csv') });
+    const [head, ...lines] = (await res.text()).split('\r\n\r\n')[1].split('\r\n').map((l) => l.split(','));
+    for (const [col, rows, f] of [['net', mine.results.stroke_play, 'net_strokes'], ['match_play_pts', mine.results.match_play, 'points'], ['skins', mine.results.skins, 'skins_won'], ['nassau_overall', mine.results.nassau?.overall, 'points'], ['nassau_back', mine.results.nassau?.back, 'points'], ['wolf', mine.results.wolf?.standings, 'points'], ['nine_points', mine.results.nine_points, 'points']]) {
+      if (!rows) { assert.ok(!head.includes(col), col); continue; }
+      for (const r of rows) assert.equal(Number(lines.find((l) => l[0] === r.team_name)[head.indexOf(col)]), r[f], `${col}, ${what}`);
+    }
+    run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
+  }
+  assert.ok(withStrokes > 80 && presses > 60 && blanks > 40, `${withStrokes} ${presses} ${blanks}`);
+});
+
+await t('split groups: a group\'s card takes strokes and nines as the board does', async () => {
+  const e = make({ games: ['match_play', 'nine_points'], players: ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay'], strokes: [0, 4, 9, 6, 7, 12], groups: ['A', 'A', 'A', 'B', 'B', 'B'] });
+  for (let h = 1; h <= 18; h++) for (let i = 0; i < 6; i++) score(e, i, h, PARS[h - 1] + pick([0, 0, 1]));
+  const theirs = (await lb(e)).game_results;
+  const main = cardRound(await card(e.token));
+  for (const g of ['A', 'B']) {
+    const mine = cardRound(await card(`GROUP${e.n}${g}`));
+    assert.equal(mine.results.nine_points.length, 3);
+    for (const r of mine.results.nine_points) assert.deepEqual(r, theirs.nine_points.find((x) => x.team_id === r.team_id));
+    for (const [id, by] of Object.entries(mine.strokes[0].by)) assert.deepEqual(by, main.strokes[0].by[id], 'same holes as on the main card');
+  }
+  assert.equal(theirs.nine_points.reduce((a, r) => a + Math.round(r.points * 100), 0), 2 * 18 * 900);
+});
+
+await t('the board of a match: the winner of the match first, and on the results page', async () => {
+  const e = make({ games: ['match_play'], players: ['Ben', 'Ann'], status: 'completed' });
+  for (let h = 1; h <= 18; h++) { score(e, 0, h, PARS[h - 1]); score(e, 1, h, h < 3 ? PARS[h - 1] - 1 : h === 3 ? 7 : PARS[h - 1]); }
+  const b = await lb(e);
+  assert.equal(b.event.rank_by, 'match_play');
+  const rows = standings(b.teams, { holes: 18, rankBy: b.event.rank_by });
+  assert.deepEqual(rows.map((r) => `${r.label} ${r.team.team_name} ${r.team.mp_points} ${r.team.to_par}`), ['1 Ann 9.5 2', '2 Ben 8.5 0']);
+  assert.deepEqual(gameWinners(b.game_results, { rankBy: 'match_play' }), []);
+  assert.equal(resultLine({ results: cardRound(await card(e.token)).results }), 'Ann won the match, 9.5 holes won');
+});
+
+await t('results page: every Nassau match and press has its own winner', () => {
+  const rows = (a, b) => [{ team_id: 'a', team_name: 'Ann', points: a }, { team_id: 'b', team_name: 'Ben', points: b }].sort((x, y) => y.points - x.points);
+  const w = gameWinners({ nassau: { front: rows(5, 4), back: rows(4, 5), overall: rows(9, 9), presses: [{ game_type: 'nassau_back', pressed_by: 'b', pressed_by_name: 'Ben', from_hole: 12, to_hole: 18, results: rows(3, 4) }] } });
+  assert.deepEqual(w.map((x) => `${x.part}: ${x.winners.join(' and ')} ${x.score}`), ['Front 9: Ann 5', 'Back 9: Ben 5', 'Overall: Ann and Ben 9', 'Press by Ben: Back 9, holes 12 to 18: Ben 4']);
+});
+
+await t('nothing private reaches the public leaderboard', async () => {
+  const e = make({ games: ['stroke_play', 'skins', 'net_skins', 'wolf'], players: ['Ann', 'Ben', 'Cat'], strokes: [0, 3, 5] });
+  for (let i = 0; i < 3; i++) score(e, i, 1, 4 + i);
+  run('INSERT INTO wolf_picks (id, event_id, hole_number, wolf_team_id) VALUES (?, ?, 1, ?)', `pw${e.n}`, e.id, e.t(0));
+  const b = await lb(e);
+  assert.deepEqual(Object.keys(b.game_results).sort(), ['net_skins', 'skins', 'stroke_play', 'wolf']);
+  assert.deepEqual(Object.keys(b.game_results.wolf), ['standings']);
+  assert.doesNotMatch(JSON.stringify(b), /TEAM|SCORER|GROUP|play_group|access_token/);
+});
+
+await t('a press past its bet is refused in plain words, and not saved', async () => {
+  const e = make({ games: ['nassau'], players: ['Ann', 'Ben'] });
+  const p = (game_type, hole_number) => call(press.onRequestPost, { scorerToken: e.token }, { team_id: e.t(0), game_type, hole_number });
+  assert.equal((await p('nassau_front', 12)).error, 'The front nine is over. Press the back nine or the overall.');
+  assert.equal((await p('nassau_back', 3)).status, 400);
+  assert.equal((await p('skins', 3)).status, 400);
+  assert.equal((await p('nassau_back', 12)).status, 200);
+  assert.equal((await card(e.token)).presses.length, 1);
+});
+
+await t('the group puts the strokes where its club\'s card has them', async () => {
+  const e = make({ games: ['match_play'], players: ['Ann', 'Ben'], strokes: [0, 1], si: 'none' });
+  const where = async () => Object.keys(cardRound(await card(e.token)).strokes[0].by[e.t(1)]);
+  assert.deepEqual(await where(), ['4']);
+  const list = (f) => ({ order: PARS.map((_, i) => ({ hole_number: i + 1, hcp_index: f(i + 1) })) });
+  const put = (body, token = e.token) => call(order.onRequestPut, { scorerToken: token }, body, 'PUT');
+  for (const bad of [list(() => 1), list((h) => h + 1), { order: list((h) => h).order.slice(1) }, { order: 'x' }, {}]) assert.equal((await put(bad)).status, 400);
+  assert.deepEqual(await where(), ['4'], 'nothing changed');
+  assert.equal((await put(list((h) => 19 - h))).status, 200);
+  assert.deepEqual(await where(), ['18']);
+  assert.deepEqual((await call(team.onRequestGet, { accessToken: `TEAM${e.n}1` })).strokes, [{ games: ['match_play'], by: { 18: 1 } }]);
+  assert.deepEqual((await call(team.onRequestGet, { accessToken: `TEAM${e.n}0` })).strokes, []);
+  assert.equal((await put(list((h) => h), 'nope')).status, 404);
+  run("UPDATE events SET status = 'completed' WHERE id = ?", e.id);
+  assert.equal((await put(list((h) => h))).status, 403, 'a finished round keeps its strokes');
+  const g = make({ games: ['match_play'], players: ['Ann', 'Ben'], groups: ['A', 'B'] });
+  assert.equal((await put(list((h) => h), `GROUP${g.n}A`)).status, 403, 'main link only');
+  run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
+});
+
+await t('a rematch and a copy keep the strokes on the same holes; a plus handicap turns them on', async () => {
+  run("UPDATE organizations SET group_plan = 'crew' WHERE id = 'o1'");
+  const si = (id) => DB.raw.prepare('SELECT hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number').all(id).map((h) => h.hcp_index);
+  const e = make({ games: ['match_play'], players: ['Ann', 'Ben'], strokes: [0, 2], status: 'completed' });
+  const r = await call(round.onRequestPost, { scorerToken: e.token }, { action: 'rematch' });
+  assert.equal(r.status, 201, JSON.stringify(r));
+  const next = DB.raw.prepare('SELECT * FROM events WHERE scorer_token = ?').get(r.scorer_url.split('/').pop());
+  assert.deepEqual(si(next.id), SI); assert.equal(next.use_handicaps, 1);
+  const c = await call(clone.onRequestPost, { eventId: e.id }, { slug: 'copied', name: 'Copied', copy_teams: true });
+  assert.ok(c.id, JSON.stringify(c));
+  assert.deepEqual(si(c.id), SI);
+  assert.equal(DB.raw.prepare('SELECT use_handicaps AS u FROM events WHERE id = ?').get(c.id).u, 1);
+  const plus = await createGroupRound(DB, { orgId: 'o1', courseId: 'c1', holes: 9, pars: PARS.slice(0, 9), games: ['match_play'], entries: [{ team_name: 'Ann', players: ['Ann'], handicap_strokes: -2 }, { team_name: 'Ben', players: ['Ben'], handicap_strokes: 0 }] });
+  assert.equal(DB.raw.prepare('SELECT use_handicaps AS u FROM events WHERE id = ?').get(plus.eventId).u, 1);
+});
+
+console.log(`\n${passed} passed`);

@@ -34,7 +34,7 @@ export function saveFreeRound(r) {
 }
 
 // A pasted scorecard link (full address on this site, or just the path)
-// becomes its /match/<token> path; anything else is null. Never another site.
+// becomes its /match/<token> path (the group's page its /group/<token>); anything else is null. Never another site.
 export function parseScorecardLink(input, origin = typeof window === 'undefined' ? 'https://fairwayslive.com' : window.location.origin) {
   const text = String(input ?? '').trim();
   if (!text) return null;
@@ -48,7 +48,7 @@ export function parseScorecardLink(input, origin = typeof window === 'undefined'
   } else if (/^(www\.)?fairwayslive\.com\//i.test(text)) {
     path = text.slice(text.indexOf('/'));
   }
-  const m = /^\/(match|score)\/([A-Za-z0-9]{16,64})\/?$/.exec(path);
+  const m = /^\/(match|score|group)\/([A-Za-z0-9]{16,64})(?:\/start)?\/?$/.exec(path);
   return m ? `/${m[1]}/${m[2]}` : null;
 }
 

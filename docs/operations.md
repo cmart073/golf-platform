@@ -62,8 +62,62 @@ Check: the Cloudflare build and the browser test on `main` are green, then sign 
 
 - When an answer gets lost on bad signal, the page looks at the event again before it says whether a change went in (`sure` in `useEvent.js`). Loads are counted, so an older one that comes late never lands on a newer one.
 - What makes something new (a team, a list, a sponsor, a day, a rematch) makes it once. After a lost answer the page looks whether it went in, says so when it can't tell, and the same press again looks first, because the first one can get there a moment later (`src/lib/makeOnce.js`).
-- Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 0.7 seconds (1 second for a delete) with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
+- Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 1 second with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
 - "Who changed what" shows a deleted team with its players and how many hole scores it had.
+
+### One front door and the group's page (FL-101): release and undo
+Browser and server files: no database change, no new setting, no cost. Release FL-93 and FL-100 first (it uses their buttons and lists), each on its own evening. Release this when no round is live, as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
+
+- `/login` asks for the group code, or takes a pasted scorecard link. A round this phone knows comes first. Organizers have their own button to `/manage`.
+- `/group/<main link key>` is the group's page: every round that's on (the one this link belongs to first), past rounds, the season table, the code, and "Start the next round". `/group/<key>/start` picks who's here. A season group whose code has no round yet starts its first one from the code. A Free group and a trip have no next round to start here.
+- The key is the group's main scorecard link, so whoever could score for the whole group can open this page, and nobody else: a playing group's own link or a team's link can't. It is kept out of search and out of the address other sites see, like the scorecard.
+- Starting a round follows the same rules as a rematch: plan, player limit, held groups, 30 changes in 10 minutes. Two presses, or a lost answer and a second press, make one round.
+- The same press again within 3 minutes opens the round just made, but only if nothing changed. Another game, course, number of holes, strokes or name makes a new round, and both are listed. Rematch on the scorecard and on the season page works the same way.
+- A round nobody scored on has two ways off the page. "Started by mistake? Take it off" closes it (its status becomes `completed`, with a line in the audit log); nothing is deleted, it counts nowhere, and an organizer can open it again. Left alone, it steps aside as soon as somebody on it has finished a round made later: the group's code and the big button go on to the next round, and the page lists it lower down as "Not started yet" (it may be Saturday's round, set up on Thursday; one dated ahead stays "Up next"). It is no longer listed once its day has passed and somebody on it has scored on a round made later, or after 14 days (`markStray` in `functions/_group_home.js`). That writes nothing: its card still opens, and one score puts it back. A trip's days are left alone.
+- One player's score in best ball counts as a score here, also before the team has a full one. Such a round is finished once a whole hole is in, or that score is cleared and the round taken off.
+- A score sent in the same moment as a round is finished or taken off is either on it before it closes, or refused (403) and kept on the phone. The batch that saves scores checks first that the round is still on (`stillOn` in `functions/_typed.js`).
+- A round can be finished as soon as it has one score, also when somebody on the card never showed up.
+- A group whose organizer uses team links has no group card, so its code says to ask the organizer. When the organizer ended the links of every round, the code offers the next round instead of a dead link; an ended link itself opens nothing.
+- With no signal the page shows the phone's last copy and says so.
+
+Check: the Cloudflare build and the browser test on `main` are green, then with a made-up Crew group: type its code at `/login`, open the round, go back to the group's page, start the next round, see last round's names there.
+
+**To undo it, put back the phone part only.** The server part only adds answers the page from before doesn't ask for.
+```
+REL=<the release commit>
+git checkout $REL^ -- src tests/smoke tests/group-code.test.mjs playwright.config.mjs
+git diff --name-only --diff-filter=A $REL^ $REL -- src tests/smoke | xargs git rm -f
+git rm -f tests/group-pages.test.mjs && sed -i 's/ && node tests\/group-pages.test.mjs//' package.json
+npm test && npm run build
+```
+Commit that with its own message and push. Rounds started from the group's page are ordinary rounds and stay. A saved `/group/...` link then says the page isn't found; the scorecard link and the code still work.
+
+### A new event in three questions (FL-103): release and undo
+Browser files, and one line on the server (a new event may bring its start time): no database change, no new setting, no cost. Release FL-93, FL-100 and FL-101 first. Release this as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
+
+- Customers get it at `/manage/wizard` (`src/pages/NewEvent.jsx`): what kind of day, where and when, who's playing. The kind of day sets the rest, one sentence says what, and "Change any of it" opens it. The owner's area keeps the five steps (`EventWizard.jsx`). Both find courses through `src/pages/wizard/useCourse.js`.
+- A new event is never open for scoring. Opening it is its own button on the event page.
+- "Make the event" counts only once the last question has stood still for a second, and an empty list has to be answered with "Later". Repeated taps on Next never make an event.
+- The question is in the address, so the phone's Back works. The answers stay in that browser tab until the event is made, then they are gone.
+- When an answer gets lost on bad signal, the page looks for what the first press made before it makes anything again (`makeEvent` in `src/newevent/helpers.js`). So one event, and its teams once.
+- The web address comes from the name. If this organization has it already, a number is added.
+
+Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: make a made-up scramble with a pasted list, see its teams and starting holes on the event page, delete it.
+
+**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. In the same commit put `new-event.spec.mjs` in the `testIgnore` list of every project in `playwright.config.mjs` (and out of `testMatch`): it looks for the three questions. Customers get the five steps again. Events made with the new page are ordinary events and stay.
+
+### Scoring every game one way (FL-107, FL-108): release and undo
+How it works: scoring.md, "One way to work a round out". Nothing is stored, no migration, no setting, no cost. Results are worked out when a page opens, so the release changes how older rounds read, and so does undoing it.
+
+**Before:** no round should be on. A card that is open on a phone keeps the old scoring until the page is opened again; the scores themselves are the same either way.
+
+**Undo:** `REL` is the release's commit on main.
+```
+git revert --no-edit $REL && git push origin main
+```
+What stays behind is harmless: hole handicaps a group copied in and an event whose strokes were turned on are read by the older version too.
+
+**Only the Wolf points:** `git revert --no-edit ff15bf1` (branch claude/fix-game-scoring-hjza1n) puts the old ones back, with their rules text. For other numbers change `WOLF_POINTS` in `functions/_game_scoring.js` and the same lines in `functions/_game_guide.js`.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |

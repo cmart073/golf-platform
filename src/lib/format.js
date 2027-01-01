@@ -13,5 +13,5 @@ export function fmtToPar(v) {
 // stroke or Stableford score.
 export function matchPlayText(points) {
   const n = Number(points);
-  return `${Number.isFinite(n) ? n : 0} holes won`;
+  return `${Number.isFinite(n) ? n : 0} hole${n === 1 ? '' : 's'} won`;
 }

@@ -10,7 +10,7 @@ export const GAMES = [
     cards: { Mike: [5, 3, 5, 4, 5, 4, 4], Dave: [4, 4, 4, 4, 5, 4, 4], Tom: [5, 4, 5, 3, 5, 5, 5], Joe: [5, 4, 5, 4, 4, 5, 5] } },
   { id: 'nassau', name: 'Nassau', line: 'Front, back and overall, with presses.', big: 'Front: Dave 1 UP', sub: ['Overall: Dave 1 UP thru 9', 'Mike pressed from 7. Press: all square'],
     press: { by: 'Mike', from: 7 }, cards: { Mike: [4, 4, 5, 4, 3, 5, 3, 4, 5], Dave: [4, 4, 5, 4, 3, 4, 4, 4, 4] } },
-  { id: 'wolf', name: 'Wolf', line: 'Pick a partner, or take on everyone.', big: 'Tom is the wolf on 12', sub: ['Partner: Joe', 'Points: Tom 8, Mike 2, Joe \u22124, Dave \u221210'],
+  { id: 'wolf', name: 'Wolf', line: 'Pick a partner, or take on everyone.', big: 'Tom is the wolf on 12', sub: ['Partner: Joe', 'Points: Tom 10, Mike 8, Joe 5, Dave 3'],
     // Wolf, partner, and whether they took the hole (1), lost it (-1) or tied.
     wolf: [['Mike', 'Joe', -1], ['Dave', 'Tom', 0], ['Joe', 'Tom', 1], ['Tom', 'Dave', -1], ['Mike', 'Joe', 0], ['Dave', 'Mike', 0], ['Joe', 'Mike', 0], ['Tom', 'Mike', 1], ['Mike', 'Dave', 0], ['Dave', 'Joe', 0], ['Joe', 'Dave', -1]] },
 ];

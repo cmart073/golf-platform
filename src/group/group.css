@@ -1,0 +1,41 @@
+/* FL-101: the way in, the group's page and "start a round". Built on the
+   event page's pieces (eventpage.css) and the scorecard's buttons. */
+.evp.gh { display: block; padding-bottom: 110px; }
+.gh .ev-body { max-width: 560px; margin: 0 auto; }
+.gh .ev-top > * { position: relative; }
+.gh-top { padding-left: 16px; }
+.gh .ev-dock { position: fixed; bottom: 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(246, 241, 231, .96); }
+.gh .ev-dock .sc-btn { max-width: 528px; margin: 0 auto; }
+.gh .ev-err { margin-top: 10px; }
+.gh > .toast { bottom: 96px; }
+.gh-now { margin: 10px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.gh-now.live { background: var(--pale); border-color: var(--deep); }
+.gh-now > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 18px; }
+.gh-now > div span { border-radius: 999px; padding: 2px 12px; background: var(--deep); color: #fff; font-size: 14px; line-height: 24px; font-weight: 600; }
+.gh-now p { margin-top: 4px; }
+.gh-line { display: block; }
+.gh-text { min-height: 48px; padding: 0; border: 0; background: none; color: var(--deep); font: 600 16px/1.2 var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gh-now a.gh-text { display: flex; align-items: center; }
+.gh-add { display: flex; gap: 8px; margin-top: 10px; }
+.gh-add input, .gh-strokes input { min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
+.gh-add input { flex: 1; min-width: 0; }
+.gh-add .ev-small { margin: 0; }
+.gh-gap { height: 18px; }
+.gh-label { margin-top: 14px; font-weight: 700; font-size: 15px; }
+.gh-pars { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; margin-top: 8px; }
+.gh-pars label { text-align: center; font-size: 14px; color: var(--soft); }
+.gh-pars select { display: block; width: 100%; min-height: 48px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; text-align: center; }
+.gh-strokes { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.gh-strokes input { flex: none; width: 84px; text-align: center; }
+.gh .sc-pick button { max-width: 100%; overflow-wrap: anywhere; }
+.gh .free-kept { text-align: left !important; font-size: 15px !important; opacity: 1 !important; }
+@media (min-width: 900px) { .gh .ev-top { padding-left: calc(50% - 264px); } .gh .ev-top:has(.ev-back) { padding-left: calc(50% - 312px); } }
+.gh-door { padding-bottom: 40px; }
+.gh-door h1 { font-size: 34px; line-height: 1.1; margin: 6px 0 10px; }
+.gh-door .gh-now .sc-btn { margin-top: 8px; }
+.gh-code { display: block; width: 100%; min-height: 54px; margin-top: 4px; padding: 10px 14px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: 400 17px/1.4 var(--font-body); }
+.gh-code[aria-invalid=true] { border-color: var(--bad); }
+.gh-links { display: flex; gap: 20px; }
+.gh-links a { display: inline-flex; align-items: center; min-height: 48px; color: var(--deep); font-weight: 600; text-underline-offset: 3px; }
+.gh-new { margin-top: 14px !important; }
+.evp .gh-second { margin-top: 32px; }

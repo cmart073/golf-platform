@@ -4,6 +4,9 @@
 //
 //   { action: 'start' }   draft → live
 //   { action: 'finish' }  live → completed (locks scores; counts in season)
+//   { action: 'take_off' } FL-101: a live round nobody scored on (the wrong
+//                         game, say) → completed. Nothing is deleted, it
+//                         counts nowhere, and an organizer can open it again.
 //   { action: 'set_time', start_time }
 //                         FL-22: the group's tee time ("HH:MM" or null),
 //                         only while the round is a draft.
@@ -33,6 +36,7 @@ import { copyEventLeague } from '../../../../_leagues.js';
 import { loadScorer, mainLinkOnly } from '../../../../_scorer.js';
 import { copyPlayGroups } from '../../../../_play_groups.js';
 import { startNextDay } from '../../../../_trip.js';
+import { hasGroups, justMade, HAS_SCORE } from '../../../../_group_home.js';
 
 // FL-21: the source round's tally values, checked again before they're copied.
 function tallyOf(source, games) {
@@ -52,7 +56,7 @@ export async function onRequestPost(context) {
   const db = env.DB;
   const body = await readJson(request, 2000);
   const action = body && body.action;
-  if (!['start', 'finish', 'rematch', 'set_time', 'next_day'].includes(action)) return err('Unknown action');
+  if (!['start', 'finish', 'take_off', 'rematch', 'set_time', 'next_day'].includes(action)) return err('Unknown action');
 
   const scorer = await loadScorer(db, context.params.scorerToken, (col) => `SELECT e.*, o.slug AS org_slug, o.group_plan
        FROM events e JOIN organizations o ON o.id = e.org_id
@@ -129,6 +133,31 @@ export async function onRequestPost(context) {
     return json({ success: true, status: 'completed', locked_at: lockedAt });
   }
 
+  if (action === 'take_off') {
+    if (plan.trip) return err('A trip\u2019s day stays on until it\u2019s played.', 403);
+    // One step with the score check, so a score saved right now wins.
+    const lockedAt = now();
+    const off = await db.prepare(
+      `UPDATE events SET status = 'completed', locked_at = ? WHERE id = ? AND status = 'live'
+          AND NOT ${HAS_SCORE}`
+    ).bind(lockedAt, event.id).run();
+    if (!Number(off?.meta?.changes)) {
+      const at = await db.prepare(
+        `SELECT status, ${HAS_SCORE} AS scored, EXISTS (SELECT 1 FROM teams t JOIN hole_scores hs ON hs.team_id = t.id WHERE t.event_id = events.id) AS holes FROM events WHERE id = ?`
+      ).bind(event.id).first();
+      // Finish needs a team score, so say how to get out of this one.
+      if (at?.scored && !at.holes) return err('A player has a score on it. Enter a whole hole and finish it, or clear that score on the team\u2019s own scorecard.', 409);
+      if (at?.scored) return err('This round has a score on it. Finish it from its scorecard.', 409);
+      if (at?.status === 'completed') return json({ success: true, status: 'completed' });
+      return err('Only a round that\u2019s on can be taken off.', 409);
+    }
+    await logAudit(db, {
+      event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'set_status',
+      actor: 'match_scorer', before: { status: 'live' }, after: { status: 'completed', locked_at: lockedAt }, reason: 'Group took the round off, nothing was scored',
+    });
+    return json({ success: true, status: 'completed', locked_at: lockedAt });
+  }
+
   if (action === 'next_day') {
     try {
       return await startNextDay(db, event, plan, body);
@@ -148,15 +177,6 @@ export async function onRequestPost(context) {
     if (!source) return err('Round not found', 404);
   }
   if (source.status !== 'completed') return err('Finish this round first.', 409);
-  // A group plays a few rounds a day at most; this also stops a stuck
-  // button from making a pile of rounds.
-  const today = await db.prepare(
-    'SELECT COUNT(*) AS n FROM events WHERE org_id = ? AND date = ?'
-  ).bind(event.org_id, todayCT()).first();
-  if (Number(today?.n) >= 6) return err('That\u2019s plenty of rounds for one day. Start the next one tomorrow.', 429);
-  const daily = await hit(db, `rematch:${ip}`, 12, 86400);
-  if (!daily.allowed) return err('Too many new rounds from your network today.', 429);
-
   const { results: teams } = await db.prepare(
     'SELECT team_name, players_json, handicap_strokes FROM teams WHERE event_id = ? ORDER BY created_at, team_name'
   ).bind(source.id).all();
@@ -178,14 +198,29 @@ export async function onRequestPost(context) {
   }
 
   const { results: holes } = await db.prepare(
-    'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT hole_number, par, hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(source.id).all();
   const pars = (holes || []).map((h) => h.par);
   if (pars.length !== source.holes) return err('This round is missing its pars.', 409);
 
   const games = safeJsonArray(source.enabled_games_json, ['match_play']);
+  // A second press after a lost answer: the round just made is the one (FL-101).
+  // Asked from that round's own card, nothing got lost: they want another.
+  const again = await justMade(db, event.org_id, { entries, games, courseId: source.course_id, pars, ties: readSkinsCarryover(source), split: await hasGroups(db, source.id) });
+  if (again && again.id !== event.id) return json({ ok: true, existing: true, ...roundLinks(event.org_slug, again.slug, again.scorer_token) });
+
+  // A group plays a few rounds a day at most; this also stops a stuck
+  // button from making a pile of rounds.
+  const today = await db.prepare(
+    'SELECT COUNT(*) AS n FROM events WHERE org_id = ? AND date = ?'
+  ).bind(event.org_id, todayCT()).first();
+  if (Number(today?.n) >= 6) return err('That\u2019s plenty of rounds for one day. Start the next one tomorrow.', 429);
+  const daily = await hit(db, `rematch:${ip}`, 12, 86400);
+  if (!daily.allowed) return err('Too many new rounds from your network today.', 429);
+
   const round = await createGroupRound(db, {
     orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
+    hcpIndex: (holes || []).map((h) => h.hcp_index), // FL-107: strokes stay on the same holes
     skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
     tally: tallyOf(source, games), // FL-21: same values per point
   });

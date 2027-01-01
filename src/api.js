@@ -175,6 +175,7 @@ export const api = {
   getGameResults: (eventId) => request(`${AREA_API}/events/${eventId}/game-results`),
   updateStatus: (eventId, status) => request(`${AREA_API}/events/${eventId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   setLeaderboardVisibility: (eventId, visible) => request(`${AREA_API}/events/${eventId}/leaderboard-visibility`, { method: 'POST', body: JSON.stringify({ visible }) }),
+  setUseHandicaps: (eventId, on) => request(`${AREA_API}/events/${eventId}/use-handicaps`, { method: 'PUT', body: JSON.stringify({ use_handicaps: on }) }),
   setNameDisplay: (eventId, nameDisplay) => request(`${AREA_API}/events/${eventId}/name-display`, { method: 'PUT', body: JSON.stringify({ name_display: nameDisplay }) }),
   setAnnouncement: (eventId, text) => request(`${AREA_API}/events/${eventId}/announcement`, { method: 'PUT', body: JSON.stringify({ text: text || '' }) }),
   updateGameSettings: (eventId, body) => request(`${AREA_API}/events/${eventId}/game-settings`, { method: 'POST', body: JSON.stringify(body) }),
@@ -236,9 +237,14 @@ export const api = {
   setAdminMulligan: (eventId, body) => request(`${AREA_API}/events/${eventId}/jeff-martin/mulligan`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Public - Match Scorer (single scorecard for whole group)
+  // FL-101: the group's own page, and its next round.
+  getGroup: (scorerToken) => scoreRequest(`/api/score/match/${scorerToken}/group`),
+  startGroupRound: (scorerToken, body) => request(`/api/score/match/${scorerToken}/group`, { method: 'POST', body: JSON.stringify(body) }),
+  startFirstRound: (body) => request('/api/public/group-start', { method: 'POST', body: JSON.stringify(body) }),
   matchGroupCode: (scorerToken) => request(`/api/score/match/${scorerToken}/group-code`, { method: 'POST', body: '{}' }),
   matchRound: (scorerToken, action, extra = {}) => scoreRequest(`/api/score/match/${scorerToken}/round`, { method: 'POST', body: JSON.stringify({ ...extra, action }) }).then((r) => r.data),
   // FL-21: points tally values (paid groups)
+  saveStrokeOrder: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stroke-order`, { method: 'PUT', body: JSON.stringify(body) }),
   getMatchStakes: (scorerToken) => request(`/api/score/match/${scorerToken}/stakes`),
   saveMatchStakes: (scorerToken, body) => request(`/api/score/match/${scorerToken}/stakes`, { method: 'PUT', body: JSON.stringify(body) }),
 

@@ -10,7 +10,8 @@ import RematchCard from '../components/RematchCard.jsx';
 import { notSent } from '../components/event/useEvent.js';
 import GameStandings from '../components/event/GameStandings.jsx';
 import { TallyView } from '../components/PointsTally.jsx';
-import { resultsPath, standings } from '../lib/recap.js';
+import { byPoints, rankScoreOf, resultsPath, standings } from '../lib/recap.js';
+import { matchPlayText } from '../lib/format.js';
 import { List, Row, Sheet, copy } from './ui.jsx';
 import { count, isShotgun, listNames, needs, parText, progress } from './helpers.js';
 
@@ -210,10 +211,10 @@ function Leaders({ org, event, data, title, win }) {
   }, [org?.slug, event.slug, data]);
   const hidden = !(event.leaderboard_visible === 1 || event.leaderboard_visible === true);
   const rankBy = board?.event?.rank_by;
-  const points = rankBy === 'stableford' ? 'sf_points' : rankBy === 'jeff_martin' ? 'jm_points' : null;
+  const points = byPoints(rankBy);
   const rows = standings(board?.teams || [], { holes: event.holes, rankBy }).filter((r) => r.place != null).slice(0, win ? 5 : 6);
   const first = rows.filter((r) => r.place === 1).map((r) => r.team.team_name);
-  const score = (t) => (points ? `${t[points] ?? 0} pts` : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
+  const score = (t) => (rankBy === 'match_play' ? matchPlayText(t.mp_points ?? 0) : points ? `${rankScoreOf(rankBy)(t)} pts` : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
   return (
     <>
       {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}
