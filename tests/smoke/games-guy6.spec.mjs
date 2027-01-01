@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { RUN, testIp, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup, onHole, tapScores } from './helpers.mjs';
 test.use({ actionTimeout: 15000 }); test.beforeAll(checkServer); test.afterAll(cleanup); test.setTimeout(120000);
 test.beforeEach(async ({ page }) => { await siteHeader(page, 'CF-Connecting-IP', testIp()); });
-const SWITCH = false;
+const SWITCH = true;
 const P = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5]; let n = 0;
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, ' '); const say = (t, x) => console.log(`\n[${t}] ${x}`);
 const ctx = (t) => must('GET', `/api/score/match/${t}/context`); const tokenOf = (page) => /\/match\/([^/?#]+)/.exec(page.url())?.[1];
