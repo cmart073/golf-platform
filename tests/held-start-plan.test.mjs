@@ -70,9 +70,7 @@ t('start-round takes the cap from the held lead, not the request', () => {
   assert.match(src, /maxPlayers: plan\.players/);
   assert.match(src, /allowTeams: !!plan\.trip/);
   assert.match(src, /readJson\(request, 8000\)/);
-  // The lead is found before the form is checked; the link is claimed after.
-  assert.ok(src.indexOf('leadForToken') < src.indexOf('cleanStart(body'));
-  assert.ok(src.indexOf('cleanStart(body') < src.indexOf('SET start_token_hash = NULL'));
+  // The link is used up only when the group is really made: tests/start-once.test.mjs.
   const lead = readFileSync(new URL('../functions/api/public/lead.js', import.meta.url), 'utf8');
   assert.match(lead, /plan: STARTABLE\[lead\.package\]/);
 });

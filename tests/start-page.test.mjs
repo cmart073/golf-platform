@@ -72,7 +72,7 @@ t('what went wrong, in words that are true', () => {
   const lost = new TypeError('Failed to fetch');
   assert.match(startTrouble(lost, { offline: true }), /nothing was sent/);
   for (const held of [false, true]) assert.doesNotMatch(startTrouble(lost, { held }), /nothing was sent/);
-  assert.match(startTrouble(lost, { held: true }), /link was used/);
+  assert.match(startTrouble(lost, { held: true }), /may be started already.*same round, not a second one/);
   const bad = Object.assign(new Error('Request failed: 502 . Expected JSON but received text/html.'), { status: 502 });
   assert.doesNotMatch(startTrouble(bad), /JSON|502|html/);
   assert.equal(startTrouble(Object.assign(new Error('Too many new rounds.'), { status: 429, fromServer: true })), 'Too many new rounds.');
