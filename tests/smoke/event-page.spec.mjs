@@ -577,10 +577,10 @@ async function keepTapping(page, button, yes, every = 800) {
 }
 
 test('E34 tapping the same spot again and again answers no question, with 0.6 or 0.8 seconds between the taps', async ({ page }) => {
-  test.fail(); test.setTimeout(150000); const seen = {}; const draft = await seed({ teams: TWO, shotgun: true }); const live = await seed({ teams: TWO, status: 'live' }); await score(live.teams[0], 1, 4); const single = await seed({ o: foursome, teams: TWO, single: true, status: 'live' }); const over = await seed({ teams: TWO, status: 'completed' });
+  test.setTimeout(150000); const seen = {}; const draft = await seed({ teams: TWO, shotgun: true }); const live = await seed({ teams: TWO, status: 'live' }); await score(live.teams[0], 1, 4); const single = await seed({ o: foursome, teams: TWO, single: true, status: 'live' }); const over = await seed({ teams: TWO, status: 'completed' });
   const was = { link: live.teams[0].access_token, single: (await read(single)).event.scorer_token };
-  for (const every of [800]) {
-    const t = async (what, button, yes) => { seen[`${what}, ${every}`] = await keepTapping(page, button, yes, every); console.log(`LOOK ${what} ${every} ${seen[`${what}, ${every}`]}`); };
+  for (const every of [600, 800]) {
+    const t = async (what, button, yes) => { seen[`${what}, ${every}`] = await keepTapping(page, button, yes, every); };
     await go(page, draft); await t('open', page.getByRole('button', { name: 'Open scoring' }), 'Open it now');
     await go(page, draft, '?tab=teams'); await t('holes', page.getByRole('button', { name: 'Give them open holes' }), 'Set them');
     await go(page, live); await t('finish', page.getByRole('button', { name: 'Finish the event' }), 'Finish anyway');
