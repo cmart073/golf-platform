@@ -39,6 +39,23 @@ Side-game points (presses, multipliers) are kept per event (`bet_config_json`, `
 - **Trip total in strokes** (`combineRounds`): whoever missed a day, or a hole of a finished day, has no place and stands below those who played them all (Rule 3.3). A day still on isn't missed yet. Points, holes won and skins just add up. Level players share the place, in strokes once every day is over, also when rain or dark left one of them a hole further.
 - **Nine holes and strokes given for 18**: nothing is halved. The start page and a trip's next day say how many strokes fall on these nine, and the group can change them.
 
+### Partner matches: 2 v 2 and 1 v 2 (FL-79)
+For match play and Nassau with exactly three or four single golfers. `functions/_partners.js` works it out, `roundResults()` calls it, `tests/partners.test.mjs` has the worked examples.
+- Every golfer stays an entry with their own scores. Who plays together is in the round's settings: `events.bet_config_json.partners = { sides: [[[id, id], [id, id]]], out: {} }`. No column, no migration.
+- **A hole:** the side's lower net score counts. One partner without a score: the other's counts. Nobody on a side has one: that side loses the hole. Nobody in the match has one: it counts for nobody.
+- **Strokes:** the lowest of the three or four gets none, the others the full difference.
+- **Won while the round is on** only when a side is further ahead than the holes that are still open. A hole is settled when all in the match have a score on it, or both sides have a ball and somebody has a score on a later hole.
+- **Stopped early** (rain, dark, going home): after Finish the side that's up on the holes played has won, "1 up after 13 holes". Level is halved. A hole only one side holed out on counts as lost; clear that score to leave the hole out. Stroke play's rule about missing scores doesn't touch a match.
+- **Going home:** the partner plays on alone. Both gone: the holes they miss are lost.
+- **Taken off the round:** name, strokes, scores and presses are copied to `partners.out` in the same step that deletes the entry. They count in the match and its points tally only. Nobody has a score yet: the sides are cleared.
+- **A press** belongs to the side. The same bet on the same hole by both partners is one press.
+- **Nothing is picked for them.** A group that asks for sides picks who plays together before the round can start, and the pairs stand beside the Start button. A name that changed asks again.
+- **Changing sides** counts the round again from hole 1. Refused with a press on, after somebody was taken off, and once the round is finished.
+- **Points tally:** each match, Nassau bet and press is one value for each golfer. The one alone in 1 v 2 plays both, so wins or loses two.
+- **Season:** the two sides are two entries: 1 for the win, 0, and half each when halved.
+- **Partners who switch** (2 v 2, match play without a Nassau): `sides` holds all three pairings, in the order they are played. Three matches of six holes each, three on a nine hole round, by the holes as they play them. Nothing carries over. Who won most of the three matches wins the day, a halved one is half, level golfers share the place. A match somebody began counts when rain stops the round, one nobody began counts for nobody. A press ends with its match. Changing it is refused once the first match is done. Season: four golfers placed by matches won. On a trip such a day makes the total go by strokes.
+- **Plans:** sides start at Foursome. Free has none: its pages don't show them and the server says no (Chris, Jan 1, 2027: "Paid only"). `SIDE_GAMES` in `functions/_plan_limits.js` is the one line that decides.
+
 ## Entering scores
 - Strokes per hole must be 1 to 20.
 - Tap a number and it's saved (FL-93). There is no box to type in and no Save button. The pad offers the likely numbers for the hole's par; "Other" has 1 to 20 and "Clear this score".

@@ -6,7 +6,8 @@ import { pressName } from '../lib/gameView.js';
 import { pressRange } from '../../functions/_game_scoring.js';
 
 // orderOf(team id): the holes as that side plays them, null = 1, 2, 3.
-export default function PressSheet({ game, hole, holes, teams, orderOf = () => null, onPress, onClose }) {
+// until: the last hole of the match, when partners switch (FAIR-79).
+export default function PressSheet({ game, hole, holes, teams, orderOf = () => null, until = null, onPress, onClose }) {
   const [who, setWho] = useState(null);
   const [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); try { await onPress(who); } finally { onClose(); } };
@@ -20,7 +21,7 @@ export default function PressSheet({ game, hole, holes, teams, orderOf = () => n
           </button>
         ))}
       </div>
-      <p className="sc-press-what">A new {pressName(game)} game starts on hole {hole}{game === 'skins' ? '' : ` and ends on ${pressRange(game, hole, holes, orderOf(who || teams[0]?.id))?.to ?? holes}`}. It can't be taken back.</p>
+      <p className="sc-press-what">A new {pressName(game)} game starts on hole {hole}{game === 'skins' ? '' : ` and ends on ${until ?? pressRange(game, hole, holes, orderOf(who || teams[0]?.id))?.to ?? holes}`}. It can't be taken back.</p>
       <div className="sc-sheet-actions">
         <button type="button" className="sc-btn" disabled={!who || busy} onClick={go}>{who ? `Press from hole ${hole}` : 'Pick who pressed'}</button>
         <button type="button" className="sc-btn out" onClick={onClose}>Not now</button>

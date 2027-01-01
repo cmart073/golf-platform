@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { devices, expect } from '@playwright/test';
 import { SMOKE_BASE } from './base.mjs';
-import { must } from './helpers.mjs';
+import { must, testIp } from './helpers.mjs';
 
 const target = new URL(SMOKE_BASE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +22,9 @@ export async function startRelay() {
   const rules = [];
   let realJs = ''; // the site's script, while a test gives it another name
   let mode = 'good'; // 'good' | 'bad' (every new request is cut off)
+  // A network of its own, like a real phone: the site allows 30 round changes in
+  // ten minutes from one, and all phones together get near that.
+  const ip = testIp();
   const log = []; // [ms, method, path, what the phone got]
   let site = null; // a folder with another build of the site: the pages come from there
 
@@ -66,7 +69,7 @@ export async function startRelay() {
       return;
     }
     if (site && act === 'pass' && fromFolder(req, res, site)) return;
-    const headers = { ...req.headers, host: target.host };
+    const headers = { ...req.headers, host: target.host, 'cf-connecting-ip': ip };
     // The whole page, not "304, you have it": else the browser shows its own
     // copy of the version from before.
     if (act === 'new-version' || act === 'blocked-counter') for (const h of ['accept-encoding', 'if-none-match', 'if-modified-since']) delete headers[h];

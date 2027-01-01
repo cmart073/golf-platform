@@ -11,12 +11,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { savedFreeRound, saveFreeRound } from '../lib/freeRound';
 import { clearHeldStart } from '../lib/heldStart';
-import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
+import { BLANK, MAX_STROKES, STANDARD_PARS, checkStart, named, sameAgain, shapeOf, startBody, sidesOf, sidesOffered, sidesWanted, startTrouble, usesMore, withCourse } from '../lib/startCheck.js';
 import { keepDraft, readDraft } from '../lib/startDraft.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
 import CourseBox from './CourseBox.jsx';
 import { Err, Pick } from './FormBits.jsx';
+import { ALONE_LINE, NAMES_CHANGED, sideChoices, SKINS_LINE, startWords, STROKES_LINE, switchLabel, switchNote, turnLines } from '../lib/sides.js';
+import { samePairing } from '../../functions/_partners.js';
+import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
 const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
 const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
@@ -60,6 +63,7 @@ function firstForm() {
 export default function FreeStart({ heldToken = null, planName = null, heldPlan = null, onReady, onFree }) {
   const cap = heldToken ? (GROUP_PLANS[heldPlan]?.players || 4) : GROUP_PLANS.group_free.players;
   const isTrip = !!heldToken && heldPlan === 'trip';
+  const planId = heldToken ? heldPlan : 'group_free';
   const plan = heldToken ? `Your ${planName || 'plan'}` : 'Free';
   const [form, setForm] = useState(firstForm);
   const [custom, setCustom] = useState(false); // "Other" strokes
@@ -100,13 +104,24 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     put({ strokes_count: n, strokes_to: n ? String(to) : '' }, 'strokes');
   };
 
+  // FAIR-79: two against two, or one against two. Strokes for one golfer picked
+  // before come along into that golfer's box.
+  const sidesOk = sidesOffered(form, { isTrip, planId }); // not on Free
+  const sides = sidesOf(form, { isTrip, planId }); // as picked, or null
+  const wanted = sidesWanted(form, { isTrip, planId }); // asked for, maybe not picked yet
+  const boxName = (b) => names.find((p) => String(p.box) === b).name;
+  const maySwitch = !sidesDenyBody(planId, [shape.game], true);
+  const turns = wanted && form.switching && maySwitch && shape.count === 4;
+  const splits = sidesOk ? sideChoices(names.map((p) => String(p.box)), boxName) : [];
+  const pickSides = (next) => put({ sides: next, ...(next && !form.sides && strokes && form.strokes_to !== '' ? { each: { ...form.each, [form.strokes_to]: String(strokes) } } : {}) }, 'strokes', 'sides');
+
   const show = (found) => {
     setErrors(found);
     const key = Object.keys(found)[0];
     if (inMore(key)) setMoreOpen(true);
     // After React has drawn the message (and opened the part it sits in).
     requestAnimationFrame(() => {
-      const at = box.current?.querySelector({ strokes: '#strokes-to', teams: '[name="teams"]:checked' }[key] || `#${key}`);
+      const at = box.current?.querySelector({ strokes: '#strokes-to', sides: '[name="sides"]', teams: '[name="teams"]:checked' }[key] || `#${key}`);
       at?.focus({ preventScroll: true });
       at?.scrollIntoView({ block: 'center' });
     });
@@ -116,14 +131,14 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     e.preventDefault();
     if (busy.current) return;
     setTrouble(null);
-    const found = checkStart(form, { cap, planName: plan, isTrip });
+    const found = checkStart(form, { cap, planName: plan, planId, isTrip });
     if (Object.keys(found).length) { show(found); return; }
     setErrors({});
     busy.current = true;
     setSending(true);
     const offline = navigator.onLine === false;
     try {
-      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken }));
+      const r = await api.startFreeRound(startBody(form, { isTrip, heldToken, planId }));
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       clearHeldStart();
       saveFreeRound(r);
@@ -160,7 +175,27 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
       {shape.teams ? <p className="s-fine">A scramble, one score per team. Teams go in the order you typed the names. You can rename them once you sign in as the organizer.</p>
         : shape.matchOk ? <Pick legend="Game" name="game" value={form.game} onChange={(v) => put({ game: v })} options={[['match_play', 'Match play'], ['stroke_play', 'Stroke play']]} />
         : <p className="s-fine">More than four players play stroke play.</p>}
-      {shape.matchOk && form.game === 'match_play' && shape.count > 2 && (
+      {sidesOk && <Pick legend="Who plays whom?" name="between" value={turns ? 'switch' : wanted ? 'sides' : 'each'} onChange={(v) => { pickSides(v === 'each' ? null : sides || []); put({ switching: v === 'switch' }); }}
+        options={[['each', 'Everyone for themselves'], ['sides', shape.count === 3 ? '1 v 2' : '2 v 2'], ...(shape.count === 4 && maySwitch ? [['switch', switchLabel(holes)]] : [])]} />}
+      {wanted && !sides && form.sides.length > 0 && <p className="s-fine" role="alert">{NAMES_CHANGED}</p>}
+      {wanted && (
+        <>
+          <Pick legend={shape.count === 3 ? 'Who plays alone?' : turns ? 'Who starts together?' : 'Who plays together?'} name="sides" value={sides ? splits.find((c) => samePairing(c.sides, sides)).key : ''} error={errors.sides}
+            onChange={(k) => pickSides(splits.find((c) => c.key === k).sides)} options={splits.map((c) => [c.key, c.label])} />
+          {turns && sides && <ul className="s-turns">{turnLines(sides, holes, boxName).map((l) => <li key={l}>{l}</li>)}</ul>}
+          <p className="s-fine">{shape.count === 3 ? ALONE_LINE : 'Everyone plays their own ball. The better score of each side counts.'}{form.skins ? ` ${SKINS_LINE}` : ''}{switchNote([shape.game], shape.count, maySwitch) && ` ${switchNote([shape.game], shape.count, maySwitch)}`}</p>
+          <fieldset className="s-pick s-each">
+            <legend>Strokes each golfer gets</legend>
+            <div>{names.map((p) => (
+              <div key={p.box} className="s-f"><label htmlFor={`each-${p.box}`}>{p.name}</label>
+                <input id={`each-${p.box}`} inputMode="numeric" maxLength={2} placeholder="0" autoComplete="off" value={form.each?.[p.box] || ''}
+                  onChange={(e) => { const n = e.target.value.replace(/\D/g, ''); put({ each: { ...form.each, [p.box]: Number(n) > MAX_STROKES ? String(MAX_STROKES) : n } }); }} /></div>
+            ))}</div>
+          </fieldset>
+          <p className="s-fine">{STROKES_LINE}</p>
+        </>
+      )}
+      {shape.matchOk && form.game === 'match_play' && shape.count > 2 && !wanted && (
         <p className="s-fine">With 3 or 4 players, match play counts who wins the most holes outright.</p>
       )}
       <label className="s-ck"><input type="checkbox" checked={form.skins} onChange={(e) => put({ skins: e.target.checked })} />
@@ -173,7 +208,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
           <Pick legend="Holes" name="holes" value={form.holes} onChange={(v) => put({ holes: v })}
             options={[['18', '18', form.picked?.holes === 9], ['9', '9']]} />
           {!form.picked && <Pars typed={form.pars} holes={holes} onChange={(p) => put({ pars: p })} />}
-          {!shape.teams && (
+          {!shape.teams && !wanted && (
             <div className="s-form">
               <Pick legend="Give someone strokes?" name="strokes" value={other ? 'other' : String(strokes)} onChange={pickStrokes}
                 options={[['0', 'None'], ...quick.map((n) => [String(n), n === 1 ? '1 stroke' : `${n} strokes`]), ['other', 'Other']]} />
@@ -211,6 +246,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
           {trouble.gone && <p><a href="/login">Get back to our round</a> or <button type="button" className="s-t" onClick={() => { setTrouble(null); put({ teams: '1' }); onFree?.(); }}>Start a free round instead</button></p>}
         </div>
       )}
+      {sides && <p className="s-sides" data-testid="dock-sides">{startWords(sides.map((s) => s.map(boxName)), turns)}</p>}
       <button className="s-b" type="submit" disabled={sending}>{sending ? 'Starting your round\u2026' : 'Start our round'}</button>
       <AgreeLine className="s-fine" />
     </form>
