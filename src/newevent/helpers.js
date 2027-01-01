@@ -126,7 +126,7 @@ export function freeSlug(name, taken) {
 const SAME = ['name', 'date', 'start_time', 'holes', 'course_id', 'team_size', 'start_type'];
 const differs = (e, body) => SAME.some((k) => e[k] !== undefined && String(e[k] ?? '') !== String(body[k] ?? ''));
 // sides (FAIR-79): who plays with whom, two lists of names, set once the golfers are in.
-export async function makeEvent({ api, orgId, body, roster, tried, sides = null, switching = false }) {
+export async function makeEvent({ api, orgId, body, roster, tried, sides = null }) {
   const lost = (e) => !e.fromServer;
   const unsure = () => Object.assign(new Error('no answer'), { unsure: true });
   const sent = JSON.stringify(body);
@@ -159,7 +159,7 @@ export async function makeEvent({ api, orgId, body, roster, tried, sides = null,
     try {
       const { teams } = await api.getEvent(tried.event.id);
       const ids = sides.map((s) => s.map((n) => teams.find((t) => t.team_name === n)?.id || ''));
-      await api.setEventSides(tried.event.id, ids, switching);
+      await api.setEventSides(tried.event.id, ids);
     } catch (e) { throw lost(e) ? unsure() : e; }
     return tried.event;
   };

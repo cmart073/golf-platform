@@ -53,7 +53,7 @@ export default function EmbedLeaderboard() {
                 <tr key={`${r.name}-${i}`}>
                   <td>{r.pos}</td>
                   <td><a href={full} target="_blank" rel="noopener">{r.name}</a></td>
-                  <td>{r.score}</td>
+                  <td className={r.words ? 'emb-words' : undefined}>{r.score}</td>
                   <td>{r.thru}</td>
                 </tr>
               ))}

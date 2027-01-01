@@ -3,8 +3,7 @@
 // same as in any round. Who plays with whom is two lists of team ids in
 // events.bet_config_json:
 //
-//   partners: { sides: [[['a','b'], ['c','d']]],  one pairing, or three when the
-//                                                 partners switch
+//   partners: { sides: [[['a','b'], ['c','d']]],  one pairing
 //               out: { id: { name, strokes, scores: { hole: n }, presses: [[bet, hole]] } } }
 //
 // out: golfers the organizer took off after play began. The match keeps their
@@ -19,11 +18,6 @@
 // the hole. One partner without a score: the other's counts. Neither: the side
 // loses the hole. Nobody at all: the hole counts for nobody. Strokes: the
 // lowest of the golfers in the match gets none, the others the difference.
-//
-// Partners who switch (Sixes, Round Robin, Hollywood): three matches, each over
-// a third of the round in the order they play it, so everybody plays with
-// everybody. Six holes each, three on a nine hole round. Who wins most of the
-// three matches wins the day, a halved one is half. Match play only.
 import { giveStrokes, holeList } from './_strokes.js';
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
@@ -51,18 +45,14 @@ export function pairings(ids) {
   return [];
 }
 
-// Partners who switch: the three matches, from the pair that starts together.
-export const turnsOf = (pair) => pairings(pair.flat());
-
 // ── Writing it ────────────────────────────────────────────────
 const parsed = (text) => { try { return obj(JSON.parse(text || '{}')) || {}; } catch { return {}; } };
 
 // bet_config_json with these sides, or with none (null). Everything else in it stays.
-// switching: two against two, and the partners switch.
-export function setSides(text, pairing, switching = false) {
+export function setSides(text, pairing) {
   const cfg = parsed(text);
   delete cfg.partners;
-  if (pairing) cfg.partners = { sides: switching && pairing.flat().length === 4 ? turnsOf(pairing) : [pairing] };
+  if (pairing) cfg.partners = { sides: [pairing] };
   return JSON.stringify(cfg);
 }
 
@@ -81,21 +71,18 @@ export function keepGolfer(text, team, scores, presses) {
 // The same sides for a new round made from this one. ids: { old: new }. Without
 // everybody there the new round has none.
 export function copySides(text, ids) {
-  const cfg = parsed(text), all = cleanSides(cfg.partners?.sides), pair = all?.[0];
+  const cfg = parsed(text), pair = cfg.partners?.sides?.length === 1 ? cleanPairing(cfg.partners.sides[0]) : null;
   const next = pair?.flat().every((id) => ids[id]) ? pair.map((s) => s.map((id) => ids[id])) : null;
-  return setSides(text, next, all?.length === 3);
+  return setSides(text, next);
 }
 
 // The sides a start form sends, two lists of names, as places in the list of
 // players: [[0, 1], [2, 3]]. same(a, b): is it the same name?
 // { sides: null } when everyone plays for themselves, or { error }.
-// switching: the partners switch, and these are the ones who start together.
-export function sidesFromNames(input, names, games, { same = (a, b) => a === b, sizes = [], switching = false } = {}) {
+export function sidesFromNames(input, names, games, { same = (a, b) => a === b, sizes = [] } = {}) {
   if (input == null || input === '') return { sides: null };
   if (games.includes('jeff_martin') || !(games.includes('match_play') || games.includes('nassau'))) return { error: 'Sides are for match play and Nassau. Pick one of them, or everyone for themselves.' };
   if (names.length !== 3 && names.length !== 4) return { error: 'Sides are for three or four golfers.' };
-  if (switching && names.length !== 4) return { error: 'Switching partners takes four golfers.' };
-  if (switching && (games.includes('nassau') || !games.includes('match_play'))) return { error: SWITCH_LINE };
   if (sizes.some((n) => n > 1)) return { error: 'Sides are made of single golfers, not teams.' };
   const again = { error: 'Pick who plays together again. The names changed.' };
   if (!Array.isArray(input) || !input.every((s) => Array.isArray(s) && s.length <= 2 && s.every((x) => typeof x === 'string'))) return again;
@@ -104,13 +91,7 @@ export function sidesFromNames(input, names, games, { same = (a, b) => a === b, 
   return pair && pair.flat().length === names.length ? { sides: pair.map((s) => s.map(Number)) } : again;
 }
 
-export const SWITCH_LINE = 'Switching partners is for match play. Take the Nassau off, or keep the same partners.';
-
-// Do the partners switch in this round?
-export const isSwitching = (event) => cleanSides(partnersConfig(event)?.sides)?.length === 3;
-
-// This round's sides as names, for the next round's start form. When partners
-// switch: the ones who start together. null without
+// This round's sides as names, for the next round's start form. null without
 // sides, or when somebody in them was taken off.
 export function sidesAsNames(event, teams) {
   const p = readPartners(event, teams);
@@ -120,34 +101,12 @@ export function sidesAsNames(event, teams) {
 }
 
 // Why the sides can't change now, in plain words, or null when they can.
-// presses: the round's presses. past: somebody has a score past the first match,
-// or that match is done (partners who switch).
-export function sidesStay(event, teams, presses, past = false) {
+// presses: the round's presses.
+export function sidesStay(event, teams, presses) {
   if (event.locked_at || event.status === 'completed') return 'The round is finished, so the sides stay as they are.';
   if (presses.some((p) => p.game_type === 'match_play' || p.game_type?.startsWith('nassau_'))) return 'There\u2019s a press on, so the sides stay as they are.';
   if (readPartners(event, teams)?.golfers.some((g) => g.gone)) return 'Somebody was taken off this round, so the sides stay as they are.';
-  if (past && isSwitching(event)) return FIRST_DONE(Number(event.holes) || 18);
   return null;
-}
-const FIRST_DONE = (holes) => `The first ${holes === 9 ? 'three holes are' : 'six holes are'} done, so the partners stay as they are.`;
-
-// The holes of the first match when partners switch, in the order they play.
-// scores: [{ team_id, hole_number }]. True once one of them has a score past it,
-// or everybody has one on all of it.
-export function firstDone(ids, scores, holeCount, order = null) {
-  const play = order || Array.from({ length: holeCount }, (_, i) => i + 1), first = new Set(play.slice(0, holeCount / 3));
-  const mine = scores.filter((s) => ids.includes(s.team_id));
-  return mine.some((s) => !first.has(Number(s.hole_number))) || (ids.length > 0 && mine.length >= ids.length * first.size);
-}
-
-// What is written, checked: one pairing, or the three of partners who switch.
-function cleanSides(sides) {
-  if (!Array.isArray(sides) || (sides.length !== 1 && sides.length !== 3)) return null;
-  const pair = cleanPairing(sides[0]);
-  if (!pair) return null;
-  if (sides.length === 1) return [pair];
-  const all = pair.flat().length === 4 ? turnsOf(pair) : null;
-  return all && JSON.stringify(all) === JSON.stringify(sides) ? all : null;
 }
 
 // ── Reading it ────────────────────────────────────────────────
@@ -156,9 +115,8 @@ function cleanSides(sides) {
 export function readPartners(event, teams, nameOf = (x) => x) {
   const p = partnersConfig(event);
   if (!p) return null;
-  const all = cleanSides(p.sides);
-  if (!all) return null;
-  const [pairing] = all;
+  const pairing = Array.isArray(p.sides) && p.sides.length === 1 ? cleanPairing(p.sides[0]) : null;
+  if (!pairing) return null;
   const here = new Map(teams.map((t) => [t.id, t]));
   const kept = obj(p.out) || {};
   const golfer = (id) => {
@@ -168,7 +126,7 @@ export function readPartners(event, teams, nameOf = (x) => x) {
     return o ? { id, team_name: nameOf(String(o.name || '?')), handicap_strokes: Number(o.strokes) || 0, scores: obj(o.scores) || {}, presses: Array.isArray(o.presses) ? o.presses : [], gone: true } : null;
   };
   const golfers = pairing.flat().map(golfer);
-  return golfers.every(Boolean) ? { sides: pairing, golfers, ...(all.length === 3 ? { turns: all } : {}) } : null;
+  return golfers.every(Boolean) ? { sides: pairing, golfers } : null;
 }
 
 // Same pairing, whatever order it was written in.
@@ -176,10 +134,6 @@ export const samePairing = (a, b) => {
   const key = (p) => (p ? p.map((s) => [...s].sort().join()).sort().join(' v ') : '');
   return key(a) === key(b);
 };
-// The same for what a page is about to send: who switches plays the same three
-// matches in the same order.
-export const sameSides = (a, aSwitch, b, bSwitch) => !!(a && aSwitch) === !!(b && bSwitch)
-  && (a && b && aSwitch && a.flat().length === 4 && b.flat().length === 4 ? turnsOf(a).every((p, i) => samePairing(p, turnsOf(b)[i])) : samePairing(a, b));
 
 // "Mike & Dave"
 export const sideName = (names) => names.join(' & ');
@@ -268,18 +222,12 @@ function runs(list) {
 // { kind: '2v2' | '1v2', sides: [{ ids, names, name }], gone: [{ id, team_name }],
 //   matches: [{ key, game, label, press, holes, from_hole, to_hole, pressed_by,
 //               ...sideMatch() }],
-//   When partners switch kind is 'switch', every match has its own sides, and:
-//   turns:   [{ sides, holes, strokes: { id: n } }], sides above is the first one
-//   day:     [{ team_id, team_name, won, lost, halved, points }], most first
-//   counted: how many of the three matches are over and were played
 //   strokes: { id: { hole: n } },  what each golfer gets in the match
 //   blanks:  holes one side has no score on, as roundResults().blanks }
 export function partnerResults({ event, teams, scores, presses = [], rank = null, holeCount, order = null, games, finished, pressRange, nameOf }) {
   const p = readPartners(event, teams, nameOf);
   if (!p || games.includes('jeff_martin') || (!games.includes('match_play') && !games.includes('nassau'))) return null;
-  const { golfers } = p;
-  const switching = !!p.turns;
-  if (switching && (!games.includes('match_play') || holeCount % 3)) return null;
+  const { sides, golfers } = p;
   const by = Object.fromEntries(golfers.map((g) => [g.id, g.gone ? { ...g.scores } : {}]));
   for (const s of scores) if (by[s.team_id]) by[s.team_id][s.hole_number] = s.strokes;
   const strokes = rank ? giveStrokes(golfers, rank, holeCount, { offLowest: true }) : Object.fromEntries(golfers.map((g) => [g.id, {}]));
@@ -287,25 +235,20 @@ export function partnerResults({ event, teams, scores, presses = [], rank = null
   const play = order || Array.from({ length: holeCount }, (_, i) => i + 1);
   const place = Object.fromEntries(play.map((h, i) => [h, i]));
   const last = Math.max(-1, ...golfers.flatMap((g) => Object.keys(by[g.id]).filter((h) => by[g.id][h] != null).map((h) => place[h] ?? -1)));
+  const began = sides.map((s) => s.some((id) => Object.values(by[id]).some((v) => v != null)));
   const net = (id, h) => (by[id][h] == null ? null : by[id][h] - (strokes[id]?.[h] || 0));
   const after = (h) => last > place[h];
   const called = Object.fromEntries(golfers.map((g) => [g.id, g.team_name]));
 
-  const named = (pair) => pair.map((ids) => ({ ids, names: ids.map((id) => called[id]), name: sideName(ids.map((id) => called[id])) }));
-  const beganOf = (pair) => pair.map((s) => s.some((id) => Object.values(by[id]).some((v) => v != null)));
-
-  // The parts of the round with their own sides: one, or three when they switch.
-  const turns = (p.turns || [p.sides]).map((sides, i, all) => ({ sides, began: beganOf(sides), holes: play.slice((i * holeCount) / all.length, ((i + 1) * holeCount) / all.length) }));
-  const match = (turn, key, game, label, holes, more = {}) => ({
-    key, game, label, press: false, holes, from_hole: holes[0], to_hole: holes[holes.length - 1], ...(switching ? { sides: named(turn.sides) } : {}), ...more,
-    ...sideMatch({ holes, sides: turn.sides, net, began: turn.began, after, gone, finished }),
+  const match = (key, game, label, holes, more = {}) => ({
+    key, game, label, press: false, holes, from_hole: holes[0], to_hole: holes[holes.length - 1], ...more,
+    ...sideMatch({ holes, sides, net, began, after, gone, finished }),
   });
   const matches = [];
-  if (switching) turns.forEach((t, i) => matches.push(match(t, `turn-${i + 1}`, 'match_play', '', t.holes)));
-  else if (games.includes('match_play')) matches.push(match(turns[0], 'match', 'match_play', '', play));
-  if (games.includes('nassau') && !switching) {
-    if (holeCount > 9) matches.push(match(turns[0], 'front', 'nassau', 'Front 9', play.filter((h) => h < 10)), match(turns[0], 'back', 'nassau', 'Back 9', play.filter((h) => h > 9)));
-    matches.push(match(turns[0], 'overall', 'nassau', holeCount > 9 ? 'Overall' : '', play));
+  if (games.includes('match_play')) matches.push(match('match', 'match_play', '', play));
+  if (games.includes('nassau')) {
+    if (holeCount > 9) matches.push(match('front', 'nassau', 'Front 9', play.filter((h) => h < 10)), match('back', 'nassau', 'Back 9', play.filter((h) => h > 9)));
+    matches.push(match('overall', 'nassau', holeCount > 9 ? 'Overall' : '', play));
   }
   // A press belongs to the side: both partners calling the same one on the same
   // hole is one press, also from two phones.
@@ -313,21 +256,18 @@ export function partnerResults({ event, teams, scores, presses = [], rank = null
   const all = [...presses, ...golfers.flatMap((g) => (g.presses || []).map(([game_type, hole_number]) => ({ team_id: g.id, game_type, hole_number })))];
   for (const b of all) {
     const game = b.game_type === 'match_play' ? 'match_play' : b.game_type?.startsWith('nassau_') ? 'nassau' : null;
-    const turn = turns.find((t) => t.holes.includes(Number(b.hole_number)));
-    const side = turn ? turn.sides.findIndex((s) => s.includes(b.team_id)) : -1;
+    const side = sides.findIndex((s) => s.includes(b.team_id));
     const key = pressKey(b.game_type, b.hole_number, side);
-    if (!game || !games.includes(game) || (switching && game === 'nassau') || side < 0 || seen.has(key)) continue;
+    if (!game || !games.includes(game) || side < 0 || seen.has(key)) continue;
     const range = pressRange(b.game_type, b.hole_number, holeCount, play);
     if (!range) continue;
     seen.add(key);
-    // It ends with the match it was called in.
-    matches.push(match(turn, `press-${key}`, game, '', range.holes.filter((h) => turn.holes.includes(h)), { press: true, game_type: b.game_type, pressed_by: side }));
+    matches.push(match(`press-${key}`, game, '', range.holes, { press: true, game_type: b.game_type, pressed_by: side }));
   }
 
   // A hole one side has no ball on, unless every match over it is decided.
   const blanks = [];
   for (const h of play) {
-    const { sides, began } = turns.find((t) => t.holes.includes(h));
     const ball = sides.map((s) => s.some((id) => by[id][h] != null));
     if (ball[0] === ball[1] || !began.every(Boolean) || !matches.some((m) => m.holes.includes(h) && !m.decided.includes(h))) continue;
     const side = sides[ball[0] ? 1 : 0];
@@ -335,36 +275,18 @@ export function partnerResults({ event, teams, scores, presses = [], rank = null
     side.forEach((id) => blanks.push({ hole_number: h, team_id: id, team_name: called[id], past }));
   }
   return {
-    kind: switching ? 'switch' : p.sides[0].length === 1 ? '1v2' : '2v2',
-    sides: named(p.sides),
-    ...(switching ? {
-      turns: turns.map((t) => ({ sides: named(t.sides), holes: t.holes, strokes: Object.fromEntries(golfers.map((g) => [g.id, t.holes.reduce((n, h) => n + (strokes[g.id]?.[h] || 0), 0)])) })),
-      ...dayOf(golfers, matches.filter((m) => !m.press)),
-    } : {}),
+    kind: sides[0].length === 1 ? '1v2' : '2v2',
+    sides: sides.map((ids) => ({ ids, names: ids.map((id) => called[id]), name: sideName(ids.map((id) => called[id])) })),
     gone: golfers.filter((g) => g.gone).map((g) => ({ id: g.id, team_name: g.team_name })),
     matches, strokes, blanks,
   };
-}
-
-// Who won most of the three matches: a halved one is half, one nobody played or
-// that is still on counts for nobody yet.
-function dayOf(golfers, matches) {
-  const over = matches.filter((m) => m.over && m.played);
-  const day = golfers.map((g) => {
-    const how = over.map((m) => (m.winner == null ? 'halved' : m.sides[m.winner].ids.includes(g.id) ? 'won' : 'lost'));
-    const n = (w) => how.filter((x) => x === w).length;
-    return { team_id: g.id, team_name: g.team_name, won: n('won'), lost: n('lost'), halved: n('halved'), points: n('won') + n('halved') / 2 };
-  }).sort((a, b) => b.points - a.points);
-  return { day, counted: over.length };
 }
 
 export const pressKey = (game, hole, side) => `${game}-${Number(hole)}-${side}`;
 
 // The rows each golfer gets in the game's own list: their side's holes won.
 // Every screen, the season and the trip total read these.
-// When partners switch: matches won.
 export function partnerRows(partners, teams, key) {
-  if (partners.day) return teams.map((t) => ({ team_id: t.id, team_name: t.team_name, points: partners.day.find((d) => d.team_id === t.id)?.points ?? 0 })).sort((a, b) => b.points - a.points);
   const m = partners.matches.find((x) => x.key === key);
   if (!m) return null;
   return teams.map((t) => {
@@ -376,9 +298,7 @@ export function partnerRows(partners, teams, key) {
 // Who is ahead and by how much, in one line: "Mike & Dave won 2 and 1", "Mike &
 // Dave 2 up, 5 to play", "All square, 5 to play", "Halved". '' before anybody
 // has a score.
-// A match has its own sides when partners switch.
 export function matchWords(m, sides) {
-  sides = m.sides || sides;
   if (!m.text) return '';
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
   if (m.over) return m.winner == null ? cap(m.text) : `${sides[m.winner].name} won ${m.text}`;
@@ -391,24 +311,4 @@ export function sideWords(m, side) {
   if (m.over) return m.winner == null ? m.text[0].toUpperCase() + m.text.slice(1) : m.winner === side ? `Won ${m.text}` : `Lost ${m.text.replace(' up', ' down')}`;
   if (!m.up) return 'All square';
   return `${Math.abs(m.up)} ${(m.up > 0) === (side === 0) ? 'up' : 'down'}`;
-}
-
-// ── Partners who switch ───────────────────────────────────────
-const andList = (list) => (list.length < 2 ? String(list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
-const half = (n) => `${n % 1 ? n : Math.trunc(n)}`;
-
-// One golfer's day: "2 won, 1 lost", "1 won, 1 halved".
-export function dayText(d) {
-  return ['won', 'halved', 'lost'].filter((k) => d?.[k]).map((k) => `${d[k]} ${k}`).join(', ') || '0 won';
-}
-
-// Who won the day, every name when it's shared: "Mike won 3 of 3 matches",
-// "Mike, Dave and Tom won 2 of 3 matches". '' before a match is over.
-export function dayWords(partners, short = (x) => x) {
-  const { day = [], counted } = partners || {};
-  if (!counted) return '';
-  const top = day.filter((d) => d.points === day[0].points), of = `${counted} ${counted === 1 ? 'match' : 'matches'}`;
-  if (top.length === day.length) return `All level, ${half(day[0].points)} of ${of} each`;
-  const names = andList(top.map((d) => short(d.team_name)));
-  return top.some((d) => d.halved) ? `${names} came first with ${half(top[0].points)} of ${of}` : `${names} won ${half(top[0].points)} of ${of}`;
 }
