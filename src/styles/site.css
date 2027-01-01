@@ -61,9 +61,6 @@
 .s-pick legend { margin-bottom: 6px; }
 .s-pick > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .s-pick .s-err { margin-top: 6px; }
-.s-each > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
-.s-each label { font-weight: 400; overflow-wrap: anywhere; }
-.s-sides { margin: 0 0 -8px; text-align: center; font-weight: 600; overflow-wrap: anywhere; } /* who plays together, right above the button that starts it */
 .s-chip { position: relative; display: inline-flex; align-items: center; min-height: 48px; padding: 8px 16px; border: 1.5px solid var(--s-edge); border-radius: 999px; background: #fff; font-weight: 600; cursor: pointer; }
 .s-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .s-chip.is-on { background: var(--s-green); border-color: var(--s-green); color: var(--s-cream); }
@@ -271,5 +268,3 @@
 .s-site .ss-upgrade-form input:not([type="radio"]), .s-site .ss-upgrade-form textarea { font-size: 17px; }
 .s-site .ss-upgrade-form .btn { justify-content: center; min-height: 48px; }
 .s-site .ss-close { min-width: 44px; min-height: 44px; }
-
-.s-turns { margin: 0; padding: 0; list-style: none; font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }

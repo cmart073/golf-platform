@@ -57,7 +57,6 @@ export default function TeamView({ event, team, holes, tab, solo, holesOn, enabl
     // from the first tap to the end.
     const look = async () => { const d = await load(); return d && (d.teams.find((t) => t.id === team.id) || 'gone'); };
     const inNow = (t) => Object.keys(t.scores || {}).length;
-    const inMatch = gameResults?.partners?.sides.some((s) => s.ids.includes(team.id)); // FAIR-79: that match goes on
     const leave = (said) => { ask(null); showToast(said); go(tab('teams')); };
     let now = look();
     for (;;) {
@@ -65,7 +64,7 @@ export default function TeamView({ event, team, holes, tab, solo, holesOn, enabl
       const ok = await ask({ title: `Delete ${team.team_name}?`, yes: `Delete ${team.team_name}`, doing: 'Deleting...', danger: true, body: <p>Looking up how many scores are in.</p> }, now.then((t) => {
         if (t === 'gone') { gone = true; return null; }
         n = inNow(t || team);
-        return { body: <p>{n && inMatch ? 'The holes they played and their strokes still count in the match between the sides. ' : ''}{n ? `Their hole scores go with them (${count(n, 'hole')} in), and so do game picks that name them. ` : ''}Their scoring link stops working. This can't be undone.</p> };
+        return { body: <p>{n ? `Their hole scores go with them (${count(n, 'hole')} in), and so do game picks that name them. ` : ''}Their scoring link stops working. This can't be undone.</p> };
       }));
       if (gone) { leave(`${team.team_name} was deleted already`); return; }
       if (!ok) return;

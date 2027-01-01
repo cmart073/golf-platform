@@ -214,11 +214,6 @@ export function scoreRound(bundle, season) {
   // below everyone who has one, no win and no points for the place.
   const out = (v) => game === 'stroke_play' && !!bundle.end?.missing?.[v.team_id]?.length;
   const placed = rankValues(values.filter(v => !out(v)), meta.high);
-  // A match between sides (FAIR-79) has two entries, each with its partners: one
-  // point for the winners, none for the losers, and it counts as a partner
-  // record. Somebody the organizer took off isn't in the season.
-  const sides = results.partners && (game === 'match_play' || game === 'nassau') ? results.partners : null;
-  if (sides && !sides.turns) return sidesRound(bundle, season, sides, scored, game, meta);
   const ranked = placePoints([...placed, ...values.filter(out).map(v => ({ ...v, pos: Math.max(2, placed.length + 1), no_place: true }))], season);
   const weight = toNum(event.season_weight, 1) > 0 ? toNum(event.season_weight, 1) : 1;
   const rule = normalizeSeason(season);
@@ -236,28 +231,18 @@ export function scoreRound(bundle, season) {
       players: entryPlayers(t, bundle.aliases),
     };
   });
-  // Partners who switched: four golfers, by how many of the three matches each won.
-  return roundInfo(event, game, sides ? { ...meta, unit: 'matches' } : meta, weight, entries);
-}
-
-const roundInfo = (event, game, meta, weight, entries) => ({
-  event_id: event.id, slug: event.slug, name: event.name, date: roundDate(event),
-  game, game_label: meta.label, unit: meta.unit, weight, field: entries.length, entries,
-});
-
-function sidesRound({ event, teams, aliases }, season, { sides, matches, gone }, scored, game, meta) {
-  const weight = toNum(event.season_weight, 1) > 0 ? toNum(event.season_weight, 1) : 1;
-  const show = normalizeSeason(season).show_up_points;
-  const { points } = matches.find((m) => m.key === (game === 'match_play' ? 'match' : 'overall'));
-  // A side nobody showed up for isn't in the field. One whose golfers were all
-  // taken off is: the others don't win because of that.
-  const list = sides.map((side, i) => ({ team_id: side.ids.join('+'), side, value: points[i] })).filter(({ side }) => side.ids.some((id) => scored.has(id) || gone.some((g) => g.id === id)));
-  const ranked = placePoints(rankValues(list, true), season);
-  return roundInfo(event, game, meta, weight, ranked.map((e) => ({
-    team_id: e.team_id, team_name: e.side.name, pos: e.pos, tied: ranked.filter((o) => o.pos === e.pos).length > 1, value: e.value,
-    points: round2((e.place_points + show) * weight),
-    players: teams.filter((t) => e.side.ids.includes(t.id)).flatMap((t) => entryPlayers(t, aliases)),
-  })));
+  return {
+    event_id: event.id,
+    slug: event.slug,
+    name: event.name,
+    date: roundDate(event),
+    game,
+    game_label: meta.label,
+    unit: meta.unit,
+    weight,
+    field: entries.length,
+    entries,
+  };
 }
 
 // All rounds → player standings, histories, head-to-head and partners.

@@ -2,7 +2,6 @@ import { newId, json, err, now } from '../../../../_shared.js';
 import { settleAllowed } from '../../../../_settle_policy.js';
 import { logAudit } from '../../../../_audit.js';
 import { cleanValues, cleanUnit } from '../../../../_settle.js';
-import { hasSides, pressedBySide, SIDE_PRESSED } from '../../../../_sides.js';
 import { pressProblem, safeJsonArray } from '../../../../_game_scoring.js';
 
 async function groupPlanOf(db, eventId) {
@@ -56,7 +55,6 @@ export async function onRequestPost(context) {
 
     const team = await db.prepare('SELECT id FROM teams WHERE id = ? AND event_id = ?').bind(team_id, eventId).first();
     if (!team) return err('Team not found in event', 404);
-    if (await pressedBySide(db, event, team_id, game_type, hole_number)) return err(SIDE_PRESSED, 409);
 
     const ts = now();
     await db.prepare(
@@ -90,7 +88,7 @@ export async function onRequestPost(context) {
     // FL-21: same checks as the scorer's tally values (games in this round,
     // 0 to 1000, at most 2 decimals; unit up to 3 letters or $ € £).
     const ev = await db.prepare('SELECT enabled_games_json FROM events WHERE id = ?').bind(eventId).first();
-    const v = cleanValues(body.values, safeJsonArray(ev?.enabled_games_json, []), await hasSides(db, event));
+    const v = cleanValues(body.values, safeJsonArray(ev?.enabled_games_json, []));
     if (!v.ok) return err(v.error);
     const u = cleanUnit(body.unit);
     if (!u.ok) return err(u.error);

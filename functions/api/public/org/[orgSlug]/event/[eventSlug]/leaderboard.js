@@ -8,7 +8,6 @@ import { buildHighlights } from '../../../../../../_highlights.js';
 import { boardHoleStats } from '../../../../../../_hole_stats.js';
 import { eventPlan } from '../../../../../../_plan_limits.js';
 import { holeSponsorMap } from '../../../../../../_sponsors.js';
-import { dayText, sideWords } from '../../../../../../_partners.js';
 import { applyName, nameMode } from '../../../../../../_names.js';
 import { freeStatus, expiredReply, goneOrNotFound, maybeSweep } from '../../../../../../_free_retention.js';
 import { cachedGet } from '../../../../../../_edge_cache.js';
@@ -45,7 +44,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
   ).bind(...teamIds).all();
 
   // One way to work the round out, for every screen (functions/_round_results.js).
-  const round = roundResults({ ...await loadRound(db, event, { teams, scores: allScores, eventHoles }), nameOf: (x) => applyName(names, x) });
+  const round = roundResults(await loadRound(db, event, { teams, scores: allScores, eventHoles }));
   const game_results = round.results;
 
   // Net scoring: on when the organizer turned handicaps on and at least one
@@ -171,19 +170,6 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
     }
     leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.main_points - a.main_points);
   }
-  // A match between sides (FAIR-79): partners share a place, the words say how
-  // their side stands, and when it's level partners still stand together.
-  const between = game_results.partners?.matches.find((m) => m.key === (main === 'match_play' ? 'match' : main === 'nassau' ? 'overall' : ''));
-  if (between) {
-    const sideOf = (row) => game_results.partners.sides.findIndex((s) => s.ids.includes(row.id));
-    leaderboard.forEach(row => { const side = sideOf(row); if (side >= 0) { row.side = side; row.side_text = sideWords(between, side); } });
-    const won = main === 'match_play' ? 'mp_points' : 'main_points';
-    // Somebody who never came has no place, so not between two who share one.
-    leaderboard.sort((a, b) => b[won] - a[won] || (b.holes_completed > 0) - (a.holes_completed > 0) || (a.side ?? 2) - (b.side ?? 2));
-  }
-  // Partners who switch: each golfer by how many of the three matches they won.
-  const day = main === 'match_play' ? game_results.partners?.day : null;
-  if (day) leaderboard.forEach(row => { const d = day.find((x) => x.team_id === row.id); if (d) row.side_text = dayText(d); });
   const rankBy = main === 'strokes' ? (useNet ? 'net' : 'gross') : main;
 
   const highlights = withHighlights ? await loadHighlights(db, event, teams, allScores, parMap) : [];
@@ -335,7 +321,7 @@ async function multiDay(db, event, board, names = 'full') {
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
     const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false, names });
-    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, switching: !!b.game_results.partners?.turns, useNet: b.useNet, done: r.status === 'completed', missing: b.missing });
+    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, useNet: b.useNet, done: r.status === 'completed', missing: b.missing });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';
   return {

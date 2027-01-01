@@ -6,7 +6,6 @@
 .gh-top { padding-left: 16px; }
 .gh .ev-dock { position: fixed; bottom: 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(246, 241, 231, .96); }
 .gh .ev-dock .sc-btn { max-width: 528px; margin: 0 auto; }
-.evp.gh:has(.ev-dock-sides) { padding-bottom: 190px; }
 .gh .ev-err { margin-top: 10px; }
 .gh > .toast { bottom: 96px; }
 .gh-now { margin: 10px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }

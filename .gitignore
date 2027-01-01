@@ -1,5 +1,4 @@
-# No slash: a link to another folder of packages stays out too.
-node_modules
+node_modules/
 dist/
 .wrangler/
 .dev.vars

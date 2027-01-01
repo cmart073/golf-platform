@@ -4,8 +4,7 @@ import StartFreeLine from '../components/StartFreeLine.jsx';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
 import { byPoints, rankScoreOf, missedNote, noPlaceNote } from '../lib/recap';
-import SideResult from '../components/SideResult.jsx';
-import { gameSections, boardHead, boardPoints, boardRule, boardText, inWords, sideLines } from '../lib/gameView.js';
+import { gameSections, boardHead, boardPoints, boardRule, boardText } from '../lib/gameView.js';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
@@ -163,7 +162,7 @@ export default function Leaderboard() {
   const anyScores = allTeams.some(t => t.holes_completed > 0);
   // Every game with its parts and presses. What the table above already ranks
   // by points isn't listed twice.
-  const sections = gameSections(game_results, { anyScores }).filter(({ game }) => !(game === 'stableford' && rankBy === 'stableford') && !(game === rankBy && sideLines(game_results, game).length));
+  const sections = gameSections(game_results, { anyScores }).filter(({ game }) => !(game === 'stableford' && rankBy === 'stableford'));
   const allFinished = allTeams.length > 0 && allTeams.every(t => t.holes_completed >= event.holes);
   const points = byPoints(rankBy);
   // A match, or a round of only side games: no stroke total decides it.
@@ -259,8 +258,7 @@ export default function Leaderboard() {
             {rankBy === 'stableford' && (
               <div className="lb-mode-tag">⭐ Ranked by Stableford points{event.use_handicaps ? ' (net)' : ''}</div>
             )}
-            <SideResult results={game_results} game={rankBy} />
-            {ownBoard && <div className="lb-mode-tag">{boardRule(rankBy, game_results)}</div>}
+            {ownBoard && <div className="lb-mode-tag">{boardRule(rankBy)}</div>}
             {isNet && (
               <div className="lb-mode-tag">Ranked by net score. Gross is in grey.</div>
             )}
@@ -269,7 +267,7 @@ export default function Leaderboard() {
                 <tr>
                   <th style={{ width: 50 }}>Pos</th>
                   <th>Team</th>
-                  {points && <th style={{ width: 70, textAlign: 'center' }}>{rankBy === 'match_play' ? (game_results?.partners ? 'Match' : 'Won') : rankBy === 'nassau' || /skins$/.test(rankBy) ? boardHead(rankBy) : 'Pts'}</th>}
+                  {points && <th style={{ width: 70, textAlign: 'center' }}>{rankBy === 'match_play' ? 'Won' : rankBy === 'nassau' || /skins$/.test(rankBy) ? boardHead(rankBy) : 'Pts'}</th>}
                   <th style={{ width: 80, textAlign: 'center' }}>{isNet ? 'Net' : 'To Par'}</th>
                   <th style={{ width: 70, textAlign: 'center' }}>Thru</th>
                   {showProj && <th style={{ width: 70, textAlign: 'center' }}>Proj</th>}
@@ -298,7 +296,7 @@ export default function Leaderboard() {
                         <td className="lb-jm-pts"><span className="lb-jm-pts-val">{team.sf_points ?? 0}</span></td>
                       )}
                       {ownBoard && (
-                        <td className="lb-jm-pts"><span className={`lb-jm-pts-val${inWords(team) ? ' words' : ''}`}>{!team.holes_completed ? '–' : inWords(team) ? boardText(rankBy, team) : boardPoints(rankBy, team)}</span></td>
+                        <td className="lb-jm-pts"><span className={`lb-jm-pts-val${team.main_up != null ? ' words' : ''}`}>{!team.holes_completed ? '–' : team.main_up != null ? boardText(rankBy, team) : boardPoints(rankBy, team)}</span></td>
                       )}
                       {rankBy === 'jeff_martin' && (
                         <td className="lb-jm-pts">
@@ -356,7 +354,7 @@ export default function Leaderboard() {
           )}
 
           {/* Side game results — controlled by leaderboard_show_side_games event setting */}
-          {hasGameResults && showSideGames && sections.length > 0 && (
+          {hasGameResults && showSideGames && (
             <div style={{ marginTop: '1.5rem' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', color: 'var(--green-900)', marginBottom: '0.75rem', fontSize: '1.4rem' }}>
                 🎮 Side Games
@@ -389,7 +387,7 @@ export default function Leaderboard() {
             </div>
           )}
 
-          <EventRules enabledGames={event.enabled_games} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} sides={game_results?.partners?.turns ? 'switch' : !!game_results?.partners} title="How to play" />
+          <EventRules enabledGames={event.enabled_games} presetId={event.format_preset} skinsCarryover={event.skins_carryover !== false} title="How to play" />
         </>
       )}
 

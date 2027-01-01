@@ -5,8 +5,7 @@ import { sendView } from '../lib/viewBeacon';
 import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
 import { byPoints, rankScoreOf } from '../lib/recap';
-import SideResult from '../components/SideResult.jsx';
-import { boardHead, boardText, inWords } from '../lib/gameView.js';
+import { boardHead, boardText } from '../lib/gameView.js';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
@@ -135,13 +134,12 @@ export default function TVMode() {
         </div>
       ) : (
         <div className="tv-board">
-          <SideResult results={data.game_results} game={rankBy} className="tv-side" />
           <table className="tv-table">
             <thead>
               <tr>
                 <th style={{ width: 80 }}>POS</th>
                 <th>TEAM</th>
-                <th style={{ width: rankBy === 'nassau' || data.game_results?.partners ? 220 : 140, textAlign: 'center', whiteSpace: 'nowrap' }}>{rankBy === 'match_play' && !data.game_results?.partners ? 'HOLES WON' : points ? boardHead(rankBy).toUpperCase() : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
+                <th style={{ width: rankBy === 'nassau' ? 220 : 140, textAlign: 'center', whiteSpace: 'nowrap' }}>{rankBy === 'match_play' ? 'HOLES WON' : points ? boardHead(rankBy).toUpperCase() : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
                 <th style={{ width: 100, textAlign: 'center' }}>THRU</th>
               </tr>
             </thead>
@@ -160,7 +158,7 @@ export default function TVMode() {
                     </td>
                     <td className="tv-team">{team.team_name}</td>
                     <td style={{ whiteSpace: 'nowrap' }} className={`tv-topar ${!started || points ? 'even' : val < 0 ? 'under' : val > 0 ? 'over' : 'even'}`}>
-                      {!started ? '–' : inWords(team) ? boardText(rankBy, team) : points ? val : formatToPar(val)}
+                      {!started ? '–' : team.main_up != null ? boardText(rankBy, team) : points ? val : formatToPar(val)}
                     </td>
                     <td className="tv-thru">
                       {team.holes_completed === event.holes ? 'F' : started ? team.holes_completed : '–'}
