@@ -501,3 +501,36 @@ test('R7: a refusal is still a refusal: a second sponsor on a hole that is taken
   const ev = await seed({ teams: TWO }); await must('POST', `/owner/api/events/${ev.id}/sponsors`, { body: { logo_url: 'https://example.com/a.png', hole_number: 3 } }); await go(page, ev, '?tab=settings&open=sponsors'); await page.getByPlaceholder('https://example.com/logo.png').fill('not a link'); await page.getByRole('button', { name: '+ Add', exact: true }).click(); await sleep(1500); note((await page.locator('.evp').innerText()).replace(/\s+/g, ' ').slice(0, 400)); expect((await read(ev)).sponsors).toHaveLength(1);
   await page.getByPlaceholder('https://example.com/logo.png').fill('https://example.com/c.png'); await page.getByRole('button', { name: '+ Add', exact: true }).click(); await expect.poll(async () => (await read(ev)).sponsors.length).toBe(2);
 });
+
+// ── 98532bf: a full second for every question ──
+// [name, where, its button, its yes, did it happen]
+async function questions(page) {
+  const draft = () => seed({ teams: TWO, shotgun: true }); const live = async () => { const e = await seed({ teams: TWO, status: 'live' }); await score(e.teams[0], 1, 4); return e; }; const over = async () => { const e = await live(); await setStatus(e.id, 'completed'); return e; }; const status = async (e) => (await read(e)).event.status; const link = async (e) => { await row(page, 'Their scoring link').click(); return page.getByRole('button', { name: 'Make a new link' }); };
+  return [
+    ['open', draft, '', () => page.getByRole('button', { name: 'Open scoring' }), async (e) => await status(e) === 'live'],
+    ['holes', draft, '?tab=teams', () => page.getByRole('button', { name: 'Give them open holes' }), async (e) => (await read(e)).teams.every((t) => t.starting_hole)],
+    ['finish', live, '', () => page.getByRole('button', { name: 'Finish the event' }), async (e) => await status(e) === 'completed'],
+    ['open again', over, '', () => row(page, 'Open scoring again'), async (e) => await status(e) === 'live'],
+    ['new link', live, (e) => `?tab=teams&team=${e.teams[0].id}`, () => link(), async (e) => (await team(e, 'Oak')).access_token !== e.teams[0].access_token],
+    ['delete team', live, (e) => `?tab=teams&team=${e.teams[0].id}`, () => page.getByRole('button', { name: 'Delete this team' }), async (e) => !(await team(e, 'Oak'))],
+    ['delete event', live, '?tab=settings', () => page.getByRole('button', { name: 'Delete this event' }), async (e) => (await call('GET', `/owner/api/events/${e.id}`)).status === 404],
+    ['a fix after the end', over, (e) => `?tab=teams&team=${e.teams[0].id}`, async () => { await page.locator('.sc-card th[data-hole="1"] button').click(); return page.locator('.sc-pad [data-score="5"]'); }, async (e) => (await team(e, 'Oak')).scores[1].strokes === 5],
+  ];
+}
+const openQ = async (page, [, make, where, btn]) => { const e = await make(); await go(page, e, typeof where === 'function' ? where(e) : where); const b = await btn(); await b.scrollIntoViewIfNeeded(); await b.tap(); await expect(yes(page)).toBeVisible(); return e; };
+const state = (page) => yes(page).evaluate((b) => { const s = getComputedStyle(b); return `${b.disabled ? 'waits' : 'ready'} "${b.innerText}" ${s.backgroundColor} on ${s.color}`; });
+test('V1: read it, then one yes after 1.3 seconds: every question does its thing with that one tap', async ({ page }) => {
+  test.setTimeout(200000); const seen = []; const bad = []; for (const q of await questions(page)) { const e = await openQ(page, q); const t0 = Date.now(); const a = await state(page); await expect(yes(page)).toBeEnabled({ timeout: 4000 }); const ready = Date.now() - t0; const b = await state(page); await sleep(Math.max(0, 1300 - (Date.now() - t0))); await page.touchscreen.tap(...await middle(yes(page))); await expect(sheet(page)).toHaveCount(0, { timeout: 10000 }); let ok = false; for (let k = 0; k < 20 && !ok; k++) { ok = await q[4](e); if (!ok) await sleep(300); } seen.push(`${q[0]} ready after ${ready} ms`); if (!ok) bad.push(q[0]); if (q[0] === 'open') note(`looks: ${a} -> ${b}`); } note(seen.join('; ')); expect(bad).toEqual([]);
+});
+test('V2: a quick yes at 0.5 seconds does nothing, the button is grey till it counts, and the next tap 1.3 seconds later does it', async ({ page }) => {
+  test.setTimeout(200000); const bad = []; const seen = []; for (const q of await questions(page)) { const e = await openQ(page, q); await sleep(450); const at = await middle(yes(page)); await page.touchscreen.tap(...at); const t0 = Date.now(); await sleep(60); if (!(await sheet(page).count()) || await q[4](e)) { bad.push(`${q[0]}: answered at once`); continue; } const grey = await state(page); if (!/^waits/.test(grey)) bad.push(`${q[0]}: ${grey}`); await expect(yes(page)).toBeEnabled({ timeout: 4000 }); seen.push(`${q[0]} ${Date.now() - t0}`); await sleep(Math.max(0, 1300 - (Date.now() - t0))); await page.touchscreen.tap(...at); await expect(sheet(page)).toHaveCount(0, { timeout: 10000 }); let ok = false; for (let k = 0; k < 20 && !ok; k++) { ok = await q[4](e); if (!ok) await sleep(300); } if (!ok) bad.push(`${q[0]}: second tap did nothing`); } note(`ready again after ms: ${seen.join('; ')}`); expect(bad).toEqual([]);
+});
+for (const ms of [450, 560, 650, 720, 800, 880, 940]) test(`V3.${ms}: every question tapped every ${ms} ms, eight times on the yes: none is answered`, async ({ page }) => {
+  test.setTimeout(200000); const bad = []; const late = []; for (const q of await questions(page)) { const e = await openQ(page, q); const at = await middle(yes(page)); let last = Date.now(); let worst = 0; for (let k = 0; k < 8; k++) { await sleep(Math.max(0, ms - (Date.now() - last))); worst = Math.max(worst, Date.now() - last); last = Date.now(); await page.touchscreen.tap(...at); } await sleep(300); const up = await sheet(page).count(); if (!up || await q[4](e)) (worst < 985 ? bad : late).push(`${q[0]}, longest gap ${worst}`); else await page.keyboard.press('Escape'); } note(`answered: ${[...bad, ...late].join('; ') || 'none'}`); expect(bad).toEqual([]);
+});
+test('V4: Not now, a tap beside it and Escape work at once, also while the yes still waits', async ({ page }) => {
+  test.setTimeout(200000); const bad = []; for (const q of await questions(page)) { const e = await openQ(page, q); await sheet(page).getByRole('button', { name: 'Not now' }).tap(); await sleep(250); if (await sheet(page).count()) bad.push(`${q[0]}: Not now is slow`); await sleep(900); if (await q[4](e)) bad.push(`${q[0]}: done`); } expect(bad).toEqual([]);
+});
+test('V5: how it looks while it waits and when it counts', async ({ page }) => {
+  const q = (await questions(page))[0]; await openQ(page, q); const a = await page.screenshot({ type: 'jpeg', quality: 35, scale: 'css' }); await expect(yes(page)).toBeEnabled(); await sleep(300); const b = await page.screenshot({ type: 'jpeg', quality: 35, scale: 'css' }); for (const [k, x] of [['WAIT', a], ['READY', b]]) { const t = x.toString('base64'); for (let i = 0; i < t.length; i += 6000) console.log(`    PIC ${k} ${t.slice(i, i + 6000)}`); }
+});

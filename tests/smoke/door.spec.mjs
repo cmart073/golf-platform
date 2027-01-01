@@ -264,3 +264,22 @@ test("H21 last week's round never finished says so with its day, and an old one 
   await page.goto(`/group/${g.last.scorer_token}`); const box = page.getByRole('region', { name: 'Not finished' }); await expect(box).toBeVisible(); await expect(box).toContainText(String(Number(old.slice(8)))); await expect(box.getByRole('button')).toHaveCount(0); await expect(page.getByRole('link', { name: 'Keep scoring' })).toBeVisible();
   await setStatus(g.last.id, 'draft'); await page.reload(); await expect(page.getByRole('region', { name: 'Up next' })).toBeVisible(); await row(page, 'Start another round').click(); await page.getByRole('button', { name: 'Start our round' }).click(); expect(await newRound(page)).toBeTruthy(); expect(tokenOf(page)).not.toBe(g.last.scorer_token);
 });
+
+test('H25 nine holes last time, eighteen this time, on a course with eighteen', async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR }], { holes: 18 }); const start = async (holes) => { await row(page, 'Course, holes and strokes').click(); await page.getByRole('button', { name: new RegExp(`^${holes} holes`) }).click(); await page.getByRole('button', { name: 'Start our round' }).click(); return newRound(page); };
+  await page.goto(`/group/${g.last.scorer_token}/start`); const nine = await start(9); expect(nine.holes).toHaveLength(9);
+  await must('POST', `/api/score/match/${tokenOf(page)}/hole`, { body: { hole_number: 1, scores: nine.teams.map((t) => ({ team_id: t.id, strokes: 4 })) } }); await setStatus(nine.event.id, 'completed'); const was = tokenOf(page);
+  await page.goto(`/group/${was}/start`); await expect(row(page, 'Course, holes and strokes')).toContainText('9 holes'); const all = await start(18); expect(tokenOf(page)).not.toBe(was);
+  expect(all.holes.map((h) => h.par)).toEqual(HOLES.map((h) => h.par));
+});
+
+test('H26 tapping the same spot again and again answers neither a new code nor taking a round off', async ({ page }) => {
+  const g = await group('crew', [{ players: FOUR }]); const ask = page.getByRole('dialog'); const seen = [];
+  for (const every of [600, 800]) for (const [button, yes] of [[page.getByRole('button', { name: 'Started by mistake? Take it off' }), 'Take it off'], [row(page, 'Group code'), 'Make a code']]) {
+    await page.goto(`/group/${g.last.scorer_token}`); await button.click(); const b = await ask.getByRole('button', { name: yes, exact: true }).boundingBox();
+    for (let i = 0; i < 5; i++) { const from = Date.now(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(Math.max(0, every - (Date.now() - from))); }
+    if (!(await ask.count())) seen.push(`${yes}, every ${every} ms`);
+  }
+  expect(seen, 'answered by a tap').toEqual([]); expect((await context(g.last.scorer_token)).event.status).toBe('live');
+  expect((await must('POST', '/api/public/group-login', { body: { code: g.code }, headers: { 'CF-Connecting-IP': testIp() } })).scorer_url, 'the old code still works').toBe(`/match/${g.last.scorer_token}`);
+});

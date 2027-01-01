@@ -62,7 +62,7 @@ Check: the Cloudflare build and the browser test on `main` are green, then sign 
 
 - When an answer gets lost on bad signal, the page looks at the event again before it says whether a change went in (`sure` in `useEvent.js`). Loads are counted, so an older one that comes late never lands on a newer one.
 - What makes something new (a team, a list, a sponsor, a day, a rematch) makes it once. After a lost answer the page looks whether it went in, says so when it can't tell, and the same press again looks first, because the first one can get there a moment later (`src/lib/makeOnce.js`).
-- Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 0.7 seconds (1 second for a delete) with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
+- Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 1 second with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
 - "Who changed what" shows a deleted team with its players and how many hole scores it had.
 
 ### One front door and the group's page (FL-101): release and undo
