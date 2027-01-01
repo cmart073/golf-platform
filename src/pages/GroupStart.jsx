@@ -14,7 +14,7 @@ import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
 import { GAMES, FEW, canSplit, fours, sideNote, splitTitle, toggleGame } from '../group/helpers.js';
 import SidesPick from '../components/SidesPick.jsx';
-import { canHaveSides, keepSides, NAMES_CHANGED, NASSAU_LINE, STROKES_LINE } from '../lib/sides.js';
+import { canHaveSides, canSwitch, keepSides, NAMES_CHANGED, NASSAU_LINE, STROKES_LINE } from '../lib/sides.js';
 import { GroupTrouble } from './GroupHome.jsx';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
@@ -60,6 +60,7 @@ function Form({ first, group, plan, start, back, send }) {
   const [holes, setHoles] = useState(start.holes);
   const [split, setSplit] = useState(true);
   const [sides, setSides] = useState(start.sides || null); // FAIR-79: who plays with whom, by name
+  const [switching, setSwitching] = useState(!!start.switching); // and the partners switch
   const [busy, setBusy] = useState(false); const [wrong, setWrong] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => guardDoubleTaps(), []); // the next page comes up under the thumb
@@ -112,7 +113,7 @@ function Form({ first, group, plan, start, back, send }) {
     try {
       const r = await send({
         players: order.map((x) => { const p = w.all.find((q) => q.name === x); return { name: x, strokes: Number(strokes[x] ?? p.strokes) || 0 }; }),
-        games, skins_carryover: ties, holes: n, split: maySplit && split, ...(pair ? { sides: pair } : {}),
+        games, skins_carryover: ties, holes: n, split: maySplit && split, ...(pair ? { sides: pair, ...(switching && start.may_switch && canSwitch(games, order.length) ? { switching: true } : {}) } : {}),
         ...(isNew ? (fresh.trim() ? { course: { name: fresh.trim(), pars: pars.slice(0, holes) } } : {}) : { course_id: course }),
       });
       if (group.slug) keepRound(group.slug, r, order);
@@ -156,7 +157,7 @@ function Form({ first, group, plan, start, back, send }) {
         </div>
         {games.length === 0 && <p className="ev-err">Pick a game.</p>}
         {sideNote(games) && <p className="ev-soft">{sideNote(games)}</p>}
-        {sidesOk && (noNassau ? <p className="ev-soft">{NASSAU_LINE}</p> : <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={between} onPick={setSides} games={games} />)}
+        {sidesOk && (noNassau ? <p className="ev-soft">{NASSAU_LINE}</p> : <SidesPick golfers={names.map((x) => ({ id: x, name: x }))} sides={between} switching={switching} holes={n} maySwitch={!!start.may_switch} onPick={(s, t) => { setSides(s); setSwitching(!!t); }} games={games} />)}
         {sidesOk && sides && !between && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
         {between && !open && <button type="button" className="gh-text" onClick={() => setOpen(true)}>{given.length ? `Strokes: ${strokesWords(given.map((p) => ({ name: p.name, strokes: strokes[p.name] ?? p.strokes })))}. Change them` : 'Nobody gets strokes. Add them'}</button>}
 

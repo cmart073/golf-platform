@@ -3,7 +3,7 @@
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
 import { CONTACT_EMAIL } from './contact.js';
-import { canHaveSides, keepSides } from './sides.js';
+import { canHaveSides, canSwitch, keepSides } from './sides.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 export const MAX_STROKES = 36;
@@ -16,7 +16,8 @@ export const BLANK = {
   picked: null, pars: null,
   // FAIR-79. sides: who plays with whom, as two lists of name boxes (so a typo
   // put right changes nothing). each: { box: strokes }, used with sides.
-  sides: null, each: {},
+  // switching: the partners switch, and sides start together.
+  sides: null, switching: false, each: {},
 };
 
 // What picking a saved course (or null: not that one) changes. Nine holes
@@ -102,6 +103,7 @@ export function startBody(form, { isTrip = false, heldToken = null } = {}) {
     ...(teams ? { team_size: teamSize } : {}),
     course: form.course, group: form.group, website: form.website,
     ...(form.picked ? { course_id: form.picked.id } : form.pars ? { pars: form.pars.slice(0, holes) } : {}),
+    ...(sides && form.switching && canSwitch([game], named(form.players).length) ? { switching: true } : {}),
     ...(sides ? { sides: sides.map((s) => s.map(nameIn)), strokes: form.players.map((_, i) => Number(form.each?.[i]) || 0) } : {}),
     // Blank boxes are skipped on the server, so send the place among the names.
     ...(strokes ? { strokes_count: strokes, strokes_to: named(form.players).findIndex((p) => String(p.box) === form.strokes_to) + 1 } : {}),
