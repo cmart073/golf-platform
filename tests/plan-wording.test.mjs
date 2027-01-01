@@ -1,7 +1,5 @@
 // FL-63: outing refusal worded per plan, and match play shown as holes won.
 import assert from 'node:assert/strict';
-import { gameSections } from '../src/lib/gameView.js';
-import { embedScore } from '../src/lib/embed.js';
 import { readFileSync } from 'node:fs';
 import { outingNote, planInfo, denyFormat } from '../functions/_plan_limits.js';
 import { GROUP_PLANS } from '../functions/_season.js';
@@ -42,14 +40,15 @@ t('matchPlayText shows holes won with halves', () => {
 });
 
 t('no screen labels match play as pts', () => {
-  const rows = [{ team_id: 'a', team_name: 'A', points: 9.5 }, { team_id: 'b', team_name: 'B', points: 8.5 }];
-  const [match] = gameSections({ match_play: rows });
-  assert.deepEqual(match.parts[0].rows.map((r) => `${r.place} ${r.team_name} ${r.text}`), ['1 A 9.5 holes won', '2 B 8.5 holes won']);
-  // Every screen with a list of games takes its words from there.
-  for (const f of ['src/components/event/GameStandings.jsx', 'src/pages/Leaderboard.jsx', 'src/pages/PrintResults.jsx', 'src/scorecard/Standings.jsx']) {
-    assert.ok(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').includes('gameSections('), f);
+  const files = ['src/components/event/format.jsx', 'src/pages/Leaderboard.jsx', 'src/pages/ResultsRecap.jsx', 'src/pages/MatchScorer.jsx'];
+  for (const f of files) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.ok(!/match_play'\)\s*return `\$\{row\.points\} pts`/.test(src), f);
+    assert.ok(!/game === 'match_play' \|\|/.test(src), `${f} groups match play with points games`);
+    assert.ok(src.includes('matchPlayText'), `${f} uses matchPlayText`);
   }
-  assert.equal(embedScore({ holes_completed: 18, mp_points: 9.5 }, 'match_play'), '9.5 holes won');
+  const print = readFileSync(new URL('../src/pages/PrintResults.jsx', import.meta.url), 'utf8');
+  assert.ok(print.includes('<th className="num">Holes won</th>'));
 });
 
 t('game guide explains halved holes', () => {

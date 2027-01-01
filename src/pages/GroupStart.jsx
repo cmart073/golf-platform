@@ -7,12 +7,11 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { api } from '../api';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { STANDARD_PARS } from '../../functions/_free_start.js';
-import { strokesWords } from '../../functions/_strokes.js';
 import { saveFreeRound } from '../lib/freeRound';
 import { List, Row } from '../eventpage/ui.jsx';
 import { count } from '../eventpage/helpers.js';
 import { useGroup, keepRound } from '../group/useGroup.js';
-import { GAMES, FEW, canSplit, fours, sideNote, splitTitle, toggleGame } from '../group/helpers.js';
+import { GAMES, FEW, canSplit, fours, splitTitle, toggleGame } from '../group/helpers.js';
 import { GroupTrouble } from './GroupHome.jsx';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
@@ -84,9 +83,6 @@ function Form({ first, group, plan, start, back, send }) {
   const cardHoles = mine ? mine.holes : 18;
   const n = Math.min(holes, cardHoles);
   const given = picked.filter((p) => Number(strokes[p.name] ?? p.strokes));
-  // Strokes meant for 18 holes all fall on nine. Say so, and where to change
-  // it. Somebody who played nine last time has them for nine already.
-  const onNine = n === 9 && given.some((p) => p.holes === 18);
   const isNew = course === 'new';
   const courseWords = isNew ? (fresh.trim() || (first ? 'Any course, par 72' : 'A new course')) : mine?.name;
 
@@ -145,7 +141,6 @@ function Form({ first, group, plan, start, back, send }) {
           {!all && <button type="button" onClick={() => setAll(true)}>More games</button>}
         </div>
         {games.length === 0 && <p className="ev-err">Pick a game.</p>}
-        {sideNote(games) && <p className="ev-soft">{sideNote(games)}</p>}
 
         <div className="gh-gap" />
         <List>
@@ -168,13 +163,6 @@ function Form({ first, group, plan, start, back, send }) {
               <div className="sc-pick" role="group" aria-label="Tied skins">{[[true, 'Carry over'], [false, 'Nobody wins it']].map(([v, l]) => <button key={l} type="button" className={ties === v ? 'on' : ''} aria-pressed={ties === v} onClick={() => setTies(v)}>{l}{ties === v ? ' ✓' : ''}</button>)}</div></>}
           </Row>
         </List>
-        {onNine && (
-          <div className="gh-now gh-nine">
-            <b>Nine holes, and all the strokes fall on them</b>
-            <p>{strokesWords(given.map((p) => ({ name: p.name, strokes: strokes[p.name] ?? p.strokes })))}.{given.some((p) => p.holes === 18 && strokes[p.name] == null) ? ' That\u2019s from 18 holes last time.' : ''}</p>
-            {!open && <button type="button" className="gh-text" onClick={() => setOpen(true)}>Change the strokes</button>}
-          </div>
-        )}
         {note && <p className="ev-soft" role="alert">{note}</p>}
         {wrong && <p className="ev-err" role="alert">{wrong}</p>}
       </main>

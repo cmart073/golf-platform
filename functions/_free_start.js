@@ -198,9 +198,8 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
       'INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)'
     ).bind(newId('eh_'), eventId, i + 1, par, si));
   });
-  // FL-72: strokes given at the start turn net scoring on. A plus handicap
-  // (a player who gives strokes back) counts too.
-  if (entries.some((e) => Number(e.handicap_strokes))) {
+  // FL-72: strokes given at the start turn net scoring on.
+  if (entries.some((e) => Number(e.handicap_strokes) > 0)) {
     stmts.push(db.prepare('UPDATE events SET use_handicaps = 1 WHERE id = ?').bind(eventId));
   }
   entries.forEach((e) => {
@@ -333,7 +332,7 @@ export function applySavedCourse(start, card) {
   if (!card) return { error: 'That course isn\u2019t on our list anymore. Pick another or use the standard card.' };
   const holes = Math.min(start.holes, card.pars.length);
   // Strokes by hole handicap only when the card has a full, distinct set
-  // for the holes played; otherwise in the default order (_strokes.js).
+  // for the holes played; otherwise they spread evenly.
   let hcp = card.hcp ? card.hcp.slice(0, holes) : null;
   if (hcp && new Set(hcp).size !== hcp.length) hcp = null;
   return { ...start, holes, pars: card.pars.slice(0, holes), hcpIndex: hcp, course: start.courseTyped ? start.course : card.name };

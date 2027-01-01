@@ -50,5 +50,5 @@ t('match play with more than two sides says "most holes won"', () => {
   assert.deepEqual(guideFor('match_play', { entries: 2 }).scoring, GAME_GUIDE.match_play.scoring);
   assert.deepEqual(guideFor('match_play').scoring, GAME_GUIDE.match_play.scoring);
   assert.match(read('src/components/FreeStart.jsx'), /With 3 or 4 players, match play counts who wins the most holes outright\./);
-  assert.match(read('src/scorecard/Standings.jsx'), /matchPlayTitle\(parts\[0\]\.rows\.length\)/);
+  assert.match(read('src/pages/MatchScorer.jsx'), /matchPlayTitle\(matchPlay\.length\)/);
 });

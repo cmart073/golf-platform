@@ -1,7 +1,6 @@
-import { readSkinsCarryover } from '../../../../../../_game_scoring.js';
-import { gamePoints, loadRound, mainBoard, roundResults } from '../../../../../../_round_results.js';
+import { computeGameResults, rankStrokeIndex, strokesOnHole, readSkinsCarryover } from '../../../../../../_game_scoring.js';
 import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
-import { combineDays, roundRoot, roundNumber } from '../../../../../../_multiday.js';
+import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multiday.js';
 import { err, replyWith } from '../../../../../../_shared.js';
 import { publicAnnouncement } from '../../../../../../_announcement.js';
 import { buildHighlights } from '../../../../../../_highlights.js';
@@ -15,21 +14,23 @@ import { GROUP_PLAN_IDS } from '../../../../../../_season.js';
 
 const { json } = replyWith({ 'Cache-Control': 'public, max-age=5' });
 
-async function computeBoard(db, event, { withHighlights = true, names = 'full', scores = null } = {}) {
+async function computeBoard(db, event, { withHighlights = true, names = 'full' } = {}) {
   const { results: eventHoles } = await db.prepare(
     'SELECT * FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
 
   const parMap = {};
+  const hcpMap = {};
   let totalPar = 0;
   eventHoles.forEach(h => {
     parMap[h.hole_number] = h.par; totalPar += h.par;
+    if (h.hcp_index != null) hcpMap[h.hole_number] = h.hcp_index;
   });
 
   if (!event.leaderboard_visible) return { hidden: true, totalPar };
 
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight, starting_hole, play_group_id, players_json FROM teams WHERE event_id = ? ORDER BY created_at'
+    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight FROM teams WHERE event_id = ? ORDER BY created_at'
   ).bind(event.id).all();
 
   if (teams.length === 0) return { hidden: false, empty: true, totalPar, teams: [] };
@@ -39,22 +40,15 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
 
   const teamIds = teams.map(t => t.id);
   const placeholders = teamIds.map(() => '?').join(',');
-  const { results: allScores } = scores ? { results: scores } : await db.prepare(
+  const { results: allScores } = await db.prepare(
     `SELECT team_id, hole_number, strokes, updated_at FROM hole_scores WHERE team_id IN (${placeholders}) ORDER BY updated_at DESC`
   ).bind(...teamIds).all();
 
-  // One way to work the round out, for every screen (functions/_round_results.js).
-  const round = roundResults(await loadRound(db, event, { teams, scores: allScores, eventHoles }));
-  const game_results = round.results;
-
   // Net scoring: on when the organizer turned handicaps on and at least one
-  // team has a handicap. Whole strokes on the holes played so far.
+  // team has a handicap. Strokes fall by hole handicap when the card has a
+  // full set; otherwise they are spread evenly over the holes played.
   const useNet = Number(event.use_handicaps) === 1 && teams.some(t => Number(t.handicap_strokes));
-
-  // Stroke play needs a score on every hole. Once it's finished, a team with one
-  // missing keeps its score and has no place (Rule 3.3c, FL-108).
-  const main = mainBoard(game_results);
-  const end = main === 'strokes' && event.status === 'completed' ? round.end : { missing: {} };
+  const siRank = rankStrokeIndex(hcpMap, event.holes);
 
   const leaderboard = teams.map(team => {
     const teamScores = allScores.filter(s => s.team_id === team.id);
@@ -72,11 +66,14 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
     let netToPar = null;
     let cardOff = cardOffTotals(byHole, event.holes);
     if (useNet) {
-      const mine = round.ownStrokes[team.id] || {};
-      const netByHole = {};
-      Object.entries(byHole).forEach(([h, st]) => { netByHole[h] = st - (mine[h] || 0); });
-      netToPar = Object.entries(netByHole).reduce((sum, [h, n]) => sum + n - (parMap[h] || 0), 0);
-      cardOff = cardOffTotals(netByHole, event.holes);
+      if (siRank) {
+        const netByHole = {};
+        Object.entries(byHole).forEach(([h, st]) => { netByHole[h] = st - strokesOnHole(hcp, siRank[h], event.holes); });
+        netToPar = Object.entries(netByHole).reduce((sum, [h, n]) => sum + n - (parMap[h] || 0), 0);
+        cardOff = cardOffTotals(netByHole, event.holes);
+      } else {
+        netToPar = toPar - Math.round((hcp * holesCompleted) / (event.holes || 18));
+      }
     }
 
     return {
@@ -91,8 +88,6 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
       holes_completed: holesCompleted,
       submitted: !!team.locked_at,
       last_updated: lastUpdated,
-      ...(end.missing[team.id] ? { missing: end.missing[team.id] } : {}),
-      ...(end.stopped ? { stopped: true } : {}), // ended early: places by score to par
       _card_off: cardOff,
     };
   });
@@ -101,10 +96,27 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
   // teams have finished; otherwise fall back to who posted first.
   rankStrokePlay(leaderboard, event.holes, useNet ? 'net_to_par' : 'to_par');
 
-  // The public leaderboard only needs the standings. Hole by hole detail is
-  // for the organizer and the group's own scorecard.
-  for (const k of ['skins_detail', 'skins_unresolved_carry', 'net_skins_detail', 'net_skins_unresolved_carry']) delete game_results[k];
-  if (game_results.wolf) game_results.wolf = { standings: game_results.wolf.standings };
+  const { results: manualPoints } = await db.prepare(
+    'SELECT team_id, hole_number, game_type, points FROM game_points WHERE event_id = ?'
+  ).bind(event.id).all();
+
+  // Fetch Jeff Martin your-hole selections (table may not exist on older DBs)
+  let yourHoles = [];
+  try {
+    const placeholdersY = teamIds.map(() => '?').join(',');
+    const { results } = await db.prepare(
+      `SELECT team_id, hole_number, player_index FROM hole_your_holes WHERE team_id IN (${placeholdersY})`
+    ).bind(...teamIds).all();
+    yourHoles = results || [];
+  } catch { /* table may not exist yet */ }
+
+  const game_results = computeGameResults({ event, teams, scores: allScores, manualPoints, yourHoles, parByHole: parMap, hcpByHole: hcpMap });
+
+  // Strip internal-only skins keys — the public leaderboard only needs the
+  // summary array. skins_detail and skins_unresolved_carry are admin-only.
+  delete game_results.skins_detail;
+  delete game_results.skins_unresolved_carry;
+  delete game_results.net_skins_detail;
 
   // Parse enabled games for the client (so it can decide ranking/column layout)
   let enabledGames = ['stroke_play'];
@@ -150,27 +162,9 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
     });
   }
 
-  // A round that is a match first ranks by holes won, so the winner of the
-  // match is on top and not whoever took fewer strokes (FL-108). The order is
-  // the match's; level sides share a place.
-  if (main === 'match_play') {
-    const won = Object.fromEntries((game_results.match_play || []).map(r => [r.team_id, r.points]));
-    leaderboard.forEach(row => { row.mp_points = won[row.id] ?? 0; });
-    leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.mp_points - a.mp_points);
-  }
-  // A round of only side games ranks by the one it is about, the same way: most
-  // first, level sides share a place. In a Nassau between two sides, main_up is
-  // how many holes a side is up in the overall match.
-  else if (main !== 'strokes' && main !== 'jeff_martin' && main !== 'stableford') {
-    const of = Object.fromEntries(gamePoints(main, game_results).map(r => [r.team_id, r.value]));
-    leaderboard.forEach(row => { row.main_points = of[row.id] ?? 0; });
-    if (main === 'nassau' && leaderboard.length === 2) {
-      const [a, b] = leaderboard;
-      a.main_up = a.main_points - b.main_points; b.main_up = -a.main_up || 0;
-    }
-    leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.main_points - a.main_points);
-  }
-  const rankBy = main === 'strokes' ? (useNet ? 'net' : 'gross') : main;
+  const rankBy = enabledGames.includes('jeff_martin') ? 'jeff_martin'
+    : (enabledGames.includes('stableford') && Array.isArray(game_results.stableford)) ? 'stableford'
+    : useNet ? 'net' : 'gross';
 
   const highlights = withHighlights ? await loadHighlights(db, event, teams, allScores, parMap) : [];
 
@@ -181,7 +175,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
     try { hole_stats = boardHoleStats(allScores, parMap); } catch { hole_stats = null; }
   }
 
-  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats, missing: round.end.missing };
+  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats };
 }
 
 // Birdie and eagle ticker (FL-9): from the scores already loaded. Hole
@@ -206,16 +200,6 @@ async function loadHighlights(db, event, teams, allScores, parMap) {
     } catch { /* no sponsors before migration 0022 */ }
     return holeSponsors ? buildHighlights(allScores, parMap, teamsById, holeSponsors, { completed }) : draft;
   } catch { return []; }
-}
-
-// The same table for the organizer's own page, worked out now. The public
-// answer is kept for 5 seconds, so right after a finish or a fixed score it can
-// still be the one from before, with another winner (FL-108).
-// event: the whole row, with the group's plan as org_group_plan. scores: its
-// hole scores, newest first, so the organizer's page reads them once.
-export async function boardNow(db, event, scores = null) {
-  const b = await computeBoard(db, event, { withHighlights: false, scores, names: nameMode(event.org_group_plan, event.name_display) });
-  return b.hidden ? { hidden: true, teams: [] } : { rank_by: b.rankBy || null, teams: b.teams };
 }
 
 async function buildLeaderboard(context) {
@@ -321,12 +305,12 @@ async function multiDay(db, event, board, names = 'full') {
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
     const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false, names });
-    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, useNet: b.useNet, done: r.status === 'completed', missing: b.missing });
+    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';
   return {
     rounds,
-    combined: combineDays(scored, rankBy),
+    combined: { rank_by: rankBy, rows: combineRounds(scored, rankBy) },
   };
 }
 

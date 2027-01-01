@@ -2,7 +2,7 @@ import { logScoreChange } from '../../../_audit.js';
 import { isEventTokenExpired } from '../../../_tokens.js';
 import { json, err } from '../../../_shared.js';
 import { holeCell } from '../../../_cells.js';
-import { writeScores, holeBox, boxSave, isScore, LOCKED } from '../../../_typed.js';
+import { writeScores, holeBox, boxSave, isScore } from '../../../_typed.js';
 import { parseStrokes } from '../../../_score_validate.js';
 import { limitScoreWrite, readBody, BAD_BODY } from '../../../_rate_limit.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
@@ -48,7 +48,7 @@ export async function onRequestPost(context) {
 
   // Check EVENT lock
   if (event.locked_at || event.status === 'completed') {
-    return err(LOCKED, 403);
+    return err('Event is locked — scores cannot be changed', 403);
   }
 
   // Check token expiry (V2). Pre-0009 events have token_expires_at undefined
@@ -79,9 +79,7 @@ export async function onRequestPost(context) {
   const cell = holeCell(team.id, holeNum);
   // FL-86: a trip's day takes the date it's played.
   await datePlayedDay(db, event, [body.typed_at], !existing && !clears && isScore(body));
-  const saved = await writeScores(db, event.id, [boxSave(holeBox(team.id, holeNum, 'team'), strokesNum, body)]);
-  if (saved.closed) return err(LOCKED, 403);
-  const { cells, changes } = saved;
+  const { cells, changes } = await writeScores(db, event.id, [boxSave(holeBox(team.id, holeNum, 'team'), strokesNum, body)]);
   for (const c of changes) {
     await logScoreChange(db, {
       event_id: event.id,

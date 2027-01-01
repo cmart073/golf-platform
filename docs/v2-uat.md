@@ -9,8 +9,7 @@ Run these against a deployment with migrations 0001–0010 applied.
 - [ ] `npm run migrate:remote` (or `:local` for the local D1) — confirms the
       runner picks up `0009_v2_event_config.sql` and `0010_audit_log.sql`.
 - [ ] `npm run build` exits clean.
-- [ ] Open `/manage` and confirm the **+ New event** button is visible. Customers get three questions
-      there (section 12c); sections 1 and 2 are the owner's step-by-step setup (`/owner/wizard`).
+- [ ] Open `/manage` and confirm the **+ New Event (Wizard)** button is visible.
 
 ## 1. Wizard — single-scorer weekly game (golden path)
 
@@ -153,13 +152,6 @@ For each format that supports distributed:
 - [ ] Start the next round with one player missing and one new: the right names are on the card.
 - [ ] A pasted scorecard link at `/login` opens that card.
 - [ ] With no signal the group's page still opens and says it's the phone's copy.
-
-## 12c. A new event in three questions (FL-103)
-
-- [ ] A scramble with a pasted list ("Magnolia: Mike, Dave"): made in three screens, teams have starting holes.
-- [ ] "Later" on the third question makes an event with no teams.
-- [ ] Leave the browser for a spreadsheet on the third question and come back: the answers are still there.
-- [ ] The new event isn't open for scoring until you open it.
 
 ## 13. Regression smoke
 

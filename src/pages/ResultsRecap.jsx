@@ -2,13 +2,12 @@
 // Built only from the public leaderboard and sponsors APIs, so it shows the
 // same data the live leaderboard does and nothing more. Nothing is sent from
 // here; organizers copy the link and send it however they like.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { formatEventDate } from '../lib/leaderboard';
-import { fmtToPar } from '../lib/format';
-import { standings, podium, gameWinners, byPoints, totalText, missedNote, noPlaceNote } from '../lib/recap';
-import { gameName, boardText, boardHead } from '../lib/gameView.js';
+import { fmtToPar, matchPlayText } from '../lib/format';
+import { standings, podium, gameWinners } from '../lib/recap';
 import { useLivePoll } from '../hooks/useLivePoll';
 import StartFreeLine from '../components/StartFreeLine.jsx';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
@@ -20,11 +19,25 @@ import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeReten
 import LegalLinks from '../components/LegalLinks.jsx';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
+const GAME_NAMES = {
+  match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
+  nine_points: 'Nine Points', nassau: 'Nassau', wolf: 'Wolf', bingo_bango_bongo: 'Bingo Bango Bongo',
+  jeff_martin: 'Jeff Martin',
+};
+const gameName = (k) => GAME_NAMES[k] || String(k).replaceAll('_', ' ');
+
 function scoreText(team, rankBy) {
   if (team.holes_completed === 0) return '–';
-  if (byPoints(rankBy)) return boardText(rankBy, team);
+  if (rankBy === 'jeff_martin') return `${team.jm_points ?? 0} pts`;
+  if (rankBy === 'stableford') return `${team.sf_points ?? 0} pts`;
   if (rankBy === 'net' && team.net_to_par != null) return `${fmtToPar(team.net_to_par)} net`;
   return fmtToPar(team.to_par);
+}
+
+function gameScoreText(game, score) {
+  if (game === 'skins' || game === 'net_skins') return `${score} skin${score === 1 ? '' : 's'}`;
+  if (game === 'match_play') return matchPlayText(score);
+  return `${score} pts`;
 }
 
 export default function ResultsRecap() {
@@ -34,15 +47,8 @@ export default function ResultsRecap() {
   // Finished events never change, so stop polling; before that, check every
   // 10 s so an organizer who opens it right after finishing sees the final
   // board within one check (the board reply is edge-cached for 5 s).
-  // One more look 6 s after the first final one: a score the organizer just
-  // fixed can still be missing from the copy the first look got (FL-108).
-  const final = useRef(0);
   const { data, error, loading, refresh } = useLivePoll(fetcher, {
-    intervalMs: (d) => {
-      if (d?.event?.status !== 'completed') return 10000;
-      final.current ||= Date.now();
-      return Date.now() - final.current < 6000 ? 6000 : 24 * 60 * 60 * 1000;
-    },
+    intervalMs: (d) => (d?.event?.status === 'completed' ? 24 * 60 * 60 * 1000 : 10000),
   });
 
   const [sponsors, setSponsors] = useState([]);
@@ -110,7 +116,7 @@ export default function ResultsRecap() {
   const top = podium(rows);
   const winners = gameWinners(game_results, { showSideGames: event.show_side_games !== false, rankBy });
   const combined = data.combined && Array.isArray(data.rounds) && data.rounds.length > 1 ? data.combined : null;
-  const comboPoints = combined && byPoints(combined.rank_by);
+  const comboPoints = combined && (combined.rank_by === 'stableford' || combined.rank_by === 'jeff_martin');
 
   return (
     <div className="page-shell rr-page">
@@ -134,13 +140,12 @@ export default function ResultsRecap() {
                   <tr key={r.team_name}>
                     <td>{r.position == null ? '–' : `${tied ? 'T' : ''}${r.position}`}</td>
                     <td>{r.team_name}</td>
-                    <td className="rr-num">{r.holes_completed ? (comboPoints ? totalText(combined.rank_by, r.total) : fmtToPar(r.total)) : '–'}</td>
+                    <td className="rr-num">{r.holes_completed ? (comboPoints ? `${r.total} pts` : fmtToPar(r.total)) : '–'}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          {missedNote(combined.rows) && <p className="rr-muted">{missedNote(combined.rows)}</p>}
         </section>
       )}
 
@@ -160,7 +165,7 @@ export default function ResultsRecap() {
         <h2>{combined ? 'This round' : 'Final standings'}</h2>
         {rows.length === 0 ? <p className="rr-muted">No scores were posted.</p> : (
           <table className="rr-table">
-            <thead><tr><th>Pos</th><th>Team</th><th className="rr-num">{rankBy === 'net' ? 'Net' : byPoints(rankBy) ? boardHead(rankBy) : 'To par'}</th></tr></thead>
+            <thead><tr><th>Pos</th><th>Team</th><th className="rr-num">{rankBy === 'net' ? 'Net' : rankBy === 'stableford' || rankBy === 'jeff_martin' ? 'Points' : 'To par'}</th></tr></thead>
             <tbody>
               {rows.map(({ team, label }) => (
                 <tr key={team.id}>
@@ -172,7 +177,6 @@ export default function ResultsRecap() {
             </tbody>
           </table>
         )}
-        {noPlaceNote(data.teams) && <p className="rr-muted">{noPlaceNote(data.teams)}</p>}
       </section>
 
       {winners.length > 0 && (
@@ -180,7 +184,7 @@ export default function ResultsRecap() {
           <h2>Side game winners</h2>
           <ul className="rr-winners">
             {winners.map((w) => (
-              <li key={`${w.game}${w.part || ''}`}><strong>{gameName(w.game)}{w.part ? `, ${w.part}` : ''}:</strong> {w.text === 'halved' ? 'halved' : `${w.winners.join(', ')} (${w.text})`}</li>
+              <li key={w.game}><strong>{gameName(w.game)}:</strong> {w.winners.join(', ')} ({gameScoreText(w.game, w.score)})</li>
             ))}
           </ul>
         </section>

@@ -1,6 +1,5 @@
 import React from 'react';
 import { gameLabel, gameStat } from './format.jsx';
-import { gameSections } from '../../lib/gameView.js';
 
 /* ── Current game standings (FL-11 move) ── */
 export default function GameStandings({ gameResults }) {
@@ -12,6 +11,9 @@ export default function GameStandings({ gameResults }) {
       ) : (
         <div style={{ display: 'grid', gap: '0.75rem' }}>
           {Object.entries(gameResults).map(([game, data]) => {
+            // Skip internal-only skins keys — handled inside the skins card below
+            if (game === 'skins_detail' || game === 'skins_unresolved_carry' || game === 'net_skins_detail') return null;
+
             // ── Skins: rich per-hole breakdown ──────────────────────────
             if (game === 'skins') {
               const summary = Array.isArray(data) ? data : [];
@@ -108,24 +110,84 @@ export default function GameStandings({ gameResults }) {
               );
             }
 
-            return null;
+            // Nassau has sub-results (front, back, overall, presses)
+            if (game === 'nassau' && data && typeof data === 'object' && !Array.isArray(data)) {
+              return (
+                <div key={game} className="card" style={{ padding: '0.75rem' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>💰 Nassau</div>
+                  {['front', 'back', 'overall'].map(seg => data[seg] && (
+                    <div key={seg} style={{ marginBottom: '0.5rem' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--slate-500)', textTransform: 'uppercase' }}>
+                        {seg === 'front' ? 'Front 9' : seg === 'back' ? 'Back 9' : 'Overall'}
+                      </div>
+                      <div style={{ fontSize: '0.9rem' }}>
+                        {data[seg].slice(0, 5).map((r, i) => (
+                          <div key={r.team_id}>{i + 1}. {r.team_name} — {r.points} pts</div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {data.presses && data.presses.length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--slate-200)', paddingTop: '0.5rem', marginTop: '0.5rem' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--red-500)' }}>🔥 PRESSES</div>
+                      {data.presses.map((p, i) => (
+                        <div key={i} style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                          {p.pressed_by_name} pressed {p.game_type.replace('nassau_', '')} from hole {p.from_hole}
+                          {p.results && <span> — Leader: {p.results[0]?.team_name} ({p.results[0]?.points} pts)</span>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            // Wolf has standings and picks
+            if (game === 'wolf' && data && data.standings) {
+              return (
+                <div key={game} className="card" style={{ padding: '0.75rem' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>🐺 Wolf</div>
+                  <div style={{ fontSize: '0.9rem' }}>
+                    {data.standings.slice(0, 5).map((r, i) => (
+                      <div key={r.team_id}>{i + 1}. {r.team_name} — {r.points > 0 ? '+' : ''}{r.points} pts</div>
+                    ))}
+                  </div>
+                  {data.picks && data.picks.length > 0 && (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.5rem' }}>
+                      {data.picks.map(p => (
+                        <div key={p.hole_number}>Hole {p.hole_number}: {p.wolf_name} → {p.partner_name}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            // Press sub-results
+            if (game.endsWith('_presses') && Array.isArray(data)) {
+              return (
+                <div key={game} className="card" style={{ padding: '0.75rem', borderLeft: '3px solid var(--red-400, #f87171)' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '0.5rem', color: 'var(--red-500)' }}>🔥 {gameLabel(game)}</div>
+                  {data.map((p, i) => (
+                    <div key={i} style={{ fontSize: '0.85rem', marginBottom: '0.35rem' }}>
+                      {p.pressed_by_name} pressed from hole {p.from_hole}: {p.results[0]?.team_name} leads ({p.results[0]?.points} pts)
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+            // Standard array results
+            const rows = Array.isArray(data) ? data : [];
+            if (rows.length === 0) return null;
+            return (
+              <div key={game} className="card" style={{ padding: '0.75rem' }}>
+                <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>{gameLabel(game)}</div>
+                <div style={{ fontSize: '0.9rem' }}>
+                  {rows.slice(0, 5).map((r, idx) => (
+                    <div key={r.team_id}>{idx + 1}. {r.team_name} — {gameStat(game, r)}</div>
+                  ))}
+                </div>
+              </div>
+            );
           })}
-          {gameSections(gameResults).filter(({ game, parts }) => game !== 'skins' || parts.some((p) => p.press)).map(({ game, parts }) => (
-            <div key={`s-${game}`} className="card" style={{ padding: '0.75rem' }}>
-              <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>{gameLabel(game)}{game === 'skins' ? ', presses' : ''}</div>
-              {parts.filter((p) => game !== 'skins' || p.press).map((p) => (
-                <div key={p.key} style={{ marginBottom: '0.5rem', fontSize: '0.9rem' }}>
-                  {p.label && <div style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--slate-500)' }}>{p.label}</div>}
-                  {p.rows.map((r) => <div key={r.team_id}>{r.place === '–' ? r.place : `${r.place}.`} {r.team_name}: {game === 'stroke_play' ? gameStat(game, r) : r.text}</div>)}
-                </div>
-              ))}
-              {game === 'wolf' && gameResults.wolf.picks?.length > 0 && (
-                <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.5rem' }}>
-                  {gameResults.wolf.picks.map((p) => <div key={p.hole_number}>Hole {p.hole_number}: {p.wolf_name} → {p.partner_name}</div>)}
-                </div>
-              )}
-            </div>
-          ))}
         </div>
       )}
     </div>
