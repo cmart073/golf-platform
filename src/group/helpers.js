@@ -47,9 +47,7 @@ export function leaderLine(now) {
   return top.length === 1 ? `${top[0]} leads at ${at}` : `${listNames(top, 3)} are level at ${at}`;
 }
 
-// matches: partners switched. Who shares the day has won it, as on every other
-// page (dayWords), unless all four are level.
-export const wonLine = (r) => (!r?.winners?.length ? 'No winner' : r.winners.length > 1 && !(r.matches && r.winners.length < r.field) ? `${listNames(r.winners, 3)} tied` : `${listNames(r.winners, 3)} won`);
+export const wonLine = (r) => (!r?.winners?.length ? 'No winner' : r.winners.length > 1 ? `${listNames(r.winners, 3)} tied` : `${r.winners[0]} won`);
 
 // The groups a long list is split into: fours, and never one player alone.
 export function fours(names) {
