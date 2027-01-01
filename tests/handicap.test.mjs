@@ -51,7 +51,7 @@ const scoresOn = (hole, a, b) => [
 ];
 
 test('match play gives the stroke on hole handicap 1 only', () => {
-  const event = { enabled_games_json: '["match_play"]', holes: 18 };
+  const event = { enabled_games_json: '["match_play"]', holes: 18, use_handicaps: 1 };
   // B gets 1 stroke on SI 1. Hole 1 (SI 1): 5 vs 5 → B wins net. Hole 2: 4 vs 5 → A.
   const scores = [...scoresOn(1, 5, 5), ...scoresOn(2, 4, 5)];
   const r = computeGameResults({ event, teams: teamsAB, scores, manualPoints: [], parByHole: par4, hcpByHole: si18 });
@@ -60,12 +60,14 @@ test('match play gives the stroke on hole handicap 1 only', () => {
   assert.equal(pts.b, 1);
 });
 
-test('without hole handicaps, old events score as before', () => {
-  const event = { enabled_games_json: '["match_play"]', holes: 18 };
-  const scores = [...scoresOn(1, 5, 5)];
-  const r = computeGameResults({ event, teams: teamsAB, scores, manualPoints: [], parByHole: par4 });
-  const pts = Object.fromEntries(r.match_play.map((x) => [x.team_id, x.points]));
-  assert.equal(pts.b, 1); // even spread still favours B on a tie
+test('without hole handicaps, whole strokes fall by the default order (FL-107)', () => {
+  const event = { enabled_games_json: '["match_play"]', holes: 18, use_handicaps: 1 };
+  const won = (hole) => {
+    const r = computeGameResults({ event, teams: teamsAB, scores: scoresOn(hole, 5, 5), manualPoints: [], parByHole: par4 });
+    return r.match_play.find((x) => x.team_id === 'b').points;
+  };
+  // All par 4s: the stroke is on the middle of the front nine, nowhere else.
+  assert.deepEqual([1, 5, 14].map(won), [0.5, 1, 0.5]);
 });
 
 test('net skins use full handicaps; gross skins stay gross', () => {

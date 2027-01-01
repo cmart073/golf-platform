@@ -1,7 +1,7 @@
 // Leaderboard embed helpers (FL-20). Plain JS, no React, so they can be
 // tested in Node.
 import { standings } from './recap.js';
-import { fmtToPar } from './format.js';
+import { fmtToPar, matchPlayText } from './format.js';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
@@ -23,6 +23,7 @@ export function embedScore(team, rankBy) {
   if (!team || !team.holes_completed) return '–';
   if (rankBy === 'jeff_martin') return `${team.jm_points ?? 0} pts`;
   if (rankBy === 'stableford') return `${team.sf_points ?? 0} pts`;
+  if (rankBy === 'match_play') return matchPlayText(team.mp_points ?? 0);
   if (rankBy === 'net' && team.net_to_par != null) return fmtToPar(team.net_to_par);
   return fmtToPar(team.to_par);
 }

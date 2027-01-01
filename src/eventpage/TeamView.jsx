@@ -7,6 +7,7 @@ import { formatTeeTime } from '../../functions/_setup_checks.js';
 import { CardTable } from '../scorecard/parts.jsx';
 import ScorePad from '../scorecard/ScorePad.jsx';
 import { List, Row, copy } from './ui.jsx';
+import StrokesSwitch from '../components/event/StrokesSwitch.jsx';
 import { count, parText, progress } from './helpers.js';
 
 const sfPoints = (d) => (d >= 2 ? 0 : d <= -4 ? 6 : 2 - d);
@@ -115,8 +116,9 @@ export default function TeamView({ event, team, holes, tab, solo, holesOn, enabl
             </div>
           </Row>
         )}
-        <Row title={solo ? 'Handicap strokes' : 'Team handicap'} note={team.handicap_strokes ? `${team.handicap_strokes} strokes` : 'None'} open={open === 'hcp'} onClick={flip('hcp')}>
+        <Row title={solo ? 'Handicap strokes' : 'Team handicap'} note={team.handicap_strokes ? `${count(team.handicap_strokes, 'stroke')}${Number(event.use_handicaps) === 1 ? '' : ', not counted yet'}` : 'None'} open={open === 'hcp'} onClick={flip('hcp')}>
           <OneField label="Strokes" number value={String(team.handicap_strokes ?? 0)} busy={busy} onSave={(v) => run(() => api.updateHandicap(event.id, team.id, parseInt(v) || 0), 'Handicap changed', (t) => t?.handicap_strokes === (parseInt(v) || 0))} />
+          <StrokesSwitch event={event} button="sc-btn out ev-small" onSaved={saved} onFail={onFail} />
         </Row>
         <Row title={solo ? 'Their own card' : 'Their scoring link'} note="Copy it, show it, or make a new one" open={open === 'link'} onClick={flip('link')}>
           <div className="ev-sign"><QRCodeSVG value={link} size={180} level="M" includeMargin /></div>

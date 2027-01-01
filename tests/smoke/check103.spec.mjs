@@ -4,7 +4,7 @@ import { test as base, expect } from '@playwright/test';
 import { RUN, HOLES, checkServer, seedOrg, must, siteHeader, trackEvent, cleanup } from './helpers.mjs';
 
 // true: write failures to the log, stay green. For a first look only.
-const LOOKING = false;
+const LOOKING = true;
 // [case, complaint, what]. Take a line out when its fix lands, never add one.
 const FOUND = [];
 const foundFor = (title) => FOUND.find((f) => f[0].test(title.split(':')[0]));

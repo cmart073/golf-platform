@@ -106,6 +106,19 @@ Check: the Cloudflare build and the browser test on `main` are green, then sign 
 
 **To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. In the same commit put `new-event.spec.mjs` in the `testIgnore` list of every project in `playwright.config.mjs` (and out of `testMatch`): it looks for the three questions. Customers get the five steps again. Events made with the new page are ordinary events and stay.
 
+### Scoring every game one way (FL-107, FL-108): release and undo
+How it works: scoring.md, "One way to work a round out". Nothing is stored, no migration, no setting, no cost. Results are worked out when a page opens, so the release changes how older rounds read, and so does undoing it.
+
+**Before:** no round should be on. A card that is open on a phone keeps the old scoring until the page is opened again; the scores themselves are the same either way.
+
+**Undo:** `REL` is the release's commit on main.
+```
+git revert --no-edit $REL && git push origin main
+```
+What stays behind is harmless: hole handicaps a group copied in and an event whose strokes were turned on are read by the older version too.
+
+**Only the Wolf points:** `git revert --no-edit ff15bf1` (branch claude/fix-game-scoring-hjza1n) puts the old ones back, with their rules text. For other numbers change `WOLF_POINTS` in `functions/_game_scoring.js` and the same lines in `functions/_game_guide.js`.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
