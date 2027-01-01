@@ -57,14 +57,6 @@ export function cleanDayCourse(v) {
   return { course: { name, pars } };
 }
 
-// { team id: whole number } for the next day, or null when one isn't.
-function cleanStrokes(v) {
-  if (v == null) return {};
-  if (typeof v !== 'object' || Array.isArray(v)) return null;
-  const list = Object.entries(v).slice(0, 200);
-  return list.every(([, n]) => Number.isInteger(n) && n >= -10 && n <= 54) ? Object.fromEntries(list) : null;
-}
-
 // A trip is often set up days before it's played, and Day 1 is made with that
 // day's date. So the trip's week starts when play does: a day whose date has
 // passed takes the date its first score was typed. Until Day 1 is finished, a
@@ -101,9 +93,8 @@ export async function datePlayedDay(db, event, typedAts, newHole, nowMs = Date.n
 const refuse = (message) => json({ error: message, plan_limit: true }, 403);
 const answer = (event, day, more, status) => json({ ok: true, day: day.round_number, ...more, ...roundLinks(event.org_slug, day.slug, day.scorer_token) }, status);
 
-// POST { action: 'next_day', date?, course?: { name, pars }, strokes?: { team:
-// n } } on a finished day. Same players, teams and games; the strokes too,
-// unless they change them for a day with another number of holes. Tapped twice, or on two phones, or on
+// POST { action: 'next_day', date?, course?: { name, pars } } on a finished
+// day. Same players, teams and games. Tapped twice, or on two phones, or on
 // an earlier day's card: answers the day that's already there.
 export async function startNextDay(db, event, plan, body, today = todayCT()) {
   const n = roundNumber(event);
@@ -120,9 +111,6 @@ export async function startNextDay(db, event, plan, body, today = todayCT()) {
   if (date < next.min) return err(`Day ${next.day} can't be before Day ${n} (${shortDate(next.min)}).`);
   const c = cleanDayCourse(body.course);
   if (c.error) return err(c.error);
-
-  const strokes = cleanStrokes(body.strokes);
-  if (!strokes) return err('Strokes must be a whole number.');
 
   // The event's own columns only (the scorer's row also carries the group's).
   const source = await db.prepare('SELECT * FROM events WHERE id = ?').bind(event.id).first();
@@ -148,7 +136,7 @@ export async function startNextDay(db, event, plan, body, today = todayCT()) {
     // Two phones at once pick the same address, and the database takes one.
     slug: roundSlug(base.slug, next.day, slugs), name: nextRoundName(base.name, next.day, date),
     event: extra, holes: c.course ? c.course.pars.map((par, i) => ({ hole_number: i + 1, par })) : null,
-    newId, newToken, createdAt: now(), strokes,
+    newId, newToken, createdAt: now(),
   });
   try {
     await db.batch([...courseStatements, ...statements]);

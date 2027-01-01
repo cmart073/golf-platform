@@ -3,8 +3,6 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { fmtToPar } from '../lib/format';
-import { gameSections } from '../lib/gameView.js';
-import { noPlaceNote } from '../lib/recap.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Print-friendly final-results view, /event/:eventId/print in a signed-in area.
@@ -15,16 +13,6 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 // constraint for V2 — no new paid third-party services and CSV
 // first per the V2 plan).
 
-
-const UNIT = { match_play: 'Holes won', skins: 'Skins won', net_skins: 'Skins won' };
-function PartTable({ game, part }) {
-  return (
-    <table>
-      <thead><tr><th>{part.label || 'Team'}</th><th className="num">{UNIT[game] || 'Points'}</th></tr></thead>
-      <tbody>{part.rows.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.score}</td></tr>)}</tbody>
-    </table>
-  );
-}
 
 export default function PrintResults() {
   const { eventId } = useParams();
@@ -68,7 +56,6 @@ export default function PrintResults() {
       skinsWonHolesByTeam[h.winner_team_id].add(h.hole_number);
     }
   });
-  const sections = gameSections(results);
   const skinsEnabled = enabledGames.includes('skins') && skinsDetail.length > 0;
 
   return (
@@ -113,9 +100,9 @@ export default function PrintResults() {
               </tr>
             </thead>
             <tbody>
-              {sections.find((s) => s.game === 'stroke_play').parts[0].rows.map((r) => (
+              {sp.map((r, i) => (
                 <tr key={r.team_id}>
-                  <td>{r.place}</td>
+                  <td>{i + 1}</td>
                   <td>{r.team_name}</td>
                   <td className="num">{r.handicap_strokes}</td>
                   <td className="num">{r.gross_strokes}</td>
@@ -124,7 +111,6 @@ export default function PrintResults() {
               ))}
             </tbody>
           </table>
-          {noPlaceNote(sp.map((r) => ({ ...r, holes_completed: r.holes_scored }))) && <p>{noPlaceNote(sp.map((r) => ({ ...r, holes_completed: r.holes_scored })))}</p>}
         </>
       )}
 
@@ -193,7 +179,7 @@ export default function PrintResults() {
             </table>
             {spRow && (
               <div style={{ fontSize: '10pt', color: '#475569' }}>
-                Gross {spRow.gross_strokes} · Net {spRow.net_strokes} · vs par {fmtToPar(spRow.gross_to_par)}
+                Gross {spRow.gross_strokes} · Net {spRow.net_strokes} · vs par {fmtToPar(spRow.gross_strokes - holes.reduce((s, h) => s + h.par, 0))}
               </div>
             )}
           </div>
@@ -254,19 +240,34 @@ export default function PrintResults() {
           )}
 
           {results.skins_unresolved_carry > 0 && (
-            <div style={{ fontSize: '10pt', color: '#92400e', margin: '4px 0 12px' }}>
+            <div style={{ fontSize: '10pt', color: '#92400e', marginTop: 4 }}>
               ⚠ {results.skins_unresolved_carry} skin{results.skins_unresolved_carry !== 1 ? 's' : ''} unresolved — final hole(s) ended tied
             </div>
           )}
-          {(sections.find((s) => s.game === 'skins')?.parts || []).filter((p) => p.press).map((p) => <PartTable key={p.key} game="skins" part={p} />)}
         </>
       )}
-      {sections.filter((s) => s.game !== 'stroke_play' && s.game !== 'skins').map(({ game, name, parts }) => (
-        <div key={game} style={{ breakInside: 'avoid' }}>
-          <h2>{game === 'jeff_martin' ? 'Jeff Martin (Stableford)' : name}</h2>
-          {parts.map((p) => <PartTable key={p.key} game={game} part={p} />)}
-        </div>
-      ))}
+      {enabledGames.includes('match_play') && results.match_play && (
+        <>
+          <h2>Match Play</h2>
+          <table>
+            <thead><tr><th>Team</th><th className="num">Holes won</th></tr></thead>
+            <tbody>
+              {results.match_play.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.points}</td></tr>)}
+            </tbody>
+          </table>
+        </>
+      )}
+      {enabledGames.includes('jeff_martin') && results.jeff_martin && (
+        <>
+          <h2>Jeff Martin (Stableford)</h2>
+          <table>
+            <thead><tr><th>Team</th><th className="num">Points</th></tr></thead>
+            <tbody>
+              {results.jeff_martin.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.points}</td></tr>)}
+            </tbody>
+          </table>
+        </>
+      )}
 
       <div style={{ marginTop: 24, fontSize: '9pt', color: '#94a3b8' }}>
         Generated {new Date().toLocaleString()} · Fairways Live

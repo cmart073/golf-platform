@@ -2,9 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import PoweredBy from '../components/PoweredBy';
 import StartFreeLine from '../components/StartFreeLine.jsx';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
-import { fmtToPar } from '../lib/format';
-import { byPoints, rankScoreOf, missedNote, noPlaceNote } from '../lib/recap';
-import { gameSections, boardHead, boardPoints, boardRule, boardText } from '../lib/gameView.js';
+import { fmtToPar, matchPlayText } from '../lib/format';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
@@ -20,14 +18,14 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 const formatToPar = fmtToPar;
 
 function CombinedTable({ combined, rounds }) {
-  const points = byPoints(combined.rank_by);
-  const fmt = (v) => (v == null ? '–' : points ? v : formatToPar(v));
+  const byPoints = combined.rank_by === 'stableford' || combined.rank_by === 'jeff_martin';
+  const fmt = (v) => (v == null ? '–' : byPoints ? v : formatToPar(v));
   const rows = combined.rows || [];
   if (rows.length === 0) return <div className="card empty-state">No scores yet in any round.</div>;
   return (
     <div className="lb-table-wrap">
       <div className="lb-mode-tag">
-        Total of all rounds{combined.rank_by === 'match_play' || combined.rank_by === 'nassau' ? ' (holes won)' : /skins$/.test(combined.rank_by) ? ' (skins)' : points ? ' (points)' : combined.rank_by === 'net' ? ' (net)' : ''}. Teams with the same name add together.
+        Total of all rounds{byPoints ? ' (points)' : combined.rank_by === 'net' ? ' (net)' : ''}. Teams with the same name add together.
       </div>
       <table className="lb-table">
         <thead>
@@ -54,9 +52,71 @@ function CombinedTable({ combined, rounds }) {
           })}
         </tbody>
       </table>
-      {missedNote(rows) && <p className="lb-missed">{missedNote(rows)}</p>}
     </div>
   );
+}
+
+function gameLabel(key) {
+  const labels = {
+    stroke_play: 'Stroke Play',
+    match_play: 'Match Play',
+    skins: 'Skins',
+    net_skins: 'Net Skins',
+    stableford: '⭐ Stableford',
+    nine_points: 'Nine Points',
+    nassau: 'Nassau',
+    wolf: 'Wolf',
+    bingo_bango_bongo: 'Bingo Bango Bongo',
+    jeff_martin: '🎖️ Jeff Martin',
+  };
+  return labels[key] ?? key.replaceAll('_', ' ');
+}
+
+function fmtPar(n) { return n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`; }
+
+function gameStat(game, row) {
+  if (game === 'stroke_play') {
+    if (!row.holes_scored) return 'No scores yet';
+    // Older results without to-par fields fall back to the stroke total.
+    if (row.net_to_par == null) return `${row.net_strokes} strokes`;
+    const hcp = Number(row.handicap_strokes) || 0;
+    return hcp ? `${fmtPar(row.net_to_par)} net (${fmtPar(row.gross_to_par)} gross)` : fmtPar(row.net_to_par);
+  }
+  if (game === 'match_play') return matchPlayText(row.points);
+  if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won !== 1 ? 's' : ''}`;
+  if (game === 'stableford' || game === 'nine_points' || game === 'nassau' || game === 'wolf') return `${row.points} pts`;
+  if (game === 'bingo_bango_bongo') return `${row.points} pts`;
+  if (game === 'jeff_martin') return `${row.points} pts`;
+  return row.net_strokes ?? row.points ?? row.skins_won;
+}
+
+// Places for a side game's list. Before anyone scores, or for a team with no
+// holes in, there is no place yet (a dash). Teams with the same result share
+// a place, shown with a T, the same way the main board does it.
+function sideGamePlaces(game, rows, anyScores) {
+  const stats = rows.map((r) => gameStat(game, r));
+  const out = [];
+  rows.forEach((row, i) => {
+    const unscored = !anyScores || (game === 'stroke_play' && !row.holes_scored);
+    let place = '–';
+    if (!unscored) {
+      const firstSame = stats.indexOf(stats[i]);
+      const n = firstSame + 1;
+      const tied = stats.filter((x) => x === stats[i]).length > 1;
+      place = `${tied ? 'T' : ''}${n}.`;
+    }
+    out.push({ row, place });
+  });
+  return out;
+}
+
+// Side-game rows to list. Nassau shows its overall match and Wolf its
+// standings; detail and press entries are not team rows.
+function sideGameRows(game, data) {
+  if (game === 'nassau') return Array.isArray(data?.overall) ? data.overall : [];
+  if (game === 'wolf') return Array.isArray(data?.standings) ? data.standings : [];
+  if (!Array.isArray(data)) return [];
+  return data.filter((r) => r && r.team_id);
 }
 
 function RankBadge({ rank, label }) {
@@ -160,19 +220,16 @@ export default function Leaderboard() {
   const brandLogo = branding?.logo_url || null;
   // Projected total means nothing once every team is in, so drop the column.
   const anyScores = allTeams.some(t => t.holes_completed > 0);
-  // Every game with its parts and presses. What the table above already ranks
-  // by points isn't listed twice.
-  const sections = gameSections(game_results, { anyScores }).filter(({ game }) => !(game === 'stableford' && rankBy === 'stableford'));
   const allFinished = allTeams.length > 0 && allTeams.every(t => t.holes_completed >= event.holes);
-  const points = byPoints(rankBy);
-  // A match, or a round of only side games: no stroke total decides it.
-  const ownBoard = points && rankBy !== 'jeff_martin' && rankBy !== 'stableford';
-  const showProj = !isCompleted && !allFinished && !ownBoard;
+  const showProj = !isCompleted && !allFinished;
+  const byPoints = rankBy === 'jeff_martin' || rankBy === 'stableford';
   const isNet = rankBy === 'net';
   const positions = positionLabels(teams, {
     holes: event.holes,
-    scoreOf: rankScoreOf(rankBy),
-    cardOff: !points,
+    scoreOf: rankBy === 'jeff_martin' ? (t => t.jm_points ?? 0)
+      : rankBy === 'stableford' ? (t => t.sf_points ?? 0)
+      : isNet ? (t => t.net_to_par) : (t => t.to_par),
+    cardOff: !byPoints,
   });
   // Inline `--brand-color` so existing CSS that already uses var(--green-800,
   // …) can be redirected per-event without a global stylesheet change.
@@ -258,7 +315,6 @@ export default function Leaderboard() {
             {rankBy === 'stableford' && (
               <div className="lb-mode-tag">⭐ Ranked by Stableford points{event.use_handicaps ? ' (net)' : ''}</div>
             )}
-            {ownBoard && <div className="lb-mode-tag">{boardRule(rankBy)}</div>}
             {isNet && (
               <div className="lb-mode-tag">Ranked by net score. Gross is in grey.</div>
             )}
@@ -267,7 +323,7 @@ export default function Leaderboard() {
                 <tr>
                   <th style={{ width: 50 }}>Pos</th>
                   <th>Team</th>
-                  {points && <th style={{ width: 70, textAlign: 'center' }}>{rankBy === 'match_play' ? 'Won' : rankBy === 'nassau' || /skins$/.test(rankBy) ? boardHead(rankBy) : 'Pts'}</th>}
+                  {byPoints && <th style={{ width: 70, textAlign: 'center' }}>Pts</th>}
                   <th style={{ width: 80, textAlign: 'center' }}>{isNet ? 'Net' : 'To Par'}</th>
                   <th style={{ width: 70, textAlign: 'center' }}>Thru</th>
                   {showProj && <th style={{ width: 70, textAlign: 'center' }}>Proj</th>}
@@ -294,9 +350,6 @@ export default function Leaderboard() {
                       </td>
                       {rankBy === 'stableford' && (
                         <td className="lb-jm-pts"><span className="lb-jm-pts-val">{team.sf_points ?? 0}</span></td>
-                      )}
-                      {ownBoard && (
-                        <td className="lb-jm-pts"><span className={`lb-jm-pts-val${team.main_up != null ? ' words' : ''}`}>{!team.holes_completed ? '–' : team.main_up != null ? boardText(rankBy, team) : boardPoints(rankBy, team)}</span></td>
                       )}
                       {rankBy === 'jeff_martin' && (
                         <td className="lb-jm-pts">
@@ -339,7 +392,6 @@ export default function Leaderboard() {
                 })}
               </tbody>
             </table>
-            {noPlaceNote(teams) && <p className="lb-missed">{noPlaceNote(teams)}</p>}
           </div>
           {lastSuccessAt && (
             <div className="lb-footer" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -360,25 +412,25 @@ export default function Leaderboard() {
                 🎮 Side Games
               </h2>
               <div style={{ display: 'grid', gap: '0.75rem' }}>
-                {sections.map(({ game, name, parts }) => (
+                {Object.entries(game_results)
+                  .map(([game, data]) => [game, sideGameRows(game, data)])
+                  .filter(([game, rows]) => rows.length > 0 && !(game === 'stableford' && rankBy === 'stableford'))
+                  .map(([game, rows]) => (
                   <div className="card" key={game} style={{ padding: '0.75rem 1rem' }}>
-                    <div style={{ fontWeight: 700, marginBottom: '0.5rem', color: 'var(--green-800)', fontSize: '0.95rem' }}>{name}</div>
-                    {parts.map((p) => (
-                      <div key={p.key}>
-                        {p.label && <div className="lb-part">{p.label}</div>}
-                        {p.rows.map((r, i) => (
-                          <div key={r.team_id} style={{
-                            display: 'flex', justifyContent: 'space-between',
-                            fontSize: '0.9rem', padding: '0.2rem 0',
-                            borderBottom: i < p.rows.length - 1 ? '1px solid var(--slate-100)' : 'none',
-                          }}>
-                            <span>
-                              <span style={{ display: 'inline-block', minWidth: '1.7rem', fontWeight: 600, color: 'var(--slate-500)' }}>{r.place === '–' ? r.place : `${r.place}.`}</span>{' '}
-                              {r.team_name}
-                            </span>
-                            <span style={{ fontWeight: 600, color: 'var(--green-800)' }}>{r.text}</span>
-                          </div>
-                        ))}
+                    <div style={{ fontWeight: 700, marginBottom: '0.5rem', color: 'var(--green-800)', fontSize: '0.95rem' }}>
+                      {gameLabel(game)}
+                    </div>
+                    {sideGamePlaces(game, rows, anyScores).map(({ row: r, place }, i) => (
+                      <div key={r.team_id} style={{
+                        display: 'flex', justifyContent: 'space-between',
+                        fontSize: '0.9rem', padding: '0.2rem 0',
+                        borderBottom: i < rows.length - 1 ? '1px solid var(--slate-100)' : 'none',
+                      }}>
+                        <span>
+                          <span style={{ fontWeight: 600, color: 'var(--slate-500)', marginRight: '0.5rem' }}>{place}</span>
+                          {r.team_name}
+                        </span>
+                        <span style={{ fontWeight: 600, color: 'var(--green-800)' }}>{anyScores ? gameStat(game, r) : 'No scores yet'}</span>
                       </div>
                     ))}
                   </div>

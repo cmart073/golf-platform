@@ -17,7 +17,7 @@ export function HoleBar({ hole, par, more, onStep, children }) {
 }
 
 // The paper card, nine holes at a time. rows: [{ name, scores: {hole: n},
-// waiting: {hole: true}, strokes: {hole: n}, total }]. extra: [{ name, cells: {hole: node}, total }].
+// waiting: {hole: true}, total }]. extra: [{ name, cells: {hole: node}, total }].
 export function CardTable({ holes, rows, extra = [], hole, onPick }) {
   const nines = [holes.slice(0, 9), holes.slice(9)].filter((x) => x.length);
   const sum = (list, f) => list.reduce((n, h) => n + (f(h) || 0), 0);
@@ -44,7 +44,7 @@ export function CardTable({ holes, rows, extra = [], hole, onPick }) {
               const d = s == null ? 0 : s - par;
               const cls = `${d < 0 ? 'under' : d > 0 ? 'over' : ''}${r.waiting?.[h] ? ' score-waiting' : ''}`.trim();
               return (
-                <td key={h} data-hole={h} className={`${h === hole ? 'now' : ''}${r.strokes?.[h] ? ` sc-dot${r.strokes[h] > 1 ? ' two' : r.strokes[h] < 0 ? ' back' : ''}` : ''}`.trim() || undefined} title={r.strokes?.[h] ? (r.strokes[h] > 0 ? `${r.strokes[h]} stroke${r.strokes[h] > 1 ? 's' : ''} here` : 'Gives a stroke back here') : undefined} onClick={onPick ? () => onPick(h) : undefined}>
+                <td key={h} data-hole={h} className={h === hole ? 'now' : undefined} onClick={onPick ? () => onPick(h) : undefined}>
                   {s == null ? '' : <span className={cls || undefined}>{s}</span>}
                 </td>
               );

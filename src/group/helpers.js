@@ -8,15 +8,6 @@ export const GAMES = [
   ['stableford', 'Stableford'], ['net_skins', 'Net skins'], ['nine_points', 'Nine points'], ['bingo', 'Bingo Bango Bongo'],
 ];
 export const gameNames = (list) => GAMES.filter(([id]) => list.includes(id)).map(([, name]) => name).join(', ');
-// A main game and side games together: the main one says who won the round, and
-// most don't notice it is still picked after tapping Nassau (FL-108).
-export function sideNote(list) {
-  const main = GAMES.find(([id]) => MAINS.includes(id) && list.includes(id));
-  const sides = GAMES.filter(([id]) => !MAINS.includes(id) && list.includes(id)).map(([, name]) => name);
-  if (!main || !sides.length) return '';
-  const many = sides.length > 1 || /s$/.test(sides[0]);
-  return `${main[1]} decides who won. ${listNames(sides, 9)} ${many ? 'are' : 'is'} on the side.`;
-}
 export const FEW = 5; // shown before "More games"
 
 // Tapping a game: one main game at a time, side games on top.
@@ -31,8 +22,7 @@ export function toggleGame(list, id) {
 // Holes everyone has a score on, as the card itself counts them.
 export const holesIn = (now) => Array.from({ length: now.holes }, (_, i) => i + 1).filter((h) => now.teams.length > 0 && now.teams.every((t) => t.scores[h] != null)).length;
 
-// scored: the server's word. It also counts one player's score in best ball.
-export const isEmpty = (r) => r.status === 'live' && !r.scored && r.teams.every((t) => !Object.keys(t.scores).length);
+export const isEmpty = (r) => r.status === 'live' && r.teams.every((t) => !Object.keys(t.scores).length);
 // On, but its day has passed: last week's, never finished. today: the server's.
 export const isLate = (r, today) => r.status === 'live' && !!r.date && !!today && String(r.date).slice(0, 10) < today;
 

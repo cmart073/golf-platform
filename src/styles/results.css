@@ -16,7 +16,6 @@
 .rr-num { text-align: right !important; font-weight: 600; white-space: nowrap; }
 .rr-flight { color: var(--slate-400); font-size: 0.85rem; }
 .rr-muted { color: var(--slate-500); margin: 0; }
-.rr-table + .rr-muted { margin-top: 0.75rem; font-size: 0.9rem; }
 .rr-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
 .rr-podium-spot { border-radius: 12px; padding: 0.9rem; text-align: center; background: var(--slate-50, #f8fafc); border: 2px solid var(--slate-200); }
 .rr-place-1 { background: #fef3c7; border-color: #fbbf24; }

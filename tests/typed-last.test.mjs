@@ -203,7 +203,7 @@ await t('before migration 0039 everything still saves', async () => {
   assert.equal(s.score(), 5);
   await s.post(team.players, s.A, { hole_number: 2, strokes: [4, null], typed_at: [ago(5), null] });
   assert.equal(s.score(2), 4);
-  await s.post(match.press, s.M, { team_id: 'A', game_type: 'match_play', hole_number: 1, op_id: 'press-0009' });
+  await s.post(match.press, s.M, { team_id: 'A', game_type: 'skins', hole_number: 1, op_id: 'press-0009' });
   assert.equal((await s.get(match.ctx, s.M)).presses.length, 1);
   assert.deepEqual((await s.get(team.ctx, s.A)).typed, {});
   await s.DB.batch(await deleteStatements(s.DB, 'e1').then((l) => l.map((x) => x)));
