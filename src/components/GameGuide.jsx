@@ -56,9 +56,9 @@ export function GuideList({ keys, skinsCarryover = true, entries = null }) {
 // "How to play" block for one event: the format rules (from its preset)
 // plus every game it uses. Used on score pages, the leaderboard and admin.
 // skinsCarryover false shows the no-carry skins rules (FL-26). sides: golfers
-// play as two sides (FAIR-79), 'switch' when the partners switch.
+// play as two sides (FAIR-79).
 export function EventRules({ enabledGames = [], presetId = null, title = 'How to play', intro, skinsCarryover = true, entries = null, sides = false }) {
-  const keys = [...(sides === 'switch' ? ['switching'] : []), ...(sides ? ['sides'] : []), ...guideKeysForEvent(enabledGames, presetId)];
+  const keys = [...(sides ? ['sides'] : []), ...guideKeysForEvent(enabledGames, presetId)];
   if (keys.length === 0) return null;
   return (
     <section className="event-rules">
