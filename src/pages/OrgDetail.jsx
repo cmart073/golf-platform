@@ -5,7 +5,6 @@ import { api } from '../api';
 import SeasonSettings from '../components/SeasonSettings';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { rematchDefaults } from '../lib/rematch.js';
-import { longDay, setPlan } from '../lib/setPlan.js';
 import { shortDate, longDate } from '../../functions/_pricing.js';
 import '../styles/org-dashboard.css';
 
@@ -281,7 +280,7 @@ function PlanCard({ data, onChanged }) {
   const changePlan = async (id) => {
     setBusy(true);
     setError('');
-    try { if (await setPlan(data.org.id, id)) onChanged(); }
+    try { await api.patchSeason(data.org.id, { group_plan: id }); onChanged(); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
@@ -333,11 +332,6 @@ function PlanCard({ data, onChanged }) {
         )}
       </div>
       {error && <div className="od-error" role="alert">{error}</div>}
-      {data.free_kept && (
-        <p role="status">
-          {data.free_kept.rounds === 1 ? 'One round' : `${data.free_kept.rounds} rounds`} from before the move to Free: kept until {longDay(data.free_kept.until)}, then deleted. On a paid plan before that day, nothing is lost.
-        </p>
-      )}
       <ul className="od-features">
         {FEATURE_ROWS.map((f) => (
           <li key={f.key} className={has(f.key) ? 'on' : 'off'}>

@@ -309,7 +309,7 @@ async function main() {
 
   // 2b. Plan limits: an organizer is held to what their organization paid
   // for; the owner can go past it.
-  const setPlan = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id, confirm_free: true } });
+  const setPlan = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id } });
   const asA = { as: ORG_A_USER };
   await setPlan('group_free');
   const sum = await call('GET', `~/orgs/${A.org.id}/summary`, asA);
@@ -624,37 +624,6 @@ async function main() {
       ok(L && L.ref_org == null && L.ref_via == null, `junk/unknown ref stored -> ${JSON.stringify(L && { ref_org: L.ref_org, ref_via: L.ref_via })}`);
     }
   }
-  // FL-102, FL-106: the same press three times at once (the phone's own key):
-  // one booking, one group, the same answer each time. FL-115: that group set to
-  // Free is asked about first and keeps its round through a clean-up.
-  {
-    const net = { 'CF-Connecting-IP': `198.19.9.${Math.floor(Math.random() * 200)}` };
-    const key = (c) => (c + RUN.replace(/[^A-Za-z0-9]/g, '')).padEnd(40, c).slice(0, 40);
-    const one = (rs, k) => new Set(rs.map((r) => r.data?.[k])).size === 1 && !!rs[0].data?.[k];
-    const mail = `zz-sec-once-${RUN}@example.com`;
-    const asked = await Promise.all([1, 2, 3].map(() => call('POST', '/api/public/lead', { headers: net, body: { name: 'zz once', email: mail, organization: `zz-sec once ${RUN}`, package: 'Group: Crew', once: key('B') } })));
-    ok(asked.map((r) => r.status).sort().join() === '200,200,201' && one(asked, 'id') && one(asked, 'start_token'), `FL-106 one booking from three presses ${asked.map((r) => r.status)}`);
-    ok((await must('GET', '~/leads', {})).filter((l) => l.email === mail).length === 1, 'FL-106 one row for three presses');
-    const body = { players: ['zz-sec Ow', 'zz-sec Py'], holes: 9, held_token: asked[0].data?.start_token };
-    const made = await Promise.all([1, 2, 3].map(() => call('POST', '/api/public/start-round', { headers: net, body: { ...body, once: key('S') } })));
-    ok(made.map((r) => r.status).sort().join() === '200,200,201' && one(made, 'scorer_url') && one(made, 'group_code'), `FL-102 one group from three presses ${made.map((r) => r.status)}`);
-    for (const once of [undefined, key('T'), 'short']) {
-      const r = await call('POST', '/api/public/start-round', { headers: net, body: { ...body, once } });
-      ok(r.status === 410 && !r.data?.scorer_url, `FL-102 a used link without that key gives nothing -> ${r.status}`);
-    }
-    const tok = made[0].data?.scorer_url?.split('/').pop();
-    const ev = (await call('GET', `/api/score/match/${tok}/context`)).data?.event;
-    const orgId = (await must('GET', '~/leads', {})).find((l) => l.email === mail)?.org_id;
-    const toFree = (b = {}) => call('PATCH', `~/orgs/${orgId}/season`, { body: { group_plan: 'group_free', ...b } });
-    const q = await toFree(); ok(q.status === 409 && q.data?.free_check?.rounds === 1, `FL-115 asks before a paid group goes Free -> ${q.status}`);
-    ok((await toFree({ confirm_free: true })).status === 200, 'FL-115 saved on a yes');
-    await call('POST', '~/free-retention', { body: {} });
-    const sum = await must('GET', `~/orgs/${orgId}/summary`, {});
-    ok(sum.plan?.id === 'group_free' && sum.free_kept?.rounds === 1, `FL-115 kept for 30 days ${JSON.stringify(sum.free_kept)}`);
-    ok((await call('GET', `/api/score/match/${tok}/context`)).status === 200, 'FL-115 its card still opens');
-    await must('POST', `~/events/${ev?.id}/status`, { body: { status: 'draft' } });
-    await call('DELETE', `~/events/${ev?.id}`);
-  }
   // FL-70: Foursome/Crew bookings can start playing now, held 14 days for
   // approval; League can't; one per email; closing the request locks the
   // group (read-only, nothing deleted); approving ends the hold.
@@ -927,7 +896,7 @@ async function main() {
       ok((await counts(ev.scorer_token)).trip?.next?.day === 2, 'FL-86 the days are back once the link works again');
       // Other plans can't use it.
       for (const plan of ['group_free', 'foursome', 'crew', 'league']) {
-        await must('PATCH', `~/orgs/${F.org.id}/season`, { body: { group_plan: plan, confirm_free: true } });
+        await must('PATCH', `~/orgs/${F.org.id}/season`, { body: { group_plan: plan } });
         const no = await call('POST', `/api/score/match/${ev.scorer_token}/round`, { headers: ip, body: { action: 'next_day' } });
         const c = await counts(ev.scorer_token);
         ok(no.status === 403 && c.trip === undefined, `FL-86 ${plan} has no next day -> ${no.status} ${JSON.stringify(no.data)}`);
@@ -1417,7 +1386,7 @@ async function main() {
     const cIp = { 'CF-Connecting-IP': `192.0.2.${Math.floor(Math.random() * 200) + 1}` };
     const mkGroup = async (tag, plan) => {
       const O = await must('POST', '~/orgs', { body: { name: `zz-sec code ${tag} ${RUN}`, slug: `zz-sec-code-${tag}-${RUN}` } });
-      await must('PATCH', `~/orgs/${O.id}/season`, { body: { group_plan: plan, confirm_free: true } });
+      await must('PATCH', `~/orgs/${O.id}/season`, { body: { group_plan: plan } });
       const c = await must('POST', `~/orgs/${O.id}/courses`, { body: { name: `zz-sec code course ${tag} ${RUN}`, holes: HOLES.slice(0, 9), pars: HOLES.slice(0, 9).map((h) => h.par), force_new: true } });
       const E = await must('POST', `~/orgs/${O.id}/events`, { body: { name: `zz-sec code ${tag}`, slug: `zz-sec-code-ev-${tag}-${RUN}`, holes: 9, course_id: c.id || c.course?.id, enabled_games: ['match_play'] } });
       for (const n of ['zz-sec Ka', 'zz-sec Lu']) await must('POST', `~/events/${E.id}/teams`, { body: { team_name: n, players: [n] } });
@@ -2112,7 +2081,7 @@ async function main() {
 
   // FL-57: outing formats only on outing plans. Organizer A on League.
   {
-    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id, confirm_free: true } });
+    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id } });
     const asA = { as: ORG_A_USER };
     const made = [];
     const create = (tag, extra, who = asA) => call('POST', `~/orgs/${A.org.id}/events`, {
@@ -2213,7 +2182,7 @@ async function main() {
   // FL-60: a team's own starting hole is a shotgun start (Outing plans).
   // Organizer A on League with a normal-start round.
   {
-    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id, confirm_free: true } });
+    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id } });
     const asA = { as: ORG_A_USER };
     const made = [];
     const mk = async (tag, extra = {}) => {
@@ -2281,7 +2250,7 @@ async function main() {
 
   // FL-58: every gate offers the plan that unlocks it. Organizer A.
   {
-    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id, confirm_free: true } });
+    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id } });
     const asA = { as: ORG_A_USER };
     const made = [];
     const mk = async (tag, who = {}) => {
@@ -2343,7 +2312,7 @@ async function main() {
   // League, Trip pass) can run an outing or an outing-only feature. Org A's
   // organizer, one plan at a time, straight at the API.
   {
-    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id, confirm_free: true } });
+    const setPlanA = (id) => must('PATCH', `~/orgs/${A.org.id}/season`, { body: { group_plan: id } });
     const asA = { as: ORG_A_USER };
     const made = [];
     const keep = (r) => { const id = r?.data?.id || r?.data?.event?.id; if (id) made.push(id); return id; };

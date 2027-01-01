@@ -121,26 +121,15 @@ What stays behind is harmless: hole handicaps a group copied in and an event who
 
 Rounds started with only side games have no stroke play in their list. The older version shows them too, ranked by strokes.
 
-### Made once: starts, bookings, seasons (FL-102, FL-106): release and undo
+### Made once: a booked group's start (FL-102): release and undo
 No database change, no new setting, no cost. `functions/_once.js` says how it works: what a press makes gets an id that follows from a long random key the phone made, so the database refuses a second one. A page from before sends no key and works as it did.
 
-- A booking's start link and a group's first code follow from that key too. Only their hashes are stored, as before.
+- A group's first code follows from that key too. Only its hash is stored, as before.
 - A group is made with its round in one step now (`createFreeGroup`), so a fault halfway leaves nothing behind and the one-time link still works.
-- One held start per network: the limit remembers which booking took it (`hitOnce`), so the same booking asking again still has it.
 
 Check: book a made-up Foursome, start it, and the code opens it at `/login`.
 
 **Undo:** `git revert` the commit. Nothing is left over: the old server ignores the key.
-
-### A paid group set to Free (FL-115): release and undo
-One new column (`organizations.free_since`, migration 0040, additive). No setting, no cost. **The clean-up also runs in the `fairways-ops` Worker, so that Worker goes first.** With the old Worker, a group set to Free would still lose its old rounds within the hour. Order:
-1. Deploy `fairways-ops` from the release's files (see Monitoring). Without the column it does what it did.
-2. `node scripts/migrate.mjs --remote --dry-run` must list only `0040_free_since.sql`. Then without `--dry-run`.
-3. The site. Until the column is there, it refuses to set a paid group to Free and changes nothing.
-
-Check: on a made-up paid group with one round, pick Free: the question names the round and a day 30 days on. Say no: nothing changes. Say yes: the Plan tab says until when it is kept. Set it back.
-
-**Undo:** first look for groups in their 30 days: `SELECT slug, free_since FROM organizations WHERE group_plan = 'group_free' AND free_since IS NOT NULL`. Set each of them back to a paid plan, or wait: the code from before would delete their old rounds within the hour. Then `git revert` the commit, push, and deploy `fairways-ops` again. Leave the column.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
@@ -305,7 +294,6 @@ Set a Pages secret in Workers & Pages, golf-platform, Settings, Variables and Se
 - `FREE_RETENTION_ENABLED = "1"` in `wrangler.toml` turns on the real delete (on since Dec 18, 2026). Remove it to go back to test mode (hide and list only).
 - The delete runs every hour from the `fairways-ops` Worker (up to 50 rounds, see Monitoring below), so a quiet week still clears on time. It also still rides on traffic as a backup: the public leaderboard and Free start run one pass at most every 10 minutes (up to 10 rounds), after the reply. Expired rounds are hidden either way.
 - Each pass deletes the round and everything under it (teams, scores, games, bets, sponsors, view counts, audit rows), then any Free group with no rounds that is older than 72 hours (its courses, seasons and organizer logins too). Every statement checks `group_plan = 'group_free'` in SQL, so paid and upgraded groups are never touched. Upgrade a group (change its plan in the owner area) before its 72 hours run out to keep it.
-- **A paid group set to Free (FL-115)** keeps its rounds from before the move for 30 days (or 72 hours after their last score, when that is later). Rounds it plays on Free have the usual 72 hours. The owner's area asks first and says what goes and when; the server refuses the change without that yes. Setting the group back to a paid plan within the 30 days loses nothing. With no rounds left after that, the group itself goes, with its courses, seasons and logins. Groups that started on Free have no `free_since` and never get the 30 days. The weekly backup leaves out every Free group, so these rounds are only in the copies from before the move.
 - Upgrade requests hold the delete (FL-36). While a Free group has an open upgrade request (lead source `season_upgrade`, status new or contacted), its rounds don't expire and the sweep skips the group, scores included. The hold lasts up to 14 days from the group's first open request in the last 30 days, so repeat requests can't keep data forever. Set the group's plan in the owner area to keep it for good; marking the request booked or closed starts the normal 72-hour clock again (from the last score, so an old round clears on the next pass). Leads carry `org_id` from migration 0031; before it nothing is held. The owner's home lists held groups, and open upgrade requests sort first in Booking requests with the days left.
 - `removed_rounds` keeps the group and round slugs and a hash of the scorer link for 90 days, so an old link can say what happened. No names or scores.
 - The owner's home lists Free rounds waiting to be cleared, with a Clear them now button. `GET/POST /owner/api/free-retention`.
