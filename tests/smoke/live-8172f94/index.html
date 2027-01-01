@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="business-profile-verification" content="siz0uJ3YfHcd8hfBWoMCQeoowehEmQLmoY9-h7-9vvQ">
+    <title>Fairways Live | Live golf scoring for outings, courses and golf groups</title>
+    <meta name="description" content="Live golf scoring for golf groups, leagues and outings. Start a free round for your group: live match play and skins, no app." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Fairways Live" />
+    <meta property="og:title" content="Fairways Live: live scoring for golf outings" />
+    <meta property="og:description" content="Teams score on their phones and the leaderboard updates live. Start a free round, or book your outing from $299." />
+    <meta property="og:url" content="https://fairwayslive.com/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:image" content="https://fairwayslive.com/brand/fairways-live-share.png" />
+    <link rel="canonical" href="https://fairwayslive.com/" />
+    <meta name="theme-color" content="#14502d" />
+    <script type="module" crossorigin src="/assets/index-BI4Rlrvz.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BktPH3IN.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // FL-84: a scorecard that stays blank opens itself again. Its script can
+      // fail to load on a weak signal or in the minute a new version goes
+      // live. This part is in the page itself, so it works even then. Its
+      // hash is in public/_headers (tests/blank-page.test.mjs checks it).
+      (function () {
+        if (!/^\/(score|match)\//.test(location.pathname)) return;
+        var root = document.getElementById('root'), KEY = 'fl-blank', tries = 0, busy = false, calm = 0;
+        try { tries = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { tries = 3; }
+        function count(n) { try { if (n) sessionStorage.setItem(KEY, n); else sessionStorage.removeItem(KEY); } catch (e) { /* no storage */ } }
+        function check() {
+          if (busy || root.firstChild) return;
+          if (tries < 3) { busy = true; count(tries + 1); location.reload(); return; }
+          var box = document.createElement('div'), b = document.createElement('button');
+          box.style.cssText = 'padding:3rem 1.5rem;text-align:center;font-family:sans-serif';
+          box.textContent = "Your scorecard didn't open. Scores you saved are still on this phone. ";
+          b.textContent = 'Try again';
+          b.style.cssText = 'display:block;margin:1.5rem auto;padding:.75rem 1.5rem;font-size:1rem';
+          b.onclick = function () { count(0); location.reload(); };
+          box.appendChild(b);
+          root.appendChild(box);
+          addEventListener('online', b.onclick);
+        }
+        addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') setTimeout(check, 700 * (tries + 1)); }, true);
+        // After everything has loaded, so a slow download is never cut short.
+        addEventListener('load', function () { setTimeout(check, 5000); });
+        // Drawn and then blank again: it stopped with an error. Only a page
+        // that stays up for a while starts the count over.
+        new MutationObserver(function () {
+          clearTimeout(calm);
+          if (root.firstChild) calm = setTimeout(function () { count(0); tries = 0; }, 10000);
+          else setTimeout(check, 700);
+        }).observe(root, { childList: true });
+      })();
+    </script>
+  </body>
+</html>

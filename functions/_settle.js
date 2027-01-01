@@ -27,9 +27,10 @@ export const TALLY_RULES = {
 const SIDE_RULES = {
   match_play: 'Match: ', nassau: 'Nassau: front, back and overall are each a match of their own, and nine holes are one match. ',
   '2v2': 'Each golfer on the side that wins gets the value, each on the other side gives it. A halved match pays nobody. Each press counts as one more.',
+  switch: 'Each of the three matches is one value. Each golfer on the side that wins gets it, each on the other side gives it. A halved match pays nobody. Each press counts as one more.',
   '1v2': 'The one alone plays each of the two for the value, so wins or loses it twice. A halved match pays nobody. Each press counts as one more.',
 };
-const ruleFor = (g, partners) => (partners && (g === 'match_play' || g === 'nassau') ? SIDE_RULES[g] + SIDE_RULES[partners.kind] : TALLY_RULES[g]);
+const ruleFor = (g, partners) => (partners && (g === 'match_play' || (g === 'nassau' && !partners.turns)) ? SIDE_RULES[g] + SIDE_RULES[partners.kind] : TALLY_RULES[g]);
 
 // Checks a values object from the scorer or organizer. Returns
 // { ok: true, values } with only real, non-zero numbers, or { ok: false, error }.
@@ -105,7 +106,8 @@ function sidesMoney(partners, game, amount, pressAmount, out) {
   for (const m of partners.matches) {
     const first = m.over ? m.winner : m.up > 0 ? 0 : m.up < 0 ? 1 : null;
     if (m.game !== game || first == null) continue;
-    const win = partners.sides[first].ids, lose = partners.sides[1 - first].ids;
+    const sides = m.sides || partners.sides; // partners who switch: each match has its own
+    const win = sides[first].ids, lose = sides[1 - first].ids;
     const each = m.press ? pressAmount : amount;
     for (const id of win) out[id] += each * (win.length === 1 ? lose.length : 1);
     for (const id of lose) out[id] -= each * (lose.length === 1 ? win.length : 1);
@@ -144,7 +146,7 @@ export function moneyByGame(results, values, teams, multipliers = {}) {
     byGame[g] = m;
   }
 
-  if (!sides) {
+  if (!sides || sides.turns) {
     const v = hundredths(values?.nassau);
     const ns = results.nassau;
     if (v && ns) {
