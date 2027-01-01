@@ -3,7 +3,8 @@
 // (cleanStart in functions/_free_start.js), which always have the last word.
 import { normalizeName } from '../../functions/_season.js';
 import { CONTACT_EMAIL } from './contact.js';
-import { canHaveSides, canSwitch, keepSides, mustPick, pickWords } from './sides.js';
+import { canHaveSides, keepSides, mustPick, pickWords } from './sides.js';
+import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
 export const STANDARD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 export const MAX_STROKES = 36;
@@ -16,8 +17,7 @@ export const BLANK = {
   picked: null, pars: null,
   // FAIR-79. sides: who plays with whom, as two lists of name boxes (so a typo
   // put right changes nothing). each: { box: strokes }, used with sides.
-  // switching: the partners switch, and sides start together.
-  sides: null, switching: false, each: {},
+  sides: null, each: {},
 };
 
 // What picking a saved course (or null: not that one) changes. Nine holes
@@ -59,21 +59,26 @@ export function shapeOf(form, { isTrip = false } = {}) {
   return { count, teams, teamSize, matchOk, game: matchOk ? form.game : 'stroke_play' };
 }
 
-// The sides of this round as it stands, or null: everyone for themselves.
-export function sidesOf(form, { isTrip = false } = {}) {
+// Can this round be played between sides? Free has none (SIDE_GAMES), so the
+// form for a Free round is as it always was.
+export function sidesOffered(form, { isTrip = false, planId = 'group_free' } = {}) {
   const { game, count } = shapeOf(form, { isTrip });
-  return canHaveSides([game], count) ? keepSides(form.sides, named(form.players).map((p) => String(p.box))) : null;
+  return canHaveSides([game], count) && !sidesDenyBody(planId, [game]);
+}
+
+// The sides of this round as it stands, or null: everyone for themselves.
+export function sidesOf(form, opts = {}) {
+  return sidesOffered(form, opts) ? keepSides(form.sides, named(form.players).map((p) => String(p.box))) : null;
 }
 
 // Did they ask for sides in a game that has them? Picked or not.
-export function sidesWanted(form, { isTrip = false } = {}) {
-  const { game, count } = shapeOf(form, { isTrip });
-  return !!form.sides && canHaveSides([game], count);
+export function sidesWanted(form, opts = {}) {
+  return !!form.sides && sidesOffered(form, opts);
 }
 
 // Everything wrong with the form, by box: p0, p1 ... for the names, then
 // strokes and teams. Empty when it can go.
-export function checkStart(form, { cap = 4, planName = 'Free', isTrip = false } = {}) {
+export function checkStart(form, { cap = 4, planName = 'Free', planId = 'group_free', isTrip = false } = {}) {
   const err = {};
   if (!plain(form.players[0])) err.p0 = 'Add your name.';
   if (!plain(form.players[1])) err.p1 = 'Add your buddy\u2019s name. Two names start a round.';
@@ -88,19 +93,19 @@ export function checkStart(form, { cap = 4, planName = 'Free', isTrip = false } 
   if (teams) {
     if (count < teamSize * 2) err.teams = `Teams of ${teamSize} need at least ${teamSize * 2} players.`;
     else if (count % teamSize === 1) err.teams = `With teams of ${teamSize}, the last team would have one player. Add a player or pick another team size.`;
-  } else if (!sidesWanted(form, { isTrip }) && Number(form.strokes_count) > 0 && !named(form.players).some((p) => String(p.box) === form.strokes_to)) {
+  } else if (!sidesWanted(form, { isTrip, planId }) && Number(form.strokes_count) > 0 && !named(form.players).some((p) => String(p.box) === form.strokes_to)) {
     err.strokes = 'Pick who gets the strokes.';
   }
   // FAIR-79: sides were asked for, so they say which before it starts.
-  if (sidesWanted(form, { isTrip }) && mustPick(form.sides, sidesOf(form, { isTrip }))) err.sides = `${pickWords(count, form.switching && canSwitch([shapeOf(form, { isTrip }).game], count))}.`;
+  if (sidesWanted(form, { isTrip, planId }) && mustPick(form.sides, sidesOf(form, { isTrip, planId }))) err.sides = `${pickWords(count)}.`;
   return err;
 }
 
 // What goes to the server.
-export function startBody(form, { isTrip = false, heldToken = null } = {}) {
+export function startBody(form, { isTrip = false, heldToken = null, planId = 'group_free' } = {}) {
   const { teams, teamSize, game } = shapeOf(form, { isTrip });
   const holes = Number(form.holes) === 9 ? 9 : 18;
-  const sides = sidesOf(form, { isTrip });
+  const sides = sidesOf(form, { isTrip, planId });
   const strokes = teams || sides ? 0 : Number(form.strokes_count) || 0;
   const nameIn = (box) => plain(form.players[box]);
   return {
@@ -111,7 +116,6 @@ export function startBody(form, { isTrip = false, heldToken = null } = {}) {
     ...(teams ? { team_size: teamSize } : {}),
     course: form.course, group: form.group, website: form.website,
     ...(form.picked ? { course_id: form.picked.id } : form.pars ? { pars: form.pars.slice(0, holes) } : {}),
-    ...(sides && form.switching && canSwitch([game], named(form.players).length) ? { switching: true } : {}),
     ...(sides ? { sides: sides.map((s) => s.map(nameIn)), strokes: form.players.map((_, i) => Number(form.each?.[i]) || 0) } : {}),
     // Blank boxes are skipped on the server, so send the place among the names.
     ...(strokes ? { strokes_count: strokes, strokes_to: named(form.players).findIndex((p) => String(p.box) === form.strokes_to) + 1 } : {}),
