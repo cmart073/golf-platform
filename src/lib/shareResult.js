@@ -4,7 +4,7 @@
 import { shortName } from '../../functions/_names.js';
 import { gamePoints, mainBoard } from '../../functions/_round_results.js';
 import { gameName } from './gameView.js';
-import { upText } from './format.js';
+import { fmtToPar, upText } from './format.js';
 
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 
@@ -22,7 +22,11 @@ export function resultLine({ results = {}, short = true } = {}) {
   if (points.length >= 2) return won(points, (r) => r.points, (r) => `with ${plural(r.points, 'Stableford point', 'Stableford points')}`);
   const played = (results.stroke_play || []).filter((r) => r.holes_scored > 0);
   const placed = played.filter((r) => !r.missing); // a hole without a score: no place
-  if (played.length >= 2 && placed.length) return won(placed, (r) => r.net_to_par, (r) => `with ${r.gross_strokes}${r.net_strokes !== r.gross_strokes ? `, net ${r.net_strokes}` : ''}`);
+  // A round that stopped at different holes: strokes say nothing side by side.
+  const even = placed.every((r) => r.holes_scored === placed[0].holes_scored);
+  const strokes = (r) => `with ${r.gross_strokes}${r.net_strokes !== r.gross_strokes ? `, net ${r.net_strokes}` : ''}`;
+  const par = (r) => `at ${r.net_to_par ? fmtToPar(r.net_to_par) : 'even par'}${r.net_strokes !== r.gross_strokes ? ' net' : ''} after ${plural(r.holes_scored, 'hole', 'holes')}`;
+  if (played.length >= 2 && placed.length) return won(placed, (r) => r.net_to_par, even ? strokes : par);
   if (played.length === 1) return `${nm(played[0].team_name)} shot ${played[0].gross_strokes}`;
   const game = mainBoard(results);
   const side = game === 'strokes' || game === 'jeff_martin' ? null : gamePoints(game, results);

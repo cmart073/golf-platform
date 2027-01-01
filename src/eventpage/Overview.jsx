@@ -209,14 +209,16 @@ function Leaders({ event, board, title, win }) {
   const hidden = !(event.leaderboard_visible === 1 || event.leaderboard_visible === true);
   const rankBy = board?.rank_by;
   const points = byPoints(rankBy);
-  const rows = standings(board?.teams || [], { holes: event.holes, rankBy }).filter((r) => r.place != null).slice(0, win ? 5 : 6);
-  const first = rows.filter((r) => r.place === 1).map((r) => r.team.team_name);
+  const all = standings(board?.teams || [], { holes: event.holes, rankBy }).filter((r) => r.place != null || r.team.holes_completed > 0);
+  const placed = all.filter((r) => r.place != null);
+  const rows = (placed.length ? placed : all).slice(0, win ? 5 : 6); // nobody has a place: the scores still show
+  const first = placed.filter((r) => r.place === 1).map((r) => r.team.team_name);
   const score = (t) => (points ? boardText(rankBy, t) : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
   return (
     <>
       {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}
       {hidden ? <p className="ev-soft">The leaderboard is hidden, so the order isn't shown here either.</p>
-        : rows.length ? <List>{rows.map((r) => <Row key={r.team.id || r.team.team_id || r.team.team_name} title={`${r.label}. ${r.team.team_name}`} end={<b className={points ? undefined : `ev-par ${score(r.team)[0] === '-' ? 'under' : ''}`}>{score(r.team)}</b>} />)}</List>
+        : rows.length ? <List>{rows.map((r) => <Row key={r.team.id || r.team.team_id || r.team.team_name} title={r.place == null ? r.team.team_name : `${r.label}. ${r.team.team_name}`} end={<b className={points ? undefined : `ev-par ${score(r.team)[0] === '-' ? 'under' : ''}`}>{score(r.team)}</b>} />)}</List>
           : !noPlaceNote(board?.teams) && <p className="ev-soft">No scores yet.</p>}
       {!hidden && noPlaceNote(board?.teams) && <p className="ev-soft">{noPlaceNote(board.teams)}</p>}
     </>

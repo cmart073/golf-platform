@@ -5,7 +5,8 @@
 import { safeJsonObj } from './_game_scoring.js';
 import { loadRound, roundResults } from './_round_results.js';
 
-export async function loadGameResults(db, event) {
-  const round = await loadRound(db, event);
+// have: rows the caller already read.
+export async function loadGameResults(db, event, have = {}) {
+  const round = await loadRound(db, event, have);
   return { ...roundResults(round), betConfig: safeJsonObj(event.bet_config_json, {}), teams: round.teams };
 }
