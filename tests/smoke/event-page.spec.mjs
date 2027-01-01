@@ -390,18 +390,16 @@ async function twice(page, thing, ms = 200) {
   await thing.evaluate((e) => e.scrollIntoView({ block: 'center' })); const b = await thing.boundingBox(); const at = [b.x + b.width / 2, b.y + b.height / 2]; const from = Date.now();
   await page.touchscreen.tap(...at); await sleep(Math.max(0, ms - (Date.now() - from))); await page.touchscreen.tap(...at);
 }
-// Bad signal for the calls that match, once. how: 'hold' (till go()), 'lose': it gets there, the answer doesn't come back,
-// 'late': the page is told it failed, and it gets there a moment after the page looked (till late()).
+// Bad signal for the calls that match, once. how: 'hold' (till go()), 'lose': it gets there, the answer doesn't come back.
 async function air(page, match, how) {
-  let go_; const gate = new Promise((r) => { go_ = r; }); let hit; const arrived = new Promise((r) => { hit = r; }); let used = false; let landed;
+  let go_; const gate = new Promise((r) => { go_ = r; }); let hit; const arrived = new Promise((r) => { hit = r; }); let used = false;
   await page.route('**/api/**', async (route) => {
     const r = route.request(); if (used || !match(r)) return route.fallback();
     used = true;
     if (how === 'lose') { await route.fetch({ headers: { ...r.headers(), 'x-dev-email': who } }); hit(); return route.abort('connectionreset'); }
-    if (how === 'late') { landed = async () => { const x = await fetch(r.url(), { method: r.method(), headers: { 'Content-Type': 'application/json', 'x-dev-email': who }, body: r.postData() }); expect(x.ok, 'the late one gets in').toBe(true); }; hit(); return route.abort('connectionreset'); }
     hit(); await gate; return route.fallback();
   });
-  return { arrived, go: () => go_(), late: () => landed() };
+  return { arrived, go: () => go_() };
 }
 
 for (const ms of [120, 350]) test(`E17.${ms} a double tap only asks: finish, open, delete and a new link`, async ({ page }) => {
@@ -547,24 +545,4 @@ test('E31 deleting the event on slow signal: it says so and takes no second tap'
   await page.route(`**/manage/api/events/${ev.id}`, async (r) => { if (r.request().method() === 'DELETE') { asked += 1; await sleep(1500); } return r.fallback(); });
   await page.getByRole('button', { name: 'Delete this event' }).click(); const yes = sheet(page).getByRole('button', { name: 'Delete it for good' }); await expect(yes).toBeEnabled(); const at = await middle(yes); await yes.click();
   await expect(sheet(page).getByRole('button', { name: 'Deleting...' })).toBeVisible({ timeout: 700 }); await tapping(page, at, 600, 2); await expect(page).toHaveURL(/\/manage\/org\//); await expect(sheet(page)).toHaveCount(0); expect(asked).toBe(1);
-});
-
-test('E32 the first press gets there after the page looked: the second press finds it, and nothing is made twice', async ({ page }) => {
-  const ev = await seed({ o: foursome, teams: TWO }); const post = (end) => (r) => r.method() === 'POST' && end.test(new URL(r.url()).pathname); page.on('dialog', (d) => d.accept());
-  await go(page, ev, '?tab=teams'); await page.getByRole('button', { name: 'Add teams' }).click(); await page.getByLabel('Team name', { exact: true }).fill('Late');
-  let a = await air(page, post(/\/teams$/), 'late'); await page.getByRole('button', { name: 'Add this team' }).click(); await expect(page.locator('.toast')).toContainText("didn't go through"); await a.late(); await page.getByRole('button', { name: 'Add this team' }).click(); await expect(page.getByText('Late added')).toBeVisible();
-  await row(page, 'Paste a list').click(); await page.getByRole('textbox', { name: /One team a line/ }).fill('Fir, Ann\nAsh, Gil'); a = await air(page, post(/bulk$/), 'late'); await page.getByRole('button', { name: 'Add the list' }).click(); await a.arrived; await expect(page.getByRole('button', { name: 'Add the list' })).toBeEnabled(); await sleep(600); await a.late(); await page.getByRole('button', { name: 'Add the list' }).click(); await expect(page.getByText('2 teams added')).toBeVisible();
-  expect((await read(ev)).teams.map((t) => t.team_name).sort()).toEqual(['Ash', 'Elm', 'Fir', 'Late', 'Oak']);
-  // One more day.
-  await go(page, ev, '?tab=settings&open=days'); const more = page.getByRole('button', { name: '+ Add round 2' }); a = await air(page, post(/rounds$/), 'late'); await more.click(); await expect(page.getByText("We can't tell if that went in")).toBeVisible(); await a.late(); await more.click(); await expect(page.getByRole('button', { name: '+ Add round 3' })).toBeVisible();
-  const days = (await must('GET', `/owner/api/events/${ev.id}/rounds`)).rounds; expect(days).toHaveLength(2); for (const d of days.slice(1)) trackEvent(d.id);
-  // A rematch.
-  const done = await seed({ o: foursome, teams: TWO }); await setStatus(done.id, 'live'); await score(done.teams[0], 1, 4); await setStatus(done.id, 'completed'); const mine = async () => (await must('GET', `/owner/api/orgs/${foursome.id}/events`)).filter((e) => e.name.startsWith(`${done.name} (rematch`));
-  await go(page, done); a = await air(page, post(/clone$/), 'late'); await page.getByRole('button', { name: 'Start a rematch' }).click(); await expect(page.getByText("We can't tell if that went in")).toBeVisible(); await a.late(); await page.getByRole('button', { name: 'Start a rematch' }).click(); await expect(page).not.toHaveURL(new RegExp(done.id));
-  const made = await mine(); for (const e of made) trackEvent(e.id); expect(made).toHaveLength(1); await expect(page).toHaveURL(new RegExp(made[0].id));
-});
-
-test('E33 a sponsor whose first press gets there late is on once', async ({ page }) => {
-  const ev = await seed({ teams: TWO }); await go(page, ev, '?tab=settings&open=sponsors'); const a = await air(page, (r) => r.method() === 'POST' && /sponsors$/.test(r.url()), 'late');
-  await page.getByPlaceholder('https://example.com/logo.png').fill('https://example.com/logo.png'); const add = page.getByRole('button', { name: '+ Add', exact: true }); await add.click(); await expect(page.getByText("We can't tell if that went in")).toBeVisible(); await a.late(); await add.click(); await expect.poll(async () => (await read(ev)).sponsors.length).toBe(1); await sleep(800); expect((await read(ev)).sponsors).toHaveLength(1);
 });

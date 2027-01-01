@@ -3,6 +3,5 @@ Allow: /
 Disallow: /manage
 Disallow: /score/
 Disallow: /match/
-Disallow: /group/
 Disallow: /api/
 Sitemap: https://fairwayslive.com/sitemap.xml

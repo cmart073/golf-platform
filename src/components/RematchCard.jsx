@@ -2,33 +2,28 @@
 // setup, teams and players, dated today. Scores never carry over and every
 // team gets a new scoring link. The server checks the plan.
 import { AREA } from '../area.js';
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { rematchDefaults } from '../lib/rematch';
-import { makeOnce } from '../lib/makeOnce.js';
 
 export default function RematchCard({ event }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const memo = useRef({});
 
   const start = async () => {
     setBusy(true); setError('');
     const d = rematchDefaults(event);
     try {
-      const events = () => api.getEvents(event.org_id);
-      const made = await makeOnce(memo.current, d.slug, { before: events, list: events, mine: (e) => e.slug.startsWith(d.slug), make: async (again) => {
-        const copy = (slug) => { memo.current.slug = slug; return api.cloneEvent(event.id, { name: d.name, slug, date: d.date, copy_teams: true }); };
-        try {
-          return await copy((again && memo.current.slug) || d.slug);
-        } catch (e) {
-          if (!/already exists/i.test(e.message || '')) throw e;
-          if (again) throw new Error('taken by the first press'); // it just got there: makeOnce looks for it
-          return copy(`${d.slug}-${Date.now() % 1000}`); // a second rematch the same day
-        }
-      } });
+      let made;
+      try {
+        made = await api.cloneEvent(event.id, { name: d.name, slug: d.slug, date: d.date, copy_teams: true });
+      } catch (e) {
+        // A second rematch the same day: add a number to the slug.
+        if (!/already exists/i.test(e.message || '')) throw e;
+        made = await api.cloneEvent(event.id, { name: d.name, slug: `${d.slug}-${Date.now() % 1000}`, date: d.date, copy_teams: true });
+      }
       navigate(`${AREA}/event/${made.id}`);
     } catch (e) {
       setError(e.message || "That didn't go through. Please try again.");

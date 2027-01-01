@@ -49,7 +49,6 @@ await t('pasted scorecard links stay on this site', () => {
   assert.equal(parseScorecardLink(`https://fairwayslive.com/match/${tok}`, o), `/match/${tok}`);
   assert.equal(parseScorecardLink(`fairwayslive.com/match/${tok}`, o), `/match/${tok}`);
   assert.equal(parseScorecardLink(`/score/${tok}/`, o), `/score/${tok}`);
-  assert.equal(parseScorecardLink(`https://fairwayslive.com/group/${tok}/start`, o), `/group/${tok}`);
   assert.equal(parseScorecardLink(`https://evil.example/match/${tok}`, o), null);
   assert.equal(parseScorecardLink(`//evil.example/match/${tok}`, o), null);
   assert.equal(parseScorecardLink(`javascript:alert(1)`, o), null);
