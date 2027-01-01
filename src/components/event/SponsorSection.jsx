@@ -1,11 +1,12 @@
 import { publicOrigin } from '../../area.js';
 import { bookLink } from '../../lib/startLinks.js';
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import { makeOnce } from '../../lib/makeOnce.js';
 import PlanLimitNote from '../PlanLimitNote.jsx';
 
 /* ── Sponsor management ── */
-export default function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '', holeCount = 18, orgId = null, orgName = '' }) {
+export default function SponsorSection({ eventId, sponsors: initialSponsors, onUpdate, locked = false, planName = '', holeCount = 18, orgId = null, orgName = '', ask }) {
   const [sponsors, setSponsors] = useState(initialSponsors || []);
   const [logoUrl, setLogoUrl] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
@@ -13,6 +14,7 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
   const [hole, setHole] = useState('');
   const takenHoles = new Set(sponsors.filter(sp => Number.isInteger(sp.hole_number)).map(sp => sp.hole_number));
   const [adding, setAdding] = useState(false);
+  const memo = useRef({});
   // FL-61: plan limits show the note with "Ask to move up"; other errors a red line, never a browser popup.
   const [limitError, setLimitError] = useState(null);
   const [errorText, setErrorText] = useState('');
@@ -28,9 +30,13 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
     if (!logoUrl.trim()) return;
     setAdding(true);
     try {
-      await api.addSponsor(eventId, {
-        logo_url: logoUrl, display_order: sponsors.length, link_url: linkUrl || undefined,
-        name: name.trim() || undefined, hole_number: hole ? Number(hole) : null,
+      const url = logoUrl.trim();
+      await makeOnce(memo.current, JSON.stringify([url, name.trim(), hole]), {
+        before: async () => sponsors, list: () => api.getSponsors(eventId), mine: (x) => (x.hole_number ?? null) === (hole ? Number(hole) : null),
+        make: () => api.addSponsor(eventId, {
+          logo_url: url, display_order: sponsors.length, link_url: linkUrl || undefined,
+          name: name.trim() || undefined, hole_number: hole ? Number(hole) : null,
+        }),
       });
       setLogoUrl(''); setLinkUrl(''); setName(''); setHole('');
       clear();
@@ -39,9 +45,16 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
     finally { setAdding(false); }
   };
 
-  const handleDelete = async (sponsorId) => {
-    try { await api.deleteSponsor(eventId, sponsorId); clear(); onUpdate(); }
+  // It asks first. And while one goes, the others can't: on slow signal the
+  // next logo slides under a thumb that taps again (FL-100).
+  const [removing, setRemoving] = useState(false);
+  const handleDelete = async (sp) => {
+    const title = `Remove ${sp.name || 'this sponsor'}?`;
+    if (!(ask ? await ask({ title, yes: 'Remove it', body: <p>The logo comes off the leaderboard and the TV. Signs you printed keep it.</p> }) : window.confirm(title))) return;
+    setRemoving(true);
+    try { await api.deleteSponsor(eventId, sp.id); clear(); await onUpdate(); }
     catch (e) { fail(e); }
+    finally { setRemoving(false); }
   };
 
   return (
@@ -66,7 +79,7 @@ export default function SponsorSection({ eventId, sponsors: initialSponsors, onU
                   {[sp.hole_number ? `Hole ${sp.hole_number}` : null, sp.name].filter(Boolean).join(' · ')}
                 </div>
               )}
-              <button className="sponsor-delete" onClick={() => handleDelete(sp.id)} title="Remove">✕</button>
+              <button className="sponsor-delete" disabled={removing} onClick={() => handleDelete(sp)} title="Remove" aria-label={`Remove ${sp.name || 'this sponsor'}`}>✕</button>
             </div>
           ))}
         </div>

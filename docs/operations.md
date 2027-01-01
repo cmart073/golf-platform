@@ -50,6 +50,21 @@ npm test && npm run build
 ```
 Commit that with its own message and push. If other work has gone live since, undo only the FL-93 files by hand. Scores still waiting on a phone are sent by the old page too, and so is an Undo: it takes back its own tap and nobody else's score. One gap: 8, then 5, both sent or on their way, then an Undo that was still waiting when the page changed can leave the 5. So put the page back when no round is live, and fix forward during one.
 
+### The event page in four tabs (FL-100): release and undo
+Browser files, and one line more in the history when a team is deleted: no database change, no new server call, no new setting, no cost. It uses the score buttons of FL-93, so release FL-93 first, on its own evening. Release this when no round is live, as one commit on `main` with its own message (without `[CF-Pages-Skip]`).
+
+- Customers get it at `/manage/event/<id>`. The owner's area keeps the one-page version (`EventDetail.jsx`); both read the event through `src/components/event/useEvent.js`.
+- Two faults that were live before it are fixed for both areas: "Delete team" called an address with no server behind it, and a signed-in page with no signal reloaded itself into a blank screen. `tests/api-addresses.test.mjs` looks up every address in `src/api.js` from now on.
+
+Check: the Cloudflare build and the browser test on `main` are green, then sign in at `/manage` with the test organization: open an event, go through the four tabs, open scoring, tap a score on a team, delete a made-up team.
+
+**To undo it, put back one file:** `git checkout <the release commit>^ -- src/AreaRoutes.jsx`, `npm test && npm run build`, commit with its own message, push. Customers get the one-page version again; the fixes and the history row stay. Nothing saved with the new page is lost: both versions write the same data. In the same commit put `event-page.spec.mjs` in the `testIgnore` list of every project in `playwright.config.mjs` (and out of `testMatch`): it looks for the four tabs and would turn the browser run red. Only if the shared parts themselves are wrong: `git revert <the release commit>`. A deleted team doesn't come back with either.
+
+- When an answer gets lost on bad signal, the page looks at the event again before it says whether a change went in (`sure` in `useEvent.js`). Loads are counted, so an older one that comes late never lands on a newer one.
+- What makes something new (a team, a list, a sponsor, a day, a rematch) makes it once. After a lost answer the page looks whether it went in, says so when it can't tell, and the same press again looks first, because the first one can get there a moment later (`src/lib/makeOnce.js`).
+- Every question on the page goes through `useAsk` in `src/eventpage/ui.jsx`. The panel opens at the first tap, also when it has to look something up first, and a yes counts only once the question has stood still for 0.7 seconds (1 second for a delete) with no tap in between. On slow signal people tap again because nothing seems to happen, and that tap must not be the answer. A new step that can't be undone asks the same way. Removing a sponsor asks first too, also in the owner's area.
+- "Who changed what" shows a deleted team with its players and how many hole scores it had.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
@@ -67,7 +82,7 @@ Commit that with its own message and push. If other work has gone live since, un
 - A new customer call needs three things: its file under `functions/manage/api`, a rule in `routeScope` (`functions/_org_access.js`), and its one-line twin under `functions/owner/api`. Tests fail until all three are there. A new owner-only call goes in `functions/owner/api` alone, and its name in `OWNER_ONLY` in `tests/areas.test.mjs`.
 - Browser code only the owner needs goes in `src/owner`, or behind `OWNER_AREA` (`src/area.js`) in a shared screen. `tests/areas.test.mjs` builds both apps and checks the site's files.
 - Settings are plain values in `wrangler.toml`: the Access team domain and the two tags. A tag is an id, not a secret. A build of `main` stops if the owner's tag is missing.
-- When a session runs out, the page reloads once so Access can sign the person back in.
+- When a session runs out, the page reloads once so Access can sign the person back in. A call that fails for want of signal does not reload it (`reauthIfSignedOut` in `src/api.js`).
 - Organizer sign-in is automatic (FL-55b). The Access policy "Organizers" has an External Evaluation rule: after someone signs in, Access asks `https://fairwayslive.com/api/access/evaluate` whether that email may in. The site says yes only when the email is in `org_members` for some organization, and signs its answer with a key it keeps in D1 (`access_eval_keys`; the public half is at `/api/access/keys`). So Approve, which adds the org member, is all it takes, and removing a member takes their access away at their next sign-in. No API token is stored in the site. To switch it off, remove the External Evaluation rule from the Organizers policy in Zero Trust.
 
 **To change an address:** `functions/_areas.js` holds them all. A new path also needs its folder under `functions/` renamed, `public/_routes.json`, `public/robots.txt`, and the Access application; `tests/areas.test.mjs` says what is left. To put the owner area on the main address (`fairwayslive.com/owner`), set `OWNER_HOST = SITE_HOST` and give the owner's Access application those two paths instead. Two Access applications on one address keep their sign-in in a cookie of the same name, so whoever uses both areas in one browser may have to sign in again when changing over.
