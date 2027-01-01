@@ -85,13 +85,13 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   });
   // FAIR-79: a round with sides. Match play and Nassau are between them, best
   // ball; every other game stays each golfer for themselves.
-  const first = teams.length ? orderOf(teams[0].id) : null;
-  const order = teams.every((t) => orderOf(t.id) === first) ? first : holeOrder;
+  const order = oneOrder(teams, orderOf, holeOrder);
   const partners = partnerResults({ event, teams, scores, presses, rank: strokeOrder, holeCount, order, games, finished: event.status === 'completed', pressRange, nameOf });
   if (partners) {
     if (results.match_play) { results.match_play = partnerRows(partners, teams, 'match'); delete results.match_play_presses; }
-    if (results.nassau) results.nassau = Object.fromEntries(['front', 'overall', 'back'].map((k) => [k, partnerRows(partners, teams, k)]).filter(([, v]) => v));
-    results.partners = { kind: partners.kind, sides: partners.sides, matches: partners.matches, gone: partners.gone };
+    // Partners who switch have no Nassau: one added later is each for themselves.
+    if (results.nassau && !partners.turns) results.nassau = Object.fromEntries(['front', 'overall', 'back'].map((k) => [k, partnerRows(partners, teams, k)]).filter(([, v]) => v));
+    results.partners = { kind: partners.kind, sides: partners.sides, matches: partners.matches, gone: partners.gone, ...(partners.turns ? { turns: partners.turns, day: partners.day, counted: partners.counted } : {}) };
   }
   const scoreOf = {};
   for (const s of scores) (scoreOf[s.team_id] ||= {})[s.hole_number] = s.strokes;
@@ -108,6 +108,18 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
     noPlace: byStrokes ? withPast(teams.flatMap((t) => (end.missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name })))) : [],
     sooner: byStrokes ? stoppedSooner(teams, end, who) : [],
   };
+}
+
+// The order everybody on the card plays the holes in, null = 1, 2, 3.
+function oneOrder(teams, orderOf, holeOrder) {
+  const first = teams.length ? orderOf(teams[0].id) : null;
+  return teams.every((t) => orderOf(t.id) === first) ? first : holeOrder;
+}
+// The same for somebody who has only the event and its teams (_sides.js).
+export function cardOrder(event, teams) {
+  const holeCount = Number(event.holes) || 18, holeOrder = shotgunOrder(event, teams);
+  const startOf = holeOrder ? Object.fromEntries(teams.filter((t) => Number(t.starting_hole) >= 1 && Number(t.starting_hole) <= holeCount).map((t) => [t.id, Number(t.starting_hole)])) : {};
+  return oneOrder(teams, playOrders(startOf, holeCount, holeOrder), holeOrder);
 }
 
 // The game a round is about: the first of these it plays. It decides the main
