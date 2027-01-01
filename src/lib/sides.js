@@ -1,6 +1,6 @@
 // FAIR-79: the words and choices of "who plays with whom", the same on every
 // page that starts or changes a round. Plain JS, tested in Node.
-import { matchWords, pairings, samePairing, sideName, turnsOf } from '../../functions/_partners.js';
+import { matchWords, pairings, samePairing, sideName } from '../../functions/_partners.js';
 
 // Sides are for three or four single golfers, in match play or Nassau.
 export const canHaveSides = (games, count) => (count === 3 || count === 4) && (games.includes('match_play') || games.includes('nassau')) && !games.includes('jeff_martin');
@@ -19,30 +19,10 @@ export function keepSides(sides, ids) {
   return sides && pairings(ids).find((p) => samePairing(p, sides)) ? sides : null;
 }
 
-// Partners who switch: four golfers in match play, without a Nassau.
-export const canSwitch = (games, count) => count === 4 && canHaveSides(games, count) && games.includes('match_play') && !games.includes('nassau');
-// Why that choice isn't there, or ''. allowed: the plan has it.
-export const switchNote = (games, count, allowed) => (count !== 4 ? '' : !canSwitch(games, count) ? 'Switching partners is for match play without a Nassau.' : allowed ? '' : SWITCH_PLAN);
-export const SWITCH_PLAN = 'Switching partners every 6 holes comes with Foursome.';
-export const switchLabel = (holes) => `2 v 2, switch every ${Number(holes) === 9 ? 3 : 6}`;
-// The three matches from the pair that starts: "First 6 holes: Mike & Dave v Tom & Joe".
-export const turnLines = (sides, holes, nameOf = (x) => x) => turnsOf(sides).map((p, i) => `${['First', 'Next', 'Last'][i]} ${Number(holes) === 9 ? 3 : 6} holes: ${sidesText(p.map((s) => s.map(nameOf)))}`);
-
-// The match they are in on this hole, with its strokes in words for when it
-// starts: { sides, holes, first, next, words } or null when partners stay.
-export function turnAt(partners, hole) {
-  const i = partners?.turns?.findIndex((t) => t.holes.includes(hole)) ?? -1;
-  if (i < 0) return null;
-  const t = partners.turns[i], who = t.sides.flatMap((s) => s.ids.map((id, k) => [s.names[k], t.strokes[id]])).filter(([, n]) => n);
-  return { ...t, first: t.holes[0] === hole, next: partners.turns[i + 1] || null, words: who.length ? `On these ${t.holes.length} holes ${firstOf(who.map(([n, x]) => `${n} gets ${x}`))}.` : '' };
-}
-
 // Sides were asked for and nobody said who plays with whom: [] until they pick,
 // or a pairing with a name that changed. Nothing starts before they do.
 export const mustPick = (sides, picked) => !!sides && !picked;
-export const pickWords = (count, switching = false) => (count === 3 ? 'Pick who plays alone' : switching ? 'Pick who starts together' : 'Pick who plays together');
-// The pairs beside the button that starts it.
-export const startWords = (sides, switching = false) => `${sidesText(sides)}${switching ? ', then they switch' : ''}`;
+export const pickWords = (count) => (count === 3 ? 'Pick who plays alone' : 'Pick who plays together');
 
 export const NAMES_CHANGED = 'The names changed, so pick who plays together again.';
 export const STROKES_LINE = 'Type the strokes you agreed. We count the full difference from the lowest.';
@@ -77,13 +57,7 @@ export function cardLines(partners, hole) {
 // "The match is over, 6 and 5. The back nine and skins are still on, so keep
 // scoring." '' while it's on, once the round is finished, or with nothing left.
 const OTHER = { skins: 'skins', net_skins: 'net skins', nine_points: 'nine points', wolf: 'Wolf', bingo: 'Bingo Bango Bongo' };
-export function overWords(partners, games, finished, hole = null) {
-  if (partners?.turns) {
-    const t = turnAt(partners, hole), m = partners.matches.find((x) => !x.press && x.holes.includes(hole));
-    if (finished || !m?.over || !m.decided.length) return '';
-    const on = Object.keys(OTHER).filter((g) => games.includes(g)).map((g) => OTHER[g]);
-    return [`This match is over, ${m.text}.`, t.next && `The partners switch on hole ${t.next.holes[0]}.`, on.length && `${firstOf(on)[0].toUpperCase()}${firstOf(on).slice(1)} ${on.length > 1 || /s$/.test(on[0]) ? 'are' : 'is'} still on, so keep scoring.`].filter(Boolean).join(' ');
-  }
+export function overWords(partners, games, finished) {
   const main = partners?.matches.find((m) => m.key === 'match' || m.key === 'overall');
   if (!main?.over || finished || !main.decided.length) return '';
   const still = [...partners.matches.filter((m) => !m.over && m !== main).map((m) => (m.press ? `the press from ${m.from_hole}` : { front: 'the front nine', back: 'the back nine', overall: 'the Nassau' }[m.key])), ...Object.keys(OTHER).filter((g) => games.includes(g)).map((g) => OTHER[g])];
@@ -98,11 +72,10 @@ export function overWords(partners, games, finished, hole = null) {
 // where it comes in the order they play }. scores: { id: { hole: n } }.
 export function aloneNow(partners, hole, scores, place, finished) {
   if (!partners || finished) return [];
-  const sides = turnAt(partners, hole)?.sides || partners.sides;
   const last = (id) => Math.max(-1, ...Object.entries(scores[id] || {}).filter(([, v]) => v != null).map(([h]) => place[h]));
   const gone = new Set(partners.gone.map((g) => g.id));
-  const far = Math.max(-1, ...sides.flatMap((s) => s.ids).map(last));
-  return sides.filter((s) => s.ids.length === 2).flatMap((s) => s.ids.map((id, i) => {
+  const far = Math.max(-1, ...partners.sides.flatMap((s) => s.ids).map(last));
+  return partners.sides.filter((s) => s.ids.length === 2).flatMap((s) => s.ids.map((id, i) => {
     const mate = s.ids[1 - i];
     const left = gone.has(id) || (last(id) >= 0 && far - last(id) >= 2);
     return left && !gone.has(mate) && place[hole] > last(id) && last(mate) > last(id) && scores[id]?.[hole] == null
