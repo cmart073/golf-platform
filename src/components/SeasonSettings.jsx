@@ -2,8 +2,6 @@ import { OWNER_AREA, publicOrigin } from '../area.js';
 import React, { useEffect, useState, useCallback } from 'react';
 import { api } from '../api';
 import { CONTACT_EMAIL } from '../lib/contact.js';
-import { pressDone, pressKey } from '../lib/pressKey.js';
-import { setPlan } from '../lib/setPlan.js';
 import '../styles/season.css';
 
 // Commissioner's season settings for one organization: switch season
@@ -145,22 +143,6 @@ export default function SeasonSettings({ orgId }) {
     finally { setBusy(false); }
   };
 
-  // FL-106: one open form makes one season. After a lost answer the next press
-  // gets the one the first press made, with whatever was changed since.
-  const addSeason = async (body) => {
-    const { key, changed } = pressKey('season', JSON.stringify(body), { stick: true });
-    let made;
-    try {
-      made = await api.createSeason(orgId, { ...body, once: key });
-      if (made.existing && changed) await api.patchSeasonById(orgId, made.id, body);
-    } catch (e) {
-      if (e.status) throw e;
-      throw new Error('We can\u2019t tell if that went in: no signal. Press Save again when it\u2019s back. It won\u2019t be made twice.');
-    }
-    pressDone('season');
-    return made.id;
-  };
-
   if (!data) {
     return (
       <div className="card">
@@ -207,7 +189,7 @@ export default function SeasonSettings({ orgId }) {
         <label>{OWNER_AREA ? 'What they paid for' : 'Your plan'}</label>
         {OWNER_AREA ? (
           <select value={plan.id} disabled={busy}
-            onChange={(e) => { const to = e.target.value; run(async () => { if (await setPlan(orgId, to)) setNotice('Plan saved.'); }); }}>
+            onChange={(e) => run(() => api.patchSeason(orgId, { group_plan: e.target.value }), 'Plan saved.')}>
             {plans.map(p => <option key={p.id} value={p.id}>{planLine(p)}</option>)}
           </select>
         ) : (
@@ -234,7 +216,7 @@ export default function SeasonSettings({ orgId }) {
               </select>
             </div>
             {season && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(season.id)}>Edit season</button>}
-            <button className="btn btn-secondary btn-sm" onClick={() => { pressDone('season'); setEditing('new'); }}>+ New season</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => setEditing('new')}>+ New season</button>
             <a className="btn btn-primary btn-sm" href={publicOrigin() + publicUrl} target="_blank" rel="noreferrer">Open public page</a>
           </div>
 
@@ -263,10 +245,11 @@ export default function SeasonSettings({ orgId }) {
               initial={editingSeason}
               saving={busy}
               allow={OWNER_AREA ? { custom_points: true, best_rounds: true, leagues: true } : (plan.features || {})}
-              onCancel={() => { pressDone('season'); setEditing(null); }}
+              onCancel={() => setEditing(null)}
               onSave={(body) => run(async () => {
                 if (editing === 'new') {
-                  setSeasonId(await addSeason(body));
+                  const created = await api.createSeason(orgId, body);
+                  setSeasonId(created.id);
                 } else {
                   await api.patchSeasonById(orgId, editing, body);
                 }

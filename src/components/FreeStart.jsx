@@ -126,9 +126,8 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
     try {
       const body = startBody(form, { isTrip, heldToken });
       // FL-102: a booking's link starts one group, whatever is changed on the
-      // form between two presses. FL-106: a Free round with something changed is
-      // another round.
-      const once = pressKey('start', heldToken ? `held ${heldToken}` : JSON.stringify(body)).key;
+      // form between two presses.
+      const once = heldToken ? pressKey('start', `held ${heldToken}`).key : undefined;
       const { existing, ...r } = await api.startFreeRound({ ...body, once });
       if (!r.scorer_url) throw new Error('Something went wrong. Please try again.');
       pressDone('start');
