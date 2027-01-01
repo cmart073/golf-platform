@@ -17,9 +17,8 @@ import { GROUP_PLANS } from '../../functions/_season.js';
 import AgreeLine from './AgreeLine.jsx';
 import CourseBox from './CourseBox.jsx';
 import { Err, Pick } from './FormBits.jsx';
-import { ALONE_LINE, NAMES_CHANGED, sideChoices, SKINS_LINE, startWords, STROKES_LINE, switchLabel, switchNote, turnLines } from '../lib/sides.js';
+import { ALONE_LINE, NAMES_CHANGED, sideChoices, sidesText, SKINS_LINE, STROKES_LINE } from '../lib/sides.js';
 import { samePairing } from '../../functions/_partners.js';
-import { sidesDenyBody } from '../../functions/_plan_limits.js';
 
 const HINTS = ['Mike', 'Dave', 'Tom', 'Joe'];
 const boxLabel = (i) => ['You', 'Your buddy'][i] || <>Player {i + 1} <i>(optional)</i></>;
@@ -110,8 +109,6 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
   const sides = sidesOf(form, { isTrip, planId }); // as picked, or null
   const wanted = sidesWanted(form, { isTrip, planId }); // asked for, maybe not picked yet
   const boxName = (b) => names.find((p) => String(p.box) === b).name;
-  const maySwitch = !sidesDenyBody(planId, [shape.game], true);
-  const turns = wanted && form.switching && maySwitch && shape.count === 4;
   const splits = sidesOk ? sideChoices(names.map((p) => String(p.box)), boxName) : [];
   const pickSides = (next) => put({ sides: next, ...(next && !form.sides && strokes && form.strokes_to !== '' ? { each: { ...form.each, [form.strokes_to]: String(strokes) } } : {}) }, 'strokes', 'sides');
 
@@ -175,15 +172,14 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
       {shape.teams ? <p className="s-fine">A scramble, one score per team. Teams go in the order you typed the names. You can rename them once you sign in as the organizer.</p>
         : shape.matchOk ? <Pick legend="Game" name="game" value={form.game} onChange={(v) => put({ game: v })} options={[['match_play', 'Match play'], ['stroke_play', 'Stroke play']]} />
         : <p className="s-fine">More than four players play stroke play.</p>}
-      {sidesOk && <Pick legend="Who plays whom?" name="between" value={turns ? 'switch' : wanted ? 'sides' : 'each'} onChange={(v) => { pickSides(v === 'each' ? null : sides || []); put({ switching: v === 'switch' }); }}
-        options={[['each', 'Everyone for themselves'], ['sides', shape.count === 3 ? '1 v 2' : '2 v 2'], ...(shape.count === 4 && maySwitch ? [['switch', switchLabel(holes)]] : [])]} />}
+      {sidesOk && <Pick legend="Who plays whom?" name="between" value={wanted ? 'sides' : 'each'} onChange={(v) => pickSides(v === 'each' ? null : sides || [])}
+        options={[['each', 'Everyone for themselves'], ['sides', shape.count === 3 ? '1 v 2' : '2 v 2']]} />}
       {wanted && !sides && form.sides.length > 0 && <p className="s-fine" role="alert">{NAMES_CHANGED}</p>}
       {wanted && (
         <>
-          <Pick legend={shape.count === 3 ? 'Who plays alone?' : turns ? 'Who starts together?' : 'Who plays together?'} name="sides" value={sides ? splits.find((c) => samePairing(c.sides, sides)).key : ''} error={errors.sides}
+          <Pick legend={shape.count === 3 ? 'Who plays alone?' : 'Who plays together?'} name="sides" value={sides ? splits.find((c) => samePairing(c.sides, sides)).key : ''} error={errors.sides}
             onChange={(k) => pickSides(splits.find((c) => c.key === k).sides)} options={splits.map((c) => [c.key, c.label])} />
-          {turns && sides && <ul className="s-turns">{turnLines(sides, holes, boxName).map((l) => <li key={l}>{l}</li>)}</ul>}
-          <p className="s-fine">{shape.count === 3 ? ALONE_LINE : 'Everyone plays their own ball. The better score of each side counts.'}{form.skins ? ` ${SKINS_LINE}` : ''}{switchNote([shape.game], shape.count, maySwitch) && ` ${switchNote([shape.game], shape.count, maySwitch)}`}</p>
+          <p className="s-fine">{shape.count === 3 ? ALONE_LINE : 'Everyone plays their own ball. The better score of each side counts.'}{form.skins ? ` ${SKINS_LINE}` : ''}</p>
           <fieldset className="s-pick s-each">
             <legend>Strokes each golfer gets</legend>
             <div>{names.map((p) => (
@@ -246,7 +242,7 @@ export default function FreeStart({ heldToken = null, planName = null, heldPlan 
           {trouble.gone && <p><a href="/login">Get back to our round</a> or <button type="button" className="s-t" onClick={() => { setTrouble(null); put({ teams: '1' }); onFree?.(); }}>Start a free round instead</button></p>}
         </div>
       )}
-      {sides && <p className="s-sides" data-testid="dock-sides">{startWords(sides.map((s) => s.map(boxName)), turns)}</p>}
+      {sides && <p className="s-sides" data-testid="dock-sides">{sidesText(sides.map((s) => s.map(boxName)))}</p>}
       <button className="s-b" type="submit" disabled={sending}>{sending ? 'Starting your round\u2026' : 'Start our round'}</button>
       <AgreeLine className="s-fine" />
     </form>
