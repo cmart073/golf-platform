@@ -265,7 +265,7 @@ test('V11: a press and an Undo without signal on hole 7, the first match put rig
 });
 
 // ── W. Nothing is picked for them: the new step before Start ──
-const PART1 = '1' === '1';
+const PART1 = process.env.PART === '1';
 const pairsOf = (page) => page.getByTestId('sides-pick').getByRole('group').nth(1);
 const dock = async (page) => flat((await page.locator('.ev-dock').innerText().catch(() => ''))); const begins = (page) => page.getByRole('button', { name: /^Start (our round|with)/ });
 const inView = async (l) => { await sleep(700); return l.evaluate((e) => { const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 30)); return r.top >= 0 && r.top < innerHeight && !!top && (e.contains(top) || top.contains(e)); }); };
