@@ -198,7 +198,7 @@ export async function onRequestPost(context) {
   }
 
   const { results: holes } = await db.prepare(
-    'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT hole_number, par, hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(source.id).all();
   const pars = (holes || []).map((h) => h.par);
   if (pars.length !== source.holes) return err('This round is missing its pars.', 409);
@@ -220,6 +220,7 @@ export async function onRequestPost(context) {
 
   const round = await createGroupRound(db, {
     orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
+    hcpIndex: (holes || []).map((h) => h.hcp_index), // FL-107: strokes stay on the same holes
     skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
     tally: tallyOf(source, games), // FL-21: same values per point
   });

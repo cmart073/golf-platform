@@ -76,7 +76,8 @@ button.sync-pill { min-height: 44px; cursor: pointer; text-align: left; }
 .sc-sheet { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; margin: 0 !important; background: rgba(12, 31, 22, .5); }
 .sc-sheet > div { width: 100%; max-width: 560px; max-height: 92%; overflow-y: auto; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--cream); outline: none; }
 .sc-sheet-title { font: 400 28px/1.1 var(--font-display); margin-bottom: 10px; }
-.sc-sheet-actions { display: grid; gap: 8px; margin-top: 14px; }
+/* The buttons stay in view when a question is longer than the phone. */
+.sc-sheet-actions { position: sticky; bottom: 0; display: grid; gap: 8px; margin: 4px 0 -8px; padding: 10px 0 8px; background: var(--cream); }
 .sc-pad.all button { min-height: 56px; font-size: 22px; background: #fff; }
 .sc-pad.all button.on { background: var(--deep); }
 .sc-press-what { margin-top: 14px; }
@@ -112,3 +113,29 @@ button.sync-pill { min-height: 44px; cursor: pointer; text-align: left; }
 .sc-page > .ms-rules { padding: 0; }
 @media (max-width: 359px) { .sc-pad small { font-size: 12px; } .sc-card { font-size: 14px; } }
 @media (prefers-reduced-motion: no-preference) { .sc-pad button { transition: background .15s, border-color .15s; } }
+
+/* Standings parts, strokes and blank holes (FL-107, FL-108) */
+.sc-page .ms-standing-title { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.sc-page .ms-standing-row { font-size: 15px; }
+.sc-page .ms-standing-pos { min-width: 24px; font-size: 13px; color: var(--soft); }
+.sc-part { margin: 8px 0 2px; font-size: 13px; font-weight: 700; color: var(--soft); }
+.sc-strokes { margin-top: 10px; padding: 0 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); font-size: 15px; }
+.sc-strokes summary { min-height: 48px; padding: 13px 0; font-weight: 700; cursor: pointer; }
+.sc-strokes p { margin: 0 0 8px; }
+.sc-strokes b { display: block; font-size: 14px; color: var(--soft); }
+.sc-link { min-height: 48px; padding: 0; border: 0; background: none; color: var(--deep); font: 600 15px/1.3 var(--font-body); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sc-here { font-weight: 700; color: var(--deep); }
+.sc-blank { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--amber); color: #3d2c08; font-size: 15px; }
+.sc-order { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.sc-order label { font-size: 14px; font-weight: 600; }
+.sc-order input { display: block; width: 100%; min-height: 48px; margin-top: 2px; padding: 0 12px; border: 1.5px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: 600 18px/1 var(--font-body); }
+.sc-sheet .sc-order-bad { margin: 12px 0 0; color: var(--bad); font-weight: 600; }
+.sc-card td.sc-dot { position: relative; }
+.sc-card td.sc-dot::before { content: '•'; position: absolute; top: 1px; right: 3px; font-size: 13px; line-height: 1; color: var(--deep); }
+.sc-card td.sc-dot.two::before { content: '••'; right: 1px; letter-spacing: 1px; }
+.sc-card td.sc-dot.back::before { content: '+'; color: var(--bad); }
+.sc-dot-key { margin-top: 6px; }
+.sc-stroke-here { display: block; font-weight: 700; color: var(--deep); font-size: 15px; }
+.sc-page .ms-standing-val { color: var(--ink); }
+.sc-page .ms-standing-val.under { color: var(--deep); }
+.sc-page .ms-standing-val.over { color: var(--bad); }

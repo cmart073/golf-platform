@@ -707,13 +707,14 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   padding: 0.3rem 0.75rem;
   background: var(--sand-50);
   border: 1px solid var(--sand-200);
-  border-radius: 999px;
+  border-radius: 14px;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--green-900);
 }
 
+.lb-missed { margin: 0; padding: 0.6rem 0.75rem; font-size: 0.85rem; color: var(--slate-500); }
 .lb-jm-pts {
   text-align: center;
   font-family: var(--font-display);
@@ -723,6 +724,7 @@ td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--slate-100); vertic
   color: var(--green-800);
   font-weight: 600;
 }
+.lb-jm-pts-val.words { font-size: 1rem; white-space: nowrap; }
 .lb-jm-yh {
   display: block;
   font-family: var(--font-body);

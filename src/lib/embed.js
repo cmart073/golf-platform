@@ -1,6 +1,7 @@
 // Leaderboard embed helpers (FL-20). Plain JS, no React, so they can be
 // tested in Node.
-import { standings } from './recap.js';
+import { standings, byPoints } from './recap.js';
+import { boardText } from './gameView.js';
 import { fmtToPar } from './format.js';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
@@ -21,8 +22,7 @@ export function embedSnippet(origin, orgSlug, eventSlug) {
 // Score cell, ranked the same way as the live leaderboard.
 export function embedScore(team, rankBy) {
   if (!team || !team.holes_completed) return '–';
-  if (rankBy === 'jeff_martin') return `${team.jm_points ?? 0} pts`;
-  if (rankBy === 'stableford') return `${team.sf_points ?? 0} pts`;
+  if (byPoints(rankBy)) return boardText(rankBy, team);
   if (rankBy === 'net' && team.net_to_par != null) return fmtToPar(team.net_to_par);
   return fmtToPar(team.to_par);
 }

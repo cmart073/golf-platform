@@ -11,3 +11,4 @@
   background: var(--slate-100, #f1f5f9); color: var(--slate-600, #475569); vertical-align: middle;
 }
 .lb-gross-sub { font-size: 0.72rem; color: var(--slate-400, #94a3b8); margin-top: 0.1rem; }
+.lb-part { margin: 0.55rem 0 0.1rem; font-size: 0.78rem; font-weight: 700; color: var(--slate-500, #64748b); }

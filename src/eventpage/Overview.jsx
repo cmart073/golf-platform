@@ -1,6 +1,6 @@
 // FL-100: the first tab. A short to-do list before the day, who's playing
 // and who isn't during play, and the results afterwards.
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AREA } from '../area.js';
 import { api } from '../api';
@@ -10,7 +10,9 @@ import RematchCard from '../components/RematchCard.jsx';
 import { notSent } from '../components/event/useEvent.js';
 import GameStandings from '../components/event/GameStandings.jsx';
 import { TallyView } from '../components/PointsTally.jsx';
-import { resultsPath, standings } from '../lib/recap.js';
+import { byPoints, noPlaceNote, resultsPath, standings } from '../lib/recap.js';
+import { boardText } from '../lib/gameView.js';
+import { finishWords } from '../lib/blankWords.js';
 import { List, Row, Sheet, copy } from './ui.jsx';
 import { count, isShotgun, listNames, needs, parText, progress } from './helpers.js';
 
@@ -89,7 +91,7 @@ function Ready(p) {
 
 // ── On the day ──
 function Playing(p) {
-  const { event, teams, holes, tab, single, solo, move, ask, load, origin, showToast, setBoard, lbVisible, gameResults, tally } = p;
+  const { event, teams, holes, tab, single, solo, move, ask, load, origin, showToast, setBoard, lbVisible, gameResults, tally, blanks } = p;
   const [sign, setSign] = useState(null);
   const at = teams.map((team) => ({ team, ...progress(team, holes) }));
   const none = at.filter((x) => !x.entered);
@@ -102,12 +104,14 @@ function Playing(p) {
 
   const finish = async () => {
     const still = [...out, ...none];
+    const lost = finishWords(blanks || {}, who); const few = still.length > 4 ? 3 : 4; // what finishing decides
     const ok = await ask({
       title: still.length ? `${count(still.length, `${who} is`, `${who}s are`)} still out` : 'Finish the event?',
       yes: still.length ? 'Finish anyway' : 'Finish the event', no: still.length ? 'Wait for them' : 'Not yet', danger: still.length > 0,
       body: (
         <>
-          {still.length > 0 && <List>{still.slice(0, 8).map((x) => <Row key={x.team.id} title={x.team.team_name} note={far(x)} />)}{still.length > 8 && <Row title={`${still.length - 8} more`} />}</List>}
+          {still.length > 0 && <List>{still.slice(0, few).map((x) => <Row key={x.team.id} title={x.team.team_name} note={far(x)} />)}{still.length > few && <Row title={`${still.length - few} more`} />}</List>}
+          {lost.map((l) => <p key={l}>{l}</p>)}
           <p>{still.length ? "If you finish now, they can't add their last holes." : 'Scores lock and the results go up.'} You can open it again.</p>
         </>
       ),
@@ -198,28 +202,23 @@ function Done(p) {
   );
 }
 
-// The board everyone else sees, first places only.
-function Leaders({ org, event, data, title, win }) {
-  const [board, setBoard] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    if (!org) return undefined;
-    fetch(`/api/public/org/${encodeURIComponent(org.slug)}/event/${encodeURIComponent(event.slug)}/leaderboard`)
-      .then((r) => (r.ok ? r.json() : null)).then((b) => { if (alive && b) setBoard(b); }).catch(() => {});
-    return () => { alive = false; };
-  }, [org?.slug, event.slug, data]);
+// The main table everyone else sees, first places only. It comes with the
+// page's own data: the public leaderboard keeps its answer for a few seconds,
+// and a match can be won by the finish itself.
+function Leaders({ event, board, title, win }) {
   const hidden = !(event.leaderboard_visible === 1 || event.leaderboard_visible === true);
-  const rankBy = board?.event?.rank_by;
-  const points = rankBy === 'stableford' ? 'sf_points' : rankBy === 'jeff_martin' ? 'jm_points' : null;
+  const rankBy = board?.rank_by;
+  const points = byPoints(rankBy);
   const rows = standings(board?.teams || [], { holes: event.holes, rankBy }).filter((r) => r.place != null).slice(0, win ? 5 : 6);
   const first = rows.filter((r) => r.place === 1).map((r) => r.team.team_name);
-  const score = (t) => (points ? `${t[points] ?? 0} pts` : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
+  const score = (t) => (points ? boardText(rankBy, t) : parText(rankBy === 'net' ? t.net_to_par : t.to_par));
   return (
     <>
       {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}
       {hidden ? <p className="ev-soft">The leaderboard is hidden, so the order isn't shown here either.</p>
         : rows.length ? <List>{rows.map((r) => <Row key={r.team.id || r.team.team_id || r.team.team_name} title={`${r.label}. ${r.team.team_name}`} end={<b className={points ? undefined : `ev-par ${score(r.team)[0] === '-' ? 'under' : ''}`}>{score(r.team)}</b>} />)}</List>
-          : <p className="ev-soft">No scores yet.</p>}
+          : !noPlaceNote(board?.teams) && <p className="ev-soft">No scores yet.</p>}
+      {!hidden && noPlaceNote(board?.teams) && <p className="ev-soft">{noPlaceNote(board.teams)}</p>}
     </>
   );
 }

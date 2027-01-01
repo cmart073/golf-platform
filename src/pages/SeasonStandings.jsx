@@ -22,7 +22,8 @@ function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-function place(pos, tied) { return `${tied ? 'T' : ''}${ordinal(pos)}`; }
+// A card with a hole missing in stroke play has no place.
+function place({ pos, tied, no_place: none }) { return none ? 'No place' : `${tied ? 'T' : ''}${ordinal(pos)}`; }
 
 function FormDots({ form }) {
   if (!form?.length) return <span className="muted">–</span>;
@@ -30,7 +31,7 @@ function FormDots({ form }) {
     <span className="ss-form" aria-label="Last five finishes">
       {form.map((f, i) => {
         const cls = f.pos === 1 ? 'ss-dot-win' : f.pos === f.field ? 'ss-dot-last' : 'ss-dot-mid';
-        return <span key={i} className={`ss-dot ${cls}`} title={`${place(f.pos, f.tied)} of ${f.field}`} />;
+        return <span key={i} className={`ss-dot ${cls}`} title={`${place(f)} of ${f.field}`} />;
       })}
     </span>
   );
@@ -73,7 +74,7 @@ function PlayerPanel({ p, orgSlug, onClose }) {
         {p.history.map((h, i) => (
           <li key={`${h.event_id}-${i}`}>
             <div className="ss-hist-main">
-              <span className="ss-hist-place">{place(h.pos, h.tied)}<small> of {h.field}</small></span>
+              <span className="ss-hist-place">{place(h)}<small> of {h.field}</small></span>
               <span className="ss-hist-name">
                 {h.slug ? <Link to={`/o/${orgSlug}/e/${h.slug}`}>{h.name}</Link> : h.name}
                 <small>{h.date || ''} · {h.game_label}{h.partners?.length ? ` · with ${h.partners.join(', ')}` : ''}{h.weight > 1 ? ' · double points' : ''}</small>
@@ -272,7 +273,7 @@ export default function SeasonStandings() {
           {rematchError && <div className="ss-banner">{rematchError}</div>}
           <ul className="ss-rounds">
             {rounds.map(r => {
-              const winners = r.entries.filter(e => e.pos === 1);
+              const winners = r.entries.filter(e => e.pos === 1 && !e.no_place);
               return (
                 <li key={r.event_id}>
                   <div>

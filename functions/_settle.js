@@ -14,9 +14,9 @@ export const TALLY_GAMES = ['skins', 'net_skins', 'nassau', 'wolf'];
 export const MAX_VALUE = 1000;
 
 export const TALLY_RULES = {
-  skins: 'Skins: each skin is worth the value from every other player. Skins still carried at the end pay nobody.',
+  skins: 'Skins: each skin is worth the value from every other player. Skins still carried at the end pay nobody. A skins press is a second game: its skins count too.',
   net_skins: 'Net skins: same as skins, on net scores.',
-  nassau: 'Nassau: front, back and overall are each worth the value. The leader takes it from every other player; a tie for the lead pays nobody. Each press counts as one more.',
+  nassau: 'Nassau: front, back and overall are each worth the value, and nine holes are one match. The leader takes it from every other player; a tie for the lead pays nobody. Each press counts as one more.',
   wolf: 'Wolf: the value times each player\'s points, measured against the group average so the tally balances.',
 };
 
@@ -102,7 +102,8 @@ export function moneyByGame(results, values, teams, multipliers = {}) {
     const rows = results[g];
     if (!v || !Array.isArray(rows)) continue;
     const won = zero();
-    rows.forEach((r) => { if (r.team_id in won) won[r.team_id] = Number(r.skins_won) || 0; });
+    const pressed = g === 'skins' ? (results.skins_presses || []).flatMap((p) => p.results) : [];
+    [...rows, ...pressed].forEach((r) => { if (r.team_id in won) won[r.team_id] += Number(r.skins_won) || 0; });
     const total = ids.reduce((s, id) => s + won[id], 0);
     const m = zero();
     ids.forEach((id) => { m[id] = Math.round(v * (n * won[id] - total)); });

@@ -9,6 +9,7 @@ import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_rete
 import { orgHold } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
 import { tripState } from '../../../../_trip.js';
+import { loadRound, roundResults, shotgunOrder } from '../../../../_round_results.js';
 import { typedMap } from '../../../../_typed.js';
 
 function safeJsonArray(raw, fallback = []) {
@@ -35,12 +36,12 @@ export async function onRequestGet(context) {
 
   // Get holes (pars)
   const { results: eventHoles } = await db.prepare(
-    'SELECT hole_number, par FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT hole_number, par, hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
 
   // Get all teams for this event
   const { results: allTeams } = await db.prepare(
-    'SELECT id, team_name, players_json, handicap_strokes FROM teams WHERE event_id = ? ORDER BY team_name'
+    'SELECT * FROM teams WHERE event_id = ? ORDER BY team_name'
   ).bind(event.id).all();
 
   // FL-50: a group link sees only its own players. The main link gets the
@@ -184,6 +185,14 @@ export async function onRequestGet(context) {
     try { trip = await tripState(db, event, plan); } catch (e) { console.error('[trip]', String(e?.message || e)); }
   }
 
+  // A group's card of a finished round: who has no place in stroke play goes by
+  // the holes anybody in the field has a score on, not only these players.
+  let missing = null;
+  if (group && event.status === 'completed') {
+    const field = roundResults(await loadRound(db, event, { teams: allTeams, eventHoles })).missing;
+    missing = Object.fromEntries(teams.filter(t => field[t.id]).map(t => [t.id, field[t.id]]));
+  }
+
   const hold = await orgHold(db, event.org_id);
   return json({
     event: {
@@ -196,6 +205,13 @@ export async function onRequestGet(context) {
       enabled_games: enabledGames,
       format_preset: event.format_preset || null,
       event_type: event.event_type,
+      // FL-107: what the card needs to score the round the way the board
+      // does. A group's card sees its own players only, so it gets the
+      // field's lowest handicap and the order the holes are played in.
+      use_handicaps: Number(event.use_handicaps) === 1 ? 1 : 0,
+      hole_order: shotgunOrder(event, allTeams),
+      low_handicap: allTeams.length ? Math.min(...allTeams.map(t => Number(t.handicap_strokes) || 0)) : 0,
+      ...(missing ? { missing } : {}),
       ...tokenStateSnapshot(event),
     },
     // Free groups run their own round from this link (see round.js). The
@@ -231,6 +247,9 @@ export async function onRequestGet(context) {
       team_name: t.team_name,
       players: t.players_json ? JSON.parse(t.players_json) : [],
       handicap_strokes: t.handicap_strokes || 0,
+      play_group: t.play_group_id || null,
+      // A press runs to the last hole this side plays (FL-108).
+      ...(Number(event.shotgun_start) === 1 && t.starting_hole ? { starting_hole: t.starting_hole } : {}),
       scores: scoreMaps[t.id],
       your_holes: yourHolesByTeam[t.id] || {},
       mulligans: mulligansByTeam[t.id] || {},

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import RosterLinks from '../RosterLinks';
 import HandicapEditor from './HandicapEditor.jsx';
+import StrokesSwitch from './StrokesSwitch.jsx';
 import StartingHoleEditor from './StartingHoleEditor.jsx';
 import TeamScorecard from './TeamScorecard.jsx';
 import PlanLimitNote from '../PlanLimitNote.jsx';
@@ -151,6 +152,8 @@ export default function TeamsCard({ eventId, event, orgName = '', teams, holes, 
       {plan?.id !== 'group_free' && (
         <RosterLinks eventId={eventId} event={event} teams={teams} onUpdate={onUpdate} showToast={showToast} onFail={onFail} />
       )}
+
+      {teams.some((t) => Number(t.handicap_strokes)) && <StrokesSwitch event={event} onSaved={onDone} onFail={onFail} />}
 
       {/* Team scorecards */}
       {teams.length === 0 ? (

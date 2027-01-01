@@ -109,7 +109,7 @@ export async function groupPeople(db, rounds) {
       const key = normalizeName(e.team_name);
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ name: e.team_name, players: e.players, strokes: e.handicap_strokes, here: r === last });
+      out.push({ name: e.team_name, players: e.players, strokes: e.handicap_strokes, holes: Number(r.holes) || 18, here: r === last });
     }
   }
   return out;
@@ -171,7 +171,7 @@ export async function groupHome(db, org, mine = null) {
   const bundles = (await loadCompletedRounds(db, org.id, parseAliases(org.player_aliases_json))).filter((b) => plan.id !== 'group_free' || bySlug.has(b.event.slug));
   past = seasonView(bundles, {}).rounds.map((r) => ({
     slug: r.slug, name: r.name, date: r.date, course: courses.get(bySlug.get(r.slug)?.course_id)?.name || null,
-    winners: r.entries.filter((e) => e.pos === 1).map((e) => e.team_name), field: r.field,
+    winners: r.entries.filter((e) => e.pos === 1 && !e.no_place).map((e) => e.team_name), field: r.field,
     results_url: `/o/${org.slug}/e/${r.slug}/results`,
   }));
   if (Number(org.season_tracking) === 1 && !plan.trip) {
@@ -238,8 +238,9 @@ export function cleanGames(input, n) {
     const rule = GAME_SIDES[id];
     if (rule && n < rule.min) return { error: `${GAME_GUIDE[guideKeyForGame(id)]?.title || id} needs at least ${rule.min} players. You have ${n}.` };
   }
-  // Only side games: total strokes give the leaderboard its order.
-  return { games: mains.length || g.games.includes('jeff_martin') ? g.games : ['stroke_play', ...g.games] };
+  // Only side games is fine: the game they play decides the round (mainBoard
+  // in _round_results.js), not strokes nobody was playing for (FL-108).
+  return { games: g.games };
 }
 
 function tallyFor(source, games) {

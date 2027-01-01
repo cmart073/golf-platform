@@ -2,26 +2,40 @@
 // from the standings the scorecard already shows, then the results link.
 // Names go out in their public short form, as on the results page.
 import { shortName } from '../../functions/_names.js';
+import { gamePoints, mainBoard } from '../../functions/_round_results.js';
+import { gameName } from './gameView.js';
+import { upText } from './format.js';
 
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 
-// matchPlay: [{ team_name, points }] sorted high first (holes won).
-// strokePlay: [{ team_name, gross, net, holes }] sorted best first.
-export function resultLine({ matchPlay = null, strokePlay = null, short = true } = {}) {
+// results: what the card's own round comes to (src/lib/cardRound.js). The
+// match is the headline when there is one, then Stableford, then strokes. A
+// round of only side games has the one it is about, like the leaderboard.
+export function resultLine({ results = {}, short = true } = {}) {
   const nm = (n) => (short ? shortName(n) : String(n || ''));
-  if (Array.isArray(matchPlay) && matchPlay.length >= 2) {
-    const [a, b] = matchPlay;
-    if (a.points === b.points) return `${nm(a.team_name)} and ${nm(b.team_name)} tied the match`;
-    const won = Number.isInteger(a.points) ? a.points : a.points.toFixed(1);
-    return `${nm(a.team_name)} won the match, ${plural(won, 'hole', 'holes')} won`;
+  const top = (rows, score) => rows.filter((r) => score(r) === score(rows[0]));
+  const tied = (rows, what = '') => `${rows.length === 2 ? `${nm(rows[0].team_name)} and ${nm(rows[1].team_name)}` : `${rows.slice(0, -1).map((r) => nm(r.team_name)).join(', ')} and ${nm(rows[rows.length - 1].team_name)}`} tied${what}`;
+  const won = (rows, score, line, what) => { const first = top(rows, score); return first.length > 1 ? tied(first, what) : `${nm(rows[0].team_name)} won ${line(rows[0])}`; };
+  const match = results.match_play;
+  if (match?.length >= 2) return won(match, (r) => r.points, (r) => `the match, ${plural(Number(r.points), 'hole', 'holes')} won`, ' the match');
+  const points = (results.stableford || []).filter((r) => r.holes_scored > 0);
+  if (points.length >= 2) return won(points, (r) => r.points, (r) => `with ${plural(r.points, 'Stableford point', 'Stableford points')}`);
+  const played = (results.stroke_play || []).filter((r) => r.holes_scored > 0);
+  const placed = played.filter((r) => !r.missing); // a hole without a score: no place
+  if (played.length >= 2 && placed.length) return won(placed, (r) => r.net_to_par, (r) => `with ${r.gross_strokes}${r.net_strokes !== r.gross_strokes ? `, net ${r.net_strokes}` : ''}`);
+  if (played.length === 1) return `${nm(played[0].team_name)} shot ${played[0].gross_strokes}`;
+  const game = mainBoard(results);
+  const side = game === 'strokes' || game === 'jeff_martin' ? null : gamePoints(game, results);
+  if (side?.length >= 2) {
+    const names = Object.fromEntries((game === 'nassau' ? results.nassau.overall : game === 'wolf' ? results.wolf.standings : results[game]).map((r) => [r.team_id, r.team_name]));
+    const rows = side.map((r) => ({ ...r, team_name: names[r.team_id] })).sort((a, b) => b.value - a.value);
+    const skins = game === 'skins' || game === 'net_skins';
+    if (skins && !rows[0].value) return 'Nobody won a skin';
+    const how = (r) => (skins ? `with ${plural(r.value, 'skin', 'skins')}`
+      : game === 'nassau' ? `the Nassau, ${rows.length === 2 ? upText(r.value - rows[1].value) : `${plural(r.value, 'hole', 'holes')} won`}`
+        : `${gameName(game)} with ${plural(r.value, 'point', 'points')}`);
+    return won(rows, (r) => r.value, how, skins ? '' : ` in ${game === 'nassau' ? 'the ' : ''}${gameName(game)}`);
   }
-  const played = (strokePlay || []).filter((r) => r.holes > 0);
-  if (played.length >= 2) {
-    const [a, b] = played;
-    if (a.net === b.net) return `${nm(a.team_name)} and ${nm(b.team_name)} tied`;
-    return `${nm(a.team_name)} won with ${a.gross}`;
-  }
-  if (played.length === 1) return `${nm(played[0].team_name)} shot ${played[0].gross}`;
   return 'Our round is in the books';
 }
 

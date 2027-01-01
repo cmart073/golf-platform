@@ -10,18 +10,29 @@ The game list lives in `functions/_format_registry.js`, the single source of tru
 ## The games
 | Game | In plain words |
 | --- | --- |
-| Stroke play | Total strokes over the round, gross or net |
-| Match play | Best net score wins each hole; ties split |
+| Stroke play | Total strokes over the round, gross or net. Needs a score on every hole |
+| Match play | Best net score wins each hole; ties split. A hole left blank is lost once the round is finished |
 | Skins | Lowest score alone wins the hole; ties carry over |
 | Net skins | Skins on net scores; handicap strokes fall on the hardest holes |
 | Bingo / Bango / Bongo | First on the green, closest to the pin, first in the hole: a point each, awarded by hand |
-| Nassau | Front 9, back 9 and overall, each its own match |
-| Wolf | A rotating wolf picks a partner or goes alone |
-| Nine points | 9 points a hole, split by finishing order |
+| Nassau | Front 9, back 9 and overall, each its own match. Nine holes are one match |
+| Wolf | A rotating wolf picks a partner or goes alone: the pair 2 each, opponents who beat them 3 each, a lone wolf 4, a beaten lone wolf gives the others 2 each (GolfNewsNet's points; `WOLF_POINTS` in `_game_scoring.js`) |
+| Nine points | 9 points a hole inside each playing group: 5, 3, 1 for three, 5, 3, 1, 0 for four; ties share |
 | Jeff Martin | Private: Chris's family game. Hidden from customers; only the owner and orgs he set it up in can use it (Dec 21, 2026) |
 | Stableford | Points on each hole against par; most points wins |
 
 Side-game points (presses, multipliers) are kept per event (`bet_config_json`, `event_bets`). No money is handled. `bet_config_json.settle_enabled` is the per-event switch for the points tally (FL-29): missing means on for Foursome, Crew and League groups and off for outings and Free (`functions/_settle_policy.js`).
+
+### One way to work a round out (FL-107, FL-108)
+`roundResults()` in `functions/_round_results.js` works out every result: the group scorecard (on the phone, with no signal too, through `src/lib/cardRound.js`), the public leaderboard, TV, embed and results page, the organizer's page, the tally, the season table and the download. Don't call `computeGameResults` from anywhere else. `src/lib/gameView.js` lists each game's parts and presses for every screen. `tests/games-screens.test.mjs` plays 300 random rounds and fails when two screens disagree; `tests/games-right.test.mjs` holds the published rules. Nothing is stored: a result is worked out each time a page opens, so a changed rule also changes how finished rounds read.
+- **Strokes** are whole strokes on real holes (Rule 3.2c), by the card's hole handicaps. A card without a full set uses a default order (`defaultStrokeOrder` in `functions/_strokes.js`): odd numbers on the front nine, even on the back, par 5s first and par 3s last, from the middle of each nine outwards. The scorecard says who gets a stroke on which hole. The group can copy its club's numbers in from the main link until the round is finished (`PUT /api/score/match/<key>/stroke-order`; this round only, the course isn't changed).
+- **One switch**: `events.use_handicaps`. Off means no strokes in any game. Match play, Nassau, Wolf and nine points give the difference from the lowest handicap; stroke play, Stableford and net skins give everyone their own. Plain skins is gross. Stroke play part way counts the strokes used so far.
+- **The game a round is about** (`MAIN_ORDER` and `mainBoard()` in `_round_results.js`): Jeff Martin, Stableford, stroke play, match play by holes won, Nassau by its overall match, nine points, Wolf, Bingo Bango Bongo, net skins, skins: the first one the round plays. It ranks the main table (`rank_by`), the TV, the embed and the results, and decides the season, "Dave won" on the group's page and the share text. A group that picks only side games gets no stroke play added. Groups that started such a round before this was fixed have stroke play in their list and go by strokes: nothing tells them apart from a group that picked both.
+- **Presses** run on the bet they were called on, over the holes still to be played in the order they're played: front nine holes, back nine holes, or all that's left. In a shotgun that starts on 10, a press on 3 runs to 9. A press past its bet is refused. A skins press is a second skins game. A group that walks off 10 without a shotgun set up can't tell the card so; its order is 1 to 18.
+- **Blank hole**: a ball picked up, or a score nobody typed. While the round is on it waits, and the scorecard says what it will count as, for holes that player has played past in the order they play them (`past`), never for holes still to come in a shotgun or for a slower group. Finished: lost in a match, the worst score in skins, net skins, nine points and Wolf, and no place in stroke play. Two things count sooner: in a Wolf pair the other ball counts right away, and in skins and net skins a blank is the worst score once that player has a score on a hole they play later, so the card never promises more skins than the next hole pays. Type the score after all and it counts like any other. Stableford needs nothing: no score is no points. A hole nobody scored counts for nobody, and somebody without a single score isn't in the round. Somebody who goes home early has blanks too: with two others tied on a skin it changes nothing, in nine points they are last on those holes.
+- **Stroke play needs every hole** (Rule 3.3c, `missingHoles()` in `_game_scoring.js`): once the round is finished, only those with a score on every hole that anybody has one on get a place. The others stand below them with their score and a line that says which hole. They don't win, and in the season they get no points for a place (show-up points they do). A round cut short for everybody works: the holes nobody played don't count. In a shotgun nobody got all the way round, the holes after a side's own last one don't count either. If nobody has every hole, nobody has a place. The scorecard, a team's own card and both finish questions say so beforehand. Doesn't touch the Jeff Martin game.
+- **Trip total in strokes** (`combineRounds`): whoever missed a day, or a hole of a finished day, has no place and stands below those who played them all (Rule 3.3). A day still on isn't missed yet. Points, holes won and skins just add up, and level players share the place.
+- **Nine holes and strokes given for 18**: nothing is halved. The start page and a trip's next day say how many strokes fall on these nine, and the group can change them.
 
 ## Entering scores
 - Strokes per hole must be 1 to 20.
@@ -36,7 +47,7 @@ Side-game points (presses, multipliers) are kept per event (`bet_config_json`, `
 
 ## Leaderboard order (stroke play)
 From `functions/_leaderboard_rank.js`:
-1. Teams that have not posted a hole sit below everyone who has.
+1. Teams that have not posted a hole sit below everyone who has. In a finished round, teams with a hole missing come just above them, without a place.
 2. Lower score to par wins.
 3. Same score: more holes played ranks higher.
 4. Both finished and level: card-off on the last 9, then last 6, last 3, last hole.
@@ -46,7 +57,8 @@ The leaderboard API is cached at the edge for 5 seconds, so the page is never mo
 
 ## Season standings
 From `functions/_season.js`. Any completed round of any game can count toward a group's season.
-- Each round's main game decides the finishing order (the organizer can pick which game; otherwise Jeff Martin, then Stableford, then stroke play, and so on).
+- Each round's main game decides the finishing order (the organizer can pick which game; otherwise Jeff Martin, then Stableford, then stroke play, and so on, the same order as the leaderboard; Nassau goes by its overall match).
+- In stroke play a card with a hole missing has no place: it counts as finishing behind everyone who has one.
 - Every player on an entry gets that entry's points.
 - Points rule, set per season: **beat the field** (1 point for every entry you finish ahead of, half for a tie) or **points by place** (for example 5, 3, 2, 1; last place gets 0).
 - Optional: show-up points, a weight per round (2 = double points), and "best N rounds count".
