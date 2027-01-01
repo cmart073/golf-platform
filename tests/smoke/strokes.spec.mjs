@@ -10,13 +10,13 @@ test.setTimeout(90000);
 const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 let n = 0;
 
-async function round(org, { games = ['match_play'], teams, hcp = true, holes = 18, mode = 'single', starts = null }) {
+async function round(org, { games = ['match_play'], teams, hcp = true, holes = 18, mode = 'single', starts = null, size = 1 }) {
   const course = await must('POST', `/owner/api/orgs/${org.id}/courses`, { body: { name: `zz-st ${RUN} ${++n}`, pars: Object.fromEntries(PARS.slice(0, holes).map((p, i) => [i + 1, p])), holes, force_new: true } });
   const slug = `zz-st-${RUN}-${n}`;
-  const ev = await must('POST', `/owner/api/orgs/${org.id}/events`, { body: { name: `zz-st ${n}`, slug, holes, course_id: course.id || course.course.id, enabled_games: games, scoring_mode: mode, use_handicaps: hcp, team_size: 1, ...(starts ? { start_type: 'shotgun', shotgun_start: true } : {}) } });
+  const ev = await must('POST', `/owner/api/orgs/${org.id}/events`, { body: { name: `zz-st ${n}`, slug, holes, course_id: course.id || course.course.id, enabled_games: games, scoring_mode: mode, use_handicaps: hcp, team_size: size, ...(starts ? { start_type: 'shotgun', shotgun_start: true } : {}) } });
   trackEvent(ev.id);
   ev.teams = [];
-  for (const [i, [name, strokes]] of teams.entries()) ev.teams.push(await must('POST', `/owner/api/events/${ev.id}/teams`, { body: { team_name: name, players: [name], handicap_strokes: strokes || 0, ...(starts ? { starting_hole: starts[i] } : {}) } }));
+  for (const [i, [name, strokes]] of teams.entries()) ev.teams.push(await must('POST', `/owner/api/events/${ev.id}/teams`, { body: { team_name: name, players: size > 1 ? Array.from({ length: size }, (_, k) => `${name} ${k + 1}`) : [name], handicap_strokes: strokes || 0, ...(starts ? { starting_hole: starts[i] } : {}) } }));
   await must('POST', `/owner/api/events/${ev.id}/status`, { body: { status: 'live' } });
   return { ...ev, card: `/match/${ev.scorer_token}`, board: `/o/${org.slug}/e/${slug}`, embed: `/embed/o/${org.slug}/e/${slug}`, tv: `/o/${org.slug}/e/${slug}/tv` };
 }
@@ -355,4 +355,28 @@ test('ST18 five on one card, rain: the finish question names who stopped before 
   await page.getByRole('button', { name: 'Finish round' }).click(); expect(await asked).toContain(line);
   await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 });
   await page.goto(`/manage/event/${ev.id}`); await expect(page.locator('.evp h2').first()).toHaveText('Eve wins', { timeout: 15000 });
+});
+
+test('ST19 a trip, two teams of four on one card, rain at different holes: the best score to par wins (Games Guy\'s L1)', async ({ page }) => {
+  const org = await seedOrg('st19', { plan: 'trip' });
+  const ev = await round(org, { games: ['stroke_play'], teams: [['Team 1'], ['Team 2']], hcp: false, holes: 9, size: 4 });
+  for (let h = 1; h <= 7; h++) await save(ev, h, { 'Team 1': PARS[h - 1] + (h < 4 ? 1 : 0), ...(h < 6 ? { 'Team 2': PARS[h - 1] - (h < 4 ? 1 : 0) } : {}) });
+  await page.goto(ev.card); await expect(page.locator('.sc-entry')).toBeVisible({ timeout: 15000 });
+  const asked = new Promise((done) => page.once('dialog', async (d) => { done(d.message()); await d.accept(); }));
+  await page.getByRole('button', { name: 'Finish round' }).click(); expect(await asked).toContain('Stopped before the others: Team 2 after hole 5. Nobody played to the end, so Team 2 keeps a place in stroke play.');
+  await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 });
+  await page.goto(`${ev.board}/results`); const rows = page.locator('.rr-table').first().locator('tbody tr');
+  await expect(rows.first()).toContainText('Team 2', { timeout: 20000 }); await expect(rows.nth(1)).toContainText('Team 1'); await expect(page.locator('.rr-page')).not.toContainText('no place');
+});
+
+test('ST20 a trip of two days, level, one more putt in the dark on day 2: both are first in the total (L2)', async ({ page }) => {
+  const org = await seedOrg('st20', { plan: 'trip' });
+  const ev = await round(org, { games: ['stroke_play'], teams: [['Ann'], ['Ben']], hcp: false, holes: 9 });
+  const play = async (token, went) => { const c = await must('GET', `/api/score/match/${token}/context`); for (let h = 1; h <= 9; h++) { const scores = c.teams.filter((t) => h <= went[t.team_name]).map((t) => ({ team_id: t.id, strokes: PARS[h - 1] + (h < 3 ? 1 : 0) })); if (scores.length) await must('POST', `/api/score/match/${token}/hole`, { body: { hole_number: h, scores } }); } return c.event.id; };
+  await play(ev.scorer_token, { Ann: 9, Ben: 9 }); await must('POST', `/api/score/match/${ev.scorer_token}/round`, { body: { action: 'finish' } });
+  const next = await must('POST', `/api/score/match/${ev.scorer_token}/round`, { body: { action: 'next_day' } }); const two = next.scorer_url.split('/').pop();
+  trackEvent(await play(two, { Ann: 6, Ben: 7 })); await must('POST', `/api/score/match/${two}/round`, { body: { action: 'finish' } });
+  const url = (await must('GET', `/api/score/match/${two}/context`)).links.leaderboard_url; await page.goto(`${url}/results`);
+  const total = page.locator('.rr-table').first().locator('tbody tr'); await expect(total).toHaveCount(2, { timeout: 20000 });
+  for (const i of [0, 1]) { await expect(total.nth(i)).toContainText('T1'); await expect(total.nth(i)).toContainText('+4'); }
 });
