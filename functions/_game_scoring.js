@@ -361,12 +361,16 @@ function nassau(teams, byTeamHole, holeCount, presses, net, finished, orderOf) {
 // ── Wolf ──────────────────────────────────────────────────────
 // There is no official Wolf. These are the points GolfNewsNet publishes: 2, 3,
 // 4, 2, never a minus (FL-108). To play by other points, change this table and
-// the same lines in _game_guide.js.
+// the same lines in _game_guide.js. Each line: [what each player on the wolf's
+// side gets, what each opponent gets]; n = how many opponents there are.
+// Our own points before FL-108 were, in the same order: (n) => [2 * n, -2],
+// (n) => [-2 * n, 2], (n) => [4 * n, -4] and (n) => [-4 * n, 4], the last 4 only
+// for the opponents with the best ball.
 export const WOLF_POINTS = {
-  pair_wins: 2, // the wolf and the partner, each
-  pair_loses: 3, // each opponent
-  lone_wins: 4, // the lone wolf
-  lone_loses: 2, // each of the others
+  pair_wins: () => [2, 0],
+  pair_loses: () => [0, 3],
+  lone_wins: () => [4, 0],
+  lone_loses: () => [0, 2],
 };
 
 // Best ball by net score; strokes come off the lowest handicap, like a match.
@@ -389,9 +393,9 @@ function wolf(teams, byTeamHole, holeCount, wolfPicks, net, finished = false) {
     if (finished ? !side.some(id => here.has(id)) || !others.some(id => here.has(id)) : !Number.isFinite(a) || !Number.isFinite(b)) continue;
     if (!finished && a > b && byTeamHole[side[0]]?.[hole] == null) continue;
     const lone = side.length === 1;
-    const won = a < b ? side : others;
-    const pay = WOLF_POINTS[`${lone ? 'lone' : 'pair'}_${a < b ? 'wins' : 'loses'}`];
-    won.forEach(id => { if (id in pts) pts[id] += pay; });
+    const [ours, theirs] = WOLF_POINTS[`${lone ? 'lone' : 'pair'}_${a < b ? 'wins' : 'loses'}`](others.length);
+    side.forEach(id => { if (id in pts) pts[id] += ours; });
+    others.forEach(id => { pts[id] += theirs; });
   }
 
   return {
