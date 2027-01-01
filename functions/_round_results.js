@@ -7,7 +7,7 @@
 //
 // roundResults() is pure and runs in the browser too. loadRound() reads one
 // event's rows from D1.
-import { computeGameResults, blankHoles, pickedUp, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
+import { computeGameResults, blankHoles, pickedUp, missingHoles, pastHoles, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
 import { giveStrokes, strokePlan, strokeRank } from './_strokes.js';
 
 // Shotgun: every team plays every hole, in a different order. Skins are
@@ -29,6 +29,10 @@ export function shotgunOrder(event, teams) {
 //   strokes     [{ games, by }] what a scorecard says about strokes
 //   blanks      holes of a match that only one side has a score on
 //   pickedUp    the same for skins, nine points and Wolf, with the games
+//   missing     { team: [holes] } holes it has no score on and somebody has.
+//               Once the round is finished that is no place in stroke play
+//   noPlace     the same as a list for the scorecard, when strokes matter.
+//               past: that side has played on, so the hole isn't still to come
 export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [] }) {
   const parByHole = {}, hcpByHole = {};
   for (const h of eventHoles) {
@@ -40,18 +44,26 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   const on = handicapsOn(event, teams);
   const strokeOrder = on ? strokeRank(parByHole, hcpByHole, holeCount) : null;
   const holeOrder = shotgunOrder(event, teams);
+  const startOf = holeOrder ? Object.fromEntries(teams.filter((t) => Number(t.starting_hole) >= 1 && Number(t.starting_hole) <= holeCount).map((t) => [t.id, Number(t.starting_hole)])) : {};
+  const orderOf = (id) => (startOf[id] ? getHoleOrder(startOf[id], holeCount) : holeOrder);
+  const missing = games.includes('jeff_martin') ? {} : event.missing || missingHoles(teams, scores, holeCount, { shotgun: !!holeOrder, orderOf }); // the family game never asks; a group's own card has the server's answer, from the whole field
   const results = computeGameResults({
     event, teams, scores, manualPoints, presses, wolfPicks, yourHoles, parByHole, hcpByHole,
     multipliers: safeJsonObj(event.bet_config_json, {}).multipliers || {},
-    holeOrder,
-    startOf: holeOrder ? Object.fromEntries(teams.filter((t) => Number(t.starting_hole) >= 1 && Number(t.starting_hole) <= holeCount).map((t) => [t.id, Number(t.starting_hole)])) : {},
+    holeOrder, startOf, missing,
   });
+  const scoreOf = {};
+  for (const s of scores) (scoreOf[s.team_id] ||= {})[s.hole_number] = s.strokes;
+  const past = pastHoles(scoreOf, orderOf);
+  const byStrokes = !!results.stroke_play || mainBoard(results) === 'strokes';
   return {
     results, parByHole, strokeOrder,
     ownStrokes: on ? giveStrokes(teams, strokeOrder, holeCount) : {},
     strokes: on ? strokePlan({ games, teams, rank: strokeOrder, holeCount, on, low: event.low_handicap ?? null }) : [],
     blanks: games.includes('match_play') || games.includes('nassau') ? blankHoles(teams, scores, holeCount) : [],
-    pickedUp: pickedUp(teams, scores, holeCount, { games, wolfPicks }),
+    pickedUp: pickedUp(teams, scores, holeCount, { games, wolfPicks, orderOf }),
+    missing,
+    noPlace: byStrokes ? teams.flatMap((t) => (missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name, past: past(t.id, h) }))) : [],
   };
 }
 

@@ -7,7 +7,7 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
-import { standings, podium, gameWinners, byPoints, totalText, MISSED_NOTE } from '../lib/recap';
+import { standings, podium, gameWinners, byPoints, totalText, missedNote, noPlaceNote } from '../lib/recap';
 import { gameName, boardText, boardHead } from '../lib/gameView.js';
 import { useLivePoll } from '../hooks/useLivePoll';
 import StartFreeLine from '../components/StartFreeLine.jsx';
@@ -140,7 +140,7 @@ export default function ResultsRecap() {
               })}
             </tbody>
           </table>
-          {combined.rows.some((r) => r.missed) && <p className="rr-muted">{MISSED_NOTE}</p>}
+          {missedNote(combined.rows) && <p className="rr-muted">{missedNote(combined.rows)}</p>}
         </section>
       )}
 
@@ -172,6 +172,7 @@ export default function ResultsRecap() {
             </tbody>
           </table>
         )}
+        {noPlaceNote(data.teams) && <p className="rr-muted">{noPlaceNote(data.teams)}</p>}
       </section>
 
       {winners.length > 0 && (

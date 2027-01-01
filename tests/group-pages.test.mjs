@@ -1,7 +1,7 @@
 // FL-101: what the group's page works out for itself. Pure rules.
 // Run: node tests/group-pages.test.mjs
 import assert from 'node:assert/strict';
-import { toggleGame, holesIn, leaderLine, wonLine, fours, splitTitle, canSplit, isEmpty, isLate } from '../src/group/helpers.js';
+import { toggleGame, holesIn, leaderLine, wonLine, fours, sideNote, splitTitle, canSplit, isEmpty, isLate } from '../src/group/helpers.js';
 import { FIELD_GAMES, autoGroups } from '../functions/_play_groups.js';
 let n = 0; const t = (name, f) => { f(); n += 1; console.log('PASS', name); };
 
@@ -33,5 +33,11 @@ t('the split shown is the split made', () => {
   }
   assert.equal(splitTitle([[1, 2, 3, 4], [5, 6, 7, 8]]), 'Two groups of four'); assert.equal(splitTitle([[1, 2, 3, 4], [5, 6]]), 'Two groups');
   assert.deepEqual(['stroke_play', 'stableford', 'skins', 'net_skins', 'nine_points'].filter((g) => canSplit([g])), FIELD_GAMES); assert.ok(!canSplit(['skins', 'wolf']));
+});
+t('side games beside a main game: a line says which one decides', () => {
+  assert.equal(sideNote(['stroke_play', 'nassau']), 'Stroke play decides who won. Nassau is on the side.');
+  assert.equal(sideNote(['skins', 'match_play']), 'Match play decides who won. Skins are on the side.');
+  assert.equal(sideNote(['stroke_play', 'nassau', 'skins', 'bingo', 'bango', 'bongo']), 'Stroke play decides who won. Skins, Nassau and Bingo Bango Bongo are on the side.');
+  for (const one of [['stroke_play'], ['nassau'], ['nassau', 'skins'], []]) assert.equal(sideNote(one), '');
 });
 console.log(`${n} checks`);

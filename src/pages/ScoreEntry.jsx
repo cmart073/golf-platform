@@ -19,6 +19,7 @@ import { strokeSentence } from '../../functions/_strokes.js';
 import { gameName } from '../lib/gameView.js';
 import { embedScore } from '../lib/embed.js';
 import { positionLabels } from '../lib/leaderboard';
+import { holesText } from '../lib/blankWords.js';
 import '../scorecard/scorecard.css';
 import '../styles/best-ball.css';
 import LegalLinks from '../components/LegalLinks.jsx';
@@ -159,8 +160,8 @@ function MiniLeaderboard({ lbData, expanded, onToggle, showSideGames, myTeamId }
 
       {/* Standings */}
       <div style={{ padding: '0.25rem 0.75rem' }}>
-        {top3.map((r, i) => <TeamRow key={r.team_id} r={r} pos={i + 1} />)}
-        {expanded && rest.map((r, i) => <TeamRow key={r.team_id} r={r} pos={i + 4} />)}
+        {top3.map((r, i) => <TeamRow key={r.team_id} r={r} pos={r.missing ? '–' : i + 1} />)}
+        {expanded && rest.map((r, i) => <TeamRow key={r.team_id} r={r} pos={r.missing ? '–' : i + 4} />)}
       </div>
     </div>
   );
@@ -349,6 +350,10 @@ export default function ScoreEntry() {
   const strokes = ctx.strokes || [];
   const given = strokes.find((s) => s.by[selectedHole])?.by[selectedHole] || 0;
   const here = given > 1 ? `You get ${given} strokes here` : given === 1 ? 'You get a stroke here' : given < 0 ? 'You give a stroke back here' : '';
+  // Stroke play needs a score on every hole: say so while there is time to type
+  // it (FL-108). Only holes with a later one played.
+  const lastAt = Math.max(-1, ...holeOrder.map((h, i) => (scores[h] ? i : -1)));
+  const gaps = canScore && enabledGames.includes('stroke_play') && !jmEnabled ? holeOrder.slice(0, Math.max(0, lastAt)).filter((h) => !scores[h]) : [];
   const seeCard = () => document.getElementById('sc-full')?.scrollIntoView({ behavior: 'smooth' });
 
   // Totals
@@ -528,6 +533,7 @@ export default function ScoreEntry() {
                   waiting={!!scores[selectedHole]?.waiting} onPick={tapTeam} />
               </>
             )}
+            {gaps.length > 0 && <p className="sc-blank">{gaps.length > 1 ? `Holes ${holesText(gaps)} have` : `Hole ${gaps[0]} has`} no score. Without {gaps.length > 1 ? 'them' : 'one'} {roster.length === 1 ? 'you get' : 'your team gets'} no place in stroke play.</p>}
             {stand && leaderboardUrl && (
               <a className="sc-strip" href={leaderboardUrl}><span><b>{stand.place}</b>{stand.back}</span><span className="sc-soft">Board ›</span></a>
             )}

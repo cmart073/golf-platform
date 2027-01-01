@@ -55,6 +55,37 @@ export function getHoleOrder(startingHole = 1, totalHoles = 18) {
   return order;
 }
 
+// past(team id, hole) says whether a side is done with a hole: it has a score
+// on one it plays later. A hole it has no score on then is a ball picked up or
+// a score nobody typed, not one still to come. by: { team: { hole: score } },
+// orderOf(team id): the holes in the order that side plays them, null = 1, 2, 3.
+export function pastHoles(by, orderOf = () => null) {
+  const ends = {};
+  const order = (id) => orderOf(id) || null;
+  const at = (id, h) => (order(id) ? order(id).indexOf(Number(h)) : Number(h));
+  for (const id of Object.keys(by)) ends[id] = Math.max(-1, ...Object.keys(by[id]).filter(h => by[id][h] != null).map(h => at(id, h)));
+  return (id, hole) => at(id, hole) < (ends[id] ?? -1);
+}
+
+// Stroke play needs a score on every hole (Rule 3.3c): { team: [holes it has
+// none on] }, of the holes anybody has a score on, for sides with a score. A
+// round cut short for everybody, or a hole nobody scored, misses nothing. In a
+// shotgun that no side got all the way round, the holes after a side's own last
+// one aren't missing either: rain stopped everybody somewhere else.
+export function missingHoles(teams, scores, holeCount, { shotgun = false, orderOf } = {}) {
+  const by = buildScoreMaps(teams, scores);
+  const inIt = playing(teams, by);
+  const used = span(1, holeCount).filter(h => inIt.some(t => by[t.id][h] != null));
+  const past = pastHoles(by, orderOf);
+  const stopped = shotgun && !inIt.some(t => used.length === holeCount && used.every(h => by[t.id][h] != null));
+  const out = {};
+  for (const t of inIt) {
+    const miss = used.filter(h => by[t.id][h] == null && (!stopped || past(t.id, h)));
+    if (miss.length) out[t.id] = miss;
+  }
+  return out;
+}
+
 // ── Stroke Play ───────────────────────────────────────────────
 // Ranked by score against par for the holes each team has played, so a
 // team part way round is compared fairly with one further along. Teams
@@ -63,7 +94,9 @@ export function getHoleOrder(startingHole = 1, totalHoles = 18) {
 // Net counts the strokes that fall on the holes played so far (FL-107): on a
 // finished card that is the whole handicap. No strokes when the round has
 // handicaps off.
-function strokePlay(teams, byTeamHole, parByHole = null, given = null) {
+// missing: once the round is finished, the holes a side has no score on. It has
+// no place then and goes below everyone who has one; its score still shows.
+function strokePlay(teams, byTeamHole, parByHole = null, given = null, missing = {}) {
   return teams.map(t => {
     const holes = byTeamHole[t.id] || {};
     const played = Object.keys(holes);
@@ -76,9 +109,11 @@ function strokePlay(teams, byTeamHole, parByHole = null, given = null) {
       net_strokes: net, holes_scored: played.length,
       gross_to_par: gross - parPlayed,
       net_to_par: net - parPlayed,
+      ...(missing[t.id] ? { missing: missing[t.id] } : {}),
     };
   }).sort((a, b) => {
     if (!a.holes_scored !== !b.holes_scored) return a.holes_scored ? -1 : 1;
+    if (!a.missing !== !b.missing) return a.missing ? 1 : -1;
     return a.net_to_par - b.net_to_par || b.holes_scored - a.holes_scored;
   });
 }
@@ -130,11 +165,14 @@ export function blankHoles(teams, scores, holeCount) {
 
 // The same for skins, net skins, nine points and Wolf, where a ball that was
 // picked up is the worst score on the hole once the round is finished (FL-108):
-// [{ hole_number, team_id, team_name, games }]. Only holes where it matters: a
-// skin two others tied for is the same with or without the third. 'wolf_pair':
-// the wolf or the partner has no ball there, so the other one's counts.
-export function pickedUp(teams, scores, holeCount, { games = [], wolfPicks = [] } = {}) {
+// [{ hole_number, team_id, team_name, games, now }]. Only holes where it
+// matters: a skin two others tied for is the same with or without the third.
+// 'wolf_pair': the wolf or the partner has no ball there, so the other one's
+// counts. now: the games it counts in already, skins once everybody without a
+// score there has played on (see skins).
+export function pickedUp(teams, scores, holeCount, { games = [], wolfPicks = [], orderOf } = {}) {
   const by = buildScoreMaps(teams, scores);
+  const past = pastHoles(by, orderOf);
   const all = playing(teams, by);
   const wolves = Object.fromEntries(wolfPicks.map(w => [w.hole_number, w]));
   const skinGames = games.filter(g => g === 'skins' || g === 'net_skins');
@@ -152,7 +190,7 @@ export function pickedUp(teams, scores, holeCount, { games = [], wolfPicks = [] 
         ...(games.includes('nine_points') && playingGroups(teams).some(g => g.includes(t) && g.some(has)) ? ['nine_points'] : []),
         ...(pick && noBall(side.includes(t.id)) ? ['wolf'] : pick?.partner_team_id && side.includes(t.id) ? ['wolf_pair'] : []),
       ];
-      if (hit.length) out.push({ hole_number: h, team_id: t.id, team_name: t.team_name, games: hit });
+      if (hit.length) out.push({ hole_number: h, team_id: t.id, team_name: t.team_name, games: hit, now: miss.every(x => past(x.id, h)) ? hit.filter(g => skinGames.includes(g)) : [] });
     }
   }
   return out;
@@ -168,9 +206,11 @@ export function pickedUp(teams, scores, holeCount, { games = [], wolfPicks = [] 
 //   detail[]   — per-hole: { hole_number, play_position, winner_team_id,
 //                             winner_team_name, is_carryover, carry_pot,
 //                             tied_teams[] }
-// A hole with fewer than two scores is skipped ('pending'). Once the round is
-// finished (opts.finished) a ball picked up is the worst score, so the only
-// score on a hole wins it. A hole nobody scored stays skipped.
+// A hole with fewer than two scores is skipped ('pending'). A ball picked up is
+// the worst score, so the only score on a hole wins it: once the round is
+// finished (opts.finished), and before that as soon as everybody else has
+// played on (opts.past). So what the card says is riding is what the next hole
+// pays (FL-108). A hole nobody scored stays skipped.
 //
 // The existing `skins` key on computeGameResults is the summary array for
 // backward compat. A new `skins_detail` key carries the full breakdown.
@@ -182,7 +222,8 @@ function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null, o
   teams.forEach(t => { wins[t.id] = 0; });
 
   const playOrder = holeOrder || getHoleOrder(1, holeCount);
-  const enough = opts.finished && playing(teams, byTeamHole).length > 1 ? 1 : 2;
+  const here = playing(teams, byTeamHole);
+  const alone = (hole) => here.length > 1 && here.every(t => byTeamHole[t.id][hole] != null || opts.finished || opts.past?.(t.id, hole));
   const detail = [];
   let carry = 1;
 
@@ -195,7 +236,7 @@ function skins(teams, byTeamHole, holeCount, holeOrder = null, scoreOf = null, o
       return { team: t, score: scoreOf ? scoreOf(t.id, hole, s) : s };
     }).filter(Boolean);
 
-    if (hs.length < enough) {
+    if (!hs.length || (hs.length < 2 && !alone(hole))) {
       detail.push({
         hole_number: hole,
         play_position: pos + 1,
@@ -558,13 +599,14 @@ export function handicapsOn(event, teams) {
 // ── Main compute function ─────────────────────────────────────
 // holeOrder: hole numbers in the order they're played (shotgun starts).
 // startOf: { team: first hole } in a shotgun, for the presses a side calls.
+// missing: what missingHoles() says, for stroke play of a finished round.
 // hcpByHole: { hole: hole handicap }. Missing or incomplete, strokes fall by
 // the default order in _strokes.js. Always whole strokes on real holes.
 export function computeGameResults({
   event, teams, scores, manualPoints = [],
   presses = [], wolfPicks = [], multipliers = {},
   yourHoles = [], parByHole = null,
-  holeOrder = null, startOf = {}, hcpByHole = null,
+  holeOrder = null, startOf = {}, hcpByHole = null, missing = {},
 }) {
   const enabled = safeJsonArray(event.enabled_games_json, ['stroke_play']);
   const holeCount = toNum(event.holes, 18);
@@ -580,8 +622,8 @@ export function computeGameResults({
   const relNet = netOffLowest(teams, event.low_handicap ?? null);
   // FL-26: ties carry over unless the event turned it off.
   const skinsCarryover = readSkinsCarryover(event);
-  const skinsOpts = { carryover: skinsCarryover, finished };
   const orderOf = (id) => (startOf[id] ? getHoleOrder(startOf[id], holeCount) : holeOrder);
+  const skinsOpts = { carryover: skinsCarryover, finished, past: pastHoles(byTeamHole, orderOf) };
 
   // Build yourHoles lookup: { team_id: { hole_number: player_index } }
   const yourHolesByTeam = {};
@@ -591,7 +633,7 @@ export function computeGameResults({
   });
 
   if (enabled.includes('stroke_play'))
-    out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole, parByHole, own), multipliers.stroke_play);
+    out.stroke_play = applyMultiplier(strokePlay(teams, byTeamHole, parByHole, own, finished ? missing : {}), multipliers.stroke_play);
 
   if (enabled.includes('match_play')) {
     out.match_play = applyMultiplier(pointRows(teams, matchPlay(teams, byTeamHole, span(1, holeCount), relNet, finished)), multipliers.match_play);

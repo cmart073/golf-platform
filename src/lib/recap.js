@@ -2,6 +2,7 @@
 // in Node.
 import { positionLabels } from './leaderboard.js';
 import { gameSections, boardPoints, gameText } from './gameView.js';
+import { and, holesText } from './blankWords.js';
 
 // How a board row is scored, the same way the live leaderboard ranks it.
 export function rankScoreOf(rankBy) {
@@ -23,7 +24,20 @@ export function standings(teams, { holes, rankBy }) {
 
 // The total of a multi-day event that isn't total strokes.
 export const totalText = (rankBy, total) => gameText(rankBy, { points: total, skins_won: total });
-export const MISSED_NOTE = 'No place: missed a day. Total strokes need every round.';
+// The line under that total when somebody has no place in it, or ''.
+export function missedNote(rows) {
+  const day = rows.some((r) => r.missed), hole = rows.some((r) => r.short);
+  return day || hole ? `No place: missed ${and([day && 'a day', hole && 'a score on a hole'].filter(Boolean))}. Total strokes need every ${hole ? 'hole' : 'round'}.` : '';
+}
+// The same for one round of stroke play. teams: the board's rows.
+export function noPlaceNote(teams) {
+  const played = (teams || []).filter((t) => t.holes_completed > 0), out = played.filter((t) => t.missing);
+  if (!out.length) return '';
+  if (out.length === played.length) return 'Nobody has a score on every hole, so nobody has a place in stroke play.';
+  const why = 'Stroke play needs a score on every hole.';
+  if (out.length > 3) return `${out.length} have no place, because a hole has no score. ${why}`;
+  return `${out.map((t) => `${t.team_name} has no place: no score on ${t.missing.length > 1 ? 'holes' : 'hole'} ${holesText(t.missing)}.`).join(' ')} ${why}`;
+}
 
 // Top three places for the podium. Ties keep their shared label, so a T2
 // pair both show. Teams with no score yet are left off.

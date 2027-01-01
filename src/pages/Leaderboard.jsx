@@ -3,7 +3,7 @@ import PoweredBy from '../components/PoweredBy';
 import StartFreeLine from '../components/StartFreeLine.jsx';
 import { positionLabels, formatEventDate } from '../lib/leaderboard';
 import { fmtToPar } from '../lib/format';
-import { byPoints, rankScoreOf, MISSED_NOTE } from '../lib/recap';
+import { byPoints, rankScoreOf, missedNote, noPlaceNote } from '../lib/recap';
 import { gameSections, boardHead, boardPoints, boardRule, boardText } from '../lib/gameView.js';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
@@ -54,7 +54,7 @@ function CombinedTable({ combined, rounds }) {
           })}
         </tbody>
       </table>
-      {rows.some((r) => r.missed) && <p className="lb-missed">{MISSED_NOTE}</p>}
+      {missedNote(rows) && <p className="lb-missed">{missedNote(rows)}</p>}
     </div>
   );
 }
@@ -339,6 +339,7 @@ export default function Leaderboard() {
                 })}
               </tbody>
             </table>
+            {noPlaceNote(teams) && <p className="lb-missed">{noPlaceNote(teams)}</p>}
           </div>
           {lastSuccessAt && (
             <div className="lb-footer" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>

@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { fmtToPar } from '../lib/format';
 import { gameSections } from '../lib/gameView.js';
+import { noPlaceNote } from '../lib/recap.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Print-friendly final-results view, /event/:eventId/print in a signed-in area.
@@ -112,9 +113,9 @@ export default function PrintResults() {
               </tr>
             </thead>
             <tbody>
-              {sp.map((r, i) => (
+              {sections.find((s) => s.game === 'stroke_play').parts[0].rows.map((r) => (
                 <tr key={r.team_id}>
-                  <td>{i + 1}</td>
+                  <td>{r.place}</td>
                   <td>{r.team_name}</td>
                   <td className="num">{r.handicap_strokes}</td>
                   <td className="num">{r.gross_strokes}</td>
@@ -123,6 +124,7 @@ export default function PrintResults() {
               ))}
             </tbody>
           </table>
+          {noPlaceNote(sp.map((r) => ({ ...r, holes_completed: r.holes_scored }))) && <p>{noPlaceNote(sp.map((r) => ({ ...r, holes_completed: r.holes_scored })))}</p>}
         </>
       )}
 

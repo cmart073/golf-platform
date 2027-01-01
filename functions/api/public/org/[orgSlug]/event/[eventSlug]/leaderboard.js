@@ -51,6 +51,11 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
   // team has a handicap. Whole strokes on the holes played so far.
   const useNet = Number(event.use_handicaps) === 1 && teams.some(t => Number(t.handicap_strokes));
 
+  // Stroke play needs a score on every hole. Once it's finished, a team with one
+  // missing keeps its score and has no place (Rule 3.3c, FL-108).
+  const main = mainBoard(game_results);
+  const noPlace = main === 'strokes' && event.status === 'completed' ? round.missing : {};
+
   const leaderboard = teams.map(team => {
     const teamScores = allScores.filter(s => s.team_id === team.id);
     const holesCompleted = teamScores.length;
@@ -86,6 +91,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
       holes_completed: holesCompleted,
       submitted: !!team.locked_at,
       last_updated: lastUpdated,
+      ...(noPlace[team.id] ? { missing: noPlace[team.id] } : {}),
       _card_off: cardOff,
     };
   });
@@ -146,7 +152,6 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
   // A round that is a match first ranks by holes won, so the winner of the
   // match is on top and not whoever took fewer strokes (FL-108). The order is
   // the match's; level sides share a place.
-  const main = mainBoard(game_results);
   if (main === 'match_play') {
     const won = Object.fromEntries((game_results.match_play || []).map(r => [r.team_id, r.points]));
     leaderboard.forEach(row => { row.mp_points = won[row.id] ?? 0; });
@@ -175,7 +180,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
     try { hole_stats = boardHoleStats(allScores, parMap); } catch { hole_stats = null; }
   }
 
-  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats };
+  return { hidden: false, empty: false, totalPar, teams: leaderboard, game_results, enabledGames, rankBy, useNet, highlights, hole_stats, missing: round.missing };
 }
 
 // Birdie and eagle ticker (FL-9): from the scores already loaded. Hole
@@ -314,7 +319,7 @@ async function multiDay(db, event, board, names = 'full') {
   for (const r of group) {
     if (!r.leaderboard_visible) continue;
     const b = r.id === event.id ? board : await computeBoard(db, r, { withHighlights: false, names });
-    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, useNet: b.useNet, done: r.status === 'completed' });
+    if (!b.hidden && !b.empty) scored.push({ round_number: roundNumber(r), teams: b.teams, rankBy: b.rankBy, useNet: b.useNet, done: r.status === 'completed', missing: b.missing });
   }
   const rankBy = scored.find((x) => x.round_number === roundNumber(root))?.rankBy || board.rankBy || 'gross';
   return {

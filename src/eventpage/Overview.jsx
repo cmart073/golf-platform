@@ -10,7 +10,7 @@ import RematchCard from '../components/RematchCard.jsx';
 import { notSent } from '../components/event/useEvent.js';
 import GameStandings from '../components/event/GameStandings.jsx';
 import { TallyView } from '../components/PointsTally.jsx';
-import { byPoints, resultsPath, standings } from '../lib/recap.js';
+import { byPoints, noPlaceNote, resultsPath, standings } from '../lib/recap.js';
 import { boardText } from '../lib/gameView.js';
 import { blankWords } from '../lib/blankWords.js';
 import { List, Row, Sheet, copy } from './ui.jsx';
@@ -217,7 +217,8 @@ function Leaders({ event, board, title, win }) {
       {win ? <h2>{first.length === 1 ? `${first[0]} wins` : first.length > 1 ? `${listNames(first)} tie for first` : 'Finished'}</h2> : <h3>{title}</h3>}
       {hidden ? <p className="ev-soft">The leaderboard is hidden, so the order isn't shown here either.</p>
         : rows.length ? <List>{rows.map((r) => <Row key={r.team.id || r.team.team_id || r.team.team_name} title={`${r.label}. ${r.team.team_name}`} end={<b className={points ? undefined : `ev-par ${score(r.team)[0] === '-' ? 'under' : ''}`}>{score(r.team)}</b>} />)}</List>
-          : <p className="ev-soft">No scores yet.</p>}
+          : !noPlaceNote(board?.teams) && <p className="ev-soft">No scores yet.</p>}
+      {!hidden && noPlaceNote(board?.teams) && <p className="ev-soft">{noPlaceNote(board.teams)}</p>}
     </>
   );
 }

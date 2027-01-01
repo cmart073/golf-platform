@@ -21,7 +21,8 @@ export function resultLine({ results = {}, short = true } = {}) {
   const points = (results.stableford || []).filter((r) => r.holes_scored > 0);
   if (points.length >= 2) return won(points, (r) => r.points, (r) => `with ${plural(r.points, 'Stableford point', 'Stableford points')}`);
   const played = (results.stroke_play || []).filter((r) => r.holes_scored > 0);
-  if (played.length >= 2) return won(played, (r) => r.net_to_par, (r) => `with ${r.gross_strokes}${r.net_strokes !== r.gross_strokes ? `, net ${r.net_strokes}` : ''}`);
+  const placed = played.filter((r) => !r.missing); // a hole without a score: no place
+  if (played.length >= 2 && placed.length) return won(placed, (r) => r.net_to_par, (r) => `with ${r.gross_strokes}${r.net_strokes !== r.gross_strokes ? `, net ${r.net_strokes}` : ''}`);
   if (played.length === 1) return `${nm(played[0].team_name)} shot ${played[0].gross_strokes}`;
   const game = mainBoard(results);
   const side = game === 'strokes' || game === 'jeff_martin' ? null : gamePoints(game, results);

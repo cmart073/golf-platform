@@ -9,7 +9,7 @@ import { freeStatus, expiredReply, goneOrNotFound } from '../../../../_free_rete
 import { orgHold } from '../../../../_plan_hold.js';
 import { loadScorer, groupTeamIds } from '../../../../_scorer.js';
 import { tripState } from '../../../../_trip.js';
-import { shotgunOrder } from '../../../../_round_results.js';
+import { loadRound, roundResults, shotgunOrder } from '../../../../_round_results.js';
 import { typedMap } from '../../../../_typed.js';
 
 function safeJsonArray(raw, fallback = []) {
@@ -185,6 +185,14 @@ export async function onRequestGet(context) {
     try { trip = await tripState(db, event, plan); } catch (e) { console.error('[trip]', String(e?.message || e)); }
   }
 
+  // A group's card of a finished round: who has no place in stroke play goes by
+  // the holes anybody in the field has a score on, not only these players.
+  let missing = null;
+  if (group && event.status === 'completed') {
+    const field = roundResults(await loadRound(db, event, { teams: allTeams, eventHoles })).missing;
+    missing = Object.fromEntries(teams.filter(t => field[t.id]).map(t => [t.id, field[t.id]]));
+  }
+
   const hold = await orgHold(db, event.org_id);
   return json({
     event: {
@@ -203,6 +211,7 @@ export async function onRequestGet(context) {
       use_handicaps: Number(event.use_handicaps) === 1 ? 1 : 0,
       hole_order: shotgunOrder(event, allTeams),
       low_handicap: allTeams.length ? Math.min(...allTeams.map(t => Number(t.handicap_strokes) || 0)) : 0,
+      ...(missing ? { missing } : {}),
       ...tokenStateSnapshot(event),
     },
     // Free groups run their own round from this link (see round.js). The

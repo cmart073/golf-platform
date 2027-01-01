@@ -4,7 +4,7 @@ import { canUseDistributed } from '../../functions/_format_registry.js';
 import { guideKeysForEvent, GAME_GUIDE } from '../../functions/_game_guide.js';
 import { teamCapFor } from '../../functions/_plan_limits.js';
 import { GuideToggle } from '../components/GameGuide.jsx';
-import { GAMES, MAINS, toggleGame } from '../group/helpers.js';
+import { GAMES, MAINS, sideNote, toggleGame } from '../group/helpers.js';
 import { Pick } from './Pick.jsx';
 
 export default function Change({ data, set, plan }) {
@@ -31,6 +31,7 @@ export default function Change({ data, set, plan }) {
       <div className="sc-pick" role="group" aria-label="Side games">
         {sides.map(([id, words]) => { const on = data.enabled_games.includes(id); return <button key={id} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => tap(id)}>{words}{on ? ' ✓' : ''}</button>; })}
       </div>
+      {sideNote(data.enabled_games) && <p className="ev-soft">{sideNote(data.enabled_games)}</p>}
       {['skins', 'net_skins'].some((g) => data.enabled_games.includes(g)) && <><div className="gh-label">Tied skins</div>
         <Pick label="Tied skins" value={data.skins_carryover !== false} onPick={(v) => set({ skins_carryover: v })} options={[[true, 'Carry over'], [false, 'Nobody wins it']]} /></>}
       <div className="gh-label">Who keeps score</div>
