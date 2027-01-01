@@ -124,7 +124,9 @@ Rounds started with only side games have no stroke play in their list. The older
 ### Partner matches (FL-79): release and undo
 No migration, no setting, no package, no cost. Goes after the scoring release above. Rounds without sides score as before.
 
-**Undo:** `git revert --no-edit $REL && git push origin main`, `REL` being the release's commit on main. No score is lost. A round that had sides then reads as each golfer for themselves, most holes won.
+Release the files as one new commit on main, never the test branch's own history: that holds throwaway commits and, in some of them, a stray link named `node_modules`. Check first with `git ls-tree $REL node_modules`, which must print nothing. `.gitignore` keeps such a link out now.
+
+**Undo:** `git revert --no-edit $REL && git push origin main`, `REL` being the release's commit on main. If partners who switch are on main too, that commit comes off first. No score is lost. A round that had sides then reads as each golfer for themselves, most holes won.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
