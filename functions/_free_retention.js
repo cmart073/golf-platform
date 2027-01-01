@@ -27,6 +27,13 @@
 // lead, or the days run out, the normal 72-hour clock applies again, from
 // the last score. Leads only carry org_id after migration 0031; before it
 // nothing is held, same as FL-19.
+//
+// FL-115: a paid group set to Free keeps what it paid for a while. Rounds made
+// before the move (organizations.free_since, migration 0040) stay KEEP_DAYS
+// from the move, or 72 hours after their last score when that is later. So does
+// the group itself when it has no rounds. Rounds made on Free, and every group
+// that started on Free, have the 72 hours and nothing else. Back on a paid plan
+// the date is emptied and nothing was lost.
 
 import { json, err, now } from './_shared.js';
 import { stampsReady } from './_typed.js';
@@ -41,6 +48,7 @@ export const TOMBSTONE_DAYS = 90;
 export const FREE_PLAN = 'group_free';
 export const HOLD_DAYS = 14;
 export const HOLD_WINDOW_DAYS = 30;
+export const KEEP_DAYS = 30;
 const DAY_MS = 86400 * 1000;
 
 export const EXPIRED_MESSAGE = 'This Free round was cleared 72 hours after the last score. Start a new one free on fairwayslive.com.';
@@ -136,6 +144,44 @@ export async function heldGroups(db, nowMs = Date.now(), limit = 50) {
   }
 }
 
+// FL-115: true once migration 0040 (organizations.free_since) is in.
+const keepReady = new WeakSet();
+export async function keepSupported(db) {
+  if (keepReady.has(db)) return true;
+  try {
+    await db.prepare('SELECT free_since FROM organizations LIMIT 1').all();
+    keepReady.add(db);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// When the rounds from before a move to Free may go (ms), or null.
+export function keptUntilMs(freeSince) {
+  const moved = parseTime(freeSince);
+  return moved == null ? null : moved + KEEP_DAYS * DAY_MS;
+}
+
+// SQL: this organization (o) moved to Free less than KEEP_DAYS ago. The time
+// is our own clock's, so it can stand in the text.
+const justMoved = (o, nowMs) => `(${o}.free_since IS NOT NULL AND datetime(${o}.free_since) > datetime('${new Date(nowMs - KEEP_DAYS * DAY_MS).toISOString()}'))`;
+// SQL: and this round (e, the first of its days) was made before that. To the
+// second: two times in one second count as before.
+const keptRound = (e, o, nowMs) => `(${justMoved(o, nowMs)} AND datetime(${e}.created_at) <= datetime(${o}.free_since))`;
+
+// What moving this organization to Free would delete in the end, or null when
+// there is nothing to lose (a new, empty one).
+export async function freeWouldTake(db, orgId, nowMs = Date.now()) {
+  const r = await db.prepare(
+    `SELECT (SELECT COUNT(*) FROM events WHERE org_id = ?1 AND parent_event_id IS NULL) AS rounds,
+            (SELECT COUNT(*) FROM courses WHERE org_id = ?1) AS courses,
+            (SELECT COUNT(*) FROM org_members WHERE org_id = ?1) AS logins`
+  ).bind(orgId).first();
+  const [rounds, courses, logins] = [r?.rounds, r?.courses, r?.logins].map(Number);
+  return rounds || courses || logins ? { rounds, courses, logins, keep_days: KEEP_DAYS, kept_until: new Date(nowMs + KEEP_DAYS * DAY_MS).toISOString() } : null;
+}
+
 export function retentionEnabled(env = {}) {
   return String(env.FREE_RETENTION_ENABLED || '') === '1';
 }
@@ -188,18 +234,22 @@ export function isExpiredAt(lastMs, nowMs = Date.now()) {
 export async function freeStatus(db, event, nowMs = Date.now()) {
   if (!event?.id) return { free: false };
   const ev = await db.prepare(
-    `SELECT e.id, e.org_id, e.parent_event_id, e.created_at, o.group_plan
+    `SELECT e.id, e.org_id, e.parent_event_id, e.created_at, o.group_plan${await keepSupported(db) ? `, o.free_since,
+            (SELECT r.created_at FROM events r WHERE r.id = e.parent_event_id) AS root_created_at` : ''}
        FROM events e JOIN organizations o ON o.id = e.org_id WHERE e.id = ?`
   ).bind(event.id).first();
   if (!ev || ev.group_plan !== FREE_PLAN) return { free: false };
   const held = await holdUntil(db, ev.org_id, nowMs);
   if (held) return { free: true, held: true, held_until: held, expires_at: null, expired: false };
   const last = await lastActivity(db, ev);
-  const exp = expiresAtMs(last);
+  let exp = expiresAtMs(last);
+  // FL-115: made before the group moved to Free.
+  const sec = (v) => { const ms = parseTime(v); return ms == null ? NaN : Math.floor(ms / 1000); };
+  if (exp != null && sec(ev.root_created_at || ev.created_at) <= sec(ev.free_since)) exp = Math.max(exp, keptUntilMs(ev.free_since));
   return {
     free: true,
     expires_at: exp == null ? null : new Date(exp).toISOString(),
-    expired: isExpiredAt(last, nowMs),
+    expired: exp != null && nowMs >= exp,
   };
 }
 
@@ -263,6 +313,7 @@ export async function findExpired(db, nowMs = Date.now(), limit = 50) {
        FROM events e JOIN organizations o ON o.id = e.org_id
       WHERE o.group_plan = '${FREE_PLAN}' AND e.parent_event_id IS NULL AND e.created_at < ?1
         ${hold ? `AND e.org_id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}
+        ${await keepSupported(db) ? `AND NOT ${keptRound('e', 'o', nowMs)}` : ''}
       ORDER BY e.created_at LIMIT 400`
   ).bind(cutoff, ...(hold ? holdCutoffs(nowMs) : [])).all();
   const out = [];
@@ -291,6 +342,7 @@ export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
       WHERE o.group_plan = '${FREE_PLAN}' AND o.created_at < ?1
         AND NOT EXISTS (SELECT 1 FROM events e WHERE e.org_id = o.id)
         ${hold ? `AND o.id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}
+        ${await keepSupported(db) ? `AND NOT ${justMoved('o', nowMs)}` : ''}
       ORDER BY o.created_at LIMIT 400`
   ).bind(cutoff, ...(hold ? holdCutoffs(nowMs) : [])).all();
   return (results || [])
@@ -303,19 +355,21 @@ export async function findEmptyFreeOrgs(db, nowMs = Date.now(), limit = 50) {
 // to events of Free groups, so nothing else can match. FL-36: every
 // statement also skips a held group, so an upgrade request that arrives
 // between the find and the delete keeps the whole round (scores included).
+// FL-115: and a round from before the group moved to Free, for its 30 days.
 export async function deleteStatements(db, rootEventId, nowIso = now()) {
   const hold = await holdSupported(db);
   const groups = await playGroupsReady(db); // FL-50, migration 0036
   const stamps = await stampsReady(db); // FL-84, migration 0039
   const nowMs = parseTime(nowIso) ?? Date.now();
-  const notHeld = hold ? ` AND org_id NOT IN (${heldOrgsSql('?2', '?3')})` : '';
+  const kept = await keepSupported(db) ? ` AND NOT EXISTS (SELECT 1 FROM events r JOIN organizations ro ON ro.id = r.org_id WHERE r.id = ?1 AND ${keptRound('r', 'ro', nowMs)})` : '';
+  const notHeld = (hold ? ` AND org_id NOT IN (${heldOrgsSql('?2', '?3')})` : '') + kept;
   const holdArgs = hold ? holdCutoffs(nowMs) : [];
   const fam = `SELECT id FROM events WHERE (id = ?1 OR parent_event_id = ?1) AND org_id IN (${FREE_ORGS})${notHeld}`;
   const famTeams = `SELECT id FROM teams WHERE event_id IN (${fam})`;
   const s = (sql) => db.prepare(sql).bind(rootEventId, ...holdArgs);
   const scorer = await db.prepare(
     `SELECT e.slug, e.scorer_token, o.slug AS org_slug FROM events e JOIN organizations o ON o.id = e.org_id
-      WHERE (e.id = ?1 OR e.parent_event_id = ?1) AND o.group_plan = '${FREE_PLAN}'${hold ? ` AND e.org_id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}`
+      WHERE (e.id = ?1 OR e.parent_event_id = ?1) AND o.group_plan = '${FREE_PLAN}'${hold ? ` AND e.org_id NOT IN (${heldOrgsSql('?2', '?3')})` : ''}${kept}`
   ).bind(rootEventId, ...holdArgs).all();
   const tomb = [];
   for (const r of scorer.results || []) {
@@ -324,7 +378,7 @@ export async function deleteStatements(db, rootEventId, nowIso = now()) {
       `INSERT OR IGNORE INTO removed_rounds (org_slug, event_slug, scorer_hash, removed_at)
        SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (
          SELECT 1 FROM events WHERE (id = ?5 OR parent_event_id = ?5) AND org_id IN (${FREE_ORGS})
-         ${hold ? `AND org_id NOT IN (${heldOrgsSql('?6', '?7')})` : ''})`
+         ${hold ? `AND org_id NOT IN (${heldOrgsSql('?6', '?7')})` : ''}${kept.replace('?1', '?5')})`
     ).bind(r.org_slug, r.slug, r.scorer_token ? await sha(r.scorer_token) : null, nowIso, rootEventId, ...holdArgs));
   }
   return [
@@ -356,7 +410,7 @@ export async function deleteFreeEvent(db, rootEventId, nowMs = Date.now()) {
   ).bind(rootEventId).first();
   if (!ev || ev.org_group_plan !== FREE_PLAN || ev.parent_event_id) return false;
   if (await holdUntil(db, ev.org_id, nowMs)) return false; // FL-36
-  if (!isExpiredAt(await lastActivity(db, ev), nowMs)) return false;
+  if (!(await freeStatus(db, ev, nowMs)).expired) return false;
   await db.batch(await deleteStatements(db, rootEventId, new Date(nowMs).toISOString()));
   return true;
 }
@@ -365,7 +419,8 @@ export async function deleteFreeEvent(db, rootEventId, nowMs = Date.now()) {
 // cascade to organizations, so courses go first.
 export async function deleteEmptyFreeOrg(db, orgId, nowMs = Date.now()) {
   const hold = await holdSupported(db);
-  const notHeld = hold ? ` AND ?1 NOT IN (${heldOrgsSql('?2', '?3')})` : '';
+  const notHeld = (hold ? ` AND ?1 NOT IN (${heldOrgsSql('?2', '?3')})` : '')
+    + (await keepSupported(db) ? ` AND NOT EXISTS (SELECT 1 FROM organizations ko WHERE ko.id = ?1 AND ${justMoved('ko', nowMs)})` : '');
   const holdArgs = hold ? holdCutoffs(nowMs) : [];
   const guard = `?1 IN (SELECT id FROM organizations WHERE id = ?1 AND group_plan = '${FREE_PLAN}')
                  AND NOT EXISTS (SELECT 1 FROM events WHERE org_id = ?1)${notHeld}`;
