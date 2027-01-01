@@ -24,7 +24,7 @@ import { fitHoles, pickHoles } from '../newevent/courseHoles.js';
 import { CALM_LONG_MS, List, Row, useCalm } from '../eventpage/ui.jsx';
 import { count, listNames } from '../eventpage/helpers.js';
 import SidesPick from '../components/SidesPick.jsx';
-import { canHaveSides, canSwitch, keepSides, mustPick, NAMES_CHANGED, NASSAU_LINE, pickWords, startWords } from '../lib/sides.js';
+import { canHaveSides, keepSides, mustPick, NAMES_CHANGED, NASSAU_LINE, pickWords, sidesText } from '../lib/sides.js';
 import { guardDoubleTaps } from '../scorecard/doubleTap.js';
 import '../scorecard/scorecard.css';
 import '../eventpage/eventpage.css';
@@ -36,7 +36,7 @@ const EMPTY = {
   balls_counted: null, use_handicaps: false, start_type: 'standard', skins_carryover: true, tee_interval: 10,
   name: '', date: '', datePicked: false, start_time: '', holes: 18, season_id: '',
   courseId: '', courseName: '', coursePars: null, courseHcp: null, parsConfirmed: false, parsDirty: false,
-  sides: null, switching: false, way: 'list', wayPicked: false, teamsRaw: '', typed: [{ name: '', players: '', hcp: '' }],
+  sides: null, way: 'list', wayPicked: false, teamsRaw: '', typed: [{ name: '', players: '', hcp: '' }],
   tried: {},
 };
 const KEEP = 'fw-new-event';
@@ -106,8 +106,6 @@ export default function NewEvent() {
   const sidesOk = solo && canHaveSides(data.enabled_games, golfers.length);
   const noSides = sidesOk && sidesDenyBody(plan, data.enabled_games);
   const sides = sidesOk && !noSides ? keepSides(data.sides, golfers) : null;
-  const maySwitch = !sidesDenyBody(plan, data.enabled_games, true);
-  const turns = data.switching && maySwitch && canSwitch(data.enabled_games, golfers.length);
   const unpicked = sidesOk && !noSides && mustPick(data.sides, sides);
   const heads = countPlayers(roster.map((r) => ({ team_name: r.team_name, players_json: r.players.length ? JSON.stringify(r.players) : null })));
   const checks = useMemo(() => validateSetup({
@@ -131,7 +129,7 @@ export default function NewEvent() {
   const errors = {
     1: [...of(checks.errors, 'games'), ...(formatOff ? [outingNote(plan)] : [])],
     2: [at.name, at.course, at.time].filter(Boolean),
-    3: [...(data.way !== 'later' && !roster.length && !bad.length ? [`Add the ${who}s, or pick Later.`] : []), ...bad.map((b) => b.why), ...of(checks.errors, 'roster'), ...of(checks.errors, 'start').filter((m) => !/first tee time/.test(m)), ...(over ? [`${heads} players. ${playersNote(plan)}`] : []), ...(unpicked ? [`${pickWords(golfers.length, turns)}.`] : [])],
+    3: [...(data.way !== 'later' && !roster.length && !bad.length ? [`Add the ${who}s, or pick Later.`] : []), ...bad.map((b) => b.why), ...of(checks.errors, 'roster'), ...of(checks.errors, 'start').filter((m) => !/first tee time/.test(m)), ...(over ? [`${heads} players. ${playersNote(plan)}`] : []), ...(unpicked ? [`${pickWords(golfers.length)}.`] : [])],
   }[step];
   const notes = of(checks.warnings, ...{ 1: ['games'], 2: ['basics'], 3: ['roster', 'start', 'games'] }[step])
     .filter((m) => !/You can add them later|Add them before you go live/.test(m));
@@ -175,7 +173,7 @@ export default function NewEvent() {
     try {
       await saveCourse();
       const event = await makeEvent({
-        api, orgId: data.orgId, tried, sides, switching: turns,
+        api, orgId: data.orgId, tried, sides,
         body: {
           name: data.name.trim(), date: data.date || undefined, start_time: data.start_time || undefined, holes: data.holes, course_id: data.courseId,
           enabled_games: data.enabled_games, scoring_mode: data.scoring_mode, format_preset: data.preset || undefined, team_size: data.team_size,
@@ -285,8 +283,8 @@ export default function NewEvent() {
           </>
         )}
 
-        {step === 3 && sidesOk && (noSides ? <p className="ev-soft">{NASSAU_LINE}</p> : <SidesPick golfers={golfers.map((x) => ({ id: x, name: x }))} sides={data.sides} switching={data.switching} holes={data.holes} maySwitch={maySwitch} onPick={(s, t) => set({ sides: s, switching: !!t })} games={data.enabled_games} />)}
-        {step === 3 && sidesOk && !noSides && data.sides && !sides && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
+        {step === 3 && sidesOk && (noSides ? <p className="ev-soft">{NASSAU_LINE}</p> : <SidesPick golfers={golfers.map((x) => ({ id: x, name: x }))} sides={data.sides} onPick={(s) => set({ sides: s })} games={data.enabled_games} />)}
+        {step === 3 && unpicked && data.sides.length > 0 && <p className="ev-soft" role="alert">{NAMES_CHANGED}</p>}
 
         {notes.map((m) => <div key={m} className="ev-warn"><p>{m}</p></div>)}
         {showErrors && step !== 2 && errors.length > 0 && <div role="alert">{errors.map((m) => <p key={m} className="ev-err">{m}</p>)}</div>}
@@ -297,7 +295,7 @@ export default function NewEvent() {
         {step === 3 && <AgreeLine className="ev-soft" />}
       </main>
       <div className="ev-dock" onPointerDown={() => { if (step === 3 && !calm && !touched.current) settle(CALM_LONG_MS); }}>
-        {step === 3 && sides && <p className="ev-dock-sides" data-testid="dock-sides">{startWords(sides, turns)}</p>}
+        {step === 3 && sides && <p className="ev-dock-sides" data-testid="dock-sides">{sidesText(sides)}</p>}
         {step < 3
           ? <button key={step} type="button" className="sc-btn" disabled={busy || (step === 2 && course.lookup.status === 'looking')} onClick={next}>{busy ? 'One moment…' : step === 1 ? 'Next: where and when' : "Next: who's playing"}</button>
           : <button key={step} type="button" className="sc-btn ev-yes" disabled={busy || !calm} onClick={make}>{busy ? 'Making it…' : made_ ? `Add the ${who}s again` : 'Make the event'}</button>}
