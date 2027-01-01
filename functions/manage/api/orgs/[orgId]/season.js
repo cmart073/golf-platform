@@ -4,6 +4,7 @@
 //   PATCH { season_tracking, aliases }  → turn tracking on/off, merge names.
 //   POST  { name, starts_on, ends_on, ... } → add a season.
 import { newId, replyWith } from '../../../../_shared.js';
+import { cleanKey, idFor, isTaken } from '../../../../_once.js';
 import {
   loadCompletedRounds, seasonView, parseAliases, availableGames, pickGame,
   roundDate, STANDINGS_GAMES, describeRule, cleanSeason, GROUP_PLANS, defaultSeason,
@@ -167,16 +168,31 @@ export async function onRequestPost(context) {
   const org = await loadOrg(db, orgId);
   if (!org) return err('Organization not found', 404);
   const body = await context.request.json().catch(() => ({}));
+  // FL-106: the same press again (functions/_once.js) gets the season it made.
+  const sent = cleanKey(body?.once);
+  const id = sent ? await idFor('sea_', `${orgId} ${sent}`) : newId('sea_');
+  const there = sent && await madeBefore(db, orgId, id);
+  if (there) return json(there);
   const s = cleanSeason({ ...defaultSeason(), ...body });
   if (s.error) return err(s.error);
   const locked = await seasonPlanCheck(context, await orgPlan(db, orgId), s, null);
   if (locked) return locked;
   if (s.picked_only && !(await leaguesReady(db))) return err(LEAGUES_OFF, 503);
-  const id = newId('sea_');
   const stmts = [db.prepare(
     'INSERT INTO seasons (id, org_id, name, starts_on, ends_on, points_mode, points_table_json, show_up_points, best_rounds, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(id, orgId, s.name, s.starts_on, s.ends_on, s.points_mode, s.points_table_json, s.show_up_points, s.best_rounds, s.is_public)];
   if (s.picked_only) stmts.push(...leagueFlagStatements(db, orgId, id, true));
-  await db.batch(stmts);
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    const twice = isTaken(e) && await madeBefore(db, orgId, id); // both presses got here at once
+    if (twice) return json(twice);
+    throw e;
+  }
   return json({ id, ...s }, 201);
+}
+
+async function madeBefore(db, orgId, id) {
+  const row = await db.prepare('SELECT * FROM seasons WHERE id = ? AND org_id = ?').bind(id, orgId).first();
+  return row && { ...row, existing: true };
 }

@@ -11,8 +11,8 @@
 // at most SITE_DAILY_CAP a day site-wide. Over a limit, the request is
 // saved as before with no instant group.
 
-import { json, newToken } from './_shared.js';
-import { hit } from './_rate_limit.js';
+import { json } from './_shared.js';
+import { hit, hitOnce } from './_rate_limit.js';
 
 export const HOLD_DAYS = 14;
 export const SITE_DAILY_CAP = 20;
@@ -83,32 +83,31 @@ async function sha(text) {
 }
 export const tokenHash = sha;
 
-// May this booking start on the spot? Checks the limits; counts this one
-// when it may. Returns { ok, reason }.
-export async function mayStartNow(db, { pkg, email, ip, nowMs = Date.now() }) {
-  if (!STARTABLE[pkg]) return { ok: false, reason: 'plan' };
+// Has this email a start link or a held group from another booking already?
+export async function startedByEmail(db, email, leadId = '', nowMs = Date.now()) {
   const since = new Date(nowMs - PER_DAYS * 86400000).toISOString();
+  const prior = await db.prepare(
+    `SELECT COUNT(*) AS n FROM leads WHERE lower(email) = lower(?) AND created_at >= ? AND id != ?
+       AND (start_token_hash IS NOT NULL OR org_id IN (SELECT id FROM organizations WHERE plan_pending IS NOT NULL))`
+  ).bind(email, since, leadId).first();
+  return Number(prior?.n) > 0;
+}
+
+// May this booking start on the spot? Checks the limits; counts this one
+// when it may. Returns { ok, reason }. leadId: the booking itself. It doesn't
+// stand in its own way, and asking again for the same one gives the same answer.
+// has: it was counted before and still has its link.
+export async function mayStartNow(db, { pkg, email, ip, leadId, has = false, nowMs = Date.now() }) {
+  if (!STARTABLE[pkg]) return { ok: false, reason: 'plan' };
   try {
-    const prior = await db.prepare(
-      `SELECT COUNT(*) AS n FROM leads WHERE lower(email) = lower(?) AND created_at >= ?
-         AND (start_token_hash IS NOT NULL OR org_id IN (SELECT id FROM organizations WHERE plan_pending IS NOT NULL))`
-    ).bind(email, since).first();
-    if (Number(prior?.n) > 0) return { ok: false, reason: 'email' };
+    if (await startedByEmail(db, email, leadId, nowMs)) return { ok: false, reason: 'email' };
   } catch { return { ok: false, reason: 'not ready' }; } // before migration 0038
-  const net = await hit(db, `held:ip:${ip}`, 1, PER_DAYS * 86400);
+  if (has) return { ok: true };
+  const net = await hitOnce(db, `held:ip:${ip}`, leadId, PER_DAYS * 86400);
   if (!net.allowed) return { ok: false, reason: 'network' };
   const site = await hit(db, 'held:all', SITE_DAILY_CAP, 86400);
   if (!site.allowed) return { ok: false, reason: 'site' };
   return { ok: true };
-}
-
-// Gives a lead its one-time start link token. Returns the token or null.
-export async function issueStartToken(db, leadId) {
-  const token = newToken(32);
-  try {
-    const r = await db.prepare('UPDATE leads SET start_token_hash = ? WHERE id = ? AND org_id IS NULL').bind(await sha(token), leadId).run();
-    return Number(r?.meta?.changes) ? token : null;
-  } catch { return null; }
 }
 
 // The lead a start token belongs to (unused, under 30 days old), or null.
