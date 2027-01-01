@@ -271,5 +271,3 @@
 .s-site .ss-upgrade-form input:not([type="radio"]), .s-site .ss-upgrade-form textarea { font-size: 17px; }
 .s-site .ss-upgrade-form .btn { justify-content: center; min-height: 48px; }
 .s-site .ss-close { min-width: 44px; min-height: 44px; }
-
-.s-turns { margin: 0; padding: 0; list-style: none; font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }

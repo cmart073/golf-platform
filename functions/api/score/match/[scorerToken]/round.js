@@ -28,7 +28,7 @@ import { logAudit } from '../../../../_audit.js';
 import { createGroupRound, rematchEntries, roundLinks, todayCT } from '../../../../_free_start.js';
 import { safeJsonArray, safeJsonObj, readSkinsCarryover } from '../../../../_game_scoring.js';
 import { cleanValues, cleanUnit, tallyGames } from '../../../../_settle.js';
-import { isSwitching, sidesAsNames, sidesFromNames } from '../../../../_partners.js';
+import { sidesAsNames, sidesFromNames } from '../../../../_partners.js';
 import { planInfo, sidesDenyBody, featureNote, playersDenyBody, countPlayers, checkFormat, checkPrivateGames, eventFormat, largestTeam, rematchAllowed, checkEventLimit } from '../../../../_plan_limits.js';
 import { cleanTime } from '../../../../_dayof.js';
 import { freeExpiredReply, goneOrNotFound, holdUntil } from '../../../../_free_retention.js';
@@ -207,11 +207,10 @@ export async function onRequestPost(context) {
 
   const games = safeJsonArray(source.enabled_games_json, ['match_play']);
   // FAIR-79: the same sides, when everybody is still there and the plan has them.
-  const switching = isSwitching(source);
-  const sides = sidesDenyBody(plan, games, switching) ? null : sidesFromNames(sidesAsNames(source, teams || []), entries.map((e) => e.team_name), games, { switching }).sides || null;
+  const sides = sidesDenyBody(plan, games) ? null : sidesFromNames(sidesAsNames(source, teams || []), entries.map((e) => e.team_name), games).sides || null;
   // A second press after a lost answer: the round just made is the one (FL-101).
   // Asked from that round's own card, nothing got lost: they want another.
-  const again = await justMade(db, event.org_id, { entries, games, courseId: source.course_id, pars, ties: readSkinsCarryover(source), split: await hasGroups(db, source.id), sides, switching });
+  const again = await justMade(db, event.org_id, { entries, games, courseId: source.course_id, pars, ties: readSkinsCarryover(source), split: await hasGroups(db, source.id), sides });
   if (again && again.id !== event.id) return json({ ok: true, existing: true, ...roundLinks(event.org_slug, again.slug, again.scorer_token) });
 
   // A group plays a few rounds a day at most; this also stops a stuck
@@ -227,7 +226,7 @@ export async function onRequestPost(context) {
     orgId: event.org_id, courseId: source.course_id, entries, holes: source.holes, pars, games,
     hcpIndex: (holes || []).map((h) => h.hcp_index), // FL-107: strokes stay on the same holes
     skinsCarryover: readSkinsCarryover(source), // FL-26: same tie rule as the round it copies
-    sides, switching,
+    sides,
     tally: tallyOf(source, games, !!sides), // FL-21: same values per point
   });
   await copyEventLeague(db, source, round.eventId); // FL-51: stays in its league
