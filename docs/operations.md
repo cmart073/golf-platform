@@ -145,9 +145,14 @@ Check: on a made-up paid group with one round, pick Free: the question names the
 ### Partner matches (FL-79): release and undo
 No migration, no setting, no package, no cost. Goes after the scoring release and the launch fixes above (FL-102, FL-106, FL-115). Rounds without sides score as before.
 
-Release the files as one new commit on main, never the test branch's own history: that holds throwaway commits and, in some of them, a stray link named `node_modules`. Check first with `git ls-tree $REL node_modules`, which must print nothing. `.gitignore` keeps such a link out now.
+It is two parts, so two commits on main, in this order: 1. 2 v 2 and 1 v 2 (`PART1`), 2. partners who switch (`PART2`). Release the files as those two new commits, never the test branch's own history: that holds throwaway commits and, in some of them, a stray link named `node_modules`. Check both first with `git ls-tree $PART1 node_modules` and `git ls-tree $PART2 node_modules`, which must print nothing. `.gitignore` keeps such a link out now.
 
-**Undo:** `git revert --no-edit $REL && git push origin main`, `REL` being the release's commit on main. If partners who switch are on main too, that commit comes off first. No score is lost. A round that had sides then reads as each golfer for themselves, most holes won. The launch fixes (FL-102, FL-106, FL-115) can't come off while this is on: those reverts stop with conflicts, so this comes off first.
+**Undo.** No score is lost in any of these.
+
+- **Only the switching:** `git revert --no-edit $PART2 && git push origin main`. Rounds with fixed sides stay right. A switching round then reads as each golfer for themselves, most holes won.
+- **All of it:** `git revert --no-edit $PART2 && git revert --no-edit $PART1 && git push origin main`. Every round that had sides then reads as each golfer for themselves, most holes won.
+- **Part 1 can't come off while part 2 is on:** that revert stops with conflicts (`git revert --abort` puts it back). Take part 2 off first.
+- **The launch fixes (FL-102, FL-106, FL-115) can't come off while these are on:** those reverts stop with conflicts too. Take both parts off first.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |

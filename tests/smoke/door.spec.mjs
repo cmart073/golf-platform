@@ -88,6 +88,15 @@ test('H4 eight players: two fours, each with a link, or one card if you say so',
   const c = await newRound(page); const { groups } = await must('GET', `/owner/api/events/${c.event.id}/play-groups`); expect(groups.map((x) => x.team_ids?.length ?? x.teams?.length)).toEqual([4, 4]);
 });
 
+test('H5b a new group with only a code, 2 v 2: partners who switch are there to pick, and the round has them', async ({ page }) => {
+  const g = await group('crew', [{ players: ['Old'], status: 'completed' }]); await must('POST', `/owner/api/events/${g.last.id}/status`, { body: { status: 'draft' } }); await must('DELETE', `/owner/api/events/${g.last.id}`);
+  await signIn(page, g.code); await page.getByRole('button', { name: '+ Add a name' }).click();
+  for (const p of ['Mike', 'Dave', 'Tom', 'Joe']) { await page.getByLabel('Name', { exact: true }).fill(p); await page.keyboard.press('Enter'); }
+  await page.getByRole('button', { name: 'Match play', exact: true }).click(); await page.getByRole('group', { name: 'Who plays whom' }).getByRole('button', { name: '2 v 2, switch every 6' }).click(); await expect(page.getByTestId('sides-pick')).not.toContainText('comes with Foursome');
+  await page.getByRole('group', { name: 'Who starts together' }).getByRole('button', { name: 'Mike & Tom v Dave & Joe' }).click();
+  await page.getByRole('button', { name: 'Start our round' }).click(); const c = await newRound(page); expect(c.bet_config.partners.sides).toHaveLength(3); await expect(page.locator('.sc-side')).toHaveText(['Mike & Tom', 'Dave & Joe']);
+});
+
 test('H5 a new group with only a code: adds the names and plays', async ({ page }) => {
   const g = await group('crew', [{ players: ['Old'], status: 'completed' }]); await must('POST', `/owner/api/events/${g.last.id}/status`, { body: { status: 'draft' } }); await must('DELETE', `/owner/api/events/${g.last.id}`);
   await signIn(page, g.code); await expect(page.getByRole('heading', { name: 'Your first round' })).toBeVisible();
