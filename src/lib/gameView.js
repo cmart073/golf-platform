@@ -2,7 +2,7 @@
 // beside each name. One list for the scorecard, the leaderboard, the results
 // page, the organizer's page and the printout (FL-108), so a part can't be on
 // one of them and missing on another. Plain JS, tested in Node.
-import { fmtToPar, matchPlayText } from './format.js';
+import { fmtToPar, matchPlayText, upText } from './format.js';
 
 export const GAME_NAMES = {
   stroke_play: 'Stroke Play', match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins',
@@ -30,9 +30,32 @@ export function gameText(game, row) {
     if (row.net_to_par == null) return `${row.net_strokes} strokes`;
     return row.net_to_par !== row.gross_to_par ? `${fmtToPar(row.net_to_par)} net (${fmtToPar(row.gross_to_par)} gross)` : fmtToPar(row.net_to_par);
   }
-  if (game === 'match_play') return matchPlayText(row.points);
+  if (game === 'match_play' || game === 'nassau') return matchPlayText(row.points);
   if (game === 'skins' || game === 'net_skins') return `${row.skins_won} skin${row.skins_won === 1 ? '' : 's'}`;
   return `${row.points} pts`;
+}
+
+// The main table of a board: what a row is ranked by, its text and the head of
+// its column, the same on the leaderboard, the TV, the embed, the results page
+// and the organizer's page. rankBy: 'gross', 'net' or a game.
+export function boardPoints(rankBy, t) {
+  if (rankBy === 'jeff_martin') return t.jm_points ?? 0;
+  if (rankBy === 'stableford') return t.sf_points ?? 0;
+  if (rankBy === 'match_play') return t.mp_points ?? 0;
+  return t.main_points ?? 0;
+}
+export function boardText(rankBy, t) {
+  if (rankBy === 'nassau') return t.main_up == null ? matchPlayText(t.main_points ?? 0) : upText(t.main_up);
+  const v = boardPoints(rankBy, t);
+  return gameText(rankBy, { points: v, skins_won: v });
+}
+export const boardHead = (rankBy) => (rankBy === 'match_play' || rankBy === 'nassau' ? 'Match' : rankBy === 'skins' || rankBy === 'net_skins' ? 'Skins' : 'Points');
+// The line above the table.
+export function boardRule(rankBy) {
+  if (rankBy === 'match_play') return 'Ranked by holes won. A halved hole is half.';
+  if (rankBy === 'nassau') return 'Ranked by the overall match of the Nassau.';
+  if (rankBy === 'skins' || rankBy === 'net_skins') return `Ranked by ${rankBy === 'skins' ? '' : 'net '}skins won.`;
+  return `Ranked by ${gameName(rankBy)} points.`;
 }
 
 // Places: level sides share one and show a T. No place before anyone scores.
@@ -42,13 +65,23 @@ function placed(game, list, anyScores) {
   return rows.map((r, i) => {
     const same = scores.filter((s) => s === scores[i]).length > 1;
     const none = !anyScores || scores[i] == null;
-    return { ...r, score: scores[i], text: anyScores ? gameText(game, r) : 'No scores yet', place: none ? '–' : `${same ? 'T' : ''}${scores.indexOf(scores[i]) + 1}` };
+    return { ...r, score: scores[i], text: !anyScores ? 'No scores yet' : game === 'nassau' && rows.length === 2 ? upText(r.points - rows[1 - i].points) : gameText(game, r), place: none ? '–' : `${same ? 'T' : ''}${scores.indexOf(scores[i]) + 1}` };
   });
+}
+
+// "holes 3 to 9", or "holes 12 to 18 and 1 to 9" in a round that started on
+// another hole than the first.
+function holesText(p) {
+  const list = p.holes || [];
+  const turn = list.findIndex((h, i) => i && h < list[i - 1]);
+  const run = (a, b) => (a === b ? `${a}` : `${a} to ${b}`);
+  if (turn > 0) return `holes ${run(list[0], list[turn - 1])} and ${run(list[turn], list[list.length - 1])}`;
+  return p.from_hole === p.to_hole ? `hole ${p.from_hole}` : `holes ${p.from_hole} to ${p.to_hole}`;
 }
 
 const pressPart = (game, p, anyScores) => ({
   key: `press-${p.game_type}-${p.pressed_by}-${p.from_hole}`, press: true,
-  label: `Press by ${p.pressed_by_name}: ${game === 'nassau' ? `${pressName(p.game_type)}, ` : ''}${p.from_hole === p.to_hole ? `hole ${p.from_hole}` : `holes ${p.from_hole} to ${p.to_hole}`}`,
+  label: `Press by ${p.pressed_by_name}: ${game === 'nassau' ? `${pressName(p.game_type)}, ` : ''}${holesText(p)}`,
   rows: placed(game, p.results, anyScores),
 });
 

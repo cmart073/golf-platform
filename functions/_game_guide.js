@@ -161,6 +161,7 @@ export const GAME_GUIDE = {
     ],
     notes: [
       'Skins use gross scores.',
+      'If you pick up your ball, you have the worst score on that hole. The app counts this when the round is finished.',
       'For a shotgun start, the app uses the order that each team plays the holes.',
       'A press is a second skins game. It starts on that hole and has its own skins.',
     ],
@@ -181,6 +182,7 @@ export const GAME_GUIDE = {
     notes: [
       'The app uses the hole handicaps on the scorecard. Hole handicap 1 gets the first stroke.',
       'If the hole handicaps are missing, the app uses a standard order. The scorecard shows the holes.',
+      'If you pick up your ball, you have the worst score on that hole. The app counts this when the round is finished.',
     ],
   },
   stableford: {
@@ -252,7 +254,10 @@ export const GAME_GUIDE = {
       'If a lone wolf loses the hole, each other player gets 2 points.',
       'A tie on the hole gives no points.',
     ],
-    notes: ['When handicaps are on, the app uses net scores.'],
+    notes: [
+      'When handicaps are on, the app uses net scores.',
+      'If one player of a pair picks up, the other ball counts. If a side has no ball left, it loses the hole when the round is finished.',
+    ],
   },
   nine_points: {
     title: 'Nine Points',
@@ -271,6 +276,7 @@ export const GAME_GUIDE = {
     ],
     notes: [
       'When handicaps are on, the app uses net scores.',
+      'If you pick up your ball, you are last on that hole. The app counts this when the round is finished.',
       'If the round has more than one group, each group plays for its own 9 points.',
     ],
   },
@@ -407,21 +413,21 @@ export const PRESETS = [
     id: 'skins_game', group: 'friends', icon: '🏆',
     label: 'Skins game',
     blurb: 'Win a hole outright to take the skin. Ties carry over.',
-    games: ['stroke_play', 'skins'], scoring_mode: 'single', team_size: 1,
+    games: ['skins'], scoring_mode: 'single', team_size: 1,
     use_handicaps: false, start_type: 'standard', rules_key: 'skins',
   },
   {
     id: 'wolf', group: 'friends', icon: '🐺',
     label: 'Wolf',
     blurb: 'Four players. The wolf picks a partner or goes alone.',
-    games: ['stroke_play', 'wolf'], scoring_mode: 'single', team_size: 1,
+    games: ['wolf'], scoring_mode: 'single', team_size: 1,
     use_handicaps: false, start_type: 'standard', rules_key: 'wolf',
   },
   {
     id: 'nine_points', group: 'friends', icon: '🎯',
     label: 'Nine Points',
     blurb: 'Three players split 9 points on every hole.',
-    games: ['stroke_play', 'nine_points'], scoring_mode: 'single', team_size: 1,
+    games: ['nine_points'], scoring_mode: 'single', team_size: 1,
     use_handicaps: true, start_type: 'standard', rules_key: 'nine_points',
   },
   {

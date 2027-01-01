@@ -8,7 +8,7 @@ import { roundResults } from '../../functions/_round_results.js';
 export function cardRound(ctx) {
   const e = ctx.event || {};
   const teams = (ctx.teams || []).map((t) => ({
-    id: t.id, team_name: t.team_name, handicap_strokes: t.handicap_strokes || 0, play_group_id: t.play_group || null,
+    id: t.id, team_name: t.team_name, handicap_strokes: t.handicap_strokes || 0, play_group_id: t.play_group || null, starting_hole: t.starting_hole || null,
   }));
   const here = new Set(teams.map((t) => t.id));
   const scores = [];
@@ -38,6 +38,16 @@ export function cardRound(ctx) {
 // the pot before it is what rides. Somebody who stopped playing doesn't hold
 // it up (FL-108).
 export function skinsRiding(ctx, results) {
+  return ride(ctx, results)?.skins ?? null;
+}
+
+// True when they ride on the last hole there is: "the next hole" would be
+// wrong once somebody has scored it.
+export function ridesOnLast(ctx, results) {
+  return Boolean(ride(ctx, results)?.last);
+}
+
+function ride(ctx, results) {
   const detail = results?.skins_detail;
   if (!detail || ctx.bet_config?.skins_carryover === false) return null;
   const on = (h) => (ctx.teams || []).filter((t) => t.scores?.[h] != null).map((t) => t.id);
@@ -48,5 +58,15 @@ export function skinsRiding(ctx, results) {
   const open = before ? on(before.hole_number).some((id) => !on(last.hole_number).includes(id))
     : on(last.hole_number).length < (ctx.teams || []).length;
   const newest = open ? before : last;
-  return newest?.status === 'tied' ? newest.carry_pot + 1 : null;
+  const at = detail.indexOf(newest);
+  return newest?.status === 'tied' && at < detail.length - 1 ? { skins: newest.carry_pot + 1, last: at === detail.length - 2 } : null;
+}
+
+// Skins nobody won: tied on the last hole there is, so there is no next hole
+// for them to go to. null while there is one, or when somebody won them.
+export function skinsLeft(ctx, results) {
+  const detail = results?.skins_detail;
+  const last = detail?.[detail.length - 1];
+  if (last?.status !== 'tied' || ctx.bet_config?.skins_carryover === false) return null;
+  return (ctx.teams || []).some((t) => t.scores?.[last.hole_number] == null && Object.values(t.scores || {}).some((v) => v != null)) ? null : last.carry_pot;
 }

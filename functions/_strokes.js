@@ -103,8 +103,10 @@ export function strokePlan({ games, teams, rank, holeCount, on, low = null }) {
   if (off.includes('nine_points')) sets.push({ games: ['nine_points'], by: Object.assign({}, ...playingGroups(teams).map((g) => giveStrokes(g, rank, holeCount, { offLowest: true }))) });
   if (own.length) sets.push({ games: own, by: giveStrokes(teams, rank, holeCount) });
   const out = [];
+  // The same strokes, whatever order the players come in.
+  const key = (by) => JSON.stringify(teams.map((t) => by[t.id] || {}));
   for (const s of sets) {
-    const same = out.find((o) => JSON.stringify(o.by) === JSON.stringify(s.by));
+    const same = out.find((o) => key(o.by) === key(s.by));
     if (same) same.games.push(...s.games); else out.push({ games: [...s.games], by: s.by });
   }
   return out.every((s) => !Object.values(s.by).some((x) => Object.keys(x).length)) ? [] : out;
@@ -112,6 +114,11 @@ export function strokePlan({ games, teams, rank, holeCount, on, low = null }) {
 
 export const holeList = (holes) => (holes.length < 2 ? String(holes[0]) : `${holes.slice(0, -1).join(', ')} and ${holes[holes.length - 1]}`);
 export const strokeTotal = (by) => Object.values(by || {}).reduce((a, b) => a + b, 0);
+
+// Strokes given for 18 holes that all fall on nine: "Dave 14, Mike 3". The
+// screens that start a round say it and let the group change it; nothing is
+// halved without asking (FL-108). sides: [{ name, strokes }].
+export const strokesWords = (sides) => sides.filter((s) => Number(s.strokes)).map((s) => `${s.name} ${Number(s.strokes)}`).join(', ');
 
 // "Dave gets a stroke on 4 and 13." '' when this side gets none.
 export function strokeSentence(name, by, holeCount) {
