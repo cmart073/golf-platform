@@ -3,6 +3,7 @@
 // blank; the page that is live now (live-0d37851) still open. Local data only.
 import { test as base, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { RUN, BASE, checkServer, call, seedOrg, must, setStatus, siteHeader, trackEvent, cleanup, testIp } from './helpers.mjs';
 import { Phone } from './weak-signal.mjs';
 import { gameSections } from '../../src/lib/gameView.js';
@@ -10,6 +11,8 @@ import { gameWinners } from '../../src/lib/recap.js';
 
 const OLD = fileURLToPath(new URL('./live-0d37851', import.meta.url));
 const LOOKING = true;
+// The relay only swaps the two scorecard pages; this swaps every page for the live build's.
+const oldPages = (page) => page.route((u) => /^\/(o|embed|manage|match|group)\//.test(u.pathname) && !u.pathname.includes('/api/'), (r) => (r.request().resourceType() === 'document' ? r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: readFileSync(`${OLD}/index.html`, 'utf8') }) : r.fallback()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 let org; let who; let n = 0; let seed = 7;
@@ -153,7 +156,7 @@ test('O2: an old wolf card and an old team card open: picks, scores and finish g
 test('O3: old leaderboard, TV, embed, results and event page open while the new answers come: nothing breaks', async ({ phones }) => {
   test.setTimeout(400000); const sets = [{ games: ['match_play', 'nassau', 'skins'], players: [['Ben', 3], ['Ann', 0]] }, { games: ['stroke_play', 'wolf', 'nine_points', 'net_skins'], players: [['Amy', 0], ['Bob', 5], ['Cal', 9]], holes: 9 }, { games: ['stableford', 'nassau'], players: [['Amy', 0], ['Bob', 5]], holes: 9 }, { games: ['nassau'], players: [['Amy', 0], ['Bob', 5]] }, { games: ['skins'], players: [['Amy', 0], ['Bob', 0]], holes: 9 }, { games: ['wolf'], players: [['Amy', 0], ['Bob', 5], ['Cal', 9]], holes: 9 }, { games: ['nine_points'], players: [['Amy', 0], ['Bob', 5], ['Cal', 9]], holes: 9 }]; const bad = [];
   for (const o of sets) { const ev = await round(o); await play(ev, { to: 7, wolf: o.games.includes('wolf') }); if (o.games.includes('nassau')) { await press(ev, o.players[0][0], 'nassau_overall', 3); if (o.games.includes('match_play')) { await press(ev, 'Ben', 'match_play', 2); await press(ev, 'Ann', 'skins', 2); } }
-    for (const done of [false, true]) { if (done) await setStatus(ev.id, 'completed'); const p = await phones(ev); p.air.site(OLD); await p.ctx.setExtraHTTPHeaders({ 'x-dev-email': who }); const page = await p.ctx.newPage(); const broke = []; page.on('pageerror', (e) => broke.push(e.message));
+    for (const done of [false, true]) { if (done) await setStatus(ev.id, 'completed'); const p = await phones(ev); p.air.site(OLD); await p.ctx.setExtraHTTPHeaders({ 'x-dev-email': who }); const page = await p.ctx.newPage(); await oldPages(page); const broke = []; page.on('pageerror', (e) => broke.push(e.message));
       for (const k of ['board', 'tv', 'embed', 'results', 'event', 'print']) { await page.goto(ev[k]); await sleep(1500); const t = await text(page); if (/undefined|NaN|\[object|went wrong/.test(t) || t.length < 60 || broke.length) bad.push(`${o.games[0]} ${done ? 'finished' : 'on'} ${k}: ${broke.splice(0).join(' ')} ${(/.{0,80}(undefined|NaN|\[object|went wrong).{0,80}/.exec(t) || [t.slice(0, 200)])[0]}`); if (k === 'board') note(`${o.games[0]} ${done ? 'finished' : 'on'}: ${t.slice(0, 600)}`); } } }
   note(`odd on old pages: ${bad.join(' || ') || 'nothing'}`); expect(bad.filter((x) => /went wrong|TypeError|Cannot/.test(x))).toEqual([]);
 });
@@ -323,5 +326,5 @@ test('Q14: the season of a year with a golfer without a place: no win, no points
   const t = await seedOrg('c107s', { plan: 'crew' }); const keep = org; org = t; try { await must('POST', '/owner/api/members', { body: { org_id: t.id, email: who } }); const ev = await round({ games: ['stroke_play'], players: [['Mike'], ['Dave'], ['Joe']], holes: 9, hcp: false }); await putAll(ev, { Mike: run9([1]), Dave: run9([], [5]), Joe: run9([2, 3, 4]) }); await setStatus(ev.id, 'completed'); await page.goto(`/o/${t.slug}/season`); await page.getByText('All time', { exact: true }).click(); await sleep(1000); const s = await text(page); note(s.slice(0, 900)); expect(s).toMatch(/Mike.*2/); await page.locator('.ss-table, table').first().getByText('Dave').click().catch(() => {}); await sleep(600); const p = await text(page); note(p.slice(0, 900)); expect(p).toContain('No place'); expect(p).not.toMatch(/Dave won|3rd of 3/); } finally { org = keep; }
 });
 test('Q15: the old pages open with a round where somebody has no place', async ({ phones }) => {
-  test.setTimeout(150000); const ev = await round({ games: ['stroke_play', 'skins'], players: [['Mike'], ['Dave'], ['Joe']], holes: 9, hcp: false }); await putAll(ev, { Mike: run9([1]), Dave: run9([], [5]), Joe: run9([2, 3, 4]) }); await setStatus(ev.id, 'completed'); await sleep(6000); const p = await phones(ev); p.air.site(OLD); await p.ctx.setExtraHTTPHeaders({ 'x-dev-email': who }); const page = await p.ctx.newPage(); const broke = []; page.on('pageerror', (e) => broke.push(e.message)); for (const k of ['board', 'tv', 'embed', 'results', 'event', 'print', 'card']) { await page.goto(ev[k]); await sleep(1500); const t = await text(page); note(`${k}: ${t.slice(0, 300)}`); expect(t).not.toMatch(/undefined|NaN|\[object|went wrong/); } expect(broke).toEqual([]);
+  test.setTimeout(150000); const ev = await round({ games: ['stroke_play', 'skins'], players: [['Mike'], ['Dave'], ['Joe']], holes: 9, hcp: false }); await putAll(ev, { Mike: run9([1]), Dave: run9([], [5]), Joe: run9([2, 3, 4]) }); await setStatus(ev.id, 'completed'); await sleep(6000); const p = await phones(ev); p.air.site(OLD); await p.ctx.setExtraHTTPHeaders({ 'x-dev-email': who }); const page = await p.ctx.newPage(); await oldPages(page); const broke = []; page.on('pageerror', (e) => broke.push(e.message)); for (const k of ['board', 'tv', 'embed', 'results', 'event', 'print', 'card']) { await page.goto(ev[k]); await sleep(1500); const t = await text(page); note(`${k}: ${t.slice(0, 300)}`); expect(t).not.toMatch(/undefined|NaN|\[object|went wrong/); expect(await page.evaluate(() => [...document.scripts].map((x) => x.src).join())).toContain('index-YERm0G0j'); expect(t).not.toContain('has no place'); } expect(broke).toEqual([]);
 });
