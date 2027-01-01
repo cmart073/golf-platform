@@ -13,6 +13,7 @@ body:has(.sc-page) { background: #f6f1e7; }
 .sc-page h2 { font-size: 26px; }
 
 .sc-top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; background: var(--deep); color: var(--cream); padding: 10px 16px; min-height: 58px; }
+.sc-back { display: grid; place-items: center; width: 44px; height: 48px; margin: -6px -6px -6px -12px; color: inherit; font-size: 28px; line-height: 1; text-decoration: none; }
 .sc-top-t { flex: 1 1 130px; min-width: 0; line-height: 1.25; }
 .sc-top h1 { font: 700 17px/1.25 var(--font-body); color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-top small { display: block; font-size: 13px; color: #d9e3d6; }
