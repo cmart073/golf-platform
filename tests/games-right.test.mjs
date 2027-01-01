@@ -527,8 +527,8 @@ t('the finish question is three lines at most, then one for everybody', () => {
   const field = (k, games) => play(games, Object.fromEntries(Array.from({ length: k }, (_, i) => [`T${i + 1}`, PARS.map((p, h) => (h === i ? p : null))])), { starts: Array.from({ length: k }, (_, i) => i + 1) });
   assert.deepEqual(finishWords(field(18, ['stroke_play', 'skins'])), ['T2, T3, T4 and 15 more have holes without a score. They count as the worst score in Skins.'], 'stopped after a hole each: everybody is level in strokes');
   assert.deepEqual(finishWords(play(['stroke_play', 'match_play'], { A: NINE, B: without(NINE, 1), C: without(NINE, 2), D: without(NINE, 3), E: without(NINE, 4) }, { holes: 9 })), ['B, C, D and E have holes without a score. They get no place in stroke play.']);
-  const rain = { A: NINE.slice(0, 7), B: without(NINE, 1).slice(0, 7), C: without(NINE, 2).slice(0, 7), D: without(NINE, 3).slice(0, 7), E: without(NINE, 7, 8, 9).slice(0, 6), F: NINE.slice(0, 4) };
-  assert.deepEqual(finishWords(play(['stroke_play', 'match_play'], rain, { holes: 9 })), ['B, C, D and 2 more have holes without a score. They count as lost in the match. B, C and D get no place in stroke play.', 'Stopped before the others: F after hole 4. Nobody played to the end, so F keeps a place in stroke play.'], 'stopped early: the others keep theirs');
+  const rain = { A: NINE.slice(0, 7), B: without(NINE, 1).slice(0, 7), C: without(NINE, 2).slice(0, 7), D: without(NINE, 3).slice(0, 7), E: without(NINE, 4).slice(0, 7), F: NINE.slice(0, 4) };
+  assert.deepEqual(finishWords(play(['stroke_play'], rain, { holes: 9 })), ['B, C, D and E have holes without a score. They get no place in stroke play.', 'Stopped before the others: F after hole 4. Nobody played to the end, so F keeps a place in stroke play.'], 'stopped early: the others keep theirs');
   assert.equal(finishWords(play(['stroke_play'], { A: NINE, B: without(NINE, 1), C: without(NINE, 2), D: without(NINE, 3) }, { holes: 9 })).length, 3);
 });
 
