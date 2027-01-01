@@ -42,9 +42,7 @@ function TeamHandicapHelper({ teamSize }) {
 // Work out each row's starting hole and tee time from the start type.
 // Values typed in the paste win over the automatic ones.
 export function buildRoster(data) {
-  return placeStarts(parseRoster(data.teamsRaw, { teamSize: data.team_size, useHandicaps: data.use_handicaps }).rows, data);
-}
-export function placeStarts(rows, data) {
+  const { rows } = parseRoster(data.teamsRaw, { teamSize: data.team_size, useHandicaps: data.use_handicaps });
   const holes = Number(data.holes) === 9 ? 9 : 18;
   if (data.start_type === 'shotgun') {
     const slots = assignShotgun(rows.length, holes, data.coursePars || {});

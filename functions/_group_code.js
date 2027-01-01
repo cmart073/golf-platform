@@ -57,16 +57,6 @@ export async function hashCode(code) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// The group a typed code belongs to, or null. Callers limit the tries first.
-export async function orgByCode(db, input) {
-  const code = normalizeCode(input);
-  if (!looksLikeCode(code)) return null;
-  try {
-    return await db.prepare(`SELECT * FROM organizations WHERE access_code_hash = ? AND ${GROUP_PLAN_SQL}`)
-      .bind(await hashCode(code), ...GROUP_PLAN_IDS).first();
-  } catch { return null; } // code column not there yet
-}
-
 // Gives a group organization a new code (replacing any old one) and returns
 // the plain code, or null if the code column isn't there yet (migration
 // 0023 not applied), so starting a round never breaks over it.

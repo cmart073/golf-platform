@@ -7,7 +7,6 @@ import OrgDetail from './pages/OrgDetail';
 import EventDetail from './pages/EventDetail';
 import EventPage from './pages/EventPage';
 import EventWizard from './pages/EventWizard';
-import NewEvent from './pages/NewEvent';
 import AuditLog from './pages/AuditLog';
 import PrintResults from './pages/PrintResults';
 import SponsorReport from './pages/SponsorReport';
@@ -32,7 +31,7 @@ export function areaRoutes(home) {
     <>
       {page('', home)}
       {page('/org/:orgId', <OrgDetail />)}
-      {page('/wizard', OWNER_AREA ? <EventWizard /> : <NewEvent />)}
+      {page('/wizard', <EventWizard />)}
       {page('/event/:eventId', OWNER_AREA ? <EventDetail /> : <EventPage />)}
       {page('/event/:eventId/qr-pack', <QRPack />)}
       {page('/event/:eventId/audit', <AuditLog />)}
