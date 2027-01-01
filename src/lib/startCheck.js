@@ -33,7 +33,7 @@ export function startTrouble(ex, { offline = false, held = false } = {}) {
   if (ex?.name !== 'TypeError') return ex?.message || 'Something went wrong. Please try again.';
   if (offline) return 'No signal, so nothing was sent. Try again when you have a bar.';
   return held ? 'The signal dropped before we heard back, so your round may be started already. Press start again when you have a bar. You get that same round, not a second one.'
-    : 'The signal dropped before we heard back. Try again when you have a bar. If the first try did start a round, that spare one is deleted by itself.';
+    : 'The signal dropped before we heard back, so your round may be started already. Press start again when you have a bar. It won\u2019t be made twice.';
 }
 
 // A name the way the server reads it: no control characters, no < or >.
