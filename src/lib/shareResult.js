@@ -4,7 +4,7 @@
 import { shortName } from '../../functions/_names.js';
 import { gamePoints, mainBoard } from '../../functions/_round_results.js';
 import { gameName } from './gameView.js';
-import { sideName } from '../../functions/_partners.js';
+import { dayWords, sideName } from '../../functions/_partners.js';
 import { fmtToPar, upText } from './format.js';
 
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
@@ -18,6 +18,8 @@ export function resultLine({ results = {}, short = true } = {}) {
   const tied = (rows, what = '') => `${rows.length === 2 ? `${nm(rows[0].team_name)} and ${nm(rows[1].team_name)}` : `${rows.slice(0, -1).map((r) => nm(r.team_name)).join(', ')} and ${nm(rows[rows.length - 1].team_name)}`} tied${what}`;
   const won = (rows, score, line, what) => { const first = top(rows, score); return first.length > 1 ? tied(first, what) : `${nm(rows[0].team_name)} won ${line(rows[0])}`; };
   const first = mainBoard(results);
+  const day = first === 'match_play' ? dayWords(results.partners, nm) : ''; // partners who switched
+  if (day) return day;
   const between = results.partners?.matches.find((m) => m.key === (first === 'match_play' ? 'match' : first === 'nassau' ? 'overall' : ''));
   if (between?.played) {
     const names = results.partners.sides.map((s) => sideName(s.names.map(nm)));
