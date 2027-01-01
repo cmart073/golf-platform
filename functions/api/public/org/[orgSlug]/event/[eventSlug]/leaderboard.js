@@ -1,4 +1,5 @@
-import { computeGameResults, rankStrokeIndex, strokesOnHole, readSkinsCarryover } from '../../../../../../_game_scoring.js';
+import { readSkinsCarryover } from '../../../../../../_game_scoring.js';
+import { loadRound, mainBoard, roundResults } from '../../../../../../_round_results.js';
 import { cardOffTotals, rankStrokePlay } from '../../../../../../_leaderboard_rank.js';
 import { combineRounds, roundRoot, roundNumber } from '../../../../../../_multiday.js';
 import { err, replyWith } from '../../../../../../_shared.js';
@@ -20,17 +21,15 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
   ).bind(event.id).all();
 
   const parMap = {};
-  const hcpMap = {};
   let totalPar = 0;
   eventHoles.forEach(h => {
     parMap[h.hole_number] = h.par; totalPar += h.par;
-    if (h.hcp_index != null) hcpMap[h.hole_number] = h.hcp_index;
   });
 
   if (!event.leaderboard_visible) return { hidden: true, totalPar };
 
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight FROM teams WHERE event_id = ? ORDER BY created_at'
+    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight, starting_hole, play_group_id FROM teams WHERE event_id = ? ORDER BY created_at'
   ).bind(event.id).all();
 
   if (teams.length === 0) return { hidden: false, empty: true, totalPar, teams: [] };
@@ -44,11 +43,13 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
     `SELECT team_id, hole_number, strokes, updated_at FROM hole_scores WHERE team_id IN (${placeholders}) ORDER BY updated_at DESC`
   ).bind(...teamIds).all();
 
+  // One way to work the round out, for every screen (functions/_round_results.js).
+  const round = roundResults(await loadRound(db, event, { teams, scores: allScores, eventHoles }));
+  const game_results = round.results;
+
   // Net scoring: on when the organizer turned handicaps on and at least one
-  // team has a handicap. Strokes fall by hole handicap when the card has a
-  // full set; otherwise they are spread evenly over the holes played.
+  // team has a handicap. Whole strokes on the holes played so far.
   const useNet = Number(event.use_handicaps) === 1 && teams.some(t => Number(t.handicap_strokes));
-  const siRank = rankStrokeIndex(hcpMap, event.holes);
 
   const leaderboard = teams.map(team => {
     const teamScores = allScores.filter(s => s.team_id === team.id);
@@ -66,14 +67,11 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
     let netToPar = null;
     let cardOff = cardOffTotals(byHole, event.holes);
     if (useNet) {
-      if (siRank) {
-        const netByHole = {};
-        Object.entries(byHole).forEach(([h, st]) => { netByHole[h] = st - strokesOnHole(hcp, siRank[h], event.holes); });
-        netToPar = Object.entries(netByHole).reduce((sum, [h, n]) => sum + n - (parMap[h] || 0), 0);
-        cardOff = cardOffTotals(netByHole, event.holes);
-      } else {
-        netToPar = toPar - Math.round((hcp * holesCompleted) / (event.holes || 18));
-      }
+      const mine = round.ownStrokes[team.id] || {};
+      const netByHole = {};
+      Object.entries(byHole).forEach(([h, st]) => { netByHole[h] = st - (mine[h] || 0); });
+      netToPar = Object.entries(netByHole).reduce((sum, [h, n]) => sum + n - (parMap[h] || 0), 0);
+      cardOff = cardOffTotals(netByHole, event.holes);
     }
 
     return {
@@ -96,27 +94,10 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
   // teams have finished; otherwise fall back to who posted first.
   rankStrokePlay(leaderboard, event.holes, useNet ? 'net_to_par' : 'to_par');
 
-  const { results: manualPoints } = await db.prepare(
-    'SELECT team_id, hole_number, game_type, points FROM game_points WHERE event_id = ?'
-  ).bind(event.id).all();
-
-  // Fetch Jeff Martin your-hole selections (table may not exist on older DBs)
-  let yourHoles = [];
-  try {
-    const placeholdersY = teamIds.map(() => '?').join(',');
-    const { results } = await db.prepare(
-      `SELECT team_id, hole_number, player_index FROM hole_your_holes WHERE team_id IN (${placeholdersY})`
-    ).bind(...teamIds).all();
-    yourHoles = results || [];
-  } catch { /* table may not exist yet */ }
-
-  const game_results = computeGameResults({ event, teams, scores: allScores, manualPoints, yourHoles, parByHole: parMap, hcpByHole: hcpMap });
-
-  // Strip internal-only skins keys — the public leaderboard only needs the
-  // summary array. skins_detail and skins_unresolved_carry are admin-only.
-  delete game_results.skins_detail;
-  delete game_results.skins_unresolved_carry;
-  delete game_results.net_skins_detail;
+  // The public leaderboard only needs the standings. Hole by hole detail is
+  // for the organizer and the group's own scorecard.
+  for (const k of ['skins_detail', 'skins_unresolved_carry', 'net_skins_detail', 'net_skins_unresolved_carry']) delete game_results[k];
+  if (game_results.wolf) game_results.wolf = { standings: game_results.wolf.standings };
 
   // Parse enabled games for the client (so it can decide ranking/column layout)
   let enabledGames = ['stroke_play'];
@@ -162,9 +143,16 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full' }
     });
   }
 
-  const rankBy = enabledGames.includes('jeff_martin') ? 'jeff_martin'
-    : (enabledGames.includes('stableford') && Array.isArray(game_results.stableford)) ? 'stableford'
-    : useNet ? 'net' : 'gross';
+  // A round that is a match first ranks by holes won, so the winner of the
+  // match is on top and not whoever took fewer strokes (FL-108). The order is
+  // the match's; level sides share a place.
+  const main = mainBoard(enabledGames);
+  if (main === 'match_play') {
+    const won = Object.fromEntries((game_results.match_play || []).map(r => [r.team_id, r.points]));
+    leaderboard.forEach(row => { row.mp_points = won[row.id] ?? 0; });
+    leaderboard.sort((a, b) => ((b.holes_completed > 0) - (a.holes_completed > 0)) || b.mp_points - a.mp_points);
+  }
+  const rankBy = main === 'strokes' ? (useNet ? 'net' : 'gross') : main;
 
   const highlights = withHighlights ? await loadHighlights(db, event, teams, allScores, parMap) : [];
 

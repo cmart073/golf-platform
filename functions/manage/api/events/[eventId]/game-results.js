@@ -8,8 +8,7 @@ export async function onRequestGet(context) {
   const eventId = context.params.eventId;
 
   const event = await db.prepare(
-    `SELECT e.id, e.holes, e.event_type, e.enabled_games_json, e.bet_config_json, e.shotgun_start,
-            o.group_plan AS org_group_plan
+    `SELECT e.*, o.group_plan AS org_group_plan
        FROM events e LEFT JOIN organizations o ON o.id = e.org_id WHERE e.id = ?`
   ).bind(eventId).first();
   if (!event) return err('Event not found', 404);

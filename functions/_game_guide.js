@@ -138,7 +138,12 @@ export const GAME_GUIDE = {
       'If two or more sides have the same low score, they share the hole. A halved hole counts half.',
       'The side with the most holes won at the end is first.',
     ],
-    notes: ['The app gives handicap strokes as a difference from the lowest handicap.'],
+    notes: [
+      'If you do not complete a hole, or you give it up, you lose the hole.',
+      'A hole with no score counts as lost when the round is finished.',
+      'The app gives handicap strokes as a difference from the lowest handicap.',
+      'The scorecard shows the holes where each side gets a stroke.',
+    ],
   },
   skins: {
     title: 'Skins',
@@ -157,6 +162,7 @@ export const GAME_GUIDE = {
     notes: [
       'Skins use gross scores.',
       'For a shotgun start, the app uses the order that each team plays the holes.',
+      'A press is a second skins game. It starts on that hole and has its own skins.',
     ],
   },
   net_skins: {
@@ -174,7 +180,7 @@ export const GAME_GUIDE = {
     ],
     notes: [
       'The app uses the hole handicaps on the scorecard. Hole handicap 1 gets the first stroke.',
-      'If the hole handicaps are missing, the app divides the strokes equally across all holes.',
+      'If the hole handicaps are missing, the app uses a standard order. The scorecard shows the holes.',
     ],
   },
   stableford: {
@@ -214,14 +220,17 @@ export const GAME_GUIDE = {
     players: '2 players or 2 teams. More sides can play.',
     steps: [
       'Play each hole as match play.',
-      'A side that is behind can start a press. A press is a new game from that hole to the end of the 9.',
+      'A side that is behind can start a press. A press is a new game on one of the three games.',
+      'A press starts on that hole. It ends where the game that it is on ends.',
       'The scorer adds each press in the app.',
     ],
     scoring: [
       'The app counts holes for each side on the front 9, the back 9 and all 18 holes.',
       'Each of the three games has its own result.',
       'Each press has its own result.',
+      'A round of 9 holes is one match, not three.',
     ],
+    notes: ['The app gives handicap strokes as a difference from the lowest handicap.'],
   },
   wolf: {
     title: 'Wolf',
@@ -246,6 +255,7 @@ export const GAME_GUIDE = {
       'The opponent with the best ball then gets 4 points.',
       'A tie on the hole gives no points.',
     ],
+    notes: ['When handicaps are on, the app uses net scores.'],
   },
   nine_points: {
     title: 'Nine Points',
@@ -260,8 +270,12 @@ export const GAME_GUIDE = {
       'If two players tie for low, each gets 4 points. The third gets 1 point.',
       'If two players tie for high, each gets 2 points. The low player gets 5 points.',
       'If all three tie, each gets 3 points.',
+      'With four players, the points are 5, 3, 1 and 0. Players who tie share the points of their places.',
     ],
-    notes: ['The app uses net scores.'],
+    notes: [
+      'When handicaps are on, the app uses net scores.',
+      'If the round has more than one group, each group plays for its own 9 points.',
+    ],
   },
   jeff_martin: {
     title: 'Jeff Martin (Stableford scramble)',

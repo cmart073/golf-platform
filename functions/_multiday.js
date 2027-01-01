@@ -108,6 +108,7 @@ const teamKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g
 function roundValue(row, rankBy) {
   if (rankBy === 'stableford') return Number(row.sf_points) || 0;
   if (rankBy === 'jeff_martin') return Number(row.jm_points) || 0;
+  if (rankBy === 'match_play') return Number(row.mp_points) || 0;
   if (rankBy === 'net') return row.net_to_par ?? row.to_par ?? 0;
   return Number(row.to_par) || 0;
 }
@@ -115,7 +116,7 @@ function roundValue(row, rankBy) {
 // rounds: [{ round_number, teams: [leaderboard rows] }]
 // Returns rows sorted best first, with a shared position for ties.
 export function combineRounds(rounds, rankBy = 'gross') {
-  const higherWins = rankBy === 'stableford' || rankBy === 'jeff_martin';
+  const higherWins = rankBy === 'stableford' || rankBy === 'jeff_martin' || rankBy === 'match_play';
   const byTeam = new Map();
   for (const r of rounds) {
     for (const t of r.teams || []) {

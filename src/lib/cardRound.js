@@ -1,0 +1,52 @@
+// The scorecard's own round, worked out on the phone with the same code the
+// server uses, so the card and the leaderboard can't disagree (FL-107). Works
+// with no signal. Plain JS, tested in Node.
+import { roundResults } from '../../functions/_round_results.js';
+
+// ctx: what api/score/match/<token>/context sends, with this phone's own
+// unsent scores already in it. Returns roundResults' answer.
+export function cardRound(ctx) {
+  const e = ctx.event || {};
+  const teams = (ctx.teams || []).map((t) => ({
+    id: t.id, team_name: t.team_name, handicap_strokes: t.handicap_strokes || 0, play_group_id: t.play_group || null,
+  }));
+  const here = new Set(teams.map((t) => t.id));
+  const scores = [];
+  for (const t of ctx.teams || []) {
+    for (const [h, strokes] of Object.entries(t.scores || {})) {
+      if (strokes != null) scores.push({ team_id: t.id, hole_number: Number(h), strokes });
+    }
+  }
+  const manualPoints = [];
+  for (const [h, hole] of Object.entries(ctx.bbb || {})) {
+    for (const g of ['bingo', 'bango', 'bongo']) {
+      if (hole?.[g]) manualPoints.push({ team_id: hole[g], hole_number: Number(h), game_type: g, points: 1 });
+    }
+  }
+  return roundResults({
+    event: { ...e, enabled_games_json: JSON.stringify(e.enabled_games || ['stroke_play']), bet_config_json: JSON.stringify(ctx.bet_config || {}) },
+    teams, scores, manualPoints,
+    presses: (ctx.presses || []).filter((p) => here.has(p.team_id)),
+    wolfPicks: ctx.wolf_picks || [],
+    eventHoles: ctx.holes || [],
+  });
+}
+
+// Skins a tie has carried to the next hole, for the line under the scores.
+// null when skins isn't on or nothing is riding. While somebody who scored
+// the hole before is still missing on the newest hole, that hole isn't over:
+// the pot before it is what rides. Somebody who stopped playing doesn't hold
+// it up (FL-108).
+export function skinsRiding(ctx, results) {
+  const detail = results?.skins_detail;
+  if (!detail || ctx.bet_config?.skins_carryover === false) return null;
+  const on = (h) => (ctx.teams || []).filter((t) => t.scores?.[h] != null).map((t) => t.id);
+  const played = detail.filter((d) => d.status !== 'pending');
+  const last = played[played.length - 1];
+  if (!last) return null;
+  const before = played[played.length - 2];
+  const open = before ? on(before.hole_number).some((id) => !on(last.hole_number).includes(id))
+    : on(last.hole_number).length < (ctx.teams || []).length;
+  const newest = open ? before : last;
+  return newest?.status === 'tied' ? newest.carry_pot + 1 : null;
+}

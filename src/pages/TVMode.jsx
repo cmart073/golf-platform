@@ -4,6 +4,7 @@ import { api } from '../api';
 import { sendView } from '../lib/viewBeacon';
 import { useLivePoll, eventPollMs } from '../hooks/useLivePoll';
 import { positionLabels } from '../lib/leaderboard';
+import { byPoints, rankScoreOf } from '../lib/recap';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import HighlightTicker from '../components/HighlightTicker';
 import { useNoindex, isFreeGroupSlug } from '../hooks/useNoindex';
@@ -93,13 +94,11 @@ export default function TVMode() {
   const brandColor = branding?.brand_color || null;
   const brandLogo = branding?.logo_url || null;
   // Same ranking as the main leaderboard: points for Jeff Martin and
-  // Stableford, net when handicaps are on, otherwise gross to par.
+  // Stableford, holes won for a match, net when handicaps are on, otherwise gross to par.
   const rankBy = event.rank_by || (event.enabled_games?.includes('jeff_martin') ? 'jeff_martin' : 'gross');
-  const byPoints = rankBy === 'jeff_martin' || rankBy === 'stableford';
-  const scoreOf = rankBy === 'jeff_martin' ? (t => t.jm_points ?? 0)
-    : rankBy === 'stableford' ? (t => t.sf_points ?? 0)
-    : rankBy === 'net' ? (t => t.net_to_par ?? t.to_par) : (t => t.to_par);
-  const positions = positionLabels(teams || [], { holes: event.holes, scoreOf, cardOff: !byPoints });
+  const points = byPoints(rankBy);
+  const scoreOf = rankBy === 'net' ? (t => t.net_to_par ?? t.to_par) : rankScoreOf(rankBy);
+  const positions = positionLabels(teams || [], { holes: event.holes, scoreOf, cardOff: !points });
 
   return (
     <div className="tv-container" style={brandColor ? { '--brand-color': brandColor } : undefined}>
@@ -139,7 +138,7 @@ export default function TVMode() {
               <tr>
                 <th style={{ width: 80 }}>POS</th>
                 <th>TEAM</th>
-                <th style={{ width: 140, textAlign: 'center' }}>{byPoints ? 'POINTS' : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
+                <th style={{ width: 140, textAlign: 'center' }}>{rankBy === 'match_play' ? 'HOLES WON' : points ? 'POINTS' : rankBy === 'net' ? 'NET' : 'TO PAR'}</th>
                 <th style={{ width: 100, textAlign: 'center' }}>THRU</th>
               </tr>
             </thead>
@@ -157,8 +156,8 @@ export default function TVMode() {
                       ) : label}
                     </td>
                     <td className="tv-team">{team.team_name}</td>
-                    <td className={`tv-topar ${!started || byPoints ? 'even' : val < 0 ? 'under' : val > 0 ? 'over' : 'even'}`}>
-                      {!started ? '–' : byPoints ? val : formatToPar(val)}
+                    <td className={`tv-topar ${!started || points ? 'even' : val < 0 ? 'under' : val > 0 ? 'over' : 'even'}`}>
+                      {!started ? '–' : points ? val : formatToPar(val)}
                     </td>
                     <td className="tv-thru">
                       {team.holes_completed === event.holes ? 'F' : started ? team.holes_completed : '–'}

@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
 import { fmtToPar } from '../lib/format';
+import { gameSections } from '../lib/gameView.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
 // Print-friendly final-results view, /event/:eventId/print in a signed-in area.
@@ -246,28 +247,17 @@ export default function PrintResults() {
           )}
         </>
       )}
-      {enabledGames.includes('match_play') && results.match_play && (
-        <>
-          <h2>Match Play</h2>
-          <table>
-            <thead><tr><th>Team</th><th className="num">Holes won</th></tr></thead>
-            <tbody>
-              {results.match_play.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.points}</td></tr>)}
-            </tbody>
-          </table>
-        </>
-      )}
-      {enabledGames.includes('jeff_martin') && results.jeff_martin && (
-        <>
-          <h2>Jeff Martin (Stableford)</h2>
-          <table>
-            <thead><tr><th>Team</th><th className="num">Points</th></tr></thead>
-            <tbody>
-              {results.jeff_martin.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.points}</td></tr>)}
-            </tbody>
-          </table>
-        </>
-      )}
+      {gameSections(results).filter(({ game, parts }) => game !== 'stroke_play' && (game !== 'skins' || parts.some((p) => p.press))).map(({ game, name, parts }) => (
+        <div key={game} style={{ breakInside: 'avoid' }}>
+          {game !== 'skins' && <h2>{game === 'jeff_martin' ? 'Jeff Martin (Stableford)' : name}</h2>}
+          {parts.filter((p) => game !== 'skins' || p.press).map((p) => (
+            <table key={p.key}>
+              <thead><tr><th>{p.label || 'Team'}</th><th className="num">{game === 'match_play' ? 'Holes won' : game === 'net_skins' || game === 'skins' ? 'Skins won' : 'Points'}</th></tr></thead>
+              <tbody>{p.rows.map((r) => <tr key={r.team_id}><td>{r.team_name}</td><td className="num">{r.score}</td></tr>)}</tbody>
+            </table>
+          ))}
+        </div>
+      ))}
 
       <div style={{ marginTop: 24, fontSize: '9pt', color: '#94a3b8' }}>
         Generated {new Date().toLocaleString()} · Fairways Live

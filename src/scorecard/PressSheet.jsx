@@ -2,13 +2,10 @@
 // be taken back, so one tap must not be enough.
 import React, { useState } from 'react';
 import { Sheet } from './ScorePad';
+import { pressName } from '../lib/gameView.js';
+import { pressRange } from '../../functions/_game_scoring.js';
 
-export const PRESS_NAMES = {
-  nassau_front: 'Front 9', nassau_back: 'Back 9', nassau_overall: 'Overall', match_play: 'Match Play', skins: 'Skins',
-};
-export const pressName = (game) => PRESS_NAMES[game] || String(game).replace(/_/g, ' ');
-
-export default function PressSheet({ game, hole, teams, onPress, onClose }) {
+export default function PressSheet({ game, hole, holes, teams, onPress, onClose }) {
   const [who, setWho] = useState(null);
   const [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); try { await onPress(who); } finally { onClose(); } };
@@ -22,7 +19,7 @@ export default function PressSheet({ game, hole, teams, onPress, onClose }) {
           </button>
         ))}
       </div>
-      <p className="sc-press-what">A new {pressName(game)} game starts on hole {hole}. It can't be taken back.</p>
+      <p className="sc-press-what">A new {pressName(game)} game starts on hole {hole}{game === 'skins' ? '' : ` and ends on ${pressRange(game, hole, holes)?.to ?? holes}`}. It can't be taken back.</p>
       <div className="sc-sheet-actions">
         <button type="button" className="sc-btn" disabled={!who || busy} onClick={go}>{who ? `Press from hole ${hole}` : 'Pick who pressed'}</button>
         <button type="button" className="sc-btn out" onClick={onClose}>Not now</button>

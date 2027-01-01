@@ -7,7 +7,8 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { formatEventDate } from '../lib/leaderboard';
 import { fmtToPar, matchPlayText } from '../lib/format';
-import { standings, podium, gameWinners } from '../lib/recap';
+import { standings, podium, gameWinners, byPoints } from '../lib/recap';
+import { gameName } from '../lib/gameView.js';
 import { useLivePoll } from '../hooks/useLivePoll';
 import StartFreeLine from '../components/StartFreeLine.jsx';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact';
@@ -19,17 +20,11 @@ import { FreeExpired, FreeKeptLine, FreeHeldLine } from '../components/FreeReten
 import LegalLinks from '../components/LegalLinks.jsx';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
-const GAME_NAMES = {
-  match_play: 'Match Play', skins: 'Skins', net_skins: 'Net Skins', stableford: 'Stableford',
-  nine_points: 'Nine Points', nassau: 'Nassau', wolf: 'Wolf', bingo_bango_bongo: 'Bingo Bango Bongo',
-  jeff_martin: 'Jeff Martin',
-};
-const gameName = (k) => GAME_NAMES[k] || String(k).replaceAll('_', ' ');
-
 function scoreText(team, rankBy) {
   if (team.holes_completed === 0) return '–';
   if (rankBy === 'jeff_martin') return `${team.jm_points ?? 0} pts`;
   if (rankBy === 'stableford') return `${team.sf_points ?? 0} pts`;
+  if (rankBy === 'match_play') return matchPlayText(team.mp_points ?? 0);
   if (rankBy === 'net' && team.net_to_par != null) return `${fmtToPar(team.net_to_par)} net`;
   return fmtToPar(team.to_par);
 }
@@ -116,7 +111,7 @@ export default function ResultsRecap() {
   const top = podium(rows);
   const winners = gameWinners(game_results, { showSideGames: event.show_side_games !== false, rankBy });
   const combined = data.combined && Array.isArray(data.rounds) && data.rounds.length > 1 ? data.combined : null;
-  const comboPoints = combined && (combined.rank_by === 'stableford' || combined.rank_by === 'jeff_martin');
+  const comboPoints = combined && byPoints(combined.rank_by);
 
   return (
     <div className="page-shell rr-page">
@@ -140,7 +135,7 @@ export default function ResultsRecap() {
                   <tr key={r.team_name}>
                     <td>{r.position == null ? '–' : `${tied ? 'T' : ''}${r.position}`}</td>
                     <td>{r.team_name}</td>
-                    <td className="rr-num">{r.holes_completed ? (comboPoints ? `${r.total} pts` : fmtToPar(r.total)) : '–'}</td>
+                    <td className="rr-num">{r.holes_completed ? (comboPoints ? (combined.rank_by === 'match_play' ? matchPlayText(r.total) : `${r.total} pts`) : fmtToPar(r.total)) : '–'}</td>
                   </tr>
                 );
               })}
@@ -165,7 +160,7 @@ export default function ResultsRecap() {
         <h2>{combined ? 'This round' : 'Final standings'}</h2>
         {rows.length === 0 ? <p className="rr-muted">No scores were posted.</p> : (
           <table className="rr-table">
-            <thead><tr><th>Pos</th><th>Team</th><th className="rr-num">{rankBy === 'net' ? 'Net' : rankBy === 'stableford' || rankBy === 'jeff_martin' ? 'Points' : 'To par'}</th></tr></thead>
+            <thead><tr><th>Pos</th><th>Team</th><th className="rr-num">{rankBy === 'match_play' ? 'Match' : rankBy === 'net' ? 'Net' : rankBy === 'stableford' || rankBy === 'jeff_martin' ? 'Points' : 'To par'}</th></tr></thead>
             <tbody>
               {rows.map(({ team, label }) => (
                 <tr key={team.id}>
@@ -184,7 +179,7 @@ export default function ResultsRecap() {
           <h2>Side game winners</h2>
           <ul className="rr-winners">
             {winners.map((w) => (
-              <li key={w.game}><strong>{gameName(w.game)}:</strong> {w.winners.join(', ')} ({gameScoreText(w.game, w.score)})</li>
+              <li key={`${w.game}${w.part || ''}`}><strong>{gameName(w.game)}{w.part ? `, ${w.part}` : ''}:</strong> {w.winners.join(', ')} ({gameScoreText(w.game, w.score)})</li>
             ))}
           </ul>
         </section>

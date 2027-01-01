@@ -15,7 +15,8 @@
 // points major) and "best N rounds count".
 // ============================================================
 
-import { computeGameResults, safeJsonArray, safeJsonObj, getHoleOrder } from './_game_scoring.js';
+import { safeJsonArray, safeJsonObj } from './_game_scoring.js';
+import { roundResults } from './_round_results.js';
 
 // Games that can decide a round's finishing order. `pick(results, ctx)`
 // returns [{ team_id, value }]; `high` = a bigger value is better.
@@ -131,20 +132,14 @@ export function inSeason(date, season) {
   return true;
 }
 
-// Stroke play from raw scores, to par so unfinished cards compare fairly.
-function strokePlayValues(teams, scores, parByHole, useHcp, holeCount) {
+// Stroke play from raw scores, to par so unfinished cards compare fairly. Net
+// counts the strokes on the holes played, hole by hole, like every screen.
+function strokePlayValues(teams, scores, parByHole, ownStrokes = {}) {
   const by = {};
   scores.forEach(s => {
-    by[s.team_id] ||= { toPar: 0, holes: 0 };
-    by[s.team_id].toPar += toNum(s.strokes) - toNum(parByHole[s.hole_number], 4);
-    by[s.team_id].holes += 1;
+    by[s.team_id] = (by[s.team_id] || 0) + toNum(s.strokes) - toNum(parByHole[s.hole_number], 4) - (ownStrokes[s.team_id]?.[s.hole_number] || 0);
   });
-  return teams.filter(t => by[t.id]?.holes).map(t => {
-    const b = by[t.id];
-    // Prorate the handicap for a card that isn't finished.
-    const hcp = useHcp ? toNum(t.handicap_strokes) * (b.holes / holeCount) : 0;
-    return { team_id: t.id, value: round2(b.toPar - hcp) };
-  });
+  return teams.filter(t => t.id in by).map(t => ({ team_id: t.id, value: round2(by[t.id]) }));
 }
 
 function arrValues(rows, field = 'points') {
@@ -154,7 +149,7 @@ function arrValues(rows, field = 'points') {
 export function gameValues(game, results, ctx) {
   switch (game) {
     case 'stroke_play':
-      return strokePlayValues(ctx.teams, ctx.scores, ctx.parByHole, ctx.useHcp, ctx.holeCount);
+      return strokePlayValues(ctx.teams, ctx.scores, ctx.parByHole, ctx.ownStrokes);
     case 'stableford': case 'jeff_martin': case 'match_play':
     case 'nine_points': case 'bingo_bango_bongo':
       return arrValues(results[game]);
@@ -238,11 +233,7 @@ export function scoreRound(bundle, season) {
   const { event, teams, scores, results, parByHole } = bundle;
   const game = pickGame(event.standings_game, results);
   const meta = STANDINGS_GAMES[game];
-  const ctx = {
-    teams, scores, parByHole,
-    useHcp: Number(event.use_handicaps) === 1,
-    holeCount: toNum(event.holes, 18),
-  };
+  const ctx = { teams, scores, parByHole, ownStrokes: bundle.ownStrokes };
   const scored = new Set(scores.map(s => s.team_id));
   let values = (gameValues(game, results, ctx) || [])
     // No-shows (no scores and nothing earned) are left out of the field.
@@ -392,28 +383,16 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
 
   return events.map(event => {
     const evTeams = T[event.id] || [];
-    const parByHole = {}, hcpByHole = {};
-    (H[event.id] || []).forEach(h => {
-      parByHole[h.hole_number] = h.par;
-      if (h.hcp_index != null) hcpByHole[h.hole_number] = h.hcp_index;
-    });
-    const betConfig = safeJsonObj(event.bet_config_json, {});
-    let holeOrder = null;
-    if (event.shotgun_start === 1 || event.shotgun_start === true) {
-      const starts = evTeams.map(t => t.starting_hole).filter(h => h >= 1 && h <= 18);
-      if (starts.length) holeOrder = getHoleOrder(Math.min(...starts), event.holes || 18);
-    }
     const evScores = S[event.id] || [];
-    let results = {};
+    let round = { results: {}, parByHole: {}, ownStrokes: {} };
     try {
-      results = computeGameResults({
+      round = roundResults({
         event, teams: evTeams, scores: evScores, manualPoints: P[event.id] || [],
-        presses: B[event.id] || [], wolfPicks: W[event.id] || [],
-        multipliers: betConfig.multipliers || {}, yourHoles: Y[event.id] || [],
-        parByHole, holeOrder, hcpByHole,
+        presses: B[event.id] || [], wolfPicks: W[event.id] || [], yourHoles: Y[event.id] || [],
+        eventHoles: H[event.id] || [],
       });
-    } catch { results = {}; }
-    return { event, teams: evTeams, scores: evScores, results, parByHole, aliases };
+    } catch (e) { console.error('[season]', String(e?.message || e)); }
+    return { event, teams: evTeams, scores: evScores, results: round.results, parByHole: round.parByHole, ownStrokes: round.ownStrokes, aliases };
   });
 }
 
