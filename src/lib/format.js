@@ -15,3 +15,10 @@ export function matchPlayText(points) {
   const n = Number(points);
   return `${Number.isFinite(n) ? n : 0} hole${n === 1 ? '' : 's'} won`;
 }
+
+// A match between two sides, said the way golfers do: "3 up", "3 down", "All
+// square". up: holes this side is ahead by.
+export function upText(up) {
+  const n = Number(up) || 0;
+  return n === 0 ? 'All square' : `${Math.abs(n)} ${n > 0 ? 'up' : 'down'}`;
+}

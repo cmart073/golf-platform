@@ -49,7 +49,7 @@ test('G202 front door, Wolf with strokes: a wolf who picks up', async ({ page })
   await tapScores(page, 1, { Bob: 4, Cal: 6, Dee: 5 }); await page.locator('.ms-bbb-card').filter({ hasText: 'Wolf' }).getByRole('button', { name: 'Bob' }).click(); // Amy picks up, Bob's 4 wins
   await expect.poll(async () => (await ctx(t)).wolf_picks.length).toBe(1);
   await save(t, 2, { Amy: 4, Bob: 5, Cal: 6, Dee: 5 }); await page.reload(); await page.locator('button.sc-strip').click(); say('STANDINGS', await flat(page.locator('.ms-standings'))); say('NOTES', (await page.locator('.sc-blank').allInnerTexts()).join(' ') || 'nothing says hole 1 has a blank');
-  await expect(page.locator('.ms-standing-block').filter({ hasText: 'Wolf' })).toContainText('Bob 2 pts');
+  await expect(page.locator('.ms-standing-block').filter({ hasText: 'Wolf' })).toContainText(/Bob\s*2 pts/);
 });
 test('G203 skins all tied after the last hole: no next hole to promise', async ({ page }) => {
   await front(page, ['Mike', 'Dave']); const t = await begin(page, { add: ['Skins'] });

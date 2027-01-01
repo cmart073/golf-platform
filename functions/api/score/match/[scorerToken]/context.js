@@ -239,6 +239,8 @@ export async function onRequestGet(context) {
       players: t.players_json ? JSON.parse(t.players_json) : [],
       handicap_strokes: t.handicap_strokes || 0,
       play_group: t.play_group_id || null,
+      // A press runs to the last hole this side plays (FL-108).
+      ...(Number(event.shotgun_start) === 1 && t.starting_hole ? { starting_hole: t.starting_hole } : {}),
       scores: scoreMaps[t.id],
       your_holes: yourHolesByTeam[t.id] || {},
       mulligans: mulligansByTeam[t.id] || {},

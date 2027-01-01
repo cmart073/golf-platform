@@ -117,7 +117,9 @@ git revert --no-edit $REL && git push origin main
 ```
 What stays behind is harmless: hole handicaps a group copied in and an event whose strokes were turned on are read by the older version too.
 
-**Only the Wolf points:** `git revert --no-edit ff15bf1` (branch claude/fix-game-scoring-hjza1n) puts the old ones back, with their rules text. For other numbers change `WOLF_POINTS` in `functions/_game_scoring.js` and the same lines in `functions/_game_guide.js`.
+**Only the Wolf points:** change the four lines of `WOLF_POINTS` in `functions/_game_scoring.js`; the old ones stand in the comment above it. Then the same lines in `functions/_game_guide.js`, `src/lib/samples.js` and scoring.md, and the numbers in the Wolf tests.
+
+Rounds started with only side games have no stroke play in their list. The older version shows them too, ranked by strokes.
 
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |

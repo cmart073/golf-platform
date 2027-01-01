@@ -16,7 +16,7 @@
 // ============================================================
 
 import { safeJsonArray, safeJsonObj } from './_game_scoring.js';
-import { roundResults } from './_round_results.js';
+import { roundResults, mainBoard, gamePoints, MAIN_ORDER } from './_round_results.js';
 
 // Games that can decide a round's finishing order. `pick(results, ctx)`
 // returns [{ team_id, value }]; `high` = a bigger value is better.
@@ -25,18 +25,13 @@ export const STANDINGS_GAMES = {
   stableford:        { label: 'Stableford', unit: 'pts', high: true },
   jeff_martin:       { label: 'Jeff Martin', unit: 'pts', high: true },
   match_play:        { label: 'Match play', unit: 'holes', high: true },
-  nassau:            { label: 'Nassau', unit: 'pts', high: true },
+  nassau:            { label: 'Nassau', unit: 'holes', high: true },
   nine_points:       { label: 'Nine Points', unit: 'pts', high: true },
   wolf:              { label: 'Wolf', unit: 'pts', high: true },
   bingo_bango_bongo: { label: 'Bingo Bango Bongo', unit: 'pts', high: true },
   net_skins:         { label: 'Net skins', unit: 'skins', high: true },
   skins:             { label: 'Skins', unit: 'skins', high: true },
 };
-
-// Order used when the organizer has not chosen: the "main" game wins over
-// side games, and stroke play is always possible from the scores alone.
-const AUTO_ORDER = ['jeff_martin', 'stableford', 'stroke_play', 'match_play', 'nassau',
-  'nine_points', 'wolf', 'bingo_bango_bongo', 'net_skins', 'skins'];
 
 // Group plans. `extras` = rivalries, partner records and past seasons.
 // What an organization paid for. Every organization starts on Full access:
@@ -142,37 +137,13 @@ function strokePlayValues(teams, scores, parByHole, ownStrokes = {}) {
   return teams.filter(t => t.id in by).map(t => ({ team_id: t.id, value: round2(by[t.id]) }));
 }
 
-function arrValues(rows, field = 'points') {
-  return Array.isArray(rows) ? rows.map(r => ({ team_id: r.team_id, value: toNum(r[field]) })) : null;
-}
-
 export function gameValues(game, results, ctx) {
-  switch (game) {
-    case 'stroke_play':
-      return strokePlayValues(ctx.teams, ctx.scores, ctx.parByHole, ctx.ownStrokes);
-    case 'stableford': case 'jeff_martin': case 'match_play':
-    case 'nine_points': case 'bingo_bango_bongo':
-      return arrValues(results[game]);
-    case 'skins': case 'net_skins':
-      return arrValues(results[game], 'skins_won');
-    case 'wolf':
-      return arrValues(results.wolf?.standings);
-    case 'nassau': {
-      const n = results.nassau;
-      if (!n) return null;
-      const tot = {};
-      ['front', 'back', 'overall'].forEach(k => (n[k] || []).forEach(r => {
-        tot[r.team_id] = toNum(tot[r.team_id]) + toNum(r.points);
-      }));
-      return Object.entries(tot).map(([team_id, value]) => ({ team_id, value: round2(value) }));
-    }
-    default: return null;
-  }
+  return game === 'stroke_play' ? strokePlayValues(ctx.teams, ctx.scores, ctx.parByHole, ctx.ownStrokes) : gamePoints(game, results);
 }
 
 export function availableGames(results) {
   const list = ['stroke_play'];
-  for (const g of AUTO_ORDER) {
+  for (const g of MAIN_ORDER) {
     if (g === 'stroke_play') continue;
     if (gameValues(g, results, { teams: [], scores: [] })?.length) list.push(g);
   }
@@ -182,9 +153,9 @@ export function availableGames(results) {
 export function pickGame(preferred, results) {
   const avail = availableGames(results);
   if (preferred && avail.includes(preferred)) return preferred;
-  // Stroke play is always possible, but only wins the auto pick when the
-  // round actually plays it; otherwise the round's own game decides.
-  return AUTO_ORDER.find(g => (g === 'stroke_play' ? !!results.stroke_play : avail.includes(g))) || 'stroke_play';
+  // Not chosen: the same game that ranks the leaderboard.
+  const main = mainBoard(results);
+  return main === 'strokes' ? 'stroke_play' : main;
 }
 
 // Standard competition ranking: 1, 1, 3 …

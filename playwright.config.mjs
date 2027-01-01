@@ -8,7 +8,7 @@ const port = new URL(SMOKE_BASE).port || '8788';
 
 export default defineConfig({
   testDir: 'tests/smoke',
-  testMatch: 'games-guy2.spec.mjs',
+  testMatch: 'games-guy*.spec.mjs',
   timeout: 90000,
   retries: 0,
   workers: 3, // the offline tests run side by side; the rest one at a time

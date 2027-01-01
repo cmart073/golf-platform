@@ -318,7 +318,7 @@ export function validateSetup(input = {}) {
   // Games
   const primaries = games.filter((g) => ['stroke_play', 'match_play', 'jeff_martin', 'stableford'].includes(g));
   if (games.length === 0) err('games', 'Pick at least one game.');
-  else if (primaries.length === 0) warn('games', 'Only side games are picked. Add stroke play or match play for a main leaderboard.');
+  // Only side games is fine: the game they play ranks the leaderboard (FL-108).
   if (games.includes('stroke_play') && games.includes('match_play')) err('games', 'Pick stroke play or match play, not both.');
   if (games.includes('stableford') && primaries.length > 1) err('games', 'Stableford ranks the leaderboard by points. Do not pick it with another main game.');
   if (games.includes('net_skins') && !input.useHandicaps) warn('games', 'Net skins uses handicaps. Turn on handicaps, or every net score matches gross.');

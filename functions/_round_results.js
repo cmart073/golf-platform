@@ -7,7 +7,7 @@
 //
 // roundResults() is pure and runs in the browser too. loadRound() reads one
 // event's rows from D1.
-import { computeGameResults, blankHoles, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
+import { computeGameResults, blankHoles, pickedUp, getHoleOrder, handicapsOn, safeJsonArray, safeJsonObj } from './_game_scoring.js';
 import { giveStrokes, strokePlan, strokeRank } from './_strokes.js';
 
 // Shotgun: every team plays every hole, in a different order. Skins are
@@ -27,7 +27,8 @@ export function shotgunOrder(event, teams) {
 //   strokeOrder { hole: 1.. } the order strokes fall in, null with handicaps off
 //   ownStrokes  { team: { hole: strokes } } everyone's full handicap
 //   strokes     [{ games, by }] what a scorecard says about strokes
-//   blanks      holes in a match of two that only one side has a score on
+//   blanks      holes of a match that only one side has a score on
+//   pickedUp    the same for skins, nine points and Wolf, with the games
 export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [] }) {
   const parByHole = {}, hcpByHole = {};
   for (const h of eventHoles) {
@@ -38,26 +39,43 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   const games = safeJsonArray(event.enabled_games_json, ['stroke_play']);
   const on = handicapsOn(event, teams);
   const strokeOrder = on ? strokeRank(parByHole, hcpByHole, holeCount) : null;
+  const holeOrder = shotgunOrder(event, teams);
   const results = computeGameResults({
     event, teams, scores, manualPoints, presses, wolfPicks, yourHoles, parByHole, hcpByHole,
     multipliers: safeJsonObj(event.bet_config_json, {}).multipliers || {},
-    holeOrder: shotgunOrder(event, teams),
+    holeOrder,
+    startOf: holeOrder ? Object.fromEntries(teams.filter((t) => Number(t.starting_hole) >= 1 && Number(t.starting_hole) <= holeCount).map((t) => [t.id, Number(t.starting_hole)])) : {},
   });
   return {
     results, parByHole, strokeOrder,
     ownStrokes: on ? giveStrokes(teams, strokeOrder, holeCount) : {},
     strokes: on ? strokePlan({ games, teams, rank: strokeOrder, holeCount, on, low: event.low_handicap ?? null }) : [],
     blanks: games.includes('match_play') || games.includes('nassau') ? blankHoles(teams, scores, holeCount) : [],
+    pickedUp: pickedUp(teams, scores, holeCount, { games, wolfPicks }),
   };
 }
 
-// What the main table is ranked by: the game the round is about. Match play
-// only when nothing else can be (no stroke play, Stableford or Jeff Martin).
-export function mainBoard(games) {
-  if (games.includes('jeff_martin')) return 'jeff_martin';
-  if (games.includes('stableford')) return 'stableford';
-  if (games.includes('match_play') && !games.includes('stroke_play')) return 'match_play';
-  return 'strokes';
+// The game a round is about: the first of these it plays. It decides the main
+// table, the results, the season, the group's page and the share text, so a
+// round of only Nassau goes to whoever won the Nassau and not to whoever took
+// fewer strokes (FL-108). Total strokes only when the group plays for them, or
+// when it plays nothing that can be worked out.
+export const MAIN_ORDER = ['jeff_martin', 'stableford', 'stroke_play', 'match_play', 'nassau',
+  'nine_points', 'wolf', 'bingo_bango_bongo', 'net_skins', 'skins'];
+
+// What a game other than stroke play ranks its sides by, most is best:
+// [{ team_id, value }], or null when it isn't played. Nassau goes by its
+// overall match.
+export function gamePoints(game, results) {
+  const list = { nassau: results.nassau?.overall, wolf: results.wolf?.standings }[game] ?? results[game];
+  if (!Array.isArray(list) || !list.length) return null;
+  return list.map((r) => ({ team_id: r.team_id, value: Number(game === 'skins' || game === 'net_skins' ? r.skins_won : r.points) || 0 }));
+}
+
+// 'strokes', or the game whose points rank the main table.
+export function mainBoard(results) {
+  const game = MAIN_ORDER.find((g) => (g === 'stroke_play' ? !!results.stroke_play : !!gamePoints(g, results)));
+  return !game || game === 'stroke_play' ? 'strokes' : game;
 }
 
 async function rows(db, sql, id) {

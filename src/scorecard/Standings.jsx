@@ -15,13 +15,16 @@ function value(game, r) {
 }
 const tone = (game, r) => (game !== 'stroke_play' || !r.score ? 'even' : r.score < 0 ? 'under' : 'over');
 
-export default function Standings({ results }) {
+// inGroup: one group's own link in a bigger round. Its skins are only between
+// these players; the leaderboard has the whole field's.
+export default function Standings({ results, inGroup = false }) {
   const list = gameSections(results).filter((s) => ICONS[s.game]);
   return (
     <div className="ms-standings">
       {list.map(({ game, name, parts }) => (
         <div key={game} className="ms-standing-block">
           <div className="ms-standing-title">{ICONS[game]} {game === 'match_play' ? matchPlayTitle(parts[0].rows.length) : name}</div>
+          {inGroup && /skins$/.test(game) && <p className="sc-soft">Only between the players in this group.</p>}
           {parts.map((p) => (
             <div key={p.key}>
               {p.label && <div className="sc-part">{p.label}</div>}

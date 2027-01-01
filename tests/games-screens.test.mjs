@@ -12,9 +12,10 @@ import { cardRound } from '../src/lib/cardRound.js';
 import { gameSections } from '../src/lib/gameView.js';
 import { standings, gameWinners } from '../src/lib/recap.js';
 import { resultLine } from '../src/lib/shareResult.js';
+import { embedScore } from '../src/lib/embed.js';
 import { loadCompletedRounds, scoreRound } from '../functions/_season.js';
 import { createGroupRound } from '../functions/_free_start.js';
-import { mainBoard } from '../functions/_round_results.js';
+import { mainBoard, gamePoints } from '../functions/_round_results.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const M = '../functions/api/score/match/[scorerToken]/';
@@ -48,7 +49,7 @@ function d1() {
 
 // The same numbers every run.
 let seed = 20261231;
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 const pick = (list) => list[Math.floor(rnd() * list.length)];
 const some = (p) => rnd() < p;
 
@@ -81,10 +82,11 @@ const only = (results) => gameSections(results);
 
 await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s page, the season and the download agree', async () => {
   const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal'];
-  let withStrokes = 0, presses = 0, blanks = 0;
+  let withStrokes = 0, presses = 0, blanks = 0, sides = 0;
   for (let k = 0; k < 300; k++) {
     const count = pick([2, 2, 3, 4, 4, 6, 8]); const holes = pick([9, 18, 18]);
-    const games = [pick(['stroke_play', 'match_play', 'stableford']), ...['skins', 'net_skins', 'nassau', 'nine_points', 'wolf'].filter(() => some(0.4)), ...(some(0.2) ? ['bingo', 'bango', 'bongo'] : [])].filter((g) => g !== 'wolf' || count > 2);
+    const games = [...pick([['stroke_play'], ['match_play'], ['stableford'], []]), ...['skins', 'net_skins', 'nassau', 'nine_points', 'wolf'].filter(() => some(0.4)), ...(some(0.2) ? ['bingo', 'bango', 'bongo'] : [])].filter((g) => g !== 'wolf' || count > 2);
+    if (!games.length) games.push('skins');
     const shot = some(0.2);
     const e = make({ holes, games, players: NAMES.slice(0, count), strokes: NAMES.slice(0, count).map(() => (some(0.6) ? Math.floor(rnd() * 26) - 2 : 0)), on: some(0.8) ? 1 : 0, si: pick(['full', 'none', 'half']), starts: shot ? NAMES.slice(0, count).map(() => 1 + Math.floor(rnd() * holes)) : null, bet: { ...(some(0.3) ? { skins_carryover: false } : {}), ...(some(0.2) ? { multipliers: { skins: 2, nassau: 2 } } : {}) } });
     const played = some(0.5) ? holes : 1 + Math.floor(rnd() * holes);
@@ -97,13 +99,17 @@ await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s pag
     if (some(0.5)) run("UPDATE events SET status = 'completed' WHERE id = ?", e.id);
     const ctx = await card(e.token); const mine = cardRound(ctx); const theirs = await lb(e); const admin = await call(organizer.onRequestGet, { eventId: e.id });
     if (mine.strokes.length) withStrokes += 1;
+    // The organizer's page has the board's own table, worked out at once.
+    assert.equal(admin.board.rank_by, theirs.event.rank_by); assert.deepEqual(admin.board.teams.map((x) => [x.id, x.to_par, x.main_points, x.mp_points]), theirs.teams.map((x) => [x.id, x.to_par, x.main_points, x.mp_points]));
     const what = `round ${k}: ${JSON.stringify({ games, count, holes, played, status: ctx.event.status })}`;
     assert.deepEqual(say(only(mine.results)), say(only(admin.results)), `card and organizer, ${what}`);
     assert.deepEqual(say(only(mine.results)), say(only(theirs.game_results)), `card and board, ${what}`);
     // The main table says the same as the game it is about.
-    const main = mainBoard(games);
-    const top = Object.fromEntries(theirs.teams.map((x) => [x.id, main === 'stableford' ? x.sf_points : main === 'match_play' ? x.mp_points : x.net_to_par ?? x.to_par]));
-    for (const r of mine.results[main === 'strokes' ? 'stroke_play' : main]) assert.equal(top[r.team_id], main === 'strokes' ? r.net_to_par : r.points, `main table, ${what}`);
+    const main = mainBoard(mine.results);
+    if (!['strokes', 'match_play', 'stableford'].includes(main)) sides += 1;
+    assert.equal(theirs.event.rank_by, main === 'strokes' ? theirs.event.rank_by : main, what);
+    const top = Object.fromEntries(theirs.teams.map((x) => [x.id, main === 'stableford' ? x.sf_points : main === 'match_play' ? x.mp_points : main === 'strokes' ? x.net_to_par ?? x.to_par : x.main_points]));
+    for (const r of main === 'strokes' ? mine.results.stroke_play : gamePoints(main, mine.results)) assert.equal(top[r.team_id], main === 'strokes' ? r.net_to_par : r.value, `main table, ${what}`);
     if (ctx.event.status === 'completed') {
       const bundle = (await loadCompletedRounds(DB, 'o1')).find((b) => b.event.id === e.id);
       assert.deepEqual(say(only(bundle.results)), say(only(mine.results)), `season, ${what}`);
@@ -111,6 +117,8 @@ await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s pag
       const first = standings(theirs.teams, { holes, rankBy: theirs.event.rank_by }).filter((r) => r.place != null);
       const best = s.entries.filter((x) => x.pos === 1).map((x) => x.team_name).sort();
       assert.ok(best.includes(first[0]?.team.team_name) || !first.length, `season winner, ${what}`);
+      // Points, holes or skins: the same people on top everywhere, ties too.
+      if (main !== 'strokes' && best.length < s.entries.length) assert.deepEqual(first.filter((r) => r.place === 1).map((r) => r.team.team_name).sort(), best, `winners, ${what}`);
     }
     const res = await download.onRequestGet({ env: { DB }, params: { eventId: e.id }, request: new Request('https://x/?format=csv') });
     const [head, ...lines] = (await res.text()).split('\r\n\r\n')[1].split('\r\n').map((l) => l.split(','));
@@ -120,7 +128,7 @@ await t('300 random rounds: the scorecard, the leaderboard, the organizer\'s pag
     }
     run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
   }
-  assert.ok(withStrokes > 80 && presses > 60 && blanks > 40, `${withStrokes} ${presses} ${blanks}`);
+  assert.ok(withStrokes > 80 && presses > 60 && blanks > 40 && sides > 50, `${sides} ${withStrokes} ${presses} ${blanks}`);
 });
 
 await t('split groups: a group\'s card takes strokes and nines as the board does', async () => {
@@ -154,6 +162,54 @@ await t('results page: every Nassau match and press has its own winner', () => {
   assert.deepEqual(w.map((x) => `${x.part}: ${x.winners.join(' and ')} ${x.score}`), ['Front 9: Ann 5', 'Back 9: Ben 5', 'Overall: Ann and Ben 9', 'Press by Ben: Back 9, holes 12 to 18: Ben 4']);
 });
 
+// Games Guy's G1: nine holes, only Nassau, Dave gets a stroke. Mike takes fewer
+// strokes, Dave wins the Nassau.
+const NINE = [4, 4, 3, 5, 4, 4, 3, 4, 5]; const DAVE = [3, 3, 2, 5, 4, 4, 9, 4, 5];
+async function everywhere(games, { players = ['Mike', 'Dave'], cards = [NINE, DAVE], strokes = [0, 1], more = () => {} } = {}) {
+  const e = make({ holes: 9, games, players, strokes });
+  cards.forEach((c, i) => c.forEach((v, h) => v && score(e, i, h + 1, v)));
+  more(e);
+  run("UPDATE events SET status = 'completed' WHERE id = ?", e.id);
+  const mine = cardRound(await card(e.token)); const b = await lb(e);
+  const rows = standings(b.teams, { holes: 9, rankBy: b.event.rank_by });
+  const s = scoreRound((await loadCompletedRounds(DB, 'o1')).find((x) => x.event.id === e.id), {});
+  run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
+  return { by: b.event.rank_by, table: rows.map((r) => `${r.label} ${r.team.team_name} ${embedScore(r.team, b.event.rank_by)}`), season: s.entries.filter((x) => x.pos === 1).map((x) => x.team_name).join(), share: resultLine({ results: mine.results }), sides: gameWinners(b.game_results, { rankBy: b.event.rank_by }) };
+}
+await t('only Nassau picked: whoever won the Nassau won, on the table, in the season and in the share text', async () => {
+  const r = await everywhere(['nassau']);
+  assert.deepEqual(r, { by: 'nassau', table: ['1 Dave 3 up', '2 Mike 3 down'], season: 'Dave', share: 'Dave won the Nassau, 3 up', sides: [] });
+  const level = await everywhere(['nassau'], { cards: [NINE, NINE], strokes: [0, 0] });
+  assert.deepEqual([level.table, level.season, level.share], [['T1 Mike All square', 'T1 Dave All square'], 'Mike,Dave', 'Dave and Mike tied in the Nassau']);
+  assert.equal((await everywhere(['stroke_play', 'nassau'])).share, 'Mike won with 36', 'a group that plays for strokes too goes by strokes');
+});
+await t('only skins, nine points, Wolf or Bingo Bango Bongo: that game decides', async () => {
+  assert.deepEqual(await everywhere(['skins']), { by: 'skins', table: ['1 Mike 4 skins', '2 Dave 3 skins'], season: 'Mike', share: 'Mike won with 4 skins', sides: [] });
+  const three = { players: ['Ann', 'Ben', 'Cat'], strokes: [0, 0, 0], cards: [[3, 4, 4, 4, 4, 4, 4, 4, 9], [4, 3, 3, 3, 3, 5, 5, 5, 5], [5, 5, 5, 5, 5, 3, 5, 5, 5]] };
+  const nines = await everywhere(['nine_points', 'skins'], three);
+  assert.equal(nines.by, 'nine_points'); assert.match(nines.table[0], /^1 Ben \d+(\.\d+)? pts$/); assert.equal(nines.season, 'Ben'); assert.match(nines.share, /^Ben won Nine Points with /);
+  assert.deepEqual(nines.sides.map((w) => w.game), ['skins']);
+  const wolf = await everywhere(['wolf'], { ...three, more: (e) => run('INSERT INTO wolf_picks (id, event_id, hole_number, wolf_team_id) VALUES (?, ?, 1, ?)', `sw${e.n}`, e.id, e.t(2)) });
+  assert.deepEqual([wolf.by, wolf.table, wolf.season, wolf.share], ['wolf', ['T1 Ben 2 pts', 'T1 Ann 2 pts', '3 Cat 0 pts'], 'Ann,Ben', 'Ann and Ben tied in Wolf']);
+  const bbb = await everywhere(['bingo', 'bango', 'bongo'], { ...three, more: (e) => run("INSERT INTO game_points (id, event_id, team_id, hole_number, game_type, points) VALUES (?, ?, ?, 1, 'bingo', 1)", `sb${e.n}`, e.id, e.t(2)) });
+  assert.deepEqual([bbb.by, bbb.table[0], bbb.season, bbb.share], ['bingo_bango_bongo', '1 Cat 1 pts', 'Cat', 'Cat won Bingo Bango Bongo with 1 point']);
+  const none = await everywhere(['skins'], { cards: [NINE, NINE], strokes: [0, 0] });
+  assert.equal(none.share, 'Nobody won a skin');
+});
+await t('a trip: a match on day one and stroke play on day two, both days count (Test Guy\'s 2)', async () => {
+  const one = make({ holes: 9, games: ['match_play'], players: ['Ann', 'Ben'], on: 0 }); const two = make({ holes: 9, games: ['stroke_play'], players: ['Ann', 'Ben'], on: 0 });
+  run('UPDATE events SET parent_event_id = ?, round_number = 2 WHERE id = ?', one.id, two.id);
+  // Day 1: Ann wins more holes with more strokes. Day 2: Ben two better.
+  NINE.forEach((p, h) => { score(one, 0, h + 1, h < 3 ? p - 1 : h === 5 ? p + 5 : p); score(one, 1, h + 1, p); score(two, 0, h + 1, p + (h < 2 ? 1 : 0)); score(two, 1, h + 1, p); });
+  for (const e of [one, two]) { const b = await lb(e); assert.deepEqual([b.combined.rank_by, b.combined.rows.map((r) => [r.team_name, r.by_round, r.total, r.position])], ['gross', [['Ben', { 1: 0, 2: 0 }, 0, 1], ['Ann', { 1: 2, 2: 2 }, 4, 2]]]); }
+  for (const e of [two, one]) run("UPDATE events SET status = 'archived' WHERE id = ?", e.id);
+});
+await t('results page: a halved press says halved', () => {
+  const rows = (a, b) => [{ team_id: 'a', team_name: 'Ann', points: a }, { team_id: 'b', team_name: 'Ben', points: b }];
+  const w = gameWinners({ nassau: { front: rows(5, 4), back: rows(4.5, 4.5), overall: rows(9.5, 8.5) } }, { rankBy: 'nassau' });
+  assert.deepEqual(w.map((x) => `${x.part} ${x.text}`), ['Front 9 1 up', 'Back 9 halved'], 'the overall is the main table');
+});
+
 await t('nothing private reaches the public leaderboard', async () => {
   const e = make({ games: ['stroke_play', 'skins', 'net_skins', 'wolf'], players: ['Ann', 'Ben', 'Cat'], strokes: [0, 3, 5] });
   for (let i = 0; i < 3; i++) score(e, i, 1, 4 + i);
@@ -167,7 +223,7 @@ await t('nothing private reaches the public leaderboard', async () => {
 await t('a press past its bet is refused in plain words, and not saved', async () => {
   const e = make({ games: ['nassau'], players: ['Ann', 'Ben'] });
   const p = (game_type, hole_number) => call(press.onRequestPost, { scorerToken: e.token }, { team_id: e.t(0), game_type, hole_number });
-  assert.equal((await p('nassau_front', 12)).error, 'The front nine is over. Press the back nine or the overall.');
+  assert.equal((await p('nassau_front', 12)).error, 'The front nine is holes 1 to 9. Press the back nine or the overall.');
   assert.equal((await p('nassau_back', 3)).status, 400);
   assert.equal((await p('skins', 3)).status, 400);
   assert.equal((await p('nassau_back', 12)).status, 200);
