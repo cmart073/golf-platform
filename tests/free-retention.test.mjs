@@ -422,12 +422,13 @@ await t('every score route and public round read checks the 72 hours', () => {
     join(root, 'functions/api/public/org/[orgSlug]/event/[eventSlug]/leaderboard.js'),
     join(root, 'functions/api/public/org/[orgSlug]/event/[eventSlug]/sponsors.js'),
     join(root, 'functions/api/public/org/[orgSlug]/season.js'),
-    join(root, 'functions/api/public/group-login.js'),
+    join(root, 'functions/_group_home.js'), // the rounds /login and the group's page open (FL-101)
   ];
+  assert.match(readFileSync(join(root, 'functions/api/public/group-login.js'), 'utf8'), /groupRounds\(/);
   for (const f of files) {
     const text = readFileSync(f, 'utf8');
     if (f.endsWith('_middleware.js')) continue; // adds a header, reads no round
-    if (!/export async function onRequest/.test(text)) continue;
+    if (!/export async function (onRequest|groupRounds)/.test(text)) continue;
     assert.match(text, /freeExpiredReply\(|freeStatus\(/, f.slice(root.length));
   }
 });
