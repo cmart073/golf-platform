@@ -5,6 +5,7 @@ import { json, err } from '../../../_shared.js';
 import { publicAnnouncement } from '../../../_announcement.js';
 import { dayOf } from '../../../_dayof.js';
 import { readSkinsCarryover } from '../../../_game_scoring.js';
+import { roundResults } from '../../../_round_results.js';
 import { freeExpiredReply } from '../../../_free_retention.js';
 import { typedMap } from '../../../_typed.js';
 
@@ -33,7 +34,7 @@ export async function onRequestGet(context) {
   ).bind(event.org_id).first();
 
   const { results: eventHoles } = await db.prepare(
-    'SELECT hole_number, par, tee FROM event_holes WHERE event_id = ? ORDER BY hole_number'
+    'SELECT hole_number, par, tee, hcp_index FROM event_holes WHERE event_id = ? ORDER BY hole_number'
   ).bind(event.id).all();
 
   const { results: scores } = await db.prepare(
@@ -112,6 +113,14 @@ export async function onRequestGet(context) {
   const startingHole = team.starting_hole || 1;
   const players = team.players_json ? JSON.parse(team.players_json) : [];
 
+  // FL-107: the holes this team gets a stroke on, game by game.
+  let strokes = [];
+  if (Number(event.use_handicaps) === 1) {
+    const { results: field } = await db.prepare('SELECT * FROM teams WHERE event_id = ?').bind(event.id).all();
+    strokes = roundResults({ event, teams: field || [], scores: [], eventHoles }).strokes
+      .map((s) => ({ games: s.games, by: s.by[team.id] || {} })).filter((s) => Object.keys(s.by).length);
+  }
+
   // FL-22 day-of card: course name and this team's own start only.
   let courseName = null;
   if (event.course_id) {
@@ -162,6 +171,7 @@ export async function onRequestGet(context) {
     player_scores: playerScores,
     typed: await typedMap(db, event.id, [team.id]), // FL-84
     hole_sponsors: holeSponsors,
+    strokes,
     day_of: dayOf(event, {
       team: { tee_time: team.tee_time, starting_hole: startingHole },
       course: courseName,

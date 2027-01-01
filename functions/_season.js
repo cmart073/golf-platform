@@ -15,7 +15,8 @@
 // points major) and "best N rounds count".
 // ============================================================
 
-import { computeGameResults, safeJsonArray, safeJsonObj, getHoleOrder } from './_game_scoring.js';
+import { safeJsonArray, safeJsonObj } from './_game_scoring.js';
+import { roundResults, mainBoard, gamePoints, MAIN_ORDER } from './_round_results.js';
 
 // Games that can decide a round's finishing order. `pick(results, ctx)`
 // returns [{ team_id, value }]; `high` = a bigger value is better.
@@ -24,18 +25,13 @@ export const STANDINGS_GAMES = {
   stableford:        { label: 'Stableford', unit: 'pts', high: true },
   jeff_martin:       { label: 'Jeff Martin', unit: 'pts', high: true },
   match_play:        { label: 'Match play', unit: 'holes', high: true },
-  nassau:            { label: 'Nassau', unit: 'pts', high: true },
+  nassau:            { label: 'Nassau', unit: 'holes', high: true },
   nine_points:       { label: 'Nine Points', unit: 'pts', high: true },
   wolf:              { label: 'Wolf', unit: 'pts', high: true },
   bingo_bango_bongo: { label: 'Bingo Bango Bongo', unit: 'pts', high: true },
   net_skins:         { label: 'Net skins', unit: 'skins', high: true },
   skins:             { label: 'Skins', unit: 'skins', high: true },
 };
-
-// Order used when the organizer has not chosen: the "main" game wins over
-// side games, and stroke play is always possible from the scores alone.
-const AUTO_ORDER = ['jeff_martin', 'stableford', 'stroke_play', 'match_play', 'nassau',
-  'nine_points', 'wolf', 'bingo_bango_bongo', 'net_skins', 'skins'];
 
 // Group plans. `extras` = rivalries, partner records and past seasons.
 // What an organization paid for. Every organization starts on Full access:
@@ -131,53 +127,23 @@ export function inSeason(date, season) {
   return true;
 }
 
-// Stroke play from raw scores, to par so unfinished cards compare fairly.
-function strokePlayValues(teams, scores, parByHole, useHcp, holeCount) {
+// Stroke play from raw scores, to par so unfinished cards compare fairly. Net
+// counts the strokes on the holes played, hole by hole, like every screen.
+function strokePlayValues(teams, scores, parByHole, ownStrokes = {}) {
   const by = {};
   scores.forEach(s => {
-    by[s.team_id] ||= { toPar: 0, holes: 0 };
-    by[s.team_id].toPar += toNum(s.strokes) - toNum(parByHole[s.hole_number], 4);
-    by[s.team_id].holes += 1;
+    by[s.team_id] = (by[s.team_id] || 0) + toNum(s.strokes) - toNum(parByHole[s.hole_number], 4) - (ownStrokes[s.team_id]?.[s.hole_number] || 0);
   });
-  return teams.filter(t => by[t.id]?.holes).map(t => {
-    const b = by[t.id];
-    // Prorate the handicap for a card that isn't finished.
-    const hcp = useHcp ? toNum(t.handicap_strokes) * (b.holes / holeCount) : 0;
-    return { team_id: t.id, value: round2(b.toPar - hcp) };
-  });
-}
-
-function arrValues(rows, field = 'points') {
-  return Array.isArray(rows) ? rows.map(r => ({ team_id: r.team_id, value: toNum(r[field]) })) : null;
+  return teams.filter(t => t.id in by).map(t => ({ team_id: t.id, value: round2(by[t.id]) }));
 }
 
 export function gameValues(game, results, ctx) {
-  switch (game) {
-    case 'stroke_play':
-      return strokePlayValues(ctx.teams, ctx.scores, ctx.parByHole, ctx.useHcp, ctx.holeCount);
-    case 'stableford': case 'jeff_martin': case 'match_play':
-    case 'nine_points': case 'bingo_bango_bongo':
-      return arrValues(results[game]);
-    case 'skins': case 'net_skins':
-      return arrValues(results[game], 'skins_won');
-    case 'wolf':
-      return arrValues(results.wolf?.standings);
-    case 'nassau': {
-      const n = results.nassau;
-      if (!n) return null;
-      const tot = {};
-      ['front', 'back', 'overall'].forEach(k => (n[k] || []).forEach(r => {
-        tot[r.team_id] = toNum(tot[r.team_id]) + toNum(r.points);
-      }));
-      return Object.entries(tot).map(([team_id, value]) => ({ team_id, value: round2(value) }));
-    }
-    default: return null;
-  }
+  return game === 'stroke_play' ? strokePlayValues(ctx.teams, ctx.scores, ctx.parByHole, ctx.ownStrokes) : gamePoints(game, results);
 }
 
 export function availableGames(results) {
   const list = ['stroke_play'];
-  for (const g of AUTO_ORDER) {
+  for (const g of MAIN_ORDER) {
     if (g === 'stroke_play') continue;
     if (gameValues(g, results, { teams: [], scores: [] })?.length) list.push(g);
   }
@@ -187,9 +153,9 @@ export function availableGames(results) {
 export function pickGame(preferred, results) {
   const avail = availableGames(results);
   if (preferred && avail.includes(preferred)) return preferred;
-  // Stroke play is always possible, but only wins the auto pick when the
-  // round actually plays it; otherwise the round's own game decides.
-  return AUTO_ORDER.find(g => (g === 'stroke_play' ? !!results.stroke_play : avail.includes(g))) || 'stroke_play';
+  // Not chosen: the same game that ranks the leaderboard.
+  const main = mainBoard(results);
+  return main === 'strokes' ? 'stroke_play' : main;
 }
 
 // Standard competition ranking: 1, 1, 3 …
@@ -219,6 +185,7 @@ export function placePoints(ranked, season) {
   const rule = normalizeSeason(season);
   const placeValue = (p) => (p >= n ? 0 : (rule.points_table[p - 1] ?? 0));
   return ranked.map(e => {
+    if (e.no_place) return { ...e, place_points: 0 };
     const tied = ranked.filter(o => o.pos === e.pos).length;
     let pts;
     if (rule.points_mode === 'place_table') {
@@ -238,16 +205,16 @@ export function scoreRound(bundle, season) {
   const { event, teams, scores, results, parByHole } = bundle;
   const game = pickGame(event.standings_game, results);
   const meta = STANDINGS_GAMES[game];
-  const ctx = {
-    teams, scores, parByHole,
-    useHcp: Number(event.use_handicaps) === 1,
-    holeCount: toNum(event.holes, 18),
-  };
+  const ctx = { teams, scores, parByHole, ownStrokes: bundle.ownStrokes };
   const scored = new Set(scores.map(s => s.team_id));
   let values = (gameValues(game, results, ctx) || [])
     // No-shows (no scores and nothing earned) are left out of the field.
     .filter(v => scored.has(v.team_id) || v.value > 0);
-  const ranked = placePoints(rankValues(values, meta.high), season);
+  // A card with a hole missing has no place in stroke play (Rule 3.3c, FL-108):
+  // below everyone who has one, no win and no points for the place.
+  const out = (v) => game === 'stroke_play' && !!bundle.end?.missing?.[v.team_id]?.length;
+  const placed = rankValues(values.filter(v => !out(v)), meta.high);
+  const ranked = placePoints([...placed, ...values.filter(out).map(v => ({ ...v, pos: Math.max(2, placed.length + 1), no_place: true }))], season);
   const weight = toNum(event.season_weight, 1) > 0 ? toNum(event.season_weight, 1) : 1;
   const rule = normalizeSeason(season);
   const teamById = Object.fromEntries(teams.map(t => [t.id, t]));
@@ -257,7 +224,8 @@ export function scoreRound(bundle, season) {
       team_id: e.team_id,
       team_name: t.team_name || 'Team',
       pos: e.pos,
-      tied: ranked.filter(o => o.pos === e.pos).length > 1,
+      tied: !e.no_place && ranked.filter(o => o.pos === e.pos).length > 1,
+      ...(e.no_place ? { no_place: true } : {}),
       value: e.value,
       points: round2((e.place_points + rule.show_up_points) * weight),
       players: entryPlayers(t, bundle.aliases),
@@ -299,7 +267,7 @@ export function buildStandings(rounds, season) {
         if (pct != null) { row.beat_pct_sum += pct; row.beat_pct_n = (row.beat_pct_n || 0) + 1; }
         row.history.push({
           event_id: r.event_id, slug: r.slug, name: r.name, date: r.date, game_label: r.game_label,
-          team_name: e.team_name, pos: e.pos, tied: e.tied, field: r.field, points: e.points,
+          team_name: e.team_name, pos: e.pos, tied: e.tied, ...(e.no_place ? { no_place: true } : {}), field: r.field, points: e.points,
           weight: r.weight, partners: e.players.filter(o => o.key !== p.key).map(o => o.name),
         });
         for (const mate of e.players) {
@@ -309,7 +277,7 @@ export function buildStandings(rounds, season) {
           if (e.pos === 1 && r.field > 1) pr.wins += 1;
         }
         for (const other of r.entries) {
-          if (other === e) continue;
+          if (other === e || (e.no_place && other.no_place)) continue;
           for (const op of other.players) {
             if (op.key === p.key) continue;
             const h = (row.h2h[op.key] ||= { name: op.name, w: 0, l: 0, t: 0 });
@@ -338,7 +306,7 @@ export function buildStandings(rounds, season) {
       points_all: round2(p.points_all),
       counted_rounds: counted.length,
       beat_pct: p.beat_pct_n ? Math.round((p.beat_pct_sum / p.beat_pct_n) * 100) : null,
-      form: p.history.slice(-5).map(h => ({ pos: h.pos, field: h.field, tied: h.tied })),
+      form: p.history.slice(-5).map(h => ({ pos: h.pos, field: h.field, tied: h.tied, ...(h.no_place ? { no_place: true } : {}) })),
       history: [...p.history].reverse(),
       rivals,
       partners,
@@ -392,28 +360,16 @@ export async function loadCompletedRounds(db, orgId, aliases = {}) {
 
   return events.map(event => {
     const evTeams = T[event.id] || [];
-    const parByHole = {}, hcpByHole = {};
-    (H[event.id] || []).forEach(h => {
-      parByHole[h.hole_number] = h.par;
-      if (h.hcp_index != null) hcpByHole[h.hole_number] = h.hcp_index;
-    });
-    const betConfig = safeJsonObj(event.bet_config_json, {});
-    let holeOrder = null;
-    if (event.shotgun_start === 1 || event.shotgun_start === true) {
-      const starts = evTeams.map(t => t.starting_hole).filter(h => h >= 1 && h <= 18);
-      if (starts.length) holeOrder = getHoleOrder(Math.min(...starts), event.holes || 18);
-    }
     const evScores = S[event.id] || [];
-    let results = {};
+    let round = { results: {}, parByHole: {}, ownStrokes: {}, end: {} };
     try {
-      results = computeGameResults({
+      round = roundResults({
         event, teams: evTeams, scores: evScores, manualPoints: P[event.id] || [],
-        presses: B[event.id] || [], wolfPicks: W[event.id] || [],
-        multipliers: betConfig.multipliers || {}, yourHoles: Y[event.id] || [],
-        parByHole, holeOrder, hcpByHole,
+        presses: B[event.id] || [], wolfPicks: W[event.id] || [], yourHoles: Y[event.id] || [],
+        eventHoles: H[event.id] || [],
       });
-    } catch { results = {}; }
-    return { event, teams: evTeams, scores: evScores, results, parByHole, aliases };
+    } catch (e) { console.error('[season]', String(e?.message || e)); }
+    return { event, teams: evTeams, scores: evScores, results: round.results, parByHole: round.parByHole, ownStrokes: round.ownStrokes, end: round.end, aliases };
   });
 }
 

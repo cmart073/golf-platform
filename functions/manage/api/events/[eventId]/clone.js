@@ -72,7 +72,7 @@ export async function onRequestPost(context) {
     const course = await db.prepare('SELECT id FROM courses WHERE id = ?').bind(targetCourseId).first();
     if (!course) return err('course not found');
     const { results: courseHoles } = await db.prepare(
-      'SELECT hole_number, par FROM course_holes WHERE course_id = ? AND hole_number <= ? ORDER BY hole_number',
+      'SELECT hole_number, par, hcp_index FROM course_holes WHERE course_id = ? AND hole_number <= ? ORDER BY hole_number',
     ).bind(targetCourseId, overridden.holes).all();
     if (courseHoles.length < overridden.holes) {
       return err(`Course only has ${courseHoles.length} holes defined, need ${overridden.holes}`);
@@ -140,9 +140,12 @@ export async function onRequestPost(context) {
 
     const stmts = courseHoles.map((ch) =>
       db.prepare(
-        'INSERT INTO event_holes (id, event_id, hole_number, par) VALUES (?, ?, ?, ?)',
-      ).bind(newId('eh_'), newEventId, ch.hole_number, ch.par),
+        'INSERT INTO event_holes (id, event_id, hole_number, par, hcp_index) VALUES (?, ?, ?, ?, ?)',
+      ).bind(newId('eh_'), newEventId, ch.hole_number, ch.par, ch.hcp_index ?? null),
     );
+
+    // FL-107: strokes count in the copy the way they did in the source.
+    if (Number(sourceEvent.use_handicaps) === 1) stmts.push(db.prepare('UPDATE events SET use_handicaps = 1 WHERE id = ?').bind(newEventId));
 
     // Sponsors only carry over on plans that include them.
     const copySponsors = body.copy_sponsors !== false
