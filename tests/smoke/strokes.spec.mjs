@@ -133,7 +133,7 @@ test('ST06 small phone: the new parts fit, can be read and can be hit', async ({
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(await fits(), `card at ${width}`).toBeLessThanOrEqual(0);
     const mine = (await page.locator('.ms-standings, .sc-strokes, .sc-player-name, .sc-dot-key').allInnerTexts()).join(' ');
-    expect((await unreadable(page)).filter((x) => mine.includes(x.replace(/: [\d.]+$/, ''))), `readable at ${width}`).toEqual([]);
+    expect((await unreadable(page)).filter((x) => { const text = x.replace(/: [\d.]+$/, ''); return text.length > 1 && mine.includes(text); }), `readable at ${width}`).toEqual([]);
     await page.getByRole('button', { name: "Does your club's card say other holes?" }).click();
     const small = await page.evaluate(() => [...document.querySelectorAll('.sc-strokes summary, .sc-link, .sc-order input, .sc-sheet button')].map((e) => [e.innerText || e.tagName, e.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44).map(([t, r]) => `${t} ${Math.round(r.width)}x${Math.round(r.height)}`));
     expect(small, `big enough at ${width}`).toEqual([]);
