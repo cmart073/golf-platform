@@ -18,6 +18,7 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 
 const UNIT = { match_play: 'Holes won', skins: 'Skins won', net_skins: 'Skins won' };
 function PartTable({ game, part }) {
+  if (part.sided) return <p><b>{part.label ? `${part.label}: ` : ''}{part.line || 'No scores yet'}</b></p>;
   return (
     <table>
       <thead><tr><th>{part.label || 'Team'}</th><th className="num">{UNIT[game] || 'Points'}</th></tr></thead>
