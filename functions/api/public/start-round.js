@@ -51,7 +51,7 @@ export async function onRequestPost(context) {
   let start = cleanStart(body, { maxPlayers: plan.players || 4, planName: heldLead ? plan.name : null, allowTeams: !!plan.trip });
   if (start.error) return err(start.error);
   if (formatCheck(plan, { team_size: start.teamSize })) return err('That team size isn\u2019t part of this plan.');
-  const noSides = start.sides && sidesDenyBody(plan, start.games);
+  const noSides = start.sides && sidesDenyBody(plan, start.games, start.switching);
   if (noSides) return json(noSides, 403);
   // FL-72: a saved course from our own list sets the pars (and hole
   // handicaps for strokes). Our table only, never the course data services.

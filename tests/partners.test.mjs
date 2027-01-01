@@ -4,9 +4,10 @@
 // Run: node tests/partners.test.mjs
 import assert from 'node:assert/strict';
 import { roundResults } from '../functions/_round_results.js';
-import { cleanPairing, pairings, readPartners, samePairing, matchWords, sideWords } from '../functions/_partners.js';
+import { cleanPairing, copySides, dayText, dayWords, firstDone, isSwitching, pairings, readPartners, sameSides, samePairing, setSides, sidesFromNames, sidesStay, matchWords, sideWords } from '../functions/_partners.js';
 import { blankWords } from '../src/lib/blankWords.js';
 import { gameSections } from '../src/lib/gameView.js';
+import { buildTally } from '../functions/_settle.js';
 
 let passed = 0;
 const t = (name, fn) => { try { fn(); passed += 1; console.log('PASS', name); } catch (e) { console.error(`FAIL ${name}`); throw e; } };
@@ -26,13 +27,13 @@ const ALONE = [['Mike'], ['Dave', 'Tom']];
 
 // cut: no scores after that hole. blank: { Mike: [7] } no score there. gone:
 // { Joe: 10 } went home after 10. out: taken off the round, card kept.
-function play({ sides = AB, cards = CARDS, strokes = STROKES, games = ['match_play'], holes = 18, done = true, cut = 18, blank = {}, gone = {}, out = [], presses = [], starts = null, extra = [] } = {}) {
+function play({ sides = AB, cards = CARDS, strokes = STROKES, games = ['match_play'], holes = 18, done = true, cut = 18, blank = {}, gone = {}, out = [], presses = [], starts = null, extra = [], switching = false } = {}) {
   const names = [...sides.flat(), ...extra];
   const scores = names.flatMap((id) => cards[id].slice(0, holes).map((v, i) => ({ team_id: id, hole_number: i + 1, strokes: v })))
     .filter((s) => s.hole_number <= cut && !(blank[s.team_id] || []).includes(s.hole_number) && s.hole_number <= (gone[s.team_id] ?? 18));
   const kept = Object.fromEntries(out.map((id) => [id, { name: id, strokes: strokes[id] || 0, scores: Object.fromEntries(scores.filter((s) => s.team_id === id).map((s) => [s.hole_number, s.strokes])) }]));
   const round = roundResults({
-    event: { holes, status: done ? 'completed' : 'live', use_handicaps: Object.values(strokes).some(Boolean) ? 1 : 0, shotgun_start: starts ? 1 : 0, enabled_games_json: JSON.stringify(games), bet_config_json: JSON.stringify({ partners: { sides: [sides], ...(out.length ? { out: kept } : {}) } }) },
+    event: { holes, status: done ? 'completed' : 'live', use_handicaps: Object.values(strokes).some(Boolean) ? 1 : 0, shotgun_start: starts ? 1 : 0, enabled_games_json: JSON.stringify(games), bet_config_json: JSON.stringify({ partners: { sides: switching ? pairings(sides.flat()) : [sides], ...(out.length ? { out: kept } : {}) } }) },
     teams: names.filter((id) => !out.includes(id)).map((id) => ({ id, team_name: id, handicap_strokes: strokes[id] || 0, starting_hole: starts })),
     scores: scores.filter((s) => !out.includes(s.team_id)), presses,
     eventHoles: PARS.slice(0, holes).map((par, i) => ({ hole_number: i + 1, par, hcp_index: SI[i] })),
@@ -132,6 +133,66 @@ t('skins and nine points beside it stay each golfer for themselves', () => {
   const alone = roundResults({ event: { holes: 18, status: 'completed', use_handicaps: 1, enabled_games_json: JSON.stringify(games) }, teams: AB.flat().map((id) => ({ id, team_name: id, handicap_strokes: STROKES[id] })), scores: AB.flat().flatMap((id) => CARDS[id].map((v, i) => ({ team_id: id, hole_number: i + 1, strokes: v }))), eventHoles: PARS.map((par, i) => ({ hole_number: i + 1, par, hcp_index: SI[i] })) });
   for (const g of ['skins', 'net_skins', 'nine_points', 'skins_detail']) assert.deepEqual(r.results[g], alone.results[g]);
   assert.equal(alone.results.partners, undefined);
+});
+// ── Partners who switch ──
+const six = (o = {}) => { const r = play({ switching: true, ...o }); const names = ['Mike', 'Dave', 'Tom', 'Joe'];
+  const tally = buildTally(r.results, { values: { match_play: 5 } }, names.filter((n) => !(o.out || []).includes(n)).map((id) => ({ id, team_name: id }))).balances;
+  return { ...r, words: r.p.matches.filter((m) => !m.press).map((m) => matchWords(m, r.p.sides)), won: Object.fromEntries(r.p.day.map((d) => [d.team_id, d.points])), money: names.map((n) => (tally.find((b) => b.team_id === n)?.amount || 0) / 100) }; };
+const birdies = (...at) => PARS.map((p, i) => p - (at.includes(i + 1) ? 1 : 0));
+t('E8: switching every 6, full strokes: three halved matches, everybody level', () => {
+  const r = six();
+  assert.deepEqual(r.p.turns.map((x) => [x.holes[0], x.holes[5], x.sides.map((s) => s.name).join(' v ')]), [[1, 6, 'Mike & Dave v Tom & Joe'], [7, 12, 'Mike & Tom v Dave & Joe'], [13, 18, 'Mike & Joe v Dave & Tom']]);
+  assert.deepEqual(r.words, ['Halved', 'Halved', 'Halved']); assert.deepEqual(r.won, { Mike: 1.5, Dave: 1.5, Tom: 1.5, Joe: 1.5 }); assert.deepEqual(r.money, [0, 0, 0, 0]);
+  assert.equal(dayWords(r.p), 'All level, 1.5 of 3 matches each'); assert.deepEqual(r.p.turns.map((x) => x.strokes.Dave), [4, 2, 2], 'Dave\'s 8 strokes fall where the card puts them');
+});
+t('E9: nine holes, switching every 3', () => { const r = six({ holes: 9, strokes: { Mike: 2, Dave: 6, Tom: 4, Joe: 9 } }); assert.deepEqual(r.p.turns.map((x) => x.holes), [[1, 2, 3], [4, 5, 6], [7, 8, 9]]); assert.deepEqual(r.words, ['Halved', 'Halved', 'Halved']); });
+t('E10: a round that starts on 10: the sixes go by the holes as they play them', () => {
+  const r = six({ starts: 10 }); assert.deepEqual(r.p.turns.map((x) => x.holes), [[10, 11, 12, 13, 14, 15], [16, 17, 18, 1, 2, 3], [4, 5, 6, 7, 8, 9]]);
+  assert.deepEqual(r.words, ['Mike & Dave won 1 up', 'Mike & Tom won 3 and 1', 'Mike & Joe won 1 up']); assert.equal(dayWords(r.p), 'Mike won 3 of 3 matches');
+});
+t('E12, E13: Mike wins all three', () => {
+  const one = six({ strokes: {}, cards: { Mike: PARS.map((p) => p - 1), Dave: PARS, Tom: PARS, Joe: PARS } }); assert.deepEqual(one.words, ['Mike & Dave won 4 and 2', 'Mike & Tom won 4 and 2', 'Mike & Joe won 4 and 2']); assert.deepEqual(one.money, [15, -5, -5, -5]);
+  const r = six({ strokes: {} }); assert.deepEqual(r.words, ['Mike & Dave won 2 and 1', 'Mike & Tom won 3 and 1', 'Mike & Joe won 1 up']); assert.deepEqual(r.money, [15, -5, -5, -5]);
+  assert.deepEqual(r.p.day.map((d) => `${d.team_name} ${dayText(d)}`), ['Mike 3 won', 'Dave 1 won, 2 lost', 'Tom 1 won, 2 lost', 'Joe 1 won, 2 lost']); assert.deepEqual(r.results.match_play.map((x) => [x.team_id, x.points]), [['Mike', 3], ['Dave', 1], ['Tom', 1], ['Joe', 1]]);
+});
+t('E14: Golf Digest\'s own nine hole numbers', () => {
+  const r = six({ holes: 9, strokes: {}, cards: { Mike: [4, 4, 3, 5, 4, 4, 3, 4, 5], Dave: [3, 4, 3, 5, 4, 4, 3, 4, 5], Tom: [4, 4, 3, 4, 4, 3, 3, 4, 5], Joe: [5, 5, 4, 6, 5, 5, 4, 3, 6] } });
+  assert.deepEqual(r.words, ['Mike & Dave won 1 up', 'Mike & Tom won 2 up', 'Mike & Joe won 1 up']); assert.deepEqual(r.money, [15, -5, -5, -5]);
+});
+t('E15, E19b: Dave goes home after 12, or is taken off: the first two matches stand, and he loses the last with Tom', () => {
+  for (const o of [{ gone: { Dave: 12 } }, { gone: { Dave: 12 }, out: ['Dave'] }]) { const r = six(o); assert.deepEqual(r.words, ['Halved', 'Halved', 'Mike & Joe won 2 and 1']); assert.deepEqual(r.money, [5, -5, -5, 5]); assert.equal(dayWords(r.p), 'Mike and Joe came first with 2 of 3 matches'); }
+});
+t('E16: three level on top, all named', () => {
+  const r = six({ strokes: {}, cards: { Mike: birdies(1, 7), Dave: birdies(13), Tom: PARS, Joe: PARS.map((p) => p + 2) } });
+  assert.deepEqual(r.won, { Mike: 2, Dave: 2, Tom: 2, Joe: 0 }); assert.deepEqual(r.money, [5, 5, 5, -15]); assert.equal(dayWords(r.p), 'Mike, Dave and Tom won 2 of 3 matches');
+});
+t('E25: stopped after 9: a match that began counts, one nobody began doesn\'t', () => {
+  const r = six({ strokes: {}, cut: 9 }); assert.deepEqual(r.words, ['Mike & Dave won 2 and 1', 'Mike & Tom won 1 up after 3 holes', 'Not played']); assert.deepEqual(r.money, [10, 0, 0, -10]); assert.equal(dayWords(r.p), 'Mike won 2 of 2 matches');
+});
+t('switching while the round is on, and a press that ends with its own match', () => {
+  const on = six({ strokes: {}, cut: 8, done: false }); assert.deepEqual(on.words, ['Mike & Dave won 2 and 1', 'All square, 4 to play', '']); assert.equal(on.p.counted, 1); assert.equal(dayWords(on.p), 'Mike and Dave won 1 of 1 match'); assert.equal(dayText(six({ done: false, cut: 2 }).p.day[0]), '0 won');
+  const press = six({ strokes: {}, presses: [{ team_id: 'Joe', game_type: 'match_play', hole_number: 9 }, { team_id: 'Dave', game_type: 'match_play', hole_number: 9 }, { team_id: 'Mike', game_type: 'nassau_overall', hole_number: 9 }] }).p.matches.filter((m) => m.press);
+  assert.equal(press.length, 1, 'Dave and Joe are one side on hole 9'); assert.deepEqual([press[0].from_hole, press[0].to_hole, press[0].sides[press[0].pressed_by].name], [9, 12, 'Dave & Joe']);
+  const blank = six({ strokes: {}, blank: { Tom: [8], Joe: [2, 8], Dave: [2, 8] } }); assert.deepEqual(blankWords(blank), ['Hole 8 has no score for Dave and Joe. It counts as lost in the match when the round is finished.'], 'partners on 8, not on 2');
+});
+t('a Nassau added on the event page to a round with switching partners is each golfer for themselves', () => {
+  const r = six({ strokes: {}, games: ['match_play', 'nassau'] }), alone = play({ strokes: {}, games: ['match_play', 'nassau'], sides: [['Mike', 'Dave'], ['Tom']], extra: ['Joe'] }); assert.equal(alone.p.kind, '1v2');
+  const plain = roundResults({ event: { holes: 18, status: 'completed', enabled_games_json: '["match_play","nassau"]' }, teams: ['Mike', 'Dave', 'Tom', 'Joe'].map((id) => ({ id, team_name: id })), scores: ['Mike', 'Dave', 'Tom', 'Joe'].flatMap((id) => CARDS[id].map((v, i) => ({ team_id: id, hole_number: i + 1, strokes: v }))), eventHoles: PARS.map((par, i) => ({ hole_number: i + 1, par, hcp_index: SI[i] })) });
+  assert.deepEqual(r.results.nassau, plain.results.nassau); const teams = ['Mike', 'Dave', 'Tom', 'Joe'].map((id) => ({ id, team_name: id })); const tally = (x) => buildTally(x.results, { values: { nassau: 5 } }, teams);
+  assert.deepEqual(tally(r).balances, tally(plain).balances); assert.deepEqual(tally(r).rules, tally(plain).rules); assert.deepEqual(r.words, six({ strokes: {} }).words);
+});
+t('switching: what is stored, checked and refused', () => {
+  const cfg = setSides('{"values":{"match_play":5}}', AB, true); assert.deepEqual(JSON.parse(cfg).partners.sides, pairings(['Mike', 'Dave', 'Tom', 'Joe'])); assert.equal(JSON.parse(cfg).values.match_play, 5); assert.equal(isSwitching({ bet_config_json: cfg }), true); assert.equal(isSwitching({ bet_config_json: setSides(null, AB) }), false); assert.equal(JSON.parse(setSides(null, ALONE, true)).partners.sides.length, 1);
+  assert.deepEqual(JSON.parse(copySides(cfg, { Mike: 'a', Dave: 'b', Tom: 'c', Joe: 'd' })).partners.sides, pairings(['a', 'b', 'c', 'd'])); assert.equal(JSON.parse(copySides(cfg, { Mike: 'a' })).partners, undefined);
+  const four = ['Mike', 'Dave', 'Tom', 'Joe'].map((id) => ({ id, team_name: id })); const all = pairings(['Mike', 'Dave', 'Tom', 'Joe']);
+  for (const bad of [[all[0], all[0], all[1]], [all[0], all[2], all[1]], all.slice(0, 2), [...all, all[0]], [all[0], all[1], null]]) assert.equal(readPartners({ bet_config_json: { partners: { sides: bad } } }, four), null);
+  const names = four.map((x) => x.id); const ask = (games, list = names, sides = AB) => sidesFromNames(sides, list, games, { switching: true });
+  assert.deepEqual(ask(['match_play', 'skins']).sides, [[0, 1], [2, 3]]); assert.match(ask(['match_play', 'nassau']).error, /Take the Nassau off/); assert.match(ask(['nassau']).error, /match play/); assert.match(ask(['match_play'], names.slice(0, 3), [['Mike'], ['Dave', 'Tom']]).error, /four golfers/);
+  const score = (team_id, hole_number) => ({ team_id, hole_number }); const first = names.flatMap((n) => [1, 2, 3, 4, 5, 6].map((h) => score(n, h)));
+  assert.equal(firstDone(names, first.slice(1), 18), false); assert.equal(firstDone(names, first, 18), true); assert.equal(firstDone(names, [score('Joe', 7)], 18), true); assert.equal(firstDone(names, [score('x', 7)], 18), false); assert.equal(firstDone(names, [score('Joe', 10)], 18, [10, 11, 12, 13, 14, 15, 16, 17, 18, 1, 2, 3, 4, 5, 6, 7, 8, 9]), false);
+  const ev = { status: 'live', holes: 18, bet_config_json: cfg }; assert.equal(sidesStay(ev, four, [], false), null); assert.equal(sidesStay(ev, four, [], true), 'The first six holes are done, so the partners stay as they are.'); assert.match(sidesStay({ ...ev, holes: 9 }, four, [], true), /three holes/); assert.equal(sidesStay({ ...ev, bet_config_json: setSides(null, AB) }, four, [], true), null);
+  assert.equal(sameSides(AB, true, [['Joe', 'Tom'], ['Mike', 'Dave']], true), false, 'the second and third match trade places'); assert.equal(sameSides(AB, true, [['Mike', 'Dave'], ['Tom', 'Joe']], true), true); assert.equal(sameSides(AB, true, AB, false), false); assert.equal(sameSides(null, false, null, true), true);
+  assert.equal(play({ switching: true, games: ['nassau'] }).p, undefined, 'no match play, no sides');
 });
 t('sides that don\'t fit the round are no sides: everyone for themselves, as before', () => {
   assert.equal(cleanPairing([['a', 'b'], ['c']]).map((s) => s.length).join(), '1,2', 'the one alone is first');
