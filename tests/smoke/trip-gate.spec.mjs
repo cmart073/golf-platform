@@ -171,7 +171,8 @@ test('Back from Day 2, and the way in from Log in', async ({ page }) => {
   page.on('dialog', (d) => d.accept());
   await page.goto('/login');
   await page.getByPlaceholder('maple-birdie-river-47').fill(g.code);
-  await page.getByRole('button', { name: 'Go to my round' }).click();
+  await page.getByRole('button', { name: 'Find my rounds' }).click();
+  await page.getByRole('link', { name: 'Keep scoring' }).click();
   await finish(page);
   await page.getByRole('button', { name: 'Start Day 2', exact: true }).click();
   await expect.poll(() => tokenOf(page)).not.toBe(g.token);

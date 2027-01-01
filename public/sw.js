@@ -18,10 +18,10 @@ const NAV_TIMEOUT_MS = 4000;
 const FILES_TIMEOUT_MS = 6000;
 
 // Pages a golfer or spectator opens from a QR code or a shared link.
-const PLAYER_PAGE = /^\/(score|match|o)\//;
-// Read-only data those pages need to draw: the scorecard context and the
-// public leaderboard.
-const PLAYER_DATA = /^\/api\/(score\/[^/]+\/context|score\/match\/[^/]+\/context|public\/org\/[^/]+\/event\/[^/]+\/leaderboard)$/;
+const PLAYER_PAGE = /^\/(score|match|group|o)\//;
+// Read-only data those pages need to draw: the scorecard context, the group's
+// own page (FL-101) and the public leaderboard.
+const PLAYER_DATA = /^\/api\/(score\/[^/]+\/context|score\/match\/[^/]+\/(context|group)|public\/org\/[^/]+\/event\/[^/]+\/leaderboard)$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

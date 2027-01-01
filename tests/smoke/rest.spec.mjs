@@ -109,7 +109,7 @@ test('E7 a real group code or a pasted link works from the not found page and fr
   await page.getByRole('button', { name: 'Start our round' }).click();
   const code = await page.locator('.s-code').innerText();
   const card = await page.getByRole('link', { name: 'Open the scorecard' }).getAttribute('href');
-  for (const [path, label, button] of [[LOST, 'Have a group code?', 'Go to our round'], ['/login', /group code/i, 'Go to my round']]) {
+  for (const [path, label, button] of [[LOST, 'Have a group code?', 'Go to our round'], ['/login', /group code/i, 'Find my rounds']]) {
     for (const typed of [code, `https://fairwayslive.com/match/${card.split('/match/')[1]}`]) {
       await page.goto(path);
       await page.getByLabel(label).fill(typed);
