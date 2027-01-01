@@ -46,3 +46,9 @@ test('G503 trip of two days, level total, one more putt in the dark on day 2: bo
   const x = await flat(page.locator('body')); say('TRIP TOTAL', x.slice(0, 900)); const m = /\/o\/([^/]+)\/e\/([^/?#]+)/.exec(url); const b = await must('GET', `/api/public/org/${m[1]}/event/${m[2]}/leaderboard?nocache=1`);
   say('TOTAL ROWS', JSON.stringify(b.combined.rows.map((r) => [r.team_name, r.position, r.total, r.holes_completed]))); expect(b.combined.rows.map((r) => r.position)).toEqual([1, 1]);
 });
+test('G504 trip, five golfers, rain after 7, Eve went home after 4: the question names her', async ({ page }) => {
+  const names = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve']; const t = await trip(page, names);
+  await play(t, (x, h) => (h > (x === 'Eve' ? 4 : 7) ? null : P[h - 1] + (h === 1 && x !== 'Ann' ? 1 : 0)));
+  await page.reload(); let asked = ''; page.once('dialog', (d) => { asked = d.message(); say('FINISH ASKS', asked); d.accept(); }); await page.getByRole('button', { name: 'Finish round' }).click(); await expect(page.getByText('Round complete')).toBeVisible({ timeout: 15000 });
+  expect(asked).toContain('Eve after hole 4'); await results(page, t); await expect(page.locator('.rr-table tbody tr').first()).toContainText('Ann');
+});

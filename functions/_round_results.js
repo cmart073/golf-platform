@@ -22,10 +22,28 @@ export function shotgunOrder(event, teams) {
 }
 
 // Who plays together: a play group, each team with its own card, or everybody on
-// the one card. In a shotgun on one card, those who start on the same hole.
-function groupKey(event, startOf) {
+// the one card, in a shotgun those who start on the same hole. More than four
+// golfers on one card are several groups and nobody said who is in which, so
+// each side goes by itself (crowd). Only those with a score count.
+const golfers = (t, event) => (t.players || safeJsonArray(t.players_json, [])).length || Number(event.team_size) || 1;
+function together(event, teams, scores, startOf) {
   const own = event.scoring_mode ? event.scoring_mode === 'distributed' : !!event.event_type && event.event_type !== 'weekly_match';
-  return (t) => `${t.play_group_id ? `group ${t.play_group_id}` : own ? `card ${t.id}` : ''} ${startOf[t.id] || ''}`;
+  const card = (t) => `${t.play_group_id ? `group ${t.play_group_id}` : own ? `card ${t.id}` : ''} ${startOf[t.id] || ''}`;
+  const here = new Set(scores.map((s) => s.team_id)), size = {};
+  for (const t of teams) if (here.has(t.id)) size[card(t)] = (size[card(t)] || 0) + golfers(t, event);
+  const crowd = (t) => !t.play_group_id && !own && size[card(t)] > 4;
+  return { card, crowd, groupOf: (t) => (crowd(t) ? `side ${t.id}` : card(t)) };
+}
+
+// On such a card a round that stopped early can't tell somebody who went home
+// from a group that was behind. So the finish question names them: everyone two
+// holes or more behind the furthest on that card. [{ team_name, hole, holes }]
+function stoppedSooner(teams, end, { card, crowd }) {
+  if (!end.stopped || !end.got) return [];
+  const on = teams.filter((t) => end.got[t.id] && crowd(t)), far = {};
+  for (const t of on) far[card(t)] = Math.max(far[card(t)] || 0, end.got[t.id][0]);
+  return on.filter((t) => !end.missing[t.id] && end.got[t.id][0] < far[card(t)] - 1)
+    .map((t) => ({ team_name: t.team_name, holes: end.got[t.id][0], hole: end.got[t.id][1] })).sort((x, y) => x.holes - y.holes);
 }
 
 // eventHoles: [{ hole_number, par, hcp_index }]. Returns
@@ -40,6 +58,7 @@ function groupKey(event, startOf) {
 //   end         roundEnd(): { missing: { team: [holes] }, stopped }. Once the
 //               round is finished a hole missing is no place in stroke play
 //   noPlace     those holes as a list for the scorecard, when strokes matter
+//   sooner      stoppedSooner(), for the finish question
 export function roundResults({ event, teams, scores, manualPoints = [], presses = [], wolfPicks = [], yourHoles = [], eventHoles = [] }) {
   const parByHole = {}, hcpByHole = {};
   for (const h of eventHoles) {
@@ -53,7 +72,8 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
   const holeOrder = shotgunOrder(event, teams);
   const startOf = holeOrder ? Object.fromEntries(teams.filter((t) => Number(t.starting_hole) >= 1 && Number(t.starting_hole) <= holeCount).map((t) => [t.id, Number(t.starting_hole)])) : {};
   const orderOf = playOrders(startOf, holeCount, holeOrder);
-  const end = games.includes('jeff_martin') ? { missing: {}, stopped: false } : event.round_end || roundEnd(teams, scores, holeCount, { orderOf, groupOf: groupKey(event, startOf) }); // the family game never asks; a group's own card has the server's answer, from the whole field
+  const who = together(event, teams, scores, startOf);
+  const end = games.includes('jeff_martin') ? { missing: {}, stopped: false } : event.round_end || roundEnd(teams, scores, holeCount, { orderOf, groupOf: who.groupOf }); // the family game never asks; a group's own card has the server's answer, from the whole field
   const results = computeGameResults({
     event, teams, scores, manualPoints, presses, wolfPicks, yourHoles, parByHole, hcpByHole,
     multipliers: safeJsonObj(event.bet_config_json, {}).multipliers || {},
@@ -72,6 +92,7 @@ export function roundResults({ event, teams, scores, manualPoints = [], presses 
     pickedUp: withPast(pickedUp(teams, scores, holeCount, { games, wolfPicks, orderOf })),
     end,
     noPlace: byStrokes ? withPast(teams.flatMap((t) => (end.missing[t.id] || []).map((h) => ({ hole_number: h, team_id: t.id, team_name: t.team_name })))) : [],
+    sooner: byStrokes ? stoppedSooner(teams, end, who) : [],
   };
 }
 

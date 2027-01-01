@@ -29,7 +29,7 @@ async function computeBoard(db, event, { withHighlights = true, names = 'full', 
   if (!event.leaderboard_visible) return { hidden: true, totalPar };
 
   const { results: teams } = await db.prepare(
-    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight, starting_hole, play_group_id FROM teams WHERE event_id = ? ORDER BY created_at'
+    'SELECT id, team_name, locked_at, created_at, handicap_strokes, flight, starting_hole, play_group_id, players_json FROM teams WHERE event_id = ? ORDER BY created_at'
   ).bind(event.id).all();
 
   if (teams.length === 0) return { hidden: false, empty: true, totalPar, teams: [] };
