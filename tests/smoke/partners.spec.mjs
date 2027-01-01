@@ -188,6 +188,7 @@ for (const width of [320, 375]) {
     await must('POST', `/api/score/match/${g.token}/press`, { body: { team_id: g.ids[long[3]], game_type: 'nassau_overall', hole_number: 2, op_id: `pm10-${width}-${RUN}` } });
     for (const path of [g.card, `/group/${g.token}`, g.board]) { await page.goto(path); await expect(page.getByText(path.startsWith('/group') ? 'On now' : /Christopher Vandenberg/).first()).toBeVisible(); await page.waitForTimeout(400); expect(await fits(page), path).toBe(0); if (!path.startsWith('/o/')) expect((await unreadable(page)).filter((x) => !OLD.test(x)), path).toEqual([]); }
     await setStatus(g.ev.id, 'completed'); await results(page, g.board); expect(await fits(page), 'the results').toBe(0);
+    await page.goto(`/embed${g.board}`); await expect(page.getByText(/Christopher Vandenberg/).first()).toBeVisible(); expect(await fits(page), 'the embed').toBe(0);
     await page.goto(`/group/${g.token}/start`); await expect(page.getByTestId('sides-pick')).toBeVisible(); expect(await fits(page), 'the next round').toBe(0); expect(await unreadable(page)).toEqual([]);
   });
 }

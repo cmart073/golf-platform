@@ -1133,6 +1133,7 @@ html {
 .lb-table-wrap .side-result { margin: 0.6rem; }
 .rr-side { margin: 1rem 0; text-align: center; }
 .rr-side b { font-size: 1.5rem; }
+.rr-num.rr-words { white-space: normal; } /* "Won 1 up after 13 holes" on a narrow phone */
 .tv-side { margin: 0 0 1rem; padding: 1rem 1.5rem; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 1.2rem; }
 .tv-side b { font-size: 2rem; }
 .emb-side { margin: 0.4rem 0; }

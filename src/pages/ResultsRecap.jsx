@@ -168,7 +168,7 @@ export default function ResultsRecap() {
                 <tr key={team.id}>
                   <td>{label}</td>
                   <td>{team.team_name}{team.flight ? <span className="rr-flight"> · Flight {team.flight}</span> : null}</td>
-                  <td className="rr-num">{scoreText(team, rankBy)}</td>
+                  <td className={`rr-num${team.side_text ? ' rr-words' : ''}`}>{scoreText(team, rankBy)}</td>
                 </tr>
               ))}
             </tbody>
