@@ -17,7 +17,7 @@ export async function onRequestGet(context) {
     'SELECT id, slug, name, logo_url, brand_color, season_tracking, group_plan, player_aliases_json FROM organizations WHERE slug = ?'
   ).bind(context.params.orgSlug).first();
   if (!org && await wasRemoved(db, { orgSlug: context.params.orgSlug })) {
-    return json({ error: 'This Free group was cleared. Start a new one free on fairwayslive.com.', expired: true }, 410, { 'Cache-Control': 'no-store' });
+    return json({ error: 'This Free group was cleared 72 hours after its last score. Start a new one free on fairwayslive.com.', expired: true }, 410, { 'Cache-Control': 'no-store' });
   }
   if (!org || Number(org.season_tracking) !== 1) return json({ error: 'No season standings here yet' }, 404);
 

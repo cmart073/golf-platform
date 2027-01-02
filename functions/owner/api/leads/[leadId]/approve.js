@@ -15,7 +15,7 @@ import { isOwner } from '../../../../_plan_limits.js';
 import { GROUP_PLANS } from '../../../../_season.js';
 import { normEmail, seatCap } from '../../members/index.js';
 import {
-  APPROVE_PLANS, welcomeEmail, mailtoLink, sendWelcome, addToOrganizersGroup, invoiceForPlan, packageInfo, nonprofitBooked,
+  APPROVE_PLANS, welcomeEmail, mailtoLink, sendWelcome, addToOrganizersGroup, invoiceAmount, packageInfo, nonprofitBooked,
 } from '../../../../_welcome.js';
 import { tickApproved } from '../../../../_onboarding.js';
 import { defaultSeasonEnd } from '../../../../_pricing.js';
@@ -45,7 +45,7 @@ async function approveHeld(context, lead, org, body) {
     access,
     welcome,
     mailto: sendTo ? mailtoLink(sendTo, mail) : null,
-    invoice: invoiceForPlan(plan),
+    invoice: invoiceAmount(lead.package, { nonprofit: false, founding: false }),
     onboarding,
   }, 201);
 }
@@ -154,7 +154,7 @@ export async function onRequestPost(context) {
     access,
     welcome,
     mailto: sendTo ? mailtoLink(sendTo, mail) : null,
-    invoice: invoiceForPlan(plan, { nonprofit, founding: body.founding === true }),
+    invoice: invoiceAmount(lead.package, { nonprofit, founding: !!body.founding }),
     onboarding,
   }, 201);
 }

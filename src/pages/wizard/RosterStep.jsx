@@ -148,7 +148,7 @@ export default function RosterStep({ data, setData, plan, players = 0 }) {
       <div className="wiz-start-row">
         {START_TYPES.map((s) => {
           // FL-57: shotgun starts come with the outing plans.
-          const locked = s.id === 'shotgun' && !OWNER_AREA && !!plan?.group && !plan.trip && data.start_type !== 'shotgun';
+          const locked = s.id === 'shotgun' && !OWNER_AREA && !!plan?.group && data.start_type !== 'shotgun';
           return (
           <button
             key={s.id}

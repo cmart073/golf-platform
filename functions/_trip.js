@@ -72,17 +72,9 @@ function cleanStrokes(v) {
 // doesn't use up the week. Only forward, never once a later day has scores.
 // A later day keeps the date it was given, unless that's before Day 1.
 //
-// FL-88: the same for a round a group started itself (Free, Foursome, Crew,
-// League): made on booking day or by a Rematch right after the last round, it
-// counts on the day it's played. SITE_DATED: we gave that round its date. One
-// an organizer set up has an address of its own and keeps the day they picked.
-// It moves again only while less than half of it is played, so a hole filled in
-// later in the week leaves a played round where it is.
-//
 // Call before the save. typedAts: when each score was typed (this phone's
 // word, see _typed.js). newHole: a box with no score yet is in the save.
 // Never throws: a date must not stop a score.
-const SITE_DATED = "events.slug GLOB 'round-20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'";
 export async function datePlayedDay(db, event, typedAts, newHole, nowMs = Date.now()) {
   try {
     const day = todayCT(new Date(Math.min(...typedAts.map((t) => typedTime(t, nowMs)))));
@@ -91,18 +83,15 @@ export async function datePlayedDay(db, event, typedAts, newHole, nowMs = Date.n
     const r = await db.prepare(
       `UPDATE events SET date = ?1, name = ?2
         WHERE id = ?3 AND (date IS NULL OR date < ?1)
-          AND ((EXISTS (SELECT 1 FROM organizations o WHERE o.id = events.org_id AND o.group_plan = 'trip')
-                AND (parent_event_id IS NULL OR date IS NULL OR date < (SELECT p.date FROM events p WHERE p.id = events.parent_event_id))
-                AND NOT ${scored('d.parent_event_id = ?3')})
-            OR (${SITE_DATED} AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = events.org_id AND o.group_plan IN ('group_free', 'foursome', 'crew', 'league'))
-                AND parent_event_id IS NULL AND NOT EXISTS (SELECT 1 FROM events c WHERE c.parent_event_id = ?3)
-                AND (SELECT COUNT(DISTINCT hs.hole_number) FROM hole_scores hs JOIN teams t ON t.id = hs.team_id WHERE t.event_id = ?3) * 2 < COALESCE(holes, 18)))
+          AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = events.org_id AND o.group_plan = 'trip')
+          AND (parent_event_id IS NULL OR date IS NULL OR date < (SELECT p.date FROM events p WHERE p.id = events.parent_event_id))
+          AND NOT ${scored('d.parent_event_id = ?3')}
           AND (NOT ${scored('d.id = ?3')} OR julianday(?1) - julianday(date) >= 2)`
     ).bind(day, redatedName(event.name, day), event.id).run();
     if (!Number(r?.meta?.changes)) return;
     await logAudit(db, {
       event_id: event.id, entity_type: 'event', entity_id: event.id, action: 'update',
-      actor: 'match_scorer', before: { date: event.date }, after: { date: day }, reason: 'Round dated the day it was played',
+      actor: 'match_scorer', before: { date: event.date }, after: { date: day }, reason: 'Trip day dated the day it was played',
     });
   } catch (e) {
     console.error('[trip] date', String(e?.message || e));

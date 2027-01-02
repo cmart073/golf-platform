@@ -9,7 +9,7 @@ import { orgByCode } from '../../_group_code.js';
 import { planInfo } from '../../_plan_limits.js';
 import { groupRounds, groupHome, opens, organizerRuns } from '../../_group_home.js';
 
-const MISS = 'No round uses that code. Free codes stop 72 hours after the last score, or after the start if nobody scores. You can paste your scorecard link here instead.';
+const MISS = 'No round uses that code. Free codes stop 72 hours after the last score. You can paste your scorecard link here instead.';
 
 export async function onRequestPost(context) {
   const { request, env } = context;

@@ -24,7 +24,6 @@ import DayOfCard, { TeeTimeEditor } from '../components/DayOfCard';
 import { START_AGAIN } from '../lib/startLinks.js';
 import '../styles/season.css';
 import { savedFreeRound, saveFreeRound, saveGroupScorer, orgSlugFromLinks } from '../lib/freeRound';
-import { keepRound } from '../group/useGroup';
 import TripDays, { NextDayLink } from '../components/TripDays';
 import UpgradeRequest from '../components/UpgradeRequest';
 import { TallyView, StakesPanel } from '../components/PointsTally';
@@ -192,16 +191,6 @@ export default function MatchScorer() {
     saveFreeRound({ scorer_url: `/match/${scorerToken}`, ...(boardUrl ? { leaderboard_url: boardUrl } : {}) });
   }, [newestDay, seasonOrg, boardUrl, scorerToken]);
 
-  // FL-88: so does a season group's phone. A Rematch somebody else tapped is
-  // this phone's round too, once it's opened here. An old card changes nothing.
-  const onNow = paidGroup && !trip && ctx.event?.status === 'live' && card.of === scorerToken;
-  const whoPlays = onNow ? JSON.stringify((ctx.teams || []).map((t) => t.team_name)) : '[]';
-  useEffect(() => {
-    const had = savedFreeRound();
-    if (!onNow || !seasonOrg || orgSlugFromLinks(had) !== seasonOrg || had.scorer_url === `/match/${scorerToken}`) return;
-    keepRound(seasonOrg, { scorer_url: `/match/${scorerToken}`, leaderboard_url: boardUrl }, JSON.parse(whoPlays));
-  }, [onNow, seasonOrg, boardUrl, scorerToken, whoPlays]);
-
   useEffect(() => { setPressing(null); }, [selectedHole]);
 
   if (card.state === 'loading') return <div className="score-page"><div className="loading">Loading...</div></div>;
@@ -310,7 +299,7 @@ export default function MatchScorer() {
       const r = await api.matchRound(scorerToken, action);
       if (action === 'rematch' && r.scorer_url) {
         if (selfServe) saveFreeRound({ ...r, players: teams.map((t) => t.team_name) });
-        else keepRound(orgSlugFromLinks(r), r, teams.map((t) => t.team_name));
+        else saveGroupScorer(orgSlugFromLinks(r), r.scorer_url);
         navigate(r.scorer_url);
         return;
       }

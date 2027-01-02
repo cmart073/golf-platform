@@ -61,14 +61,6 @@ export function nonprofitBooked(lead) {
   return Number(lead?.nonprofit) === 1 && nonprofitPrice(packageInfo(lead.package).plan) != null;
 }
 
-// FL-104: the invoice follows the plan they get, not the one they booked: the
-// owner can pick another one in the panel. null: that plan has no set price
-// (Full access). The founding rate is for the Course Season only.
-export function invoiceForPlan(plan, { nonprofit = false, founding = false } = {}) {
-  const pkg = Object.keys(PACKAGES).find((k) => PACKAGES[k].plan === plan);
-  return pkg ? invoiceAmount(pkg, { nonprofit, founding }) : null;
-}
-
 // Invoice amount for the panel (Chris still sends the invoice by hand).
 // Nonprofits pay the nonprofit price the pricing section shows ($50 off an
 // outing, 20% off the standard Course Season). It never stacks with the

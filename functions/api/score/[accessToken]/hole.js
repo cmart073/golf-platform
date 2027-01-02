@@ -77,7 +77,7 @@ export async function onRequestPost(context) {
 
   // FL-84: typed last wins. FL-93: Undo (functions/_typed.js).
   const cell = holeCell(team.id, holeNum);
-  // FL-86, FL-88: the round takes the date it's played.
+  // FL-86: a trip's day takes the date it's played.
   await datePlayedDay(db, event, [body.typed_at], !existing && !clears && isScore(body));
   const saved = await writeScores(db, event.id, [boxSave(holeBox(team.id, holeNum, 'team'), strokesNum, body)]);
   if (saved.closed) return err(LOCKED, 403);

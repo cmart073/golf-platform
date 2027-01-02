@@ -142,7 +142,7 @@ export default function EventWizard() {
   // FL-57: on group plans the outing presets are shown with an "Outing plan"
   // chip; tapping one explains instead of moving on. Owner is never blocked.
   const [presetLimit, setPresetLimit] = useState(null);
-  const presetLocked = (p) => !OWNER_AREA && plan.group && !plan.trip && OUTING_PRESETS.includes(p.id);
+  const presetLocked = (p) => !OWNER_AREA && plan.group && OUTING_PRESETS.includes(p.id);
   const pickPreset = (p) => {
     if (presetLocked(p)) {
       setPresetLimit({ message: outingNote(plan), bookPlan: 'outing', groupPlan: true, planLimit: true });
@@ -150,7 +150,7 @@ export default function EventWizard() {
     }
     setPresetLimit(null);
     // "Build your own" defaults to teams of 4; group plans cap teams at 2.
-    const groupCap = plan.group && !plan.trip && (p.team_size || 0) > 2 && p.id !== 'jeff_martin' ? 2 : null;
+    const groupCap = plan.group && (p.team_size || 0) > 2 && p.id !== 'jeff_martin' ? 2 : null;
     setData((d) => ({
       ...d,
       preset: p.id,

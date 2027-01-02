@@ -154,12 +154,6 @@ It is two parts, so two commits on main, in this order: 1. 2 v 2 and 1 v 2 (`PAR
 - **Part 1 can't come off while part 2 is on:** that revert stops with conflicts (`git revert --abort` puts it back). Take part 2 off first.
 - **The launch fixes (FL-102, FL-106, FL-115) can't come off while these are on:** those reverts stop with conflicts too. Take both parts off first.
 
-### The last launch bugs (FL-88, FL-89, FL-104, FL-109, FL-113, FL-114)
-
-One release, no migration, no setting, no package. What changed: the date of a group's own round, the phone following a Rematch, starting holes and scrambles on a Trip pass, the 72-hour words, the invoice line in Approve and set up, the results download, the name we give a Free group, and whose courses an organizer sees (`functions/_courses.js`: not the ones Free groups typed in, unless that organization already played there).
-Undo: `git revert` the release commit. Nothing in the database has to go back: a round that took the day it was played keeps it, and so does a group's short name.
-Tests: `tests/launch-bugs.test.mjs` and, on a phone screen, `tests/smoke/launch-bugs.spec.mjs`.
-
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
