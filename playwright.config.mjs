@@ -20,10 +20,10 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs', 'partners.spec.mjs', 'launch-bugs.spec.mjs', 'check88.spec.mjs'], workers: 1 },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs', 'offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs', 'partners.spec.mjs', 'launch-bugs.spec.mjs', 'check102.spec.mjs'], workers: 1 },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: ['league.spec.mjs', 'guard.spec.mjs', 'areas.spec.mjs'], workers: 1 },
     // FL-84: scoring with no signal. Every test makes its own round.
-    { name: 'offline', use: { ...devices['Pixel 7'] }, testMatch: ['offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs', 'partners.spec.mjs', 'launch-bugs.spec.mjs', 'check88.spec.mjs'], fullyParallel: true },
+    { name: 'offline', use: { ...devices['Pixel 7'] }, testMatch: ['offline.spec.mjs', 'release.spec.mjs', 'tap.spec.mjs', 'event-page.spec.mjs', 'door.spec.mjs', 'new-event.spec.mjs', 'partners.spec.mjs', 'launch-bugs.spec.mjs', 'check102.spec.mjs'], fullyParallel: true },
   ],
   webServer: {
     command: `npm run migrate:local && npm run build && npx wrangler pages dev dist --port ${port}`,
