@@ -19,7 +19,7 @@ test('route rules', () => {
   assert.deepEqual(s('/manage/api/orgs/org_a1/seasons/s1', 'DELETE'), { kind: 'org', id: 'org_a1' });
   assert.deepEqual(s('/manage/api/events/evt_9/teams/tm_1/unlock', 'POST'), { kind: 'event', id: 'evt_9' });
   assert.deepEqual(s('/manage/api/courses/catalog'), { kind: 'any' });
-  assert.deepEqual(s('/manage/api/courses/crs_1', 'GET'), { kind: 'any' });
+  assert.deepEqual(s('/manage/api/courses/crs_1', 'GET'), { kind: 'course', id: 'crs_1' });
   assert.deepEqual(s('/manage/api/courses/crs_1', 'PATCH'), { kind: 'course', id: 'crs_1' });
   // Not in the customers' API: owner work, a new route nobody listed, and
   // anything outside /manage/api.
@@ -53,7 +53,7 @@ function fakeDb({ owners = [], members = [], events = {}, courses = {} } = {}) {
         if (/COUNT\(\*\) AS n FROM org_members/.test(sql)) return { n: members.length };
         if (/FROM admin_users WHERE email/.test(sql)) return admin.has(st.a[0]) ? { role: admin.get(st.a[0]) } : null;
         if (/FROM events WHERE id/.test(sql)) return events[st.a[0]] ? { org_id: events[st.a[0]] } : null;
-        if (/FROM courses WHERE id/.test(sql)) return courses[st.a[0]] ? { org_id: courses[st.a[0]] } : null;
+        if (/FROM courses c WHERE c.id/.test(sql)) return courses[st.a[1]] ? { id: st.a[1] } : null;
         return null;
       };
       st.all = async () => ({ results: /FROM org_members/.test(sql) ? members.filter((m) => m.email === st.a[0]).map((m) => ({ org_id: m.org_id })) : [] });

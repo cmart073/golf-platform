@@ -10,6 +10,7 @@ import { strokeIndexProblems } from '../../../_setup_checks.js';
 import { courseMeta } from '../orgs/[orgId]/courses.js';
 import { json, err } from '../../../_shared.js';
 import { isOwner } from '../../../_plan_limits.js';
+import { PRIVATE } from '../../../_courses.js';
 
 async function load(db, courseId) {
   const course = await db.prepare(
@@ -63,6 +64,11 @@ export async function onRequestPatch(context) {
   // Tee, rating, slope, map pin and source stay with the course's own
   // organization too: they change handicaps for everyone on this course.
   if (ownsCourse) Object.assign(fields, courseMeta(body));
+  // A private copy stays private until it gets another name.
+  if (current.course.source === PRIVATE) {
+    if (fields.name && fields.name.toLowerCase() !== String(current.course.name).toLowerCase()) fields.source = fields.source || 'manual';
+    else delete fields.source;
+  }
   const keys = Object.keys(fields);
   if (keys.length) {
     stmts.push(db.prepare(`UPDATE courses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)

@@ -13,6 +13,7 @@
 import { newId, newToken, now } from './_shared.js';
 import { defaultSeason, normalizeName, GROUP_PLANS } from './_season.js';
 import { shortName } from './_names.js';
+import { NOT_PRIVATE } from './_courses.js';
 import { setSkinsCarryover } from './_game_scoring.js';
 import { setSides, sidesFromNames } from './_partners.js';
 
@@ -315,7 +316,8 @@ export function roundLinks(orgSlug, eventSlug, scorerToken) {
 const SAVED_COURSE_SQL = `
   SELECT c.id, c.name, c.city, c.state
     FROM courses c JOIN organizations o ON o.id = c.org_id
-   WHERE COALESCE(o.group_plan, '') NOT IN ('group_free', 'foursome', 'crew', 'league', 'trip')`;
+   WHERE COALESCE(o.group_plan, '') NOT IN ('group_free', 'foursome', 'crew', 'league', 'trip')
+     AND ${NOT_PRIVATE}`;
 // Review (Dec 21): organizer (outing/course) courses only (the list is
 // GROUP_PLAN_IDS; tests/free-round-extras checks they match). Group plans,
 // including self-serve held and Trip pass groups, type their own course

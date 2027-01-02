@@ -116,7 +116,8 @@ test('B3b a Rematch from the season page, and one another phone tapped, are what
 });
 
 // As if the round had been made days ago.
-const madeAgo = (id, d) => must('PATCH', `/owner/api/events/${id}`, { body: { date: addDays(today(), -d), name: `Round on ${words(addDays(today(), -d))}` } });
+// As if it was booked d days ago: the day is in its address too, or it reads as a date somebody set by hand.
+const madeAgo = (id, d) => { const day = addDays(today(), -d); return must('PATCH', `/owner/api/events/${id}`, { body: { date: day, slug: `round-${day}-${id.slice(-6)}`, name: `Round on ${words(day)}` } }); };
 test('B4 started on booking day, played three days later: the round and the season have the day of play', async ({ page }) => {
   await bookAndStart(page, 'foursome'); const c = await openCard(page); await madeAgo(c.event.id, 3);
   await page.reload(); await expect(page.locator('.ms-event-meta')).toContainText(addDays(today(), -3));
@@ -132,6 +133,11 @@ test('B4b a Rematch tapped right after a round, played a week later, has its own
   await page.reload(); await tapScores(page, 1, BOTH); await finish(page);
   // The first one may be from before this season (a run in the first week of January).
   const s = await must('GET', `/api/public/org/${c.links.season_url.split('/')[2]}/season`); expect(s.rounds.map((x) => x.date).filter((d) => d !== addDays(today(), -7))).toEqual([today()]);
+});
+test('B4c a round the organizer put on another day stays there when its scores are typed', async ({ page }) => {
+  await bookAndStart(page, 'foursome'); const c = await openCard(page); const day = addDays(today(), -2);
+  await must('PATCH', `/owner/api/events/${c.event.id}`, { body: { date: day } }); await page.reload(); await tapScores(page, 1, BOTH);
+  await page.reload(); await expect(page.locator('.ms-event-meta')).toContainText(`${day} · 1 of 9`);
 });
 
 // An organizer of one organization on this plan, at /manage.
