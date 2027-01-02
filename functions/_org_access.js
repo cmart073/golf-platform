@@ -9,6 +9,7 @@
 
 import { ownerEmails } from './_secrets.js';
 import { MANAGE_PATH } from './_areas.js';
+import { mayOpenCourse } from './_courses.js';
 
 const ID = '[A-Za-z0-9_-]+';
 
@@ -21,7 +22,7 @@ export function routeScope(pathname, method = 'GET') {
   let r;
   if (m('/(me|formats)')) return { kind: 'any' };
   if (m('/courses/(catalog|scorecard|search)')) return { kind: 'any' };
-  if ((r = m(`/courses/(${ID})`))) return M === 'GET' ? { kind: 'any' } : { kind: 'course', id: r[1] };
+  if ((r = m(`/courses/(${ID})`))) return { kind: 'course', id: r[1] };
   if (m('/orgs')) return M === 'GET' ? { kind: 'any' } : { kind: 'none' };
   if ((r = m(`/orgs/(${ID})(?:/.*)?`))) return { kind: 'org', id: r[1] };
   if ((r = m(`/events/(${ID})(?:/.*)?`))) return { kind: 'event', id: r[1] };
@@ -96,10 +97,9 @@ export async function checkScope(db, access, scope) {
       // Courses are a shared catalog of public scorecards. Any organizer may
       // correct pars on one (events keep their own copy of the holes, so
       // this never changes another organization's events). Renaming and
-      // anything else stay with the course's own organization.
-      const c = await db.prepare('SELECT org_id FROM courses WHERE id = ?').bind(scope.id).first();
-      if (!c) return { status: 404, message: 'Course not found' };
-      return null;
+      // anything else stay with the course's own organization. Only a
+      // course on their own list, though.
+      return await mayOpenCourse(db, access.orgIds, scope.id) ? null : { status: 404, message: 'Course not found' };
     }
     default: return { status: 404, message: 'Not found' };
   }

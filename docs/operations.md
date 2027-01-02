@@ -160,6 +160,12 @@ One release, no migration, no setting, no package. What changed: the date of a g
 Undo: `git revert` the release commit. Nothing in the database has to go back: a round that took the day it was played keeps it, and so does a group's short name.
 Tests: `tests/launch-bugs.test.mjs` and, on a phone screen, `tests/smoke/launch-bugs.spec.mjs`.
 
+### Private courses and the clean-up of Free groups (FL-109, FL-88)
+
+Two commits, no migration, no setting, no package. The first (site only) brings the private mark for courses and its filters, and leaves a round alone once somebody set its date by hand. The second (site, and the `fairways-ops` Worker right after, since it runs the same clean-up) lets a Free group go when another organization made an event on its course.
+Undo: `git revert` the second commit only, then deploy `fairways-ops` from that version too. Keep the first one on: without it the private copies would show on other organizers' lists and in the public course search. Groups that are gone come back only from a database restore.
+Tests: `tests/private-courses.test.mjs`, `tests/stuck-groups.test.mjs`.
+
 ## The two signed-in areas (Cloudflare Access)
 | | Customers | Owner (Chris) |
 |---|---|---|
