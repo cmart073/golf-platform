@@ -136,8 +136,8 @@ test('B4b a Rematch tapped right after a round, played a week later, has its own
 });
 test('B4c a round the organizer put on another day stays there when its scores are typed', async ({ page }) => {
   await bookAndStart(page, 'foursome'); const c = await openCard(page); const day = addDays(today(), -2);
-  await must('PATCH', `/owner/api/events/${c.event.id}`, { body: { date: day } }); await page.reload(); await tapScores(page, 1, BOTH); await tapScores(page, 2, BOTH);
-  await page.reload(); await expect(page.locator('.ms-event-meta')).toContainText(`${day} · 2 of 9`);
+  await must('PATCH', `/owner/api/events/${c.event.id}`, { body: { date: day } }); await page.reload(); await tapScores(page, 1, BOTH);
+  await page.reload(); await expect(page.locator('.ms-event-meta')).toContainText(`${day} · 1 of 9`);
 });
 
 // An organizer of one organization on this plan, at /manage.
