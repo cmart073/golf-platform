@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ownerApi } from './ownerApi.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
-import { APPROVE_PLANS, packageInfo, invoiceAmount, foundingEligible, nonprofitBooked } from '../../functions/_welcome.js';
+import { APPROVE_PLANS, packageInfo, invoiceForPlan, foundingEligible, nonprofitBooked } from '../../functions/_welcome.js';
 
 const slugify = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80);
 const money = (n) => (n == null ? null : `$${n.toLocaleString('en-US')}`);
@@ -39,7 +39,7 @@ export default function ApproveLead({ lead, onDone }) {
   const [plan, setPlan] = useState(info.plan);
   const [email, setEmail] = useState(lead.email || '');
   const [nonprofit, setNonprofit] = useState(nonprofitBooked(lead));
-  const [founding, setFounding] = useState(info.kind === 'season' && foundingEligible(lead));
+  const [founding, setFounding] = useState(foundingEligible(lead));
   const [sendEmail, setSendEmail] = useState(true);
   // FL-77: a repeat booking whose email already has a group.
   const [secondAsked, setSecondAsked] = useState(!!lead.dup_has_org && !lead.org_id);
@@ -48,7 +48,8 @@ export default function ApproveLead({ lead, onDone }) {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
-  const invoice = invoiceAmount(lead.package, { nonprofit, founding });
+  // FL-104: the price of the plan picked here, which may not be the one booked.
+  const invoice = invoiceForPlan(plan, { nonprofit, founding });
 
   const approve = async () => {
     setBusy(true); setError('');
@@ -101,14 +102,14 @@ export default function ApproveLead({ lead, onDone }) {
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       <label><input type="checkbox" checked={nonprofit} onChange={(e) => setNonprofit(e.target.checked)} /> Nonprofit price ($50 off an outing, 20% off a standard Course Season)</label>
-      {info.kind === 'season' && (
+      {plan === 'course_season' && (
         <label><input type="checkbox" checked={founding} onChange={(e) => setFounding(e.target.checked)} /> Founding course rate ($995, booked by March 1, 2027)</label>
       )}
       <label><input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} /> Email the welcome to {lead.email} now</label>
       {secondAsked && (
         <label><input type="checkbox" checked={allowSecond} onChange={(e) => setAllowSecond(e.target.checked)} /> Make a second group anyway (this email already has one)</label>
       )}
-      {invoice != null && <div>Invoice to send: {money(invoice)} ({info.name})</div>}
+      <div>{invoice != null ? `Invoice to send: ${money(invoice)} (${GROUP_PLANS[plan].name})` : `No set price for ${GROUP_PLANS[plan].name}.`}</div>
       <div style={{ display: 'flex', gap: '0.5rem' }}>
         <button className="btn btn-primary btn-sm" onClick={approve} disabled={busy}>{busy ? 'Setting up...' : 'Approve'}</button>
         <button className="btn btn-secondary btn-sm" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>

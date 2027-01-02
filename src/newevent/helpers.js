@@ -2,7 +2,7 @@
 // the screen, so tests can load it.
 import { PUBLIC_PRESETS, GAME_GUIDE, guideKeyForGame } from '../../functions/_game_guide.js';
 import { parseRoster } from '../../functions/_setup_checks.js';
-import { sidesDenyBody } from '../../functions/_plan_limits.js';
+import { sidesDenyBody, teamCapFor } from '../../functions/_plan_limits.js';
 import { readList } from '../eventpage/helpers.js';
 
 export const nextSaturday = (now = new Date()) => {
@@ -33,7 +33,8 @@ export function kinds(plan) {
 
 // What a kind of day sets. The rest of the answers stay.
 export function applyKind(data, p, plan) {
-  const cap = plan?.group && (p.team_size || 0) > 2 ? 2 : null; // "something else" is teams of 4, a group plan stops at 2
+  const most = plan ? teamCapFor(plan, { format_preset: p.id, games: p.games }) : null;
+  const cap = most != null && (p.team_size || 0) > most ? most : null; // "something else" is teams of 4, a group plan stops at 2, a Trip pass at 4
   return {
     ...data, preset: p.id, rules_key: p.rules_key || '', enabled_games: [...p.games],
     scoring_mode: p.scoring_mode, team_size: cap || p.team_size, balls_counted: p.balls_counted || null,
@@ -127,7 +128,7 @@ export function freeSlug(name, taken) {
 const SAME = ['name', 'date', 'start_time', 'holes', 'course_id', 'team_size', 'start_type'];
 const differs = (e, body) => SAME.some((k) => e[k] !== undefined && String(e[k] ?? '') !== String(body[k] ?? ''));
 // sides (FAIR-79): who plays with whom, two lists of names, set once the golfers are in.
-export async function makeEvent({ api, orgId, body, roster, tried, sides = null }) {
+export async function makeEvent({ api, orgId, body, roster, tried, sides = null, switching = false }) {
   const lost = (e) => !e.fromServer;
   const unsure = () => Object.assign(new Error('no answer'), { unsure: true });
   const sent = JSON.stringify(body);
@@ -160,7 +161,7 @@ export async function makeEvent({ api, orgId, body, roster, tried, sides = null 
     try {
       const { teams } = await api.getEvent(tried.event.id);
       const ids = sides.map((s) => s.map((n) => teams.find((t) => t.team_name === n)?.id || ''));
-      await api.setEventSides(tried.event.id, ids);
+      await api.setEventSides(tried.event.id, ids, switching);
     } catch (e) { throw lost(e) ? unsure() : e; }
     return tried.event;
   };

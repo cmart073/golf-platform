@@ -12,6 +12,7 @@
 
 import { newId, newToken, now } from './_shared.js';
 import { defaultSeason, normalizeName, GROUP_PLANS } from './_season.js';
+import { shortName } from './_names.js';
 import { setSkinsCarryover } from './_game_scoring.js';
 import { setSides, sidesFromNames } from './_partners.js';
 
@@ -25,8 +26,11 @@ export const FREE_GAMES = ['match_play', 'stroke_play'];
 export const FREE_MAX_PLAYERS = GROUP_PLANS.group_free.players;
 export const MAX_STROKES = 36;
 
-// "Mike & Dave", "Mike, Dave & Tom".
-export function defaultGroupName(players) {
+// "Mike & Dave", "Mike, Dave & Tom". FL-114: it's a name we make up and show
+// on public pages, so a last name goes in as its first letter ("Mike J.").
+export function defaultGroupName(full) {
+  const players = full.map(shortName);
+  if (players.length > 4) return `${players[0]}\u2019s group`;
   if (players.length <= 2) return players.join(' & ');
   return `${players.slice(0, -1).join(', ')} & ${players[players.length - 1]}`;
 }
@@ -133,12 +137,12 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
   // it off; anything else keeps today's rule.
   const skinsCarryover = !(body.skins && body.skins_carryover === false);
 
-  const between = sidesFromNames(body.sides, players, games, { same: (a, b) => normalizeName(a) === normalizeName(b), sizes: entries ? [teamSize] : [] });
+  const between = sidesFromNames(body.sides, players, games, { same: (a, b) => normalizeName(a) === normalizeName(b), sizes: entries ? [teamSize] : [], switching: body.switching === true });
   if (between.error) return { error: between.error };
 
   return {
     players,
-    sides: between.sides,
+    sides: between.sides, switching: !!between.sides && body.switching === true,
     handicaps,
     courseId,
     holes,
@@ -147,7 +151,7 @@ export function cleanStart(body, { maxPlayers = FREE_MAX_PLAYERS, planName = nul
     skinsCarryover,
     teamSize,
     entries,
-    group: cleanText(body.group, 60) || cleanText(players.length > 4 ? `${players[0]}\u2019s group` : defaultGroupName(players), 60),
+    group: cleanText(body.group, 60) || cleanText(defaultGroupName(players), 60),
     course: cleanText(body.course, 80) || 'Our course',
     courseTyped: !!cleanText(body.course, 80),
   };
@@ -174,9 +178,10 @@ export function groupSlug() {
 // Group plans (Free, Foursome, Crew, League) use this for every new round.
 // skinsCarryover false stores the no-carry rule (FL-26); true stores nothing.
 // sides (FAIR-79): who plays with whom, as places in entries: [[0, 1], [2, 3]].
+// switching: the partners switch, and these start together.
 // tally (FL-21): { values, unit } copied from a rematch's source round.
 // before: statements that go in along with the round, all or nothing.
-export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null, teamSize = 1, sides = null, before = [] }) {
+export async function createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover = true, tally = null, hcpIndex = null, teamSize = 1, sides = null, switching = false, before = [] }) {
   const date = todayCT();
   const base = `round-${date}`;
   const taken = await db.prepare(
@@ -199,7 +204,7 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
     ).bind(eventId, orgId, courseId, slug, name, date, holes, stamp, JSON.stringify(games), scorerToken, Number.isInteger(teamSize) && teamSize >= 1 && teamSize <= 4 ? teamSize : 1),
   ];
   const ids = entries.map(() => newId('team_'));
-  const cfg = JSON.parse(setSides(setSkinsCarryover(null, skinsCarryover === false ? false : true), sides && sides.map((s) => s.map((i) => ids[i]))));
+  const cfg = JSON.parse(setSides(setSkinsCarryover(null, skinsCarryover === false ? false : true), sides && sides.map((s) => s.map((i) => ids[i])), switching));
   if (tally && tally.values && typeof tally.values === 'object' && Object.keys(tally.values).length) {
     cfg.values = tally.values;
     if (tally.unit) cfg.unit = tally.unit;
@@ -230,9 +235,9 @@ export async function createGroupRound(db, { orgId, courseId, entries, holes, pa
 }
 
 // The Free start (2 to 4 players): one entry per name.
-export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null, sides = null, before = [] }) {
+export async function createRound(db, { orgId, courseId, players, holes, pars, games, skinsCarryover = true, handicaps = null, hcpIndex = null, sides = null, switching = false, before = [] }) {
   const entries = players.map((p, i) => ({ team_name: p, players: [p], handicap_strokes: Number(handicaps?.[i]) || 0 }));
-  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex, sides, before });
+  return createGroupRound(db, { orgId, courseId, entries, holes, pars, games, skinsCarryover, hcpIndex, sides, switching, before });
 }
 
 // Turns a finished round's teams into entries for the next round: same
@@ -290,7 +295,7 @@ export async function createFreeGroup(db, start, held = null, { orgId = newId('o
   // FL-76: Trip pass teams start as one entry per team.
   const round = Array.isArray(start.entries) && start.entries.length
     ? await createGroupRound(db, { orgId, courseId, entries: start.entries, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, hcpIndex: start.hcpIndex, teamSize: start.teamSize, before })
-    : await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex, sides: start.sides, before });
+    : await createRound(db, { orgId, courseId, players: start.players, holes: start.holes, pars: start.pars, games: start.games, skinsCarryover: start.skinsCarryover, handicaps: start.handicaps, hcpIndex: start.hcpIndex, sides: start.sides, switching: start.switching, before });
   return { orgId, orgSlug: slug, ...round };
 }
 
