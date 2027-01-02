@@ -113,5 +113,5 @@ test('a group that just booked Foursome is never told to upgrade', async ({ page
 test('a Free group still hears how to keep its round', async ({ page }) => {
   await siteHeader(page, 'CF-Connecting-IP', testIp());
   await page.goto('/start');
-  expect(await start(page, ['zzTom', 'zzJoe'])).toMatch(/if nobody scores\. Foursome keeps every round/);
+  expect(await start(page, ['zzTom', 'zzJoe'])).toMatch(/72 hours after the last score\. Foursome keeps every round/);
 });

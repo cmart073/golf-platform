@@ -1,7 +1,6 @@
 import { findMatchingCourse, strokeIndexProblems } from '../../../../_setup_checks.js';
 import { newId, json, err, now } from '../../../../_shared.js';
 import { isOwner } from '../../../../_plan_limits.js';
-import { OPEN_COURSE } from '../../../../_courses.js';
 
 // Where the scorecard came from and which tee it is (all optional).
 export function courseMeta(body) {
@@ -18,16 +17,14 @@ export function courseMeta(body) {
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
-  // Return all courses across all organizations — courses are shared globally,
-  // apart from the ones Free groups typed in (FL-109).
+  // Return all courses across all organizations — courses are shared globally.
   // Includes the owner org's name/slug so the UI can show provenance.
   const { results } = await db.prepare(
     `SELECT c.*, o.name AS org_name, o.slug AS org_slug
      FROM courses c
      LEFT JOIN organizations o ON o.id = c.org_id
-     WHERE ${OPEN_COURSE}
      ORDER BY c.name`
-  ).bind(context.params.orgId).all();
+  ).all();
   // Organizers share the course catalog, but never see which other
   // customers added a course.
   const access = context.data?.access;
@@ -61,8 +58,8 @@ export async function onRequestPost(context) {
                             OR MAX(COALESCE(h.par_checked, 0)) = 1 THEN 1 ELSE 0 END
                  FROM course_holes h WHERE h.course_id = c.id) AS pars_checked,
               (SELECT COUNT(*) FROM course_holes h WHERE h.course_id = c.id) AS hole_count
-       FROM courses c WHERE ${OPEN_COURSE}`
-    ).bind(orgId).all();
+       FROM courses c`
+    ).all();
     const match = findMatchingCourse(existing, { name: cleanName, city });
     const wantHoles = holes === 9 ? 9 : 18;
     if (match && match.hole_count >= wantHoles) {

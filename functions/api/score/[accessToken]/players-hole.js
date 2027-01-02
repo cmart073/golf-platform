@@ -77,7 +77,7 @@ export async function onRequestPost(context) {
   const readTeam = () => db.prepare('SELECT strokes FROM hole_scores WHERE team_id = ? AND hole_number = ?').bind(team.id, holeNum).first();
   const existing = await readTeam();
 
-  // FL-86, FL-88: the round takes the date it's played.
+  // FL-86: a trip's day takes the date it's played.
   await datePlayedDay(db, event, changed.map((i) => typedAt?.[i]), !existing && typedNow.some((i) => strokes[i] !== null));
   const saved = await writeScores(db, event.id, [
     // An organizer's own team score is remembered too, and so are the other

@@ -197,7 +197,7 @@ export default function NewEvent() {
   };
 
   const { few, more: rest } = kinds(plan);
-  const locked = (p) => plan.group && !plan.trip && OUTING_PRESETS.includes(p.id);
+  const locked = (p) => plan.group && OUTING_PRESETS.includes(p.id);
   const pickKind = (p) => {
     if (locked(p)) { setLimit({ message: outingNote(plan), bookPlan: 'outing', groupPlan: true, planLimit: true }); return; }
     setLimit(null); setShowErrors(false); setData((d) => applyKind(d, p, plan)); if (p.id === 'custom') setChange(true);

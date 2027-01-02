@@ -470,13 +470,9 @@ export function outingNote(plan) {
 
 export const FREE_MULTI_DAY_NOTE = 'Rounds over more than one day come with a paid plan. Free covers one round.';
 
-export const TRIP_TEAM_NOTE = `Teams on a Trip pass can have up to ${TRIP_TEAM_CAP} players.`;
-
 export function denyFormat(plan, reason) {
   const p = planOf(plan);
-  // FL-88: a Trip pass has scrambles and shotgun starts. Only the team size
-  // has an end, and the Outing isn't what its buyer needs to hear about.
-  const body = p.trip ? { error: TRIP_TEAM_NOTE, plan_limit: true } : reason === 'multi_day'
+  const body = reason === 'multi_day'
     ? { error: FREE_MULTI_DAY_NOTE, plan_limit: true, upgrade: 'foursome' }
     : { error: outingNote(p), plan_limit: true, book_plan: 'outing', group_plan: true };
   return new Response(JSON.stringify(body), { status: 403, headers: { 'Content-Type': 'application/json' } });
@@ -556,8 +552,7 @@ export function largestTeam(teams) {
 // hole 1 or clear it, unless the event is already a shotgun (grandfathered)
 // or the round is split into play groups (FL-50, Crew and League), which use
 // starting holes for two-tee starts. Only a change counts: keeping or
-// clearing a saved hole never fails. The owner is never blocked. FL-88: nor is
-// a Trip pass, which is sold with shotgun starts. Plan,
+// clearing a saved hole never fails. The owner is never blocked. Plan,
 // event format and groups come from the database, never the request.
 export function shotgunHoleNote(plan) {
   const p = planOf(plan);
@@ -571,7 +566,7 @@ export function shotgunHoleNote(plan) {
 // `saved` is the hole already on the team (undefined for a new team).
 export function startingHoleAllowed(plan, event, hasGroups, hole, saved) {
   const p = planOf(plan);
-  if (!p.group || p.trip) return true;
+  if (!p.group) return true;
   if (hole == null || Number(hole) === 1) return true;
   if (saved != null && Number(saved) === Number(hole)) return true;
   if (event && (event.start_type === 'shotgun' || Number(event.shotgun_start) === 1)) return true;
@@ -612,7 +607,7 @@ export async function checkStartingHoles(context, eventId, changes, extra = '') 
   if (!list.length) return null;
   const db = context.env.DB;
   const plan = await eventPlan(db, eventId);
-  if (!plan.group || plan.trip) return null;
+  if (!plan.group) return null;
   const event = await db.prepare('SELECT start_type, shotgun_start FROM events WHERE id = ?').bind(eventId).first();
   const hasGroups = plan.features.play_groups ? await eventHasGroups(db, eventId) : false;
   const bad = list.some((c) => !startingHoleAllowed(plan, event, hasGroups, c.hole, c.saved));

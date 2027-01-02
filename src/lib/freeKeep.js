@@ -13,7 +13,3 @@ export function hoursLeft(expiresAt, now = Date.now()) {
 export function keepLine(hours) {
   return `Clears in ${hours} ${hours === 1 ? 'hour' : 'hours'}. Keep your rounds for $${GROUP_PLANS.foursome.price} a season.`;
 }
-
-// FL-89: when a Free round goes, in the same words everywhere. The rule itself
-// is in functions/_free_retention.js: a round nobody scored on goes too.
-export const FREE_UNTIL = '72 hours after the last score, or 72 hours after the start if nobody scores';

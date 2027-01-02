@@ -11,11 +11,8 @@ import { err } from '../../../../_shared.js';
 
 function escapeCsv(value) {
   if (value === null || value === undefined) return '';
-  let s = String(value);
-  // FL-113: a name that starts like a formula would run as one in Excel or
-  // Sheets. A ' in front makes it plain text. Numbers stay numbers.
-  if (typeof value !== 'number' && /^\s*[=+\-@]|^[\t\r\n]/.test(s)) s = `'${s}`;
-  if (/[",;\t\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  const s = String(value);
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
 

@@ -5,7 +5,6 @@ import UpgradeRequest from './UpgradeRequest.jsx';
 import { orgSlugFromLinks } from '../lib/freeRound';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact.js';
 import { GROUP_PLANS } from '../../functions/_season.js';
-import { FREE_UNTIL } from '../lib/freeKeep.js';
 import '../styles/season.css';
 
 const absolute = (path) => window.location.origin + path;
@@ -55,7 +54,7 @@ function Kept({ round }) {
   return (
     <div className="s-card">
       <h2>Want to keep this one?</h2>
-      <p>Free rounds are deleted {FREE_UNTIL}. {name} keeps every round, and who beat who, for ${price} a season.</p>
+      <p>Free rounds are deleted 72 hours after the last score. {name} keeps every round, and who beat who, for ${price} a season.</p>
       {/* This very round's group: a new booking would leave it behind. */}
       {org && !asking && <button type="button" className="s-b s-o s-sm" onClick={() => setAsking(true)}>Keep our rounds</button>}
       {asking && <UpgradeRequest orgSlug={org} groupName="your group" onClose={() => setAsking(false)} />}
