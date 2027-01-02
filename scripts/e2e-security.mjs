@@ -2415,7 +2415,9 @@ async function main() {
         ok(bulk3.status === 403, say('bulk team of 5', bulk3));
         // 3. Shotgun by the back door: a team's own starting hole.
         const hole = await call('PATCH', `~/events/${baseId}/teams/${pair.data.id}/starting-hole`, { ...asA, body: { starting_hole: 10 } });
-        ok(hole.status === 403 && hole.data?.plan_limit === true, say('starting hole 10', hole));
+        // FL-88: a Trip pass is sold with shotgun starts, so it may.
+        if (trip) ok(hole.status === 200, say('starting hole 10', hole));
+        else ok(hole.status === 403 && hole.data?.plan_limit === true, say('starting hole 10', hole));
       }
 
       // 4. Sponsors (Outing plans only).

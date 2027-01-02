@@ -85,7 +85,7 @@ export default function TVMode() {
   if (!data && pollError?.expired) {
     return (
       <div className="tv-container">
-        <div className="tv-hidden"><div>This Free round was cleared 72 hours after the last score.</div></div>
+        <div className="tv-hidden"><div>This Free round was cleared.</div></div>
       </div>
     );
   }

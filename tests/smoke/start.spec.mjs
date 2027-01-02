@@ -289,6 +289,17 @@ test('N12 a booked Crew starts here, more than four, and a refresh keeps its pla
   // The one-time link is used: the page is the free form again.
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Who’s playing?');
+  // FL-104: they'd rather have League, so the owner approves that: its price.
+  await page.goto('/owner');
+  const lead = page.locator('div', { has: page.getByRole('link', { name: `zz-smoke-startcrew-${RUN}@example.com`, exact: true }) }).filter({ has: page.getByRole('button', { name: 'Approve and set up' }) }).last();
+  await lead.getByRole('button', { name: 'Approve and set up' }).click();
+  const invoice = page.getByText(/^Invoice to send:/);
+  await expect(invoice).toHaveText('Invoice to send: $79 (Crew)');
+  await page.locator('label').filter({ hasText: /^Plan/ }).locator('select').selectOption('league');
+  await expect(invoice).toHaveText('Invoice to send: $149 (League)');
+  await page.getByRole('checkbox', { name: /Email the welcome/ }).uncheck();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(invoice).toHaveText('Invoice to send: $149.');
 });
 
 test('N13 a booked trip: teams that don’t add up are caught before anything is sent', async ({ page }) => {

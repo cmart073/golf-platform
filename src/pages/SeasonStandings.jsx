@@ -3,7 +3,8 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import UpgradeRequest from '../components/UpgradeRequest';
 import HoleStats from '../components/HoleStats';
-import { groupScorerToken, saveGroupScorer } from '../lib/freeRound';
+import { groupScorerToken } from '../lib/freeRound';
+import { keepRound } from '../group/useGroup';
 import '../styles/season.css';
 import HelpLine from '../components/HelpLine.jsx';
 import { useNoindex } from '../hooks/useNoindex';
@@ -176,7 +177,7 @@ export default function SeasonStandings() {
     setRematching(slug); setRematchError('');
     try {
       const r = await api.matchRound(myScorer, 'rematch', { source_slug: slug });
-      saveGroupScorer(orgSlug, r.scorer_url);
+      keepRound(orgSlug, r);
       navigate(r.scorer_url);
     } catch (e) {
       setRematchError(e.message || "That didn't go through. Please try again.");

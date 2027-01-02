@@ -1,6 +1,6 @@
 // FL-19: Free rounds are cleared 72 hours after the last score.
 import { Link } from 'react-router-dom';
-import { hoursLeft, keepLine } from '../lib/freeKeep.js';
+import { hoursLeft, keepLine, FREE_UNTIL } from '../lib/freeKeep.js';
 import { START_PATH } from '../lib/startLinks.js';
 
 export const FREE_TTL_HOURS = 72;
@@ -66,13 +66,13 @@ export function PlanHoldLine({ hold, style }) {
 // Full screen for a link whose Free round has been cleared.
 export function FreeExpired({ compact = false }) {
   if (compact) {
-    return <p className="emb-note">This Free round was cleared 72 hours after the last score.</p>;
+    return <p className="emb-note">This Free round was cleared.</p>;
   }
   return (
     <div className="page-shell">
       <div className="card">
         <h2 style={{ marginTop: 0 }}>This Free round was cleared</h2>
-        <p style={{ margin: 0 }}>Free rounds are kept for 72 hours after the last score, then deleted.</p>
+        <p style={{ margin: 0 }}>Free rounds are deleted {FREE_UNTIL}.</p>
         <p style={{ margin: '0.75rem 0 0' }}><Link to={START_PATH} className="btn btn-primary">Start a new one free</Link></p>
       </div>
     </div>
