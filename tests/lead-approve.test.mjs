@@ -101,7 +101,7 @@ await t('approve makes the org, organizer login and books the lead in one go', a
   assert.deepEqual(m.map(x => [x.email, x.role]), [['tara@example.test', 'organizer']]);
   const lead = db.raw.prepare('SELECT status, org_id FROM leads WHERE id = ?').get('lead_1');
   assert.deepEqual({ ...lead }, { status: 'booked', org_id: r.org.id });
-  assert.equal(r.invoice, 299);
+  assert.equal(r.invoice, null); // FL-104: the price of the plan picked, and Full access has no set price
   assert.equal(r.welcome.sent, true);
   assert.equal(r.access.automatic, true);
   // FL-42: Approve ticks the steps it did; login test and invoice stay open.

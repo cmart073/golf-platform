@@ -5,6 +5,7 @@ import { orgPlan, isOwner, checkEventLimit, checkFormat, checkPrivateGames } fro
 import { setSkinsCarryover } from '../../../../_game_scoring.js';
 import { checkLeague, setEventLeague } from '../../../../_leagues.js';
 import { cleanTime } from '../../../../_dayof.js';
+import { openCourse } from '../../../../_courses.js';
 
 export async function onRequestGet(context) {
   const db = context.env.DB;
@@ -46,9 +47,7 @@ export async function onRequestPost(context) {
     const limited = await checkEventLimit(context, orgId, 'create');
     if (limited) return limited;
 
-    const course = await db.prepare(
-      'SELECT id FROM courses WHERE id = ?'
-    ).bind(course_id).first();
+    const course = await openCourse(db, orgId, course_id);
     if (!course) return err('course not found');
 
     // FL-51: optional league for the new round (a league of this org).
