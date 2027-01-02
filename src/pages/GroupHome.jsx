@@ -126,7 +126,7 @@ export default function GroupHome() {
         <List>
           {code ? <Row title="Group code" note={code} end="Send" onClick={sendCode} /> : <Row title="Group code" note="Opens this page on any phone" end="Get one" onClick={makeCode} />}
           {now && start && <Row title="Start another round" to={startUrl} />}
-          {free && !data.free_held_until && <Row title="Keep this group" note="Free rounds go 72 hours after the last score" onClick={() => setUpgrading(true)} />}
+          {free && !data.free_held_until && <Row title="Keep this group" note="Free rounds go 72 hours after the last score, or after the start if nobody scores" onClick={() => setUpgrading(true)} />}
         </List>
         {upgrading && <UpgradeRequest orgSlug={group.slug} groupName={group.name} onClose={() => setUpgrading(false)} />}
         <HelpLine />

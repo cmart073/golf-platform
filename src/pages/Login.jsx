@@ -68,7 +68,7 @@ export default function Login() {
           )}
           <button className={`sc-btn${saved ? ' out' : ''}`} type="submit" disabled={busy}>{busy ? 'Finding your rounds…' : 'Find my rounds'}</button>
         </form>
-        <p className="ev-soft gh-new">No code yet? Open your scorecard and tap Get our group code. New here? <a href={START_PATH}>Start a round free</a>. Free group codes stop working 72 hours after your last score.</p>
+        <p className="ev-soft gh-new">No code yet? Open your scorecard and tap Get our group code. New here? <a href={START_PATH}>Start a round free</a>. Free group codes stop working when the round goes: 72 hours after the last score, or after the start if nobody scores.</p>
 
         <h3 className="gh-second">I'm running it</h3>
         <p className="ev-soft">Outings, courses and leagues. We email you a code, so there's no password.</p>

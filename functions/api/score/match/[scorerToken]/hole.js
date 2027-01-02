@@ -84,7 +84,7 @@ export async function onRequestPost(context) {
   ).bind(holeNum, ...ids).all();
   const before = new Set((had || []).map((r) => r.team_id));
 
-  // FL-86: a trip's day takes the date it's played.
+  // FL-86, FL-88: the round takes the date it's played.
   await datePlayedDay(db, event, ids.map((id) => typed.get(id).typed_at), checked.scores.some((s) => s.strokes !== null && !before.has(s.team_id) && isScore(typed.get(s.team_id))));
   const saved = await writeScores(db, event.id, checked.scores.map((s) => boxSave(holeBox(s.team_id, holeNum, 'match_scorer'), s.strokes, typed.get(s.team_id))));
   if (saved.closed) return err(LOCKED, 403);
