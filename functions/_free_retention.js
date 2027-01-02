@@ -35,15 +35,17 @@
 // that started on Free, have the 72 hours and nothing else. Back on a paid plan
 // the date is emptied and nothing was lost.
 
-import { json, err, now } from './_shared.js';
+import { json, err, now, newId } from './_shared.js';
 import { stampsReady } from './_typed.js';
 import { hit } from './_rate_limit.js';
 import { playGroupsReady } from './_scorer.js';
+import { PRIVATE } from './_courses.js';
 
 export const FREE_TTL_HOURS = 72;
 export const FREE_TTL_MS = FREE_TTL_HOURS * 3600 * 1000;
 export const SWEEP_EVERY_SEC = 600;
 export const SWEEP_LIMIT = 10;
+const MAX_STUCK = 20; // groups one pass may fail on before it stops
 export const TOMBSTONE_DAYS = 90;
 export const FREE_PLAN = 'group_free';
 export const HOLD_DAYS = 14;
@@ -415,8 +417,45 @@ export async function deleteFreeEvent(db, rootEventId, nowMs = Date.now()) {
   return true;
 }
 
+// The group's courses that somebody else's events still stand on: each of those
+// organizations gets a copy of its own, and its events move to the copy, or the
+// group could never go (FL-109). The copy is private (_courses.js), since the
+// name is what the group typed. A name they already have gets a number. Events
+// keep their own pars, so nothing in them changes.
+async function courseCopies(db, orgId, bind, guard) {
+  const { results: used } = await db.prepare(
+    `SELECT DISTINCT c.id, c.name, e.org_id FROM courses c JOIN events e ON e.course_id = c.id
+      WHERE c.org_id = ?1 AND e.org_id <> ?1 ORDER BY e.org_id, c.name`
+  ).bind(orgId).all();
+  const names = new Map(); // organization -> names it has, this pass's copies too
+  const out = [];
+  for (const u of used || []) {
+    if (!names.has(u.org_id)) {
+      const { results } = await db.prepare('SELECT name FROM courses WHERE org_id = ?').bind(u.org_id).all();
+      names.set(u.org_id, new Set((results || []).map((r) => r.name)));
+    }
+    const has = names.get(u.org_id);
+    let name = u.name;
+    for (let n = 2; has.has(name); n++) name = `${u.name} (${n})`;
+    has.add(name);
+    const copy = newId('crs_');
+    out.push(
+      bind(`INSERT INTO courses (id, org_id, name, city, state, created_at, source, tee_name, course_rating, slope_rating, lat, lng)
+            SELECT $1, $2, $3, city, state, created_at, '${PRIVATE}', tee_name, course_rating, slope_rating, lat, lng
+              FROM courses WHERE id = $4 AND org_id = ?1 AND ${guard}`, copy, u.org_id, name, u.id),
+      bind(`INSERT INTO course_holes (id, course_id, hole_number, par, hcp_index, par_checked, yardage)
+            SELECT 'ch_' || lower(hex(randomblob(10))), $1, hole_number, par, hcp_index, par_checked, yardage
+              FROM course_holes WHERE course_id = $2 AND ${guard}`, copy, u.id),
+      bind(`UPDATE events SET course_id = $1 WHERE course_id = $2 AND org_id = $3 AND ${guard}`, copy, u.id, u.org_id),
+    );
+  }
+  return out;
+}
+
 // Removes a Free group that has no rounds. courses and events have no
-// cascade to organizations, so courses go first.
+// cascade to organizations, so courses go first. All or nothing: when anything
+// changed since the look (a new event on the course, an upgrade), nothing is
+// copied or deleted, and the next pass tries again.
 export async function deleteEmptyFreeOrg(db, orgId, nowMs = Date.now()) {
   const hold = await holdSupported(db);
   const notHeld = (hold ? ` AND ?1 NOT IN (${heldOrgsSql('?2', '?3')})` : '')
@@ -425,7 +464,10 @@ export async function deleteEmptyFreeOrg(db, orgId, nowMs = Date.now()) {
   const guard = `?1 IN (SELECT id FROM organizations WHERE id = ?1 AND group_plan = '${FREE_PLAN}')
                  AND NOT EXISTS (SELECT 1 FROM events WHERE org_id = ?1)${notHeld}`;
   const s = (sql) => db.prepare(sql).bind(orgId, ...holdArgs);
+  // $1, $2... are the statement's own values, after the guard's.
+  const own = (sql, ...v) => db.prepare(sql.replace(/\$(\d)/g, (_, n) => `?${1 + holdArgs.length + Number(n)}`)).bind(orgId, ...holdArgs, ...v);
   const res = await db.batch([
+    ...await courseCopies(db, orgId, own, guard),
     s(`DELETE FROM course_holes WHERE course_id IN (SELECT id FROM courses WHERE org_id = ?1) AND ${guard}`),
     s(`DELETE FROM courses WHERE org_id = ?1 AND ${guard}`),
     s(`DELETE FROM seasons WHERE org_id = ?1 AND ${guard}`),
@@ -446,10 +488,15 @@ export async function runSweep(env, { nowMs = Date.now(), limit = SWEEP_LIMIT } 
     try { if (await deleteFreeEvent(db, e.id, nowMs)) out.rounds_removed++; }
     catch (x) { console.error('[free-retention] round', x?.message || x); }
   }
-  const empty = await findEmptyFreeOrgs(db, nowMs, limit);
-  for (const o of empty) {
+  // One that won't go doesn't take the place of one that will.
+  let stuck = 0;
+  const empty = await findEmptyFreeOrgs(db, nowMs, 400);
+  // More than a pass gets to: start somewhere else each time, so all get their turn.
+  const from = empty.length > MAX_STUCK ? Math.floor(Math.random() * empty.length) : 0;
+  for (const o of [...empty.slice(from), ...empty.slice(0, from)]) {
+    if (out.groups_removed >= limit || stuck >= MAX_STUCK) break;
     try { if (await deleteEmptyFreeOrg(db, o.id, nowMs)) out.groups_removed++; }
-    catch (x) { console.error('[free-retention] group', x?.message || x); }
+    catch (x) { stuck++; console.error('[free-retention] group', x?.message || x); }
   }
   try {
     const old = new Date(nowMs - TOMBSTONE_DAYS * 86400 * 1000).toISOString();
